@@ -7,8 +7,7 @@ import { loadModel, type Model, photo, type Stand, standIn } from './assets.ts';
 import { carOf, colourOf } from './cars.ts';
 import { worn } from './asphalt.ts';
 import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, fenceGeometry, frontOf, goreGeometry, holeGeometry, kerbGeometry, markingGeometry, middleGeometry, panelGeometry, pavementGeometry, PAVEMENT, pitGeometry, railGeometry, ribbonGeometry, roadGeometry, signGeometry, spanGeometry, stainGeometry, stopGeometry, trackGeometry, worksGeometry, YEAR_ZERO } from './geometry.ts';
-import { humoArena, mdis, nestOne, stadium } from './landmarks.ts';
-import { card, clearThings, type Landmark, LANDMARKS, openTrees, plain } from './landmarks/index.ts';
+import { arena, card, clearThings, type Landmark, LANDMARKS, openTrees, plain } from './landmarks/index.ts';
 import * as models from './models.ts';
 import { pitch } from './pitch.ts';
 import { type Command, commandFor, type Mode, Player } from './player.ts';
@@ -369,6 +368,8 @@ export class CityScene {
     this.ground.map!.repeat.set(120_000 / 16, 120_000 / 16);
     this.bank.map!.repeat.set(1 / 8, 1 / 8);
     this.plaza.map!.repeat.set(4, 4);
+    // The photographed pavers are brown; the squares of the city are light granite.
+    this.plaza.color.setRGB(2.9, 3.6, 4.3);
     for (const m of [this.avenue, this.street]) m.map!.repeat.set(1 / 8, 1 / 8); // a cell is a whole number of repeats
     this.dashes.map!.repeat.set(1, 1 / 9);
     this.ballast.map!.repeat.set(1, 1 / 2.4);
@@ -518,7 +519,7 @@ export class CityScene {
       this.scene.add(this.fountains.group);
       this.placePins(cards);
       this.fence(transport);
-      this.landmarks.add(humoArena(), nestOne(), mdis(), ...transport.stadiums.map(stadium));
+      this.unbuilt.push(...transport.stadiums.map(arena));
       this.scene.add(this.landmarks);
       this.relight();
       this.index = index;
@@ -1252,7 +1253,7 @@ export class CityScene {
       const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
       if (m?.name === 'lit') m.emissiveIntensity = this.night * 0.9;
       if (m?.name === 'crown') m.emissiveIntensity = 0.15 + this.night * 1.6;
-      if (m?.name === 'flood') m.emissiveIntensity = this.night * 0.3;
+      if (m?.name === 'flood') m.emissiveIntensity = this.night * 0.85;
     });
   }
   private relight() {
@@ -1332,8 +1333,8 @@ export class CityScene {
     const target = new THREE.Vector3(x, 0, z);
     // Famous places are shown from the front, everything else from where one looks now.
     const place = distance < 1000 ? LANDMARKS.find(l => l.clear.some(([cx, cz, r]) => Math.hypot(cx - x, cz - z) < r)) : undefined;
-    const offset = (place ? new THREE.Vector3(place.face[0], 0, place.face[1]) : this.camera.position.clone().sub(this.controls.target).setY(0)).normalize().multiplyScalar(distance * 0.82);
-    const to = [target, target.clone().add(offset).setY(distance * 0.5)];
+    const offset = (place ? new THREE.Vector3(place.face[0], 0, place.face[1]) : this.camera.position.clone().sub(this.controls.target).setY(0)).normalize().multiplyScalar(distance * (place ? 0.66 : 0.82));
+    const to = [target, target.clone().add(offset).setY(distance * (place ? 0.24 : 0.5))];
     const instant = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.flight = { from: [this.controls.target.clone(), this.camera.position.clone()], to, start: instant ? -Infinity : performance.now(), length: 2200 };
   }

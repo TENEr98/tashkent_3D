@@ -7,24 +7,24 @@ export function tvTower() {
   const m = new Model(428.3, -3811.6);
   // The trunk is a lattice tube, wide at the bottom, with belts all the way up.
   const tube = (r0: number, r1: number, y0: number, y1: number, n: number, belt: number) => {
-    m.cylinder('steel', r1 * 0.62, r0 * 0.62, y1 - y0, 0, y0, 0, 8);
+    m.cylinder('mast', r1 * 0.62, r0 * 0.62, y1 - y0, 0, y0, 0, 8);
     const levels = Math.round((y1 - y0) / belt);
     const at = (i: number, l: number): [number, number, number] => {
       const r = r0 + ((r1 - r0) * l) / levels;
       const a = (i / n) * Math.PI * 2;
       return [Math.cos(a) * r, y0 + ((y1 - y0) * l) / levels, Math.sin(a) * r];
     };
-    for (let i = 0; i < n; i++) m.bar('steel', at(i, 0), at(i, levels), r0 * 0.085, r1 * 0.085, 6);
+    for (let i = 0; i < n; i++) m.bar('mast', at(i, 0), at(i, levels), r0 * 0.085, r1 * 0.085, 6);
     for (let l = 0; l < levels; l++) for (let i = 0; i < n; i++) {
-      m.bar('steel', at(i, l), at(i + 1, l), r0 * 0.04, r0 * 0.04, 4);
-      m.bar('steel', at(i, l), at(i + 1, l + 1), r0 * 0.035, r0 * 0.035, 4);
+      m.bar('mast', at(i, l), at(i + 1, l), r0 * 0.04, r0 * 0.04, 4);
+      m.bar('mast', at(i, l), at(i + 1, l + 1), r0 * 0.035, r0 * 0.035, 4);
     }
   };
   tube(6.6, 5.9, 0, 200, 9, 6);
   tube(2.1, 1.9, 222, 262, 6, 4);
   tube(1.4, 1.1, 262, 318, 4, 3.5);
-  m.cylinder('steel', 0.2, 0.75, 52, 0, 318, 0, 8);
-  m.cylinder('steel', 0.05, 0.2, 5, 0, 370, 0, 6);
+  m.cylinder('mast', 0.2, 0.75, 52, 0, 318, 0, 8);
+  m.cylinder('mast', 0.05, 0.2, 5, 0, 370, 0, 6);
   for (const y of [241, 262, 279, 299, 318, 340]) m.cylinder('lamp', 2.4 - (y - 241) / 60, 2.4 - (y - 241) / 60, 0.8, 0, y, 0, 12);
   // Three inclined struts from the ground to a height of 95 m.
   for (const [x, z] of [[-40.2, -19], [-11.4, 41.8], [39.8, -19.2]]) {
@@ -33,17 +33,17 @@ export function tvTower() {
     for (let i = 0; i < n; i++) {
       const [a, b] = [i / n, (i + 1) / n];
       const point = (t: number): [number, number, number] => [x + (top[0] - x) * t, t * 96, z + (top[1] - z) * t];
-      m.bar('steel', point(a), point(b), 1 + a * 3.2, 1 + b * 3.2, 8);
+      m.bar('mast', point(a), point(b), 1 + a * 3.2, 1 + b * 3.2, 8);
     }
     m.cylinder('concrete', 2.6, 3.4, 5, x, 0, z, 8);
   }
   // Pods: the viewing deck at 100 m, the revolving restaurant above it, and the upper deck at 220 m.
   const pod = (y: number, r: number) => {
-    m.turned('steel', [[6, 0], [r * 0.8, 3], [r, 5], [r, 6]], 0, y, 0, 32);
+    m.turned('mast', [[6, 0], [r * 0.8, 3], [r, 5], [r, 6]], 0, y, 0, 32);
     m.cylinder('glass', r * 0.98, r * 0.94, 3.4, 0, y + 6, 0, 32);
     m.turned('white', [[r, 0], [r * 1.02, 1], [r * 0.9, 1.6], [r * 0.84, 1.6]], 0, y + 9.4, 0, 32);
     m.cylinder('glass', r * 0.83, r * 0.86, 3.4, 0, y + 11, 0, 32);
-    m.turned('steel', [[r * 0.86, 0], [r * 0.86, 1], [r * 0.5, 3.4], [3, 5]], 0, y + 14.4, 0, 32);
+    m.turned('mast', [[r * 0.86, 0], [r * 0.86, 1], [r * 0.5, 3.4], [3, 5]], 0, y + 14.4, 0, 32);
     for (let i = 0; i < 24; i++) m.within(0, 0, i * 15, () => m.box('white', 0.35, 4, 0.5, 0, y + 5.8, r));
     m.cylinder('blueLamp', r * 1.03, r * 1.03, 0.4, 0, y + 9.6, 0, 32);
   };
@@ -113,8 +113,8 @@ export function hotelUzbekistan() {
     for (let k = 0; k <= n; k++) m.box('white', 0.3, 48, 0.9, -length / 2 + (k * length) / n, 9.3, 0.4);
     for (let f = 0; f <= 14; f++) m.box('white', length, 0.28, 0.8, 0, 9.4 + f * 3.39, 0.35);
   });
-  m.within(-15.5, -22, 65.7, () => m.sign('HOTEL', 17, 3, 3, 63.4, 1.2));
-  m.within(-10.7, 23, 104.7, () => m.sign('UZBEKISTAN', 27, 3, -2, 63.4, 1.2));
+  m.within(-15.5, -22, 65.7, () => m.sign('HOTEL', 15, 4.2, 3, 64, 1.2, '#c2872c'));
+  m.within(-10.7, 23, 104.7, () => m.sign('UZBEKISTAN', 29, 4.2, -2, 64, 1.2, '#c2872c'));
   // Canopy, and the low wing on the avenue side.
   m.box('white', 9, 0.7, 26, -13, 6, 1);
   for (const z of [-8, 1, 10]) m.cylinder('white', 0.4, 0.4, 6, -16.5, 0, z, 10);
@@ -281,5 +281,37 @@ export function youthPalace() {
   });
   m.box('white', 27.7, 4.6, 26.7, 0, 14.6, 0);
   m.box('glass', 28, 2, 27, 0, 16, 0);
+  return m.build();
+}
+
+export function chorsu() {
+  const m = new Model(-3728.7, -1709.8);
+  const [r, foot, high] = [44.6, 6, 15];
+  m.cylinder('paving', r + 3, r + 3.4, 0.5, 0, 0, 0, 64);
+  // Gate arches all round under a heavy ring.
+  const n = 32;
+  m.cylinder('glass', r - 3, r - 3, foot, 0, 0, 0, 64);
+  for (let i = 0; i < n; i++) m.within(0, 0, (i * 360) / n, () => {
+    const w = (2 * Math.PI * (r - 1)) / n;
+    m.panel('concrete', [[-w / 2, 0], [w / 2, 0], [w / 2, foot], [-w / 2, foot]], 1.4, 0, 0, r - 2, [arch(w * 0.7, foot * 0.86)]);
+    m.box(i % 8 ? 'concrete' : 'tile', 1.5, foot + 1.6, 2, w / 2, 0, r - 1);
+  });
+  m.turned('concrete', [[r - 2, foot], [r + 1, foot], [r + 1.4, foot + 1.4], [r - 0.4, foot + 1.8]], 0, 0, 0, 64);
+  // The shell in belts of blue and green tiles with ornament, held by ribs, a crown of small arches on top.
+  const at = (t: number): XZ => [(r - 0.6) * Math.cos(t * Math.PI * 0.46), foot + 1.6 + high * Math.sin(t * Math.PI * 0.46) / Math.sin(Math.PI * 0.46)];
+  const belts = ['turquoise', 'tile', 'azure', 'turquoise', 'tile', 'turquoise', 'azure'] as const;
+  const cuts = [0, 0.2, 0.28, 0.48, 0.66, 0.73, 0.9, 1];
+  belts.forEach((look, i) => m.turned(look, Array.from({ length: 5 }, (_, k) => at(cuts[i] + ((cuts[i + 1] - cuts[i]) * k) / 4)), 0, 0, 0, 64));
+  for (let i = 0; i < n; i++) m.within(0, 0, (i * 360) / n, () => {
+    for (let k = 0; k < 10; k++) {
+      const [a, b] = [at(k / 10), at((k + 1) / 10)];
+      m.bar('white', [0, a[1] + 0.1, a[0]], [0, b[1] + 0.1, b[0]], 0.34 - k * 0.018, 0.32 - k * 0.018, 5);
+    }
+  });
+  const top = at(1);
+  m.cylinder('white', top[0] + 0.4, top[0] + 0.6, 1, 0, top[1] - 0.2, 0, 40);
+  for (let i = 0; i < 16; i++) m.within(0, 0, i * 22.5, () => m.panel('white', arch(1.7, 2, 0.8), 0.4, 0, top[1] + 0.8, top[0] - 0.4, [arch(1, 1.4, 0.6)]));
+  m.cylinder('glass', top[0] - 0.8, top[0] - 0.6, 1.8, 0, top[1] + 0.8, 0, 24);
+  m.turned('azure', [[top[0] + 0.6, 0], [top[0] * 0.8, 1.3], [top[0] * 0.4, 2.3], [0, 2.7]], 0, top[1] + 2.6, 0, 40);
   return m.build();
 }
