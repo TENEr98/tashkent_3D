@@ -98,6 +98,7 @@ export function App() {
         onMetro: setStop,
         onTable: setTable,
         onSeat: setSeat,
+        onClink: () => sound.current?.clink(),
         onNoTea: () => { setProblem('Здесь не нашлось свободного топчана. Попробуйте другую чайхану.'); setInvited(false); },
         onError: () => setProblem('Часть города не загрузилась. Проверьте интернет и обновите страницу.'),
       });

@@ -64,6 +64,8 @@ export interface SceneEvents {
   onSeat(table: Table | null): void;
   /** There was no topchan where the visitor wanted to have tea. */
   onNoTea(): void;
+  /** A bowl was put on the visitor's table. */
+  onClink(): void;
   onError(): void;
 }
 /** Vertex shader values shared by every wall in the city. */
@@ -526,6 +528,7 @@ export class CityScene {
     this.dim.visible = false;
     this.scene.add(plane, this.dome, this.sun, this.sun.target, this.wide, this.wide.target, this.sky, this.actors.group, this.falling, this.dim, this.stars.group, this.dressing.group, this.company.group);
     this.actors.absent = this.company.has;
+    this.company.clink = () => this.events.onClink();
 
     this.camera.rotation.order = 'YXZ';
     this.controls = new MapControls(this.camera, canvas);

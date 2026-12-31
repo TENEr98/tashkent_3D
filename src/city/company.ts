@@ -35,6 +35,8 @@ const top = (level: number) => -0.009 + Math.max(0.02, level) * 0.036;
 class Bowl {
   readonly mesh = new THREE.Group();
   level = FULL;
+  /** Off the table at the last look. */
+  raised = false;
   private tea = new THREE.Mesh(pool(), brew);
   home = new THREE.Vector3();
   constructor(shape: THREE.BufferGeometry) {
@@ -78,6 +80,8 @@ export class Company {
   private since = 0;
   private met = false;
   private speaker = { id: OWNER, until: 0 };
+  /** Called when somebody puts a bowl on the table. */
+  clink = () => {};
 
   constructor() {
     this.own.mesh.add(this.steam);
@@ -184,6 +188,8 @@ export class Company {
     turn.premultiply(new THREE.Quaternion().setFromAxisAngle(face.cross(Y).normalize(), tip * 0.58));
     who.hold(who.moves.grips.bowl, at, turn, arm, hold);
     cup.level = before - (FULL / 3) * drunk;
+    if (drunk === 1 && lift === 0 && cup.raised) this.clink();
+    cup.raised = lift > 0;
     // In the hand once it is held: nobody's arm is as long as another's.
     cup.put(at, hold > 0 ? STILL.clone().slerp(turn, smooth(lift * 6)) : STILL);
   }
