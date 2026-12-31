@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { globSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -31,4 +31,10 @@ test('two agents at once, also when three are asked for in one breath', async ()
   assert.equal(await event('PreToolUse', { tool_use_id: 'e', tool_input: { subagent_type: 'web-fetch' } }), 'pass', 'reading a page is not counted');
   await event('SubagentStop', { agent_id: '1', agent_type: 'scout' });
   assert.deepEqual([await ask('f'), await ask('g')], ['pass', 'deny']);
+});
+
+test('YAML cuts an unquoted description at " #", so they are quoted', () => {
+  const files = globSync('.claude/{skills/*/SKILL,agents/*}.md', { cwd: ROOT });
+  assert.ok(files.length >= 11);
+  for (const file of files) assert.match(readFileSync(join(ROOT, file), 'utf8'), /^description: "[^"\n]+"$/m, file);
 });
