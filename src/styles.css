@@ -77,6 +77,7 @@ small { color: #4a5e64; font-size: 13px; }
 .film { display: flex; gap: 4px; margin-top: 6px; }
 .film button { flex: 1; padding: 5px 0; border: 1px solid #b9c7ca; border-radius: 6px; background: #fff; font-size: 13px; }
 .more button { padding: 8px 10px; border: 0; border-radius: 6px; background: #fff; text-align: left; font-size: 14px; }
+.more input { width: 100%; margin: 6px 0; accent-color: var(--accent); }
 .more button[aria-pressed='true'] { background: var(--accent); color: #fff; }
 .more button:not([aria-pressed='true']):hover { background: #e3f0f1; }
 .moment.brief { width: auto; padding: 8px 12px; border: 0; background: #fffffff0; font-weight: 600; }

@@ -14,7 +14,8 @@ import { pitch } from './pitch.ts';
 import { type Command, commandFor, type Mode, Player } from './player.ts';
 import { type Block, sunMinutes } from './shade.ts';
 import { Taxi, type TaxiState } from './taxi.ts';
-import { Fountains } from './fountains.ts';
+import { Fountains, SEASON } from './fountains.ts';
+import { type Hearing, toLine } from './sound.ts';
 import { Parks } from './parks.ts';
 import { type Park, parkAt, type ParksData } from './parks-layout.ts';
 import { makePath } from './net.ts';
@@ -264,6 +265,8 @@ function precipitation() {
 
 type Add = (geometry: THREE.BufferGeometry, material: THREE.Material, order: number) => THREE.Mesh;
 
+type Heard = Pick<Cell, 'trees' | 'areas' | 'waterways'>;
+
 export class CityScene {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -355,6 +358,8 @@ export class CityScene {
   private landmarks = new THREE.Group();
   private unbuilt = [...LANDMARKS];
   private fountains: Fountains | null = null;
+  /** A point of every fountain, decimetres. */
+  private jets: number[][] = [];
   private parks: Parks | null = null;
   private plaza = this.flat('#e6e0d4', { map: photo('pavers.jpg') });
   private pothole = this.flat('#ffffff', { map: textures.pothole(), transparent: true });
@@ -606,6 +611,7 @@ export class CityScene {
       this.metro = transport.metro.flatMap(line => line.stops.map(([name, x, z]) => ({ name, line: line.name, colour: line.colour, x, z })));
       this.metroDoors = transport.entrances;
       this.fountains = new Fountains(transport.fountains);
+      this.jets = transport.fountains.map(f => (f.p ?? f.j)!.slice(0, 2));
       this.scene.add(this.fountains.group);
       this.placePins(cards);
       // The city works without them.
@@ -745,6 +751,7 @@ export class CityScene {
     }
     const trees = openTrees(key, cell);
     if (trees.length) group.add((group.userData.trees = this.plant(trees)));
+    group.userData.heard = { trees, areas: cell.areas.filter(a => a.k === 'water'), waterways: cell.waterways };
     if (cell.lamps.length) {
       group.userData.unlit = cell; // their kind depends on the main roads, which may come later
     }
@@ -1359,6 +1366,32 @@ export class CityScene {
     this.setMode('fly');
     this.camera.position.set(x - Math.cos(heading) * 10, 6, z - Math.sin(heading) * 10);
     this.flyTo(x, z, 320);
+  }
+
+  /** What is around the listener in the middle of the view, for the sound of the city. Cheap: only the blocks next to it. */
+  hearing(): Hearing {
+    const { x, z } = this.controls.target;
+    const month = Number(this.date.slice(5, 7));
+    let trees = 0, water = Infinity;
+    const [cx, cz] = cellKey(x, z).split('_').map(Number);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const key = `${cx + i}_${cz + j}`;
+      const heard: Heard | undefined = this.cells.get(key)?.userData.heard;
+      if (!heard) continue;
+      const [ox, oz] = cellOrigin(key);
+      const [lx, lz] = [(x - ox) * 10, (z - oz) * 10];
+      for (let n = 0; n < heard.trees.length; n += 2) if (Math.hypot(heard.trees[n] - lx, heard.trees[n + 1] - lz) < 600) trees++;
+      for (const a of heard.areas) water = Math.min(water, toLine(a.p, lx, lz, true) / 10);
+      for (const w of heard.waterways) water = Math.min(water, Math.max(0, toLine(w.p, lx, lz) - w.w / 2) / 10);
+    }
+    if (month >= SEASON[0] && month <= SEASON[1]) for (const [fx, fz] of this.jets) water = Math.min(water, Math.hypot(fx / 10 - x, fz / 10 - z));
+    return {
+      height: this.camera.position.y, hour: this.hour, month, trees,
+      rain: this.weather?.rain ?? 0, wind: this.weather?.wind ?? 6,
+      ...this.actors.around(x, z),
+      water: water < 100 ? water : null,
+      teahouse: null, // teahouses come from another branch
+    };
   }
 
   /** The person on foot or behind the wheel, else the middle of the view; null from too high to be anywhere. */
