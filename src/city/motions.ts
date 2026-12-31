@@ -9,6 +9,8 @@ export const BONES = 22;
 /** Parent of each bone, -1 is the root. */
 const PARENT = [-1, 0, 1, 2, 3, 4, 4, 6, 7, 8, 4, 10, 11, 12, 1, 14, 15, 16, 1, 18, 19, 20];
 export const RIGHT_HAND = 13;
+/** The first bone of each foot; the toes come next. */
+export const FEET = [16, 20];
 
 export interface Clip {
   /** Seconds of one round. */

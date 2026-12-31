@@ -94,6 +94,9 @@ const SOURCES = {
   swanboat: { front: '+z', length: 2.57 },
   ticketbooth: { front: '+x', length: 1.52 },
   cafetable: { front: '+x', length: 1.89 },
+  topchan: { front: '+z', length: 2.59 },
+  shoes: { front: '+x', length: 0.314 },
+  'topchan-mid': { front: '+z', length: 2.62 },
   popcorn: { front: '+x', length: 0.7 },
   bear: { front: '+x', length: 0.77 },
   giraffe: { front: '+z', length: 2.6 },
@@ -140,6 +143,11 @@ export async function loadModel(name: ModelName): Promise<Model> {
     const g = (o.geometry as THREE.BufferGeometry).index ? o.geometry.toNonIndexed() : o.geometry.clone();
     for (const key of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(key)) g.deleteAttribute(key);
     if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count * 2), 2));
+    // Light files count in whole steps, which hold nothing longer than one: here they are metres.
+    for (const key of Object.keys(g.attributes)) {
+      const a = g.getAttribute(key);
+      if (a.normalized) g.setAttribute(key, new THREE.BufferAttribute(new Float32Array(a.count * a.itemSize).map((_, i) => a.getComponent(Math.floor(i / a.itemSize), i % a.itemSize)), a.itemSize));
+    }
     g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(fit, o.matrixWorld));
     groups.set(material, [...(groups.get(material) ?? []), g]);
   });
