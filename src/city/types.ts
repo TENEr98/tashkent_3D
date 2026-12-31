@@ -207,6 +207,8 @@ export interface Transport {
   queues: number[];
   /** Where streets cross the railway on their level: x, z. */
   levels: number[];
+  /** Places fenced off on the road, which cars drive round: x, z. */
+  works: number[];
   /** Traffic lights: x, z, direction of the road in degrees, width in decimetres, 1 when it is the crossing itself. */
   signals: number[];
   /** Their posts: x, z, direction in degrees of the traffic they are for. */

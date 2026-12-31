@@ -322,7 +322,7 @@ export class Actors {
       trains: new Fleet(models.train(), new THREE.MeshBasicMaterial({ color: '#ffffff', depthTest: false, fog: false, toneMapped: false }), 1200, ['#ffffff']),
     };
     const lit = (Object.keys(LAMPS) as Vehicle[]).map(k => [this.real[k], models.headlights(...LAMPS[k])] as const);
-    for (const [of, geometry] of [[this.fleet.cars.mesh, models.headlights(2.24, 0.6, 0.72)], [this.fleet.nearby.mesh, models.headlights(2.24, 0.6, 0.72)], [this.fleet.buses.mesh, models.headlights(6.03, 0.95, 0.8)], ...lit] as const) {
+    for (const [of, geometry] of [[this.fleet.cars.mesh, models.headlights(2.24, 0.6, 0.72)], [this.fleet.nearby.mesh, models.headlights(2.13, 0.6, 0.72)], [this.fleet.buses.mesh, models.headlights(6.03, 0.95, 0.8)], ...lit] as const) {
       for (const [shape, look] of [[geometry, this.glow], [models.beam(), this.beams]] as const) {
         const lamps = new THREE.InstancedMesh(shape, look, of.instanceMatrix.count);
         lamps.instanceMatrix = of.instanceMatrix;
@@ -411,6 +411,7 @@ export class Actors {
     this.furnish(t);
     this.build(t.sites, cards);
     this.queues = t.queues;
+    this.cars.obstacles = t.works;
     // Trains take turns: a passenger one, then a goods one.
     t.rails.forEach((r, i) => this.railways.push(new Service(makePath(r.p, [0, 0], 0, false, false, r.y), [], 15, 0, 540, i * 170)));
     this.levels = this.railways.map(({ path }) => Array.from({ length: t.levels.length / 2 }, (_, i) => t.levels.slice(i * 2, i * 2 + 2)).flatMap(([x, z]) => {

@@ -19,6 +19,34 @@ export interface Carriageway {
 interface Stretch { road: Carriageway; a: Pt; b: Pt; ha: number; hb: number; /** Metres from the start of the road to a. */ s: number; length: number }
 export interface Gore { p: Pt[]; y: number[]; width: number }
 
+/**
+ * Lanes times 3.4 m often makes the two directions of an avenue wider than the space between their middle lines on the map.
+ * Returns the widths at which they lie side by side, for the roads that have to be narrower.
+ */
+export function narrowed(list: Carriageway[]) {
+  const roads = new Roads(list);
+  const result = new Map<Carriageway, number>();
+  for (const road of list) {
+    if (!road.oneway || !road.main || road.ring) continue;
+    const shares: number[] = [];
+    let steps = 0;
+    for (const { p, dx, dz, h } of walk(road, 8)) {
+      steps++;
+      let least = 1;
+      for (const o of roads.near(p, road)) {
+        if (!o.road.oneway || !o.road.main || o.dx * dx + o.dz * dz > -0.95 || Math.abs(o.h - h) > 1.7) continue;
+        least = Math.min(least, Math.abs(o.side) / (o.road.half + road.half));
+      }
+      if (least < 1) shares.push(least);
+    }
+    // Where they only run together at one end nothing has to be narrower.
+    if (shares.length < steps / 2) continue;
+    const share = shares.sort((a, b) => a - b)[shares.length >> 1];
+    if (share < 0.98) result.set(road, Math.max(3.4, road.half * 2 * share));
+  }
+  return result;
+}
+
 const SQUARE = 40;
 const REACH = 20;
 const STEP = 2;
@@ -83,6 +111,8 @@ export function* walk(road: Carriageway, step = STEP): Generator<Step> {
   }
 }
 
+const meet = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.1;
+
 export interface Clipped {
   /** Stretches where a line is not painted: its number in laneLines, from, to, metres from the start of the road. */
   cut: [line: number, from: number, to: number][];
@@ -143,6 +173,8 @@ export function clip(road: Carriageway, roads: Roads): Clipped {
       let hit = false;
       for (const o of roads.near(q, road)) {
         if (Math.abs(o.h - h) > 1.7) continue;
+        // The next piece of the same road overlaps a little in every bend: that is no opening.
+        if (o.dx * dx + o.dz * dz > 0.9 && ((o.s < 5 && meet(o.road.line[0], road.line.at(-1)!)) || (steps[i].s < 5 && meet(road.line[0], o.road.line.at(-1)!)))) continue;
         const cos = Math.abs(o.dx * dx + o.dz * dz);
         const along = cos > 0.8;
         if (!edge && (!along || o.road.rank < road.rank || !o.road.main)) continue;

@@ -188,3 +188,18 @@ test('people wait at the kerb while cars may go, and never stop in the middle of
     if (i > 1200) assert.ok(a.speed === 0 && Math.abs(a.z) > 7, `at ${a.z}`);
   }
 });
+
+test('cars drive round a fenced place on their lane', () => {
+  const net = new Network();
+  net.add(road([0, 0, 300, 0], true, 7));
+  const cars = new Crowd(net, 'car', 1, seeded());
+  cars.obstacles = [150, 1];
+  cars.update(0.03, 40, 0, 60);
+  let closest = Infinity;
+  for (let i = 0; i < 1200 && cars.agents[0].path; i++) {
+    cars.update(0.03, 150, 0, 400);
+    const [a] = cars.agents;
+    if (Math.abs(a.x - 150) < 4.5) closest = Math.min(closest, Math.abs(a.z - 1));
+  }
+  assert.ok(closest > 4 && closest < 7, `${closest}`);
+});
