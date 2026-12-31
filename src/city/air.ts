@@ -47,7 +47,16 @@ if (airLamps.w > 0.0) {
   // Lamps hang eight metres up: they light the ground, whoever is on it and the foot of the walls.
   float reach = (1.0 - smoothstep(3.5, 9.5, vCity.y)) * (1.0 - smoothstep(0.42, 0.5, edge)) * (0.62 + 0.38 * dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
   // Where lamps stand close together their light adds up slower and slower, as it does for the eye.
-  if (reach > 0.0) reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.74, 0.48) * (1.0 - exp(-1.5 * texture2D(lampMap[0], at + 0.5).r)) * reach * airLamps.w;
+  if (reach > 0.0) reflectedLight.directDiffuse += diffuseColor.rgb * (1.0 - exp(-1.5 * texture2D(lampMap[0], at + 0.5).rgb)) * reach * airLamps.w;
+  #ifdef STANDARD
+  // Wet asphalt mirrors the lamps: where the reflected ray passes their height there may be one.
+  if (roughnessFactor < 0.5 && vCity.y < 0.6 && edge < 0.45) {
+    vec3 mirrored = normalize(vCity - cameraPosition);
+    vec2 there = at + 0.5 + vec2(mirrored.x, -mirrored.z) * min(7.0 / max(-mirrored.y, 0.05), 70.0) / airLamps.z;
+    vec3 lamp = texture2D(lampMap[0], there).rgb;
+    reflectedLight.directSpecular += lamp * lamp * lamp * (0.35 + 0.65 * pow(1.0 + mirrored.y, 3.0)) * 0.5 * airLamps.w * step(abs(there.x - 0.5), 0.5) * step(abs(there.y - 0.5), 0.5);
+  }
+  #endif
 }
 #endif`;
 
@@ -95,8 +104,8 @@ const SKY: [height: number, zenith: string, horizon: string, glow: string, sun: 
   [-0.32, '#070c1f', '#1c2644', '#1c2644', '#ff6a2a', 0, 1.05, 1.5, 0],
   [-0.16, '#101b40', '#31365c', '#5a3a4a', '#ff6a2a', 0, 0.95, 1.45, 0.6],
   [-0.05, '#2f4482', '#8f7c98', '#e07b4a', '#ff6a2a', 0, 1.25, 1.45, 1],
-  [0.03, '#48659f', '#d6a698', '#ff9a4d', '#ff8a48', 3, 1.25, 1.45, 1],
-  [0.16, '#4682c2', '#e2cfb6', '#ffcf8f', '#ffb878', 4.6, 0.95, 1.18, 0.9],
+  [0.03, '#44619e', '#e0a07e', '#ff9238', '#ff7a30', 5.5, 0.95, 1.4, 1],
+  [0.16, '#4682c2', '#e8cda6', '#ffc677', '#ffac62', 5.4, 0.8, 1.15, 0.95],
   [0.4, '#2f78c4', '#cadcea', '#e9e6d8', '#ffe6c4', 4.6, 0.75, 1.02, 0.6],
   [1, '#246dbd', '#c0d9ec', '#dbe6ea', '#fff5e6', 4.8, 0.72, 0.98, 0.4],
 ];
@@ -119,13 +128,23 @@ export function skyAt(height: number, morning: boolean) {
 
 /** Share of flats with somebody awake at every hour, 0 to 24, of offices at work, of shops lit. */
 const AWAKE = [
-  [0.26, 0.14, 0.08, 0.05, 0.06, 0.14, 0.34, 0.4, 0.3, 0.2, 0.18, 0.18, 0.18, 0.18, 0.18, 0.2, 0.26, 0.38, 0.5, 0.6, 0.64, 0.62, 0.54, 0.4],
+  [0.26, 0.14, 0.08, 0.05, 0.06, 0.14, 0.34, 0.4, 0.3, 0.2, 0.18, 0.18, 0.18, 0.18, 0.18, 0.2, 0.26, 0.36, 0.45, 0.5, 0.5, 0.47, 0.42, 0.34],
   [0.05, 0.04, 0.03, 0.03, 0.03, 0.04, 0.08, 0.25, 0.6, 0.75, 0.75, 0.75, 0.7, 0.72, 0.75, 0.75, 0.75, 0.72, 0.55, 0.38, 0.26, 0.17, 0.11, 0.07],
   [0.12, 0.08, 0.08, 0.08, 0.08, 0.1, 0.2, 0.5, 0.9, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.9, 0.6, 0.25],
 ];
 export const awake = (hour: number) => {
   const [i, t] = [Math.floor(hour) % 24, hour % 1];
   return AWAKE.map(row => row[i] + (row[(i + 1) % 24] - row[i]) * t) as [homes: number, offices: number, shops: number];
+};
+
+/** Kinds of light: lamps of avenues, of yards, of parks, over doors, from shops. How far they reach, metres, and their colour. */
+export const LAMPS = [[22, '#ffe3bd'], [17, '#ffae5a'], [12, '#ffd59a'], [6.5, '#ffd9a0'], [8, '#e9efff']] as const;
+const TINTS = LAMPS.map(([, css]) => new THREE.Color(css));
+const SHOP = 4;
+/** One lamp in fifty is out, one in seventy flickers. */
+export const health = (x: number, z: number) => {
+  const luck = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;
+  return luck < 0.02 ? 'dead' : luck < 0.034 ? 'sick' : 'well';
 };
 
 /** Light of the lamps near the viewer, drawn from above into one picture that all materials read. */
@@ -137,32 +156,42 @@ export class LampLight {
   private drawn = '';
 
   constructor(spot: THREE.Texture, light: boolean) {
-    this.target = new THREE.WebGLRenderTarget(light ? 512 : 1024, light ? 512 : 1024, { type: THREE.HalfFloatType, format: THREE.RedFormat, depthBuffer: false });
+    this.target = new THREE.WebGLRenderTarget(light ? 512 : 1024, light ? 512 : 1024, { type: THREE.HalfFloatType, depthBuffer: false });
     air.lampMap.value[0] = this.target.texture;
-    this.spots = new THREE.InstancedMesh(new THREE.PlaneGeometry(44, 44).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: spot, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, toneMapped: false }), 6000);
+    this.spots = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: spot, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, toneMapped: false }), 6000);
     this.spots.frustumCulled = false;
+    this.spots.setColorAt(0, new THREE.Color());
     this.scene.add(this.spots);
     this.camera.up.set(0, 0, -1);
   }
 
-  /** `lamps` as in Cell with the corner of its square, for all squares that are loaded; `version` changes with them. */
-  update(renderer: THREE.WebGLRenderer, x: number, z: number, distance: number, version: number, cells: Iterable<{ lamps: number[]; x: number; z: number }>) {
+  /** `spots`: x, z, kind, ... in city metres, by square; `version` changes with them; `shops`: how bright those are. */
+  update(renderer: THREE.WebGLRenderer, x: number, z: number, distance: number, now: number, version: number, shops: number, cells: Iterable<{ x: number; z: number; spots: number[] }>) {
     // Steps, so that the picture is drawn again now and then and not on every move.
     const size = 500 * 2 ** Math.max(0, Math.ceil(Math.log2((distance * 2.4) / 500)));
     const [cx, cz] = [x, z].map(v => Math.round(v / (size / 8)) * (size / 8));
-    const key = `${size}_${cx}_${cz}_${version}`;
+    // A sick lamp is off for a moment, then goes on trying.
+    const t = Math.floor(now / 70);
+    const on = distance > 300 || Math.sin(t * 0.09) > 0.2 || Math.abs(Math.sin(t * 91.7) * 4375.5) % 1 > 0.45;
+    const key = `${size}_${cx}_${cz}_${version}_${on}_${shops.toFixed(1)}`;
     if (key === this.drawn) return;
     this.drawn = key;
-    const matrix = new THREE.Matrix4();
+    const [matrix, tint] = [new THREE.Matrix4(), new THREE.Color()];
     let count = 0;
     for (const cell of cells) {
       if (Math.abs(cell.x + 500 - cx) > size / 2 + 520 || Math.abs(cell.z + 500 - cz) > size / 2 + 520) continue;
-      for (let i = 0; i < cell.lamps.length && count < this.spots.instanceMatrix.count; i += 3) {
-        const angle = (cell.lamps[i + 2] * Math.PI) / 180;
-        // The light falls a little further out over the road than the lamp itself hangs.
-        this.spots.setMatrixAt(count++, matrix.makeTranslation(cell.x + cell.lamps[i] / 10 + Math.cos(angle) * 3, 0, cell.z + cell.lamps[i + 1] / 10 + Math.sin(angle) * 3));
+      const { spots } = cell;
+      for (let i = 0; i < spots.length && count < this.spots.instanceMatrix.count; i += 3) {
+        const kind = spots[i + 2];
+        const [reach] = LAMPS[kind];
+        if (Math.abs(spots[i] - cx) > size / 2 + reach || Math.abs(spots[i + 1] - cz) > size / 2 + reach) continue;
+        const state = kind < 3 ? health(spots[i], spots[i + 1]) : 'well';
+        if (state === 'dead' || (state === 'sick' && !on)) continue;
+        this.spots.setMatrixAt(count, matrix.makeScale(reach, 1, reach).setPosition(spots[i], 0, spots[i + 1]));
+        this.spots.setColorAt(count++, tint.copy(TINTS[kind]).multiplyScalar(kind === SHOP ? shops * 0.8 : 1));
       }
     }
+    this.spots.instanceColor!.needsUpdate = true;
     this.spots.count = count;
     this.spots.instanceMatrix.needsUpdate = true;
     Object.assign(this.camera, { left: -size / 2, right: size / 2, top: size / 2, bottom: -size / 2 });

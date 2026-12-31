@@ -95,8 +95,34 @@ export function facade(glass: boolean) {
       // Homes are warm, now and then with a cold lamp or a television; offices are nearly white.
       const cold = value(x, y, 2) > (glass ? 0.25 : 0.86);
       c.fillStyle = cold ? `hsl(${200 + value(x, y, 3) * 20} ${glass ? 22 : 45}% ${62 + value(x, y, 4) * 22}%)` : `hsl(${30 + value(x, y, 3) * 16} ${glass ? 45 : 82}% ${42 + value(x, y, 4) * 28}%)`;
-      if (loggia(x)) c.fillRect(px - 24, py - 12, width + 49, 45);
-      else c.fillRect(px, py, width, height);
+      const [l, t, w, h] = loggia(x) ? [px - 24, py - 12, width + 49, 45] : [px, py, width, height];
+      c.fillRect(l, t, w, h);
+      // Brighter under the ceiling, darker at the floor: there is a room behind the glass.
+      const room = c.createLinearGradient(0, t, 0, t + h);
+      room.addColorStop(0, '#ffffff30');
+      room.addColorStop(0.35, '#00000000');
+      room.addColorStop(1, '#000000a0');
+      c.fillStyle = room;
+      c.fillRect(l, t, w, h);
+      if (glass) {
+        c.fillStyle = '#ffffff70'; // rows of office lamps
+        for (let i = 0; i < 3; i++) c.fillRect(l + 8, t + 8 + i * 9, w - 16, 2);
+        return;
+      }
+      const style = value(x, y, 13);
+      if (style > 0.3) {
+        c.fillStyle = style > 0.8 ? '#000000a8' : '#0000004d'; // curtains, now and then drawn
+        const wide = w * (style > 0.8 ? 0.42 : 0.2);
+        c.fillRect(l, t, wide, h);
+        c.fillRect(l + w - wide, t, wide, h);
+      }
+      if (style < 0.55) {
+        c.fillStyle = '#fff6dc'; // the lamp itself, with its wire
+        c.fillRect(l + w / 2 - 0.5, t, 1, h * 0.2);
+        c.beginPath();
+        c.ellipse(l + w / 2, t + h * 0.26, w * 0.13, h * 0.08, 0, 0, 7);
+        c.fill();
+      }
     });
   });
   const relief = normals(c => {
@@ -641,6 +667,17 @@ const board = (text: string, css: string) =>
 export const serviceBoards = () => ({ hospital: board('SHIFOXONA/Больница', '#c8202a'), police: board('MILITSIYA/Милиция', '#123f8f'), fire: board('101/Пожарная часть', '#c8202a') });
 
 /** Soft round spot for street lamps. */
+/** Fades from opaque at the top to nothing at the bottom. */
+export const fade = () =>
+  canvas(c => {
+    const g = c.createLinearGradient(0, 0, 0, 64);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.4, '#6a6a6a');
+    g.addColorStop(1, '#000000');
+    c.fillStyle = g;
+    c.fillRect(0, 0, 64, 64);
+  }, 64);
+
 export const spot = () =>
   canvas(c => {
     const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);

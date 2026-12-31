@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Weather } from '../weather.ts';
-import { air, awake, HAZE, LampLight, relate, skyAt } from './air.ts';
+import { air, awake, HAZE, health, LAMPS, LampLight, relate, skyAt } from './air.ts';
 import { Actors } from './actors.ts';
 import { loadModel, loadModels, type Model, photo, type Stand, standIn } from './assets.ts';
 import { carOf, colourOf } from './cars.ts';
 import { worn } from './asphalt.ts';
-import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, fenceGeometry, frontOf, goreGeometry, holeGeometry, kerbGeometry, markingGeometry, middleGeometry, panelGeometry, pavementGeometry, PAVEMENT, pitGeometry, railGeometry, ribbonGeometry, roadGeometry, signGeometry, spanGeometry, stainGeometry, stopGeometry, trackGeometry, worksGeometry, YEAR_ZERO } from './geometry.ts';
+import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, fenceGeometry, footGeometry, frontLights, frontOf, goreGeometry, holeGeometry, kerbGeometry, markingGeometry, middleGeometry, panelGeometry, pavementGeometry, PAVEMENT, pitGeometry, railGeometry, ribbonGeometry, roadGeometry, signGeometry, spanGeometry, stainGeometry, stopGeometry, trackGeometry, worksGeometry, YEAR_ZERO } from './geometry.ts';
 import { arena, card, clearThings, type Landmark, LANDMARKS, openTrees, plain } from './landmarks/index.ts';
 import * as models from './models.ts';
 import { pitch } from './pitch.ts';
@@ -21,7 +21,7 @@ import { makePath } from './net.ts';
 import { type Deck, footing } from './traffic.ts';
 import { moonVector, sunVector } from './sun.ts';
 import * as textures from './textures.ts';
-import { type Building, CELL, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Site, type SiteCard, type Transport } from './types.ts';
+import { type Building, CELL, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Road, type Site, type SiteCard, type Transport } from './types.ts';
 import { freeSpot, type Obstacles, obstacles, openHeading } from './walk.ts';
 
 export interface Spot { x: number; y: number; z: number }
@@ -48,7 +48,7 @@ export interface SceneEvents {
   onError(): void;
 }
 /** Vertex shader values shared by every wall in the city. */
-const shared = { upTo: { value: 254 }, history: { value: 0 }, snow: { value: 0 }, /** Lit share of windows, and of shops. */ lit: { value: 0 }, shops: { value: 0 } };
+const shared = { upTo: { value: 254 }, history: { value: 0 }, snow: { value: 0 }, /** Lit share of windows, brightness of shops, and of whatever burns all night. */ lit: { value: 0 }, shops: { value: 0 }, dusk: { value: 0 }, now: { value: 0 } };
 
 const css = (value: string) => new THREE.Color(value);
 const lerp = THREE.MathUtils.lerp;
@@ -170,21 +170,25 @@ function waterMaterial(time: { value: number }) {
 /** `windows`: the share of them that is lit. Hides buildings of later years, paints the newest in history mode, and lets snow lie on roofs. */
 function withYears<T extends THREE.Material>(material: T, windows?: { value: number }): T {
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, shared, windows && { lit: windows });
+    Object.assign(shader.uniforms, shared, windows && { lit: windows, homes: { value: windows === shared.lit ? 1 : 0 } });
     if (windows) {
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float lit;\nfloat luck(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }')
+        .replace('#include <common>', '#include <common>\nuniform float lit, homes, now;\nfloat luck(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }')
         // The picture has all windows lit; the hour decides who is awake, always the same people first. Two or three windows
         // are one flat, some of its rooms are dark, and one end of a house may be livelier than the other.
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           vec2 pane = floor(vEmissiveMapUv * 8.0), flat_ = vec2(floor((pane.x + mod(pane.y, 2.0)) / 2.5), pane.y);
-          totalEmissiveRadiance *= step(luck(flat_ + 17.0), lit * (0.55 + 0.9 * luck(floor(vEmissiveMapUv.xx) + 3.0))) * step(luck(pane), 0.72);`);
+          totalEmissiveRadiance *= step(luck(flat_ + 17.0), lit * (0.55 + 0.9 * luck(floor(vEmissiveMapUv.xx) + 3.0))) * step(luck(pane), 0.72) * (0.6 + 0.6 * luck(pane + 31.0));
+          // Staircases burn all night, one over the other.
+          if (homes > 0.5 && mod(pane.x, 7.0) == 3.0 && pane.y > 0.0) totalEmissiveRadiance = emissive * vec3(0.62, 0.55, 0.36) * dot(emissiveColor.rgb, vec3(0.5)) * step(0.12, luck(pane.xx));
+          // Somebody watches television.
+          if (homes > 0.5 && luck(pane + 9.0) < 0.07) totalEmissiveRadiance *= vec3(0.45, 0.7, 1.25) * (0.55 + 0.6 * luck(vec2(floor(now * 3.0 + luck(pane) * 9.0), pane.x)));`);
     }
     if (material.name === 'trim') {
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vShop;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvShop = uv.x;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float shops; varying float vShop;')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += shops * (vShop > 0.75 ? vec3(0.95, 0.78, 0.5) * 0.7 : vShop > 0.25 ? vColor.rgb * 1.6 : vec3(0.0));');
+        .replace('#include <common>', '#include <common>\nuniform float shops, dusk; varying float vShop;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += shops * (vShop > 0.75 ? vec3(0.95, 0.78, 0.5) * 0.7 : vShop > 0.4 ? vColor.rgb * 1.6 : vec3(0.0)) + (vShop > 0.2 && vShop < 0.4 ? vec3(2.2, 1.7, 1.0) * dusk : vec3(0.0));');
     }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float year;\nuniform float upTo, history, snow;')
@@ -271,8 +275,10 @@ export class CityScene {
   private pins: THREE.InstancedMesh | null = null;
   private series: Partial<Record<Stand['model'], Model>> = {};
   private dark = false;
-  private lampCells = new Map<string, { lamps: number[]; x: number; z: number }>();
+  private lampCells = new Map<string, { spots: number[]; x: number; z: number }>();
   private lampVersion = 0;
+  /** Main roads by square. */
+  private mains = new Map<string, Road[]>();
   private lampLight: LampLight;
   /** Offices keep other hours than homes. */
   private offices = { value: 0 };
@@ -360,14 +366,16 @@ export class CityScene {
   private leaves = leafMaterial(this.time, this.breeze);
   private trim = withYears(new THREE.MeshStandardMaterial({ name: 'trim', vertexColors: true, roughness: 0.8 }));
   private metal = models.actorMaterial().material;
-  private bulb = new THREE.MeshBasicMaterial({ color: '#ffe2b0', toneMapped: false });
+  private bulb = new THREE.MeshBasicMaterial({ toneMapped: false });
+  /** Dark ground along the walls. */
+  private foot = withYears(new THREE.MeshBasicMaterial({ name: 'foot', color: '#000', vertexColors: true, alphaMap: textures.fade(), transparent: true, opacity: 0.5, depthWrite: false }));
   private shapes = {
     tree: treeGeometry(false),
     farTree: treeGeometry(true),
     parked: models.parkedCar(),
     parkedNear: models.car(),
-    lamp: models.lamp(),
-    bulb: new THREE.BoxGeometry(0.66, 0.06, 0.26).translate(1.9, 7.88, 0),
+    lamps: [models.lamp(), models.yardLamp(), models.lantern()],
+    bulbs: [new THREE.BoxGeometry(0.66, 0.06, 0.26).translate(1.9, 7.88, 0), new THREE.SphereGeometry(0.15, 8, 6).translate(0.95, 5.9, 0), new THREE.SphereGeometry(0.24, 10, 8).translate(0, 3.68, 0)],
   };
 
   constructor(container: HTMLElement, events: SceneEvents) {
@@ -555,6 +563,7 @@ export class CityScene {
       const { x, z } = this.controls.target;
       const away = ([key]: [string, Cell]) => { const [a, b] = cellOrigin(key); return Math.hypot(a + 500 - x, b + 500 - z); };
       let until = performance.now() + 30;
+      for (const [key, cell] of Object.entries(await whole)) this.mains.set(key, cell.roads.filter(r => r.c < 2));
       for (const [key, cell] of Object.entries(await whole).sort((a, b) => away(a) - away(b))) {
         this.scene.add(this.build(key, cell));
         this.actors.addRoads(key, cell);
@@ -713,9 +722,7 @@ export class CityScene {
     const trees = openTrees(key, cell);
     if (trees.length) group.add((group.userData.trees = this.plant(trees)));
     if (cell.lamps.length) {
-      group.add(...this.lamps(cell.lamps));
-      this.lampCells.set(key, { lamps: cell.lamps, x, z });
-      this.lampVersion++;
+      group.userData.unlit = cell; // their kind depends on the main roads, which may come later
     }
     group.userData.key = key;
     const solid = obstacles(x, z, cell.buildings);
@@ -808,16 +815,54 @@ export class CityScene {
     return mesh;
   }
 
-  private lamps(lamps: number[]) {
-    const matrix = new THREE.Matrix4();
-    const make = (geometry: THREE.BufferGeometry, material: THREE.Material) => {
-      const mesh = new THREE.InstancedMesh(geometry, material, lamps.length / 3);
-      for (let i = 0; i < mesh.count; i++) mesh.setMatrixAt(i, matrix.makeRotationY((-lamps[i * 3 + 2] * Math.PI) / 180).setPosition(lamps[i * 3] / 10, 0, lamps[i * 3 + 1] / 10));
-      return mesh;
-    };
-    const post = make(this.shapes.lamp, this.metal);
-    post.castShadow = true;
-    return [post, make(this.shapes.bulb, this.bulb)];
+  /** Avenues have tall white lamps, side streets old yellow ones, and paths far from any road have lanterns. */
+  private lamps(key: string, { lamps, roads }: Cell) {
+    const [ox, oz] = cellOrigin(key);
+    const near = (list: Road[], x: number, z: number, wanted: (c: number) => boolean) => list.some(({ p, w, c }) => {
+      if (!wanted(c)) return false;
+      const reach = w / 2 + 60;
+      for (let i = 2; i < p.length; i += 2) {
+        if (x < Math.min(p[i - 2], p[i]) - reach || x > Math.max(p[i - 2], p[i]) + reach || z < Math.min(p[i - 1], p[i + 1]) - reach || z > Math.max(p[i - 1], p[i + 1]) + reach) continue;
+        const [dx, dz] = [p[i] - p[i - 2], p[i + 1] - p[i - 1]];
+        const t = THREE.MathUtils.clamp(((x - p[i - 2]) * dx + (z - p[i - 1]) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+        if (Math.hypot(x - p[i - 2] - dx * t, z - p[i - 1] - dz * t) < reach) return true;
+      }
+      return false;
+    });
+    // Roads of the overview belong to the square they begin in.
+    const mains = [...this.mains].flatMap(([k, list]) => {
+      const [x, z] = cellOrigin(k);
+      return Math.abs(x - ox) > 1000 || Math.abs(z - oz) > 1000 ? [] : list.map(r => ({ ...r, p: r.p.map((v, i) => v + (i % 2 ? z - oz : x - ox) * 10) }));
+    });
+    const places: THREE.Matrix4[][] = [[], [], []];
+    const well: boolean[][] = [[], [], []];
+    const spots: number[] = [];
+    for (let i = 0; i < lamps.length; i += 3) {
+      const [x, z, angle] = [lamps[i], lamps[i + 1], (lamps[i + 2] * Math.PI) / 180];
+      const kind = near(mains, x, z, c => c < 2) ? 0 : near(roads, x, z, c => c < 2) ? 1 : near(roads, x, z, c => c === 3) ? 2 : 0;
+      // The light falls a little further out over the road than the lamp itself hangs.
+      const out = [3, 1.5, 0][kind];
+      const spot = [ox + x / 10 + Math.cos(angle) * out, oz + z / 10 + Math.sin(angle) * out];
+      spots.push(...spot, kind);
+      well[kind].push(health(spot[0], spot[1]) !== 'dead');
+      places[kind].push(new THREE.Matrix4().makeRotationY(-angle).setPosition(x / 10, 0, z / 10));
+    }
+    this.lampCells.set(key, { spots, x: ox, z: oz });
+    this.lampVersion++;
+    const group = new THREE.Group();
+    places.forEach((list, kind) => {
+      if (!list.length) return;
+      const post = new THREE.InstancedMesh(this.shapes.lamps[kind], this.metal, list.length);
+      const bulb = new THREE.InstancedMesh(this.shapes.bulbs[kind], this.bulb, list.length);
+      list.forEach((m, i) => {
+        post.setMatrixAt(i, m);
+        bulb.setMatrixAt(i, m);
+        bulb.setColorAt(i, css(LAMPS[kind][1]).multiplyScalar(well[kind][i] ? 1.15 : 0.03));
+      });
+      post.castShadow = true;
+      group.add(post, bulb);
+    });
+    return group;
   }
 
   /** Loads the blocks around the point of interest and drops the ones left behind. */
@@ -846,7 +891,7 @@ export class CityScene {
         own?.dispose();
       }
       this.cells.delete(key);
-      if (this.lampCells.delete(key)) this.lampVersion++;
+      for (const name of [key, `${key} doors`]) if (this.lampCells.delete(name)) this.lampVersion++;
       this.redraw();
     }
     this.refine(distance);
@@ -966,6 +1011,12 @@ export class CityScene {
     for (const [key, group] of this.cells) {
       const trees = group?.userData.trees as THREE.InstancedMesh | undefined;
       const parked = group?.userData.parked as THREE.InstancedMesh | undefined;
+      if (group?.userData.unlit && this.mains.size && distance(key) < 3000) {
+        group.add((group.userData.lamps = this.lamps(key, group.userData.unlit)));
+        group.userData.unlit = undefined;
+        this.redraw();
+      }
+      if (group?.userData.lamps) (group.userData.lamps as THREE.Group).visible = distance(key) < (this.night > 0.3 ? 3000 : 1600);
       if (parked) {
         parked.visible = this.camera.position.y < 900 && distance(key) < 2400;
         // The full model only where one can stand next to it.
@@ -987,6 +1038,12 @@ export class CityScene {
         mesh.castShadow = mesh.receiveShadow = true;
         mesh.customDepthMaterial = this.wallDepth;
         group.add((wall.userData.trim = mesh));
+        const foot = new THREE.Mesh(footGeometry(wall.userData.list as Building[]), this.foot);
+        foot.renderOrder = 1;
+        group.add((wall.userData.foot = foot));
+        const [ox, oz] = [group.position.x, group.position.z];
+        this.lampCells.set(`${group.userData.key} doors`, { x: ox, z: oz, spots: frontLights(wall.userData.list as Building[]).map((v, i) => (i % 3 === 0 ? v + ox : i % 3 === 1 ? v + oz : v + 3)) });
+        this.lampVersion++;
         for (const b of wall.userData.list as Building[]) {
           if (!b.u || !b.n || b.h < 66) continue;
           const { x, z, angle, length, height } = frontOf(b);
@@ -998,7 +1055,9 @@ export class CityScene {
         }
         this.redraw();
       } else if (!wanted && trim) {
-        group.remove(trim);
+        group.remove(trim, wall.userData.foot);
+        (wall.userData.foot as THREE.Mesh).geometry.dispose();
+        if (this.lampCells.delete(`${group.userData.key} doors`)) this.lampVersion++;
         trim.geometry.dispose();
         for (const board of trim.children as THREE.Mesh[]) {
           board.geometry.dispose();
@@ -1077,6 +1136,7 @@ export class CityScene {
     this.stream(now);
     this.erect();
     this.time.value = now / 1000;
+    shared.now.value = (now / 1000) % 1000;
 
     const distance = this.mode === 'fly' ? this.camera.position.distanceTo(target) : 90;
     const clock = this.hour * 3600 + (now - this.clockAt) / 1000;
@@ -1117,7 +1177,7 @@ export class CityScene {
     this.shade(distance);
     // Lamps stand only in the blocks that are loaded: from high up the avenues shine by themselves.
     this.avenue.emissiveIntensity = this.night * 0.035 * THREE.MathUtils.smoothstep(distance, 1200, 4000);
-    if (this.night > 0.1) this.lampLight.update(this.renderer, target.x, target.z, distance, this.lampVersion, this.lampCells.values());
+    if (this.bulb.visible) this.lampLight.update(this.renderer, target.x, target.z, distance, now, this.lampVersion, shared.shops.value, this.lampCells.values());
     this.renderer.render(this.scene, this.camera);
     this.actors.shades(true);
   }
@@ -1394,14 +1454,16 @@ export class CityScene {
     const [homes, offices, shops] = awake(this.hour);
     shared.lit.value = homes;
     this.offices.value = offices;
-    // Lights come on with the dusk, not all in one moment.
-    this.walls.emissiveIntensity = THREE.MathUtils.smoothstep(night, 0.05, 0.6) * 1.1;
-    this.glass.emissiveIntensity = THREE.MathUtils.smoothstep(night, 0.05, 0.6) * 0.95;
-    shared.shops.value = shops * THREE.MathUtils.smoothstep(night, 0.05, 0.6);
-    air.airLamps.value.w = THREE.MathUtils.smoothstep(night, 0.2, 0.75) * 2.1;
-    this.bulb.visible = night > 0.3;
+    // The first windows light up while the sun is still low over the roofs, the street lamps when it has set.
+    const evening = 1 - THREE.MathUtils.smoothstep(height, -0.08, 0.14);
+    this.walls.emissiveIntensity = evening * 1.6;
+    this.glass.emissiveIntensity = evening * 1.3;
+    shared.shops.value = shops * evening;
+    shared.dusk.value = THREE.MathUtils.smoothstep(evening, 0.3, 0.9);
+    air.airLamps.value.w = THREE.MathUtils.smoothstep(evening, 0.45, 1) * 2.1;
+    this.bulb.visible = evening > 0.45;
     this.dark = night > 0.6;
-    this.actors.setNight(night, shops);
+    this.actors.setNight(Math.max(night, THREE.MathUtils.smoothstep(evening, 0.3, 0.9) * 0.6), shops, Math.max(smog, Math.min(1, (rain + snow) / 2)));
 
     // Seasons: April to September green, October and November yellow, then bare branches.
     const month = Number(this.date.slice(5, 7));

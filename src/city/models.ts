@@ -88,7 +88,13 @@ export const parkedCar = () =>
 
 /** Lamps of a car or bus, drawn unlit at night. */
 export const headlights = (front: number, side: number, y: number) =>
-  mergeGeometries([side, -side].flatMap(z => [part(box(0.08, 0.2, 0.42, front, y, z), '#fff3cf'), part(box(0.08, 0.16, 0.42, -front, y, z), '#ff2414')]));
+  mergeGeometries([side, -side].flatMap(z => [part(box(0.08, 0.2, 0.42, front, y, z), '#fff3cf'), part(box(0.08, 0.16, 0.42, -front, y, z), '#a81710')]));
+/** Brake lights, over the tail lamps; there is a third one behind the rear window. */
+export const brakes = (front: number, side: number, y: number) =>
+  mergeGeometries([side, -side].map(z => part(box(0.1, 0.13, 0.36, -front, y, z), '#ff2a18')).concat(part(box(0.06, 0.05, 0.5, -front * 0.72, y + 0.5), '#ff2a18')));
+/** What the headlights make visible in the air before them: open cones, v along them for a picture that fades. */
+export const cones = (front: number, side: number, y: number) =>
+  mergeGeometries([side, -side].map(z => new THREE.CylinderGeometry(0.1, 0.75, 9, 16, 1, true).translate(0, -4.5, 0).rotateZ(Math.PI / 2 - 0.01).translate(front, y, z)));
 
 export const bus = () =>
   mergeGeometries([
@@ -328,6 +334,10 @@ export const plane = () => {
 export const spark = () => new THREE.OctahedronGeometry(0.28).scale(1, 1.6, 1);
 
 /** The arm reaches over the road, towards +x. */
+/** In yards and side streets: lower, older. */
+export const yardLamp = () => mergeGeometries([part(new THREE.CylinderGeometry(0.06, 0.1, 6, 6).translate(0, 3, 0), '#7d7a70'), part(box(0.9, 0.06, 0.06, 0.45, 6), '#7d7a70'), part(new THREE.ConeGeometry(0.28, 0.24, 8, 1, true).translate(0.95, 5.98, 0), '#5c5a52')]);
+/** On the paths of parks: a lantern on a cast post. */
+export const lantern = () => mergeGeometries([part(new THREE.CylinderGeometry(0.05, 0.08, 3.4, 8).translate(0, 1.7, 0), '#20282a'), part(new THREE.CylinderGeometry(0.16, 0.2, 0.4, 8).translate(0, 0.2, 0), '#20282a'), part(new THREE.ConeGeometry(0.26, 0.16, 8).translate(0, 4.02, 0), '#20282a')]);
 export const lamp = () =>
   mergeGeometries([
     part(new THREE.CylinderGeometry(0.06, 0.11, 8, 6).translate(0, 4, 0), '#6c7275'),

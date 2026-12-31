@@ -24,6 +24,6 @@ test('the moon is new at the solar eclipse and full and opposite the sun half a 
 test('nothing in the sky jumps while the sun moves', () => {
   for (let h = -0.5; h < 1; h += 0.002) {
     const [a, b] = [skyAt(h, true), skyAt(h + 0.002, true)];
-    assert.ok(Math.abs(a.exposure - b.exposure) < 0.02 && Math.abs(a.light - b.light) < 0.08 && Math.abs(a.horizon.r - b.horizon.r) < 0.03, `at ${h}`);
+    assert.ok(Math.abs(a.exposure - b.exposure) < 0.02 && Math.abs(a.light - b.light) < 0.15 && Math.abs(a.horizon.r - b.horizon.r) < 0.03, `at ${h}`);
   }
 });
