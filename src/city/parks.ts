@@ -102,7 +102,7 @@ class Copies {
 export class Parks {
   readonly group = new THREE.Group();
   readonly data: ParksData;
-  private copies: { kind: Kind; copies: Copies }[] = [];
+  private copies: { when: Kind['when']; copies: Copies }[] = [];
   private plots: Plot[] = [];
   private at = { x: Infinity, z: Infinity, distance: 0, bathing: false };
   private month = 7;
@@ -125,7 +125,7 @@ export class Parks {
       const kind = KINDS[prop];
       for (const p of kind.parts) {
         const copies = new Copies(kind, p, list);
-        this.copies.push({ kind, copies });
+        this.copies.push({ when: p.when ?? kind.when, copies });
         this.group.add(copies.group);
       }
     }
@@ -176,7 +176,7 @@ export class Parks {
     const step = Math.max(15, view.distance * 0.08);
     if (Math.hypot(view.x - at.x, view.z - at.z) > step || Math.abs(view.distance - at.distance) > step || at.bathing !== open) {
       Object.assign(at, { x: view.x, z: view.z, distance: view.distance, bathing: open });
-      for (const { kind, copies } of this.copies) copies.choose(view, kind.when === 'summer' ? summer : kind.when === 'bathing' ? open : true);
+      for (const { when, copies } of this.copies) copies.choose(view, when === 'summer' ? summer : when === 'bathing' ? open : true);
       for (const plot of this.plots) {
         const near = Math.hypot(plot.x - view.x, plot.z - view.z) < plot.far && view.distance < plot.far * 1.5;
         if (near && !plot.built) this.group.add((plot.built = plot.make()));

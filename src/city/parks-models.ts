@@ -13,6 +13,7 @@ export interface Part {
   pose?: Pose;
   /** Moves all the time. */
   moves?: true;
+  when?: Kind['when'];
   /** Metres from which it is worth drawing; the reach of the kind when missing. */
   far?: number;
 }
@@ -215,6 +216,8 @@ const maze = own(38, () =>
 const bed = own(3, () => [
   part(new THREE.TorusGeometry(1.42, 0.09, 5, 28).rotateX(Math.PI / 2).translate(0, 0.08, 0), '#c9c3b6'),
   part(tube(1.4, 0.12, 0, 0, 0, 1.35, 24), '#4b3a2a'),
+]);
+const flowers = own(3, () => [
   ...[[1.18, 30], [0.9, 23], [0.6, 15], [0.28, 7]].flatMap(([r, n], ring) =>
     around(n, (a, i) => {
       const at: [number, number, number] = [Math.cos(a + ring) * r, 0, Math.sin(a + ring) * r];
@@ -304,7 +307,7 @@ export const KINDS: Record<Exclude<Prop, 'person'>, Kind> = {
   booth: one('ticketbooth', 300, { lamps: true }),
   popcorn: one('popcorn', 220, { lamps: true }),
   cafe: one('cafetable', 250),
-  bed: { far: 260, parts: [{ make: bed }], tints: ['#d8352f', '#f0a81f', '#e86aa0', '#7a4aa8', '#f4e04a', '#e0532f'] },
+  bed: { far: 260, parts: [{ make: bed }, { make: flowers, when: 'summer' }], tints: ['#d8352f', '#f0a81f', '#e86aa0', '#7a4aa8', '#f4e04a', '#e0532f'] },
   gate: { far: 900, parts: [{ make: gate }] },
   stage: { far: 600, parts: [{ make: stage }] },
   maze: { far: 900, parts: [{ make: maze }] },
