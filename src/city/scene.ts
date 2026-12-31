@@ -5,7 +5,7 @@ import type { Weather } from '../weather.ts';
 import { air, awake, HAZE, health, LAMPS, LampLight, relate, skyAt, TRADING } from './air.ts';
 import { Actors } from './actors.ts';
 import { loadModel, loadModels, type Model, photo, type Stand, standIn } from './assets.ts';
-import { carOf, colourOf } from './cars.ts';
+import { carOf, colourOf, driveIn } from './cars.ts';
 import { worn } from './asphalt.ts';
 import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, fenceGeometry, footGeometry, frontLights, frontOf, goreGeometry, holeGeometry, kerbGeometry, markingGeometry, middleGeometry, panelGeometry, pavementGeometry, PAVEMENT, pitGeometry, railGeometry, ribbonGeometry, roadGeometry, signGeometry, spanGeometry, stainGeometry, stopGeometry, trackGeometry, worksGeometry, YEAR_ZERO } from './geometry.ts';
 import { arena, card, clearThings, footprint, type Landmark, LANDMARKS, openTrees, plain } from './landmarks/index.ts';
@@ -770,17 +770,10 @@ export class CityScene {
     }
     if (cell.parked.length) {
       const cars = new THREE.InstancedMesh(this.shapes.parked, this.metal, cell.parked.length / 3);
-      const matrix = new THREE.Matrix4();
-      for (let i = 0; i < cars.count; i++) {
-        const [px, pz, degrees] = cell.parked.slice(i * 3, i * 3 + 3);
-        const car = carOf(px + pz, this.light);
-        const [length, height, width] = car.size;
-        cars.setMatrixAt(i, matrix.makeRotationY((-degrees * Math.PI) / 180).scale(new THREE.Vector3(length / 4.4, height / 1.44, width / 1.74)).setPosition(px / 10, 0, pz / 10));
-        cars.setColorAt(i, css(colourOf(car, px + pz)));
-      }
       cars.castShadow = cars.receiveShadow = true;
       group.add((group.userData.parked = cars));
       cars.userData = { places: cell.parked, away: new Map<number, THREE.Matrix4>() };
+      this.park(cars);
     }
     const trees = openTrees(key, cell);
     if (trees.length) group.add((group.userData.trees = this.plant(trees)));
@@ -795,6 +788,22 @@ export class CityScene {
     for (const road of cell.roads) if (road.y) this.bridges.push({ key, id: group.id, path: makePath(road.p, [x, z], road.w / 10, false, false, road.y), cover: road.cover });
     this.walls3x3.set(key, [...(this.walls3x3.get(key) ?? []), solid]);
     return group;
+  }
+
+  /** Gives the simple cars in the yards the size and colour of the real ones that take their place close by. */
+  private park(cars: THREE.InstancedMesh) {
+    const { places, away } = cars.userData as { places: number[]; away: Map<number, THREE.Matrix4> };
+    const [matrix, size] = [new THREE.Matrix4(), new THREE.Vector3()];
+    for (let i = 0; i < cars.count; i++) {
+      const [x, z, degrees] = [places[i * 3], places[i * 3 + 1], places[i * 3 + 2]];
+      const car = carOf(x + z, this.light);
+      const [length, height, width] = car.size;
+      matrix.makeRotationY((-degrees * Math.PI) / 180).scale(size.set(length / 4.4, height / 1.44, width / 1.74)).setPosition(x / 10, 0, z / 10);
+      if (away.has(i)) away.set(i, matrix.clone());
+      else cars.setMatrixAt(i, matrix);
+      cars.setColorAt(i, css(colourOf(car, x + z)));
+    }
+    cars.instanceMatrix.needsUpdate = cars.instanceColor!.needsUpdate = true;
   }
 
   /** Everything painted on level roads, and the asphalt in their corners. */
@@ -1650,6 +1659,8 @@ export class CityScene {
   showYear(year: number | null) {
     shared.upTo.value = year === null ? 254 : year <= 1985 ? 0 : year - YEAR_ZERO;
     shared.history.value = year === null ? 0 : 1;
+    driveIn(year);
+    for (const group of this.cells.values()) if (group?.userData.parked) this.park(group.userData.parked);
     this.select(null);
     this.redraw();
   }
