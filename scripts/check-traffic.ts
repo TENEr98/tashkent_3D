@@ -1,9 +1,11 @@
 // Three minutes of the streets without a picture: jams, collisions, red lights run, people stuck. Usage: node scripts/check-traffic.ts [minutes] [part of the name of a place]
 import { readFileSync } from 'node:fs';
-import { sizeFor } from '../src/city/cars.ts';
+import { isLorry, sizeFor } from '../src/city/cars.ts';
 import { along, makePath, Network } from '../src/city/net.ts';
 import { type Agent, type Body, Crowd, Neighbours, Signals } from '../src/city/traffic.ts';
+import { Places, placesOf, type Trip } from '../src/city/trips.ts';
 import { type Cell, cellOrigin, type Transport } from '../src/city/types.ts';
+import { blocked, type Obstacles, obstacles } from '../src/city/walk.ts';
 
 /** Kinds of places, not favourite views: a big junction, the centre, the old town, a sleeping district, an interchange. */
 const PLACES: [name: string, x: number, z: number][] = [['проспект', 104, -611], ['центр', 4, 25], ['старый город', -3613, -1646], ['спальный район', -7200, 3500], ['развязка', -1500, 4700]];
@@ -38,15 +40,27 @@ function overlap(a: Agent, b: Agent) {
 
 const seconds = Number(process.argv[2] ?? 3) * 60;
 const only = process.argv[3];
+const HOUR = 8.5;
+// Where people go is told by the buildings of the whole city.
+const places = new Places();
+for (const [key, cell] of Object.entries(overview)) places.set(`o${key}`, placesOf(cell, cellOrigin(key)));
 for (const [name, x, z] of PLACES) {
   if (only && !name.includes(only)) continue;
   const roads = new Network();
   const walks = new Network();
+  const walls: Obstacles[] = [];
+  const parked: number[] = [];
   for (const [key, cell] of Object.entries(overview)) {
     const [ox, oz] = cellOrigin(key);
     if (Math.abs(ox + 500 - x) > 2000 || Math.abs(oz + 500 - z) > 2000) continue;
+    if (Math.abs(ox + 500 - x) < 1200 && Math.abs(oz + 500 - z) < 1200) {
+      const near = read<Cell>(key);
+      places.set(key, placesOf(near, [ox, oz]));
+      walls.push(obstacles(ox, oz, near.buildings));
+      for (let i = 0; i < near.parked.length; i += 3) parked.push(ox + near.parked[i], oz + near.parked[i + 1]);
+    }
     for (const source of [cell, ...(Math.abs(ox + 500 - x) < 1200 && Math.abs(oz + 500 - z) < 1200 ? [read<Cell>(key)] : [])]) {
-      for (const r of source.roads) if (r.c < 2) roads.add(makePath(r.p, [ox, oz], r.w / 10, !!r.o, false, r.y));
+      for (const r of source.roads) if (r.c < 2) roads.add(makePath(r.p, [ox, oz], r.w / 10, !!r.o, !!r.s, r.y));
       for (const r of source.roads) if (r.c === 3) walks.add(makePath(r.p, [ox, oz], r.w / 10, false, false, r.y));
     }
   }
@@ -56,6 +70,13 @@ for (const [name, x, z] of PLACES) {
   cars.agents.forEach((a, i) => Object.assign(a, sizeFor(i, cars.urgent(a))));
   const people = new Crowd(walks, 'foot', 220, random);
   cars.active = 330;
+  cars.aim = (a, at, starts) => places.trip(at, HOUR, random, { starts, lorry: isLorry(a.rank) });
+  cars.solid = (px, pz) => blocked(walls, px, pz) || parked.some((v, i) => i % 2 === 0 && Math.hypot(v - px, parked[i + 1] - pz) < 1.5);
+  /** The trip a car is on, where it began, and the crossings it has passed on it. */
+  const trips = new Map<Agent, { trip: Trip; from: Pick<Agent, 'path' | 'dir'> & { to: number; s: number }; done: number; passed: Map<string, number> }>();
+  const ratios: number[] = [];
+  let [aimed, arrived, waiting] = [0, 0, 0];
+  const circling = new Set<Agent>();
   const touching = new Map<string, number>();
   const still = new Map<Agent, number>();
   const looked = new Map<Agent, number[]>();
@@ -83,6 +104,28 @@ for (const [name, x, z] of PLACES) {
     }
     if (t > 5) for (const a of seen) if (!before.has(a) && inView(a)) jumps++;
     before.clear();
+    for (const a of seen) {
+      const on = trips.get(a);
+      const { route, s } = a.pilot;
+      if (a.trip && on?.trip !== a.trip) trips.set(a, { trip: a.trip, from: { path: route[0].path, dir: route[0].dir, to: route[0].to, s }, done: a.done, passed: new Map() });
+      else if (on && a.parked > 0 && on.done >= 0) {
+        arrived++;
+        // The shortest way to where it stands now, against the way it has driven.
+        const { path, dir, to, s: began } = on.from;
+        const goal = { x: a.x, z: a.z, path: route[0].path, dir: route[0].dir, s };
+        const direct = path === goal.path && dir === goal.dir && (s - began) * dir >= 0;
+        const length = direct ? Math.abs(s - began) : Math.abs(path!.at[to] - began) + (roads.route(path!, to, dir, goal)?.length ?? Infinity);
+        if (length > 50 && length < Infinity) ratios.push((a.done - on.done) / length);
+        on.done = -1;
+      }
+      if (on && !a.parked) {
+        const { path, to, dir } = route[0];
+        const k = `${path.p.slice(to * 2 - 2, to * 2 + 4).join()}_${path.length}_${dir}`;
+        const last = on.passed.get(k);
+        if (last !== undefined && a.done - last > 150) circling.add(a);
+        on.passed.set(k, a.done);
+      }
+    }
     if (t < 10 || Math.round(t / STEP) % 6) continue; // let it settle, then look five times a second
     samples++;
     total += seen.length;
@@ -95,8 +138,11 @@ for (const [name, x, z] of PLACES) {
     }
     for (const a of seen) grid.add(a);
     for (const a of seen) {
-      if (a.speed > 0.3) moving++;
-      const waits = a.speed < 0.3 ? (still.get(a) ?? 0) + STEP * 6 : 0;
+      if (a.trip) aimed++;
+      // Those who have arrived stand beside the road.
+      if (a.parked > 0) waiting++;
+      if (Math.abs(a.speed) > 0.3) moving++;
+      const waits = a.speed < 0.3 && a.parked <= 0 && a.back === undefined ? (still.get(a) ?? 0) + STEP * 6 : 0;
       still.set(a, waits);
       worst = Math.max(worst, waits);
       if (waits > 40) stuck.add(a);
@@ -114,5 +160,5 @@ for (const [name, x, z] of PLACES) {
     }
   }
   const on = cars.agents.filter(a => a.path).length;
-  console.log(`${name.padEnd(15)} машин ${on}, едут ${Math.round((100 * moving) / total)}%, столкновений ${crashes}, кадров с наездом на человека ${hurt}, на красный ${red}, стояли дольше 40 с ${stuck.size} (самое долгое ${Math.round(worst)} с), растворились в пробке ${vanished}, исчезли или возникли на виду ${jumps}; людей ${people.agents.filter(a => a.path).length}; ${(spent / (seconds / STEP)).toFixed(2)} мс на кадр, из них процессор ${(busy / (seconds / STEP)).toFixed(2)}`);
+  console.log(`${name.padEnd(15)} машин ${on}, едут ${Math.round((100 * moving) / total)}%, столкновений ${crashes}, кадров с наездом на человека ${hurt}, на красный ${red}, стояли дольше 40 с ${stuck.size} (самое долгое ${Math.round(worst)} с), растворились в пробке ${vanished}, исчезли или возникли на виду ${jumps}; с целью ${Math.round((100 * aimed) / total)}%, доехали ${arrived}, стоят у цели в среднем ${Math.round(waiting / samples)}, путь длиннее кратчайшего в ${(ratios.reduce((x, y) => x + y, 0) / ratios.length).toFixed(2)} раза, кружат ${circling.size}; людей ${people.agents.filter(a => a.path).length}; ${(spent / (seconds / STEP)).toFixed(2)} мс на кадр, из них процессор ${(busy / (seconds / STEP)).toFixed(2)}`);
 }

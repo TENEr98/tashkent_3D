@@ -1,3 +1,4 @@
+import { Queue } from './route.ts';
 import type { Points } from './types.ts';
 
 /** A line things move along, in city metres. */
@@ -67,6 +68,9 @@ function heading({ p, at }: Path, i: number, dir: 1 | -1, starts = false) {
 /** A way on from a point where paths meet: along `path` from its point i, turning by `angle` (right is positive). */
 export interface Way { path: Path; dir: 1 | -1; i: number; angle: number }
 
+/** A place to go to, and once the road to it is known, where on that road one stops. */
+export interface Goal { x: number; z: number; path?: Path; s: number; dir: 1 | -1 }
+
 interface Facts {
   /** Which of its points are ends or shared with other paths, and the next such point against and along the path. */
   meets: boolean[];
@@ -74,6 +78,8 @@ interface Facts {
   ways: Way[][];
   /** Roads that meet at a crossing, and how far from it before and behind they come into the way of those on this path. */
   joints: { s: number; legs: { path: Path; i: number; d: 1 | -1; reach: number[] }[] }[];
+  /** Number of its first way: every way of the network has one of its own. */
+  first: number;
   /** What survey() found out: ways that lead nowhere, and stretches where a car would stand in others' way. */
   dead: Set<number>;
   busy: number[];
@@ -127,6 +133,7 @@ export class Network {
     return list.length ? list : result;
   }
 
+  private numbers = 0;
   private facts = new Map<Path, Facts>();
   /** Worked out once for every path, and again when others join it. */
   private about(path: Path): Facts {
@@ -139,7 +146,8 @@ export class Network {
       do i += dir; while (!meets[i]);
       return i;
     }));
-    this.facts.set(path, (facts = { meets, ends, ways: [], joints: [], dead: new Set(), busy: [] }));
+    this.facts.set(path, (facts = { meets, ends, ways: [], joints: [], first: this.numbers, dead: new Set(), busy: [] }));
+    this.numbers += n * 2;
     const half = (p: Path) => (p.oneway ? p.width / 2 : Math.max(2.1, p.width / 2));
     meets.forEach((yes, i) => {
       const others = yes ? this.meeting(path, i) : [];
@@ -151,9 +159,10 @@ export class Network {
           const own = heading(path, i, side, true);
           const cos = own[0] * to[0] + own[1] * to[1];
           const sin = Math.abs(own[0] * to[1] - own[1] * to[0]);
-          // Roads that part at a small angle stay in each other's way for long.
+          // Where roads part at a small angle cars line up one after another as in a lane.
+          if (cos > 0.8) return 0;
           const swing = path.oneway ? 0 : 3 + 5 * Math.max(0, cos); // those who turn in cut across the other lane, the sharper the more
-          return swing + (cos > 0 ? Math.min(35, (half(o.path) + half(path) * cos) / Math.max(0.01, sin)) : half(o.path) * sin);
+          return swing + (cos > 0 ? (half(o.path) + half(path) * cos) / sin : half(o.path) * sin);
         });
         return { path: o.path, i: o.i, d, reach };
       }));
@@ -166,10 +175,14 @@ export class Network {
   private on(path: Path, i: number, dir: 1 | -1) {
     return (this.about(path).ways[this.code(i, dir)] ??= this.onward(path, i, dir));
   }
+  /** A number of its own for every way. */
+  id = ({ path, i, dir }: Pick<Way, 'path' | 'i' | 'dir'>) => this.about(path).first + this.code(i, dir);
   private code = (i: number, dir: 1 | -1) => i * 2 + (dir > 0 ? 1 : 0);
 
+  private known = { x: 0, z: 0, radius: Infinity };
   /** Looks at the roads around a place: which of them only lead to a dead end, and where a car would stand in others' way. */
   survey(x: number, z: number, radius: number) {
+    this.known = { x, z, radius };
     const inside = ({ p }: Path, i: number) => (p[i * 2] - x) ** 2 + (p[i * 2 + 1] - z) ** 2 < radius * radius;
     const near: Path[] = [];
     for (const path of this.paths) if (inside(path, 0) || inside(path, path.at.length - 1) || inside(path, path.at.length >> 1)) near.push(path);
@@ -240,6 +253,48 @@ export class Network {
     const live = all.filter(w => !this.dead(w));
     if (live.length) return live;
     return all.length || path.oneway ? all : [{ path, dir: -dir as 1 | -1, i, angle: Math.PI }];
+  }
+
+  /**
+   * The ways to take from point i of `path` to a goal. One further away than the roads looked at is only approached: the ways end where those roads do.
+   * `avoid` names ways not to take, `ease` tells how much longer a metre of a road feels, not less than 0.9; without it and the dislike of turns the way is the shortest.
+   */
+  route(path: Path, i: number, dir: 1 | -1, goal: Goal, ease?: (path: Path) => number, avoid?: (id: number) => boolean) {
+    const { x, z, radius } = this.known;
+    const list: { way: Way; end: number; before: number; length: number }[] = [];
+    const best = new Map<number, number>();
+    const queue = new Queue();
+    const go = (way: Way, before: number, cost: number) => {
+      const id = this.id(way);
+      if (avoid?.(id)) return;
+      const end = this.until(way.path, way.i, way.dir);
+      const [from, to] = [way.path.at[way.i], way.path.at[end]];
+      const here = way.path === goal.path && way.dir === goal.dir && (goal.s - from) * way.dir >= 0 && (to - goal.s) * way.dir >= 0;
+      const metres = here ? Math.abs(goal.s - from) : Math.abs(to - from);
+      const turn = ease ? Math.abs(way.angle) * (way.angle < 0 ? 14 : 8) : 0;
+      const total = cost + metres * (ease?.(way.path) ?? 1) + turn;
+      if (!here && total >= (best.get(id) ?? Infinity)) return;
+      if (!here) best.set(id, total);
+      const [ex, ez] = [way.path.p[end * 2], way.path.p[end * 2 + 1]];
+      const out = Math.hypot(ex - x, ez - z) > radius;
+      const n = list.push({ way, end: here ? -1 : out ? -2 : end, before, length: (list[before]?.length ?? 0) + metres }) - 1;
+      costs[n] = total;
+      queue.push(total + (here ? 0 : Math.hypot(ex - goal.x, ez - goal.z) * 0.9), n);
+    };
+    const costs: number[] = [];
+    for (const way of this.ways(path, i, dir)) go(way, -1, 0);
+    while (queue.size) {
+      const [, n] = queue.pop();
+      const { way, end, length } = list[n];
+      // At the goal, or leaving the roads looked at towards a goal beyond them.
+      if (end === -1 || (end === -2 && !goal.path)) {
+        const ways: Way[] = [];
+        for (let k = n; k >= 0; k = list[k].before) ways.unshift(list[k].way);
+        return { ways, length };
+      }
+      if (end >= 0) for (const next of this.ways(way.path, end, way.dir)) go(next, n, costs[n]);
+    }
+    return null;
   }
 
   /** Where one can go on after reaching the end of `path` in direction `dir`; turning back only at a dead end. */

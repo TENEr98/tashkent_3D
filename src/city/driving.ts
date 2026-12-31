@@ -1,5 +1,5 @@
 import { laneCount } from './lanes.ts';
-import { along, type Network, type Path, type Way } from './net.ts';
+import { along, type Goal, type Network, type Path, type Way } from './net.ts';
 import type { Agent, Body, Look } from './traffic.ts';
 
 /**
@@ -45,7 +45,7 @@ interface Entry { path: Path; dir: 1 | -1; fx: number; fz: number; rank: number;
 /** A road between two crossings: indices of points on its path. */
 interface Leg { path: Path; dir: 1 | -1; from: number; to: number; turn: -1 | 0 | 1; angle: number }
 /** The point the track is steered to, and the roads it follows after that. */
-export interface Pilot { route: Leg[]; s: number; offset: number; /** Metres in which it does not change lanes. */ hold: number; /** Metre of the track where it last turned into another road. */ turned: number }
+export interface Pilot { route: Leg[]; s: number; offset: number; /** Metres in which it does not change lanes. */ hold: number; /** Metre of the track where it last turned into another road. */ turned: number; /** The track ends at the goal. */ over?: boolean }
 
 /** Metres from the middle of a narrow street at which two cars still pass each other, with the outer wheels on the verge. */
 const SQUEEZE = 1.3;
@@ -75,6 +75,8 @@ function layLanes(path: Path, tight: number) {
   if (!path.oneway && lanes === 1) return [Math.max(SQUEEZE, path.width / 4)];
   return Array.from({ length: lanes }, (_, i) => (i + 0.5) * (usable / lanes) - (path.oneway ? path.width / 2 - tight : 0));
 }
+/** Where one parks: beside the road, clear of those who drive past. */
+export const verge = (path: Path) => Math.max(path.width / 2, SQUEEZE + 1.2) + 1.3;
 const nearestLane = (path: Path, offset: number) => laneOffsets(path).reduce((best, l) => (Math.abs(l - offset) < Math.abs(best - offset) ? l : best));
 
 const sideOf = (angle: number) => (angle > 0.6 ? 1 : angle < -0.6 ? -1 : 0);
@@ -156,7 +158,7 @@ export class Driving {
   }
 
   /** Puts a car on the road; false where there is no room for it. */
-  appear(a: Agent, path: Path, dir: 1 | -1, s: number) {
+  appear(a: Agent, path: Path, dir: 1 | -1, s: number, goal: Goal | null = null) {
     const lanes = laneOffsets(path);
     const offset = lanes[Math.floor(a.taste * 97) % lanes.length];
     let to = dir > 0 ? path.at.findIndex(d => d > s) : path.at.findLastIndex(d => d < s);
@@ -164,7 +166,7 @@ export class Driving {
     while (!this.net.joins(path, to)) to += dir;
     const at = along(path, s);
     const [fx, fz] = [at.dx * dir, at.dz * dir];
-    Object.assign(a, { path, dir, s, offset, x: at.x - fz * offset, z: at.z + fx * offset, y: at.y, climb: at.climb * dir, heading: Math.atan2(fz, fx), speed: 0, waited: 0, blocked: 0, aside: 0, leans: 0, turning: 0, braking: false, why: '', pause: 0, look: 0, red: Infinity, known: 0, past: [], back: undefined });
+    Object.assign(a, { path, dir, s, offset, x: at.x - fz * offset, z: at.z + fx * offset, y: at.y, climb: at.climb * dir, heading: Math.atan2(fz, fx), speed: 0, waited: 0, blocked: 0, aside: 0, leans: 0, turning: 0, braking: false, why: '', pause: 0, look: 0, red: Infinity, known: 0, past: [], back: undefined, goal, plan: [], passed: new Set(), parked: 0 });
     a.pilot = { route: [{ path, dir, from: to, to, turn: 0, angle: 0 }], s, offset, hold: 0, turned: -99 };
     a.done = 0;
     const entry: Entry = { path, dir, fx, fz, rank: 0, turn: 0 };
@@ -175,6 +177,11 @@ export class Driving {
     }
     a.track = [pose];
     a.taken = 0;
+    if (!this.plan(a)) {
+      a.path = null;
+      a.track = [];
+      return false;
+    }
     this.set(pose, 'taken');
     a.crossed = this.blocks(pose);
     this.explore(a, pose);
@@ -190,33 +197,61 @@ export class Driving {
     for (const p of a.track) this.set(p, 'gone');
     a.track = [];
     a.path = null;
+    a.goal = a.trip = null;
+  }
+  /** Sets off from where it is parked; false when there is no way there. */
+  leave(a: Agent, goal: Goal) {
+    const { pilot } = a.track[0];
+    a.goal = goal;
+    a.passed = new Set();
+    a.pilot = { ...pilot, route: [pilot.route[0]], over: false };
+    a.known = 0;
+    if (this.plan(a)) return true;
+    a.goal = null;
+    return false;
   }
 
+  /** How much longer a metre of a road feels. */
+  private ease = (a: Agent) => (path: Path) => (path.width > 12 ? 0.9 : path.oneway || path.width > 5 ? 1 : halfWidth(a) > 1.15 ? 6 : 1.25);
+  /** Is this the road it is going to, with the place still ahead? */
+  private last = ({ goal }: Agent, { path, dir }: Leg, s: number) => goal?.path === path && goal.dir === dir && (goal.s - s) * dir >= 0;
+  /** Finds the way to where the car is going. */
+  plan(a: Agent, other = false) {
+    const leg = a.pilot.route.at(-1)!;
+    a.plan = [];
+    if (!a.goal || this.last(a, leg, a.pilot.route.length > 1 ? leg.path.at[leg.from] : a.pilot.s)) return true;
+    const found = this.net.route(leg.path, leg.to, leg.dir, a.goal, this.ease(a), other ? id => a.passed.has(id) : undefined);
+    if (found) a.plan = found.ways;
+    return !!found;
+  }
   /** Chooses roads for the next hundred metres or so, to be in the right lane in time. */
   private choose(a: Agent, not?: Leg) {
     const { route, s } = a.pilot;
     let length = (route[0].path.at[route[0].to] - s) * route[0].dir;
     for (let i = 1; i < route.length; i++) length += Math.abs(route[i].path.at[route[i].to] - route[i].path.at[route[i].from]);
     while (length < 110 && route.length < 14) {
-      const { path, dir, to } = route.at(-1)!;
-      const ways = this.net.ways(path, to, dir).filter(w => w.path !== not?.path || w.dir !== not.dir);
+      const leg = route.at(-1)!;
+      const { path, dir, to } = leg;
+      if (this.last(a, leg, route.length > 1 ? path.at[leg.from] : s - dir * (REACH + 1))) return true;
+      if (a.goal && !a.plan.length) this.plan(a);
+      const ways = this.net.ways(path, to, dir);
       if (!ways.length) return false;
-      const lanes = laneCount(path.width, path.oneway);
-      const weights = ways.map(({ path: next, angle }) => {
-        // Most go straight on, and along the bigger roads; lorries keep out of the lanes of the old town.
-        const straight = Math.abs(angle) < 0.6 ? 3 : 1;
-        const late = lanes > 1 && straight === 1 && length < 25 * (lanes - 1) ? 0.05 : 1;
-        return straight * late * Math.min(14, next.width) * (halfWidth(a) > 1.15 && !next.oneway && next.width < 5 ? 0.002 : 1);
-      });
-      let ticket = this.random() * weights.reduce((x, y) => x + y);
-      const way: Way = ways[weights.findIndex(w => (ticket -= w) <= 0)] ?? ways[0];
-      let end = way.i + way.dir;
-      while (!this.net.joins(way.path, end)) end += way.dir;
+      // Where the map gives no way to the goal it just drives on.
+      const way = a.plan.shift() ?? this.wander(a, ways.filter(w => w.path !== not?.path || w.dir !== not.dir));
+      if (!way) return false;
+      const end = this.net.until(way.path, way.i, way.dir);
       length += Math.abs(way.path.at[end] - way.path.at[way.i]);
+      a.passed.add(this.net.id(way));
       route.push({ path: way.path, dir: way.dir, from: way.i, to: end, turn: sideOf(way.angle), angle: way.angle });
       not = undefined;
     }
     return true;
+  }
+  private wander(a: Agent, ways: Way[]): Way | undefined {
+    // Most go straight on, and along the bigger roads.
+    const weights = ways.map(({ path, angle }) => ((Math.abs(angle) < 0.6 ? 3 : 1) * Math.min(14, path.width)) / this.ease(a)(path));
+    let ticket = this.random() * weights.reduce((x, y) => x + y, 0);
+    return ways[weights.findIndex(w => (ticket -= w) <= 0)] ?? ways[0];
   }
   /** The lane to be in for the first turn ahead. */
   private lane({ route, offset }: Pilot, from = 0, side: number = 0) {
@@ -230,6 +265,7 @@ export class Driving {
   /** Lays one more metre of track, steering after a point on the lane that keeps a few metres ahead, as a real car does. False at the end of the road. */
   private lay(a: Agent) {
     const { pilot } = a;
+    if (pilot.over) return false;
     const last = a.track.at(-1)!;
     let [x, z, away, y, climb, astray, pushed] = [0, 0, 0, 0, 0, 0, false];
     for (let tries = 0; ; tries++) {
@@ -258,9 +294,18 @@ export class Driving {
       const step = tries ? Math.max(0.3, REACH - away) : 0.5;
       pilot.s += dir * step;
       pilot.hold -= step;
-      const wanted = pilot.hold > 0 ? 0 : this.lane(pilot) - pilot.offset;
-      pilot.offset += Math.max(-0.12 * step, Math.min(0.12 * step, wanted));
       this.choose(a);
+      const goal = pilot.route.length === 1 && this.last(a, pilot.route[0], pilot.s - dir * (REACH + 1)) ? a.goal! : null;
+      const left = goal ? (goal.s - pilot.s) * dir : Infinity;
+      const pull = left < 16;
+      const wanted = pull ? verge(path) - pilot.offset : pilot.hold > 0 ? 0 : this.lane(pilot) - pilot.offset;
+      const slope = pull ? 0.25 : 0.12;
+      pilot.offset += Math.max(-slope * step, Math.min(slope * step, wanted));
+      if (goal) {
+        if (left > -REACH) continue;
+        last.free = pilot.over = true;
+        return false;
+      }
       const next = pilot.route[1];
       if (!next) {
         if ((pilot.s - path.at[to]) * dir < 0) continue;
@@ -290,7 +335,9 @@ export class Driving {
     // Where the other lane is close, only exactly on its own one does it leave room for those coming the other way.
     const straight = path.oneway || path.width > 8 ? Math.abs(bend) < 0.05 : Math.abs(bend) < 0.02 && astray < 0.15;
     const crossing = this.net.busy(path, pilot.s - dir * REACH, halfLength(a) + SPARE);
-    const free = !pushed && straight && !crossing;
+    // Half on the road and half beside it one stands in the way.
+    const aside = pilot.offset > laneOffsets(path).at(-1)! + 0.3;
+    const free = !pushed && straight && !crossing && !aside;
     const [fx, fz] = [Math.cos(heading), Math.sin(heading)];
     const top = path.width > 12 ? 15 : !path.oneway && path.width < 5 ? 7.5 : 10;
     const pose: Pose = {
@@ -319,6 +366,7 @@ export class Driving {
 
   /** Takes the way ahead as far as pose `need`, but not beyond `red`. Says what is in the way. */
   private take(a: Agent, need: number, red: number, patient = true): Agent['why'] {
+    const ring = a.blocked > 4 && this.locks(a, a.crossed, true);
     while (a.taken < need) {
       const run: Pose[] = [];
       const before: Pose[][] = [];
@@ -326,7 +374,11 @@ export class Driving {
       let edge = 0;
       while (!crossed && run.length < 120) {
         const p = this.pose(a, a.taken + run.length + 1);
-        if (!p) break; // the road ends
+        if (!p) {
+          // The road ends, or this is where it parks.
+          if (run.at(-1)?.free) crossed = this.stops(run.at(-1)!);
+          break;
+        }
         if (p.n > red) {
           // At the line before a light one may stand though others cross close by.
           if (!run.length) return 'red';
@@ -339,9 +391,12 @@ export class Driving {
         run.push(p);
         before.push(others);
         // Where crossings follow one another without a break it stops wherever it is in nobody's way just now.
-        if (p.free || run.length > 60) crossed = this.stops(p);
-        // After a while it edges forward to where it holds up only those who do not hold it up themselves.
-        if (a.blocked > 4 && run.length < 40 && !crossed) {
+        if (p.free || run.length > 60 || a.blocked > 4) {
+          crossed = this.stops(p);
+          if (crossed && this.locks(a, crossed)) crossed = null;
+        }
+        // One of a ring that waits for itself edges forward to where it holds up only those who do not hold it up.
+        if (ring && run.length < 40 && !crossed) {
           this.explore(a, p);
           if (!this.locks(a, this.blocks(p), a.blocked < 15)) edge = run.length;
         }
@@ -354,7 +409,6 @@ export class Driving {
       const last = run.at(-1)!;
       this.explore(a, last);
       const crossing = run.length > 1;
-      if (this.locks(a, crossed)) return 'full';
       if (crossing && patient && this.gives(a, run)) return 'yield';
       a.track[a.taken - a.track[0].n].stand = false;
       this.tickets++;
@@ -369,11 +423,11 @@ export class Driving {
     }
     return '';
   }
-  /** Those who would have to wait behind a car standing at this pose; null when it would stand across somebody's way. */
+  /** Those who would have to wait behind a car standing at this pose; null when it would stand across the way of somebody who comes from the side. */
   private stops(at: Pose) {
     const found = new Set<Agent>();
     for (const p of this.across(at, 'planned')) {
-      if (p.fx * at.fx + p.fz * at.fz < 0.94 || Math.abs((p.z - at.z) * at.fx - (p.x - at.x) * at.fz) > 0.7) return null;
+      if (p.fx * at.fx + p.fz * at.fz < 0.6) return null;
       found.add(p.owner);
     }
     return found;
@@ -455,7 +509,8 @@ export class Driving {
       const [fx, fz] = [Math.cos(o.heading), Math.sin(o.heading)];
       const [ahead, aside] = [dx * Math.cos(a.heading) + dz * Math.sin(a.heading), dz * Math.cos(a.heading) - dx * Math.sin(a.heading)];
       if (Math.abs(ahead) > far + halfLength(o) || Math.abs(aside) > far) continue;
-      if (o.slim ? ahead < halfLength(a) : ahead < 0 && Math.abs(aside) > 1.5) continue;
+      // Somebody who walks past does not hold it up, somebody right before its bumper or under it does.
+      if (o.slim ? ahead < -halfLength(a) || (ahead < halfLength(a) && Math.abs(aside) > halfWidth(a) + 0.2) : ahead < 0 && Math.abs(aside) > 1.5) continue;
       // Where somebody on foot is now and in a second.
       for (const soon of o.slim ? [0, 0.5, 1] : [0]) {
         const [x, z] = [o.x + fx * o.speed * soon, o.z + fz * o.speed * soon];
@@ -496,6 +551,10 @@ export class Driving {
       this.backUp(a, dt);
       return true;
     }
+    if (a.parked > 0) {
+      a.parked -= dt;
+      return true;
+    }
     while (a.track.length < HORIZON && this.lay(a));
     const first = a.track[0].n;
     const stopping = (a.speed * a.speed) / (2 * BRAKING);
@@ -514,7 +573,7 @@ export class Driving {
     const { why } = a;
     a.held = why === 'red' || why === 'full';
     a.blocked = a.speed < 0.3 && (why === 'full' || why === 'yield') ? a.blocked + dt : 0;
-    if (a.blocked > 7 && why === 'full' && a.blocked % 3 < dt) {
+    if (a.blocked > 9 && why === 'full' && a.blocked % 4 < dt) {
       this.detour(a);
       if (a.blocked > 12 && this.locks(a, a.crossed, true)) this.retreat(a);
       if (a.back !== undefined) return true;
@@ -541,7 +600,13 @@ export class Driving {
     // On a narrow street it keeps to the middle until somebody comes the other way.
     const lean = Math.max(-0.12 * step, Math.min(0.12 * step, (a.track[0].free && room > 14 && a.done > 14 ? a.leans : 0) - a.aside));
     this.show(a, lean, step);
-    return a.track.length > 1 || why !== 'full';
+    if (a.track.length > 1 || why !== 'full') return true;
+    if (!a.goal?.path) return false;
+    // Arrived.
+    a.goal = null;
+    a.parked = 15 + this.random() * 45;
+    Object.assign(a, { speed: 0, waited: 0, blocked: 0, turning: 0, braking: false });
+    return true;
   }
   /** Puts the car where it has got to on its track. */
   private show(a: Agent, lean = 0, step = 0) {
@@ -595,20 +660,25 @@ export class Driving {
     a.pause = 4; // the other one goes first
   }
 
-  /** The way it chose is full: take another from where it stands, unless that one is no better. */
+  /** The way it chose is full: take another from where it stands, unless that one is no better or leads round in a circle. */
   private detour(a: Agent) {
     const from = a.track[a.taken - a.track[0].n];
     const [leg, next] = from.pilot.route;
-    const more = this.net.ways(leg.path, leg.to, leg.dir).length > 1;
-    const old = { pilot: a.pilot, way: a.track.splice(from.n - a.track[0].n + 1) };
-    for (const p of old.way) this.set(p, 'gone');
+    const old = { pilot: a.pilot, plan: a.plan, passed: a.passed, way: a.track.slice(from.n - a.track[0].n + 1) };
     a.pilot = { ...from.pilot, route: [leg], hold: 25 };
+    const more = next && this.net.ways(leg.path, leg.to, leg.dir).length > 1;
+    if (a.goal && !this.plan(a, more)) return void Object.assign(a, { pilot: old.pilot, plan: old.plan });
+    // What it has not come to yet it has not passed.
+    a.passed = new Set(a.passed);
+    for (const l of old.pilot.route.slice(old.pilot.route.indexOf(leg) + 1)) a.passed.delete(this.net.id({ ...l, i: l.from }));
+    a.track.length -= old.way.length;
+    for (const p of old.way) this.set(p, 'gone');
     a.known = 0;
-    if (!this.choose(a, more ? next : undefined) && next) a.pilot.route = [leg, next];
+    if (!this.choose(a, more ? next : undefined) && next && a.pilot.route.length < 2) a.pilot.route = [leg, next];
     this.explore(a, from);
     if (!this.locks(a, a.crossed, true)) return;
     for (const p of a.track.splice(from.n - a.track[0].n + 1)) this.set(p, 'gone');
-    a.pilot = old.pilot;
+    Object.assign(a, { pilot: old.pilot, plan: old.plan, passed: old.passed });
     a.track.push(...old.way);
     for (const p of old.way) this.set(p, 'planned');
   }

@@ -1,6 +1,7 @@
-import { Driving, type Pose } from './driving.ts';
+import { Driving, halfLength, type Pose, verge } from './driving.ts';
 import { PAVEMENT } from './geometry.ts';
-import { along, nearestOn, type Network, type Path } from './net.ts';
+import { along, type Goal, nearestOn, type Network, type Path, type Way } from './net.ts';
+import type { Trip } from './trips.ts';
 
 export { nearestOn };
 
@@ -45,6 +46,14 @@ export interface Agent extends Body {
   /** What it has just driven over, and the metre to which it is backing up. */
   past: Pose[];
   back?: number;
+  /** Where it is going and why, the place to stop there when that is near enough, and the roads to it that it has not come to yet. */
+  trip: Trip | null;
+  goal: Goal | null;
+  plan: Way[];
+  /** Numbers of the ways it has taken on this trip. */
+  passed: Set<number>;
+  /** Seconds left to stand where it has arrived. */
+  parked: number;
   /** Metres driven since it appeared, and how far the way ahead is taken. */
   done: number;
   taken: number;
@@ -149,8 +158,13 @@ export class Crowd {
     this.kind = kind;
     this.random = random;
     this.driving = new Driving(net, random);
-    this.agents = Array.from({ length: count }, (_, rank) => ({ rank, waited: 0, turning: 0, braking: false, track: [], pilot: { route: [], s: 0, offset: 0, hold: 0, turned: 0 }, done: 0, taken: 0, why: '', pause: 0, red: Infinity, look: 0, known: 0, past: [], held: false, blocked: 0, crossed: new Set<Agent>(), aside: 0, leans: 0, slim: kind === 'foot', path: null, dir: 1, s: 0, taste: random(), offset: 0, x: 0, z: 0, heading: 0, speed: 0 }));
+    this.agents = Array.from({ length: count }, (_, rank) => ({ rank, waited: 0, turning: 0, braking: false, track: [], pilot: { route: [], s: 0, offset: 0, hold: 0, turned: 0 }, done: 0, taken: 0, why: '', pause: 0, red: Infinity, look: 0, known: 0, past: [], trip: null, goal: null, plan: [], passed: new Set<number>(), parked: 0, held: false, blocked: 0, crossed: new Set<Agent>(), aside: 0, leans: 0, slim: kind === 'foot', path: null, dir: 1, s: 0, taste: random(), offset: 0, x: 0, z: 0, heading: 0, speed: 0 }));
   }
+
+  /** Where to go: for somebody passing here, or starting out from here. Without it cars wander. */
+  aim: ((a: Agent, at: { x: number; z: number }, starts: boolean) => Trip | null) | null = null;
+  /** Is there a wall or a parked car at this point? */
+  solid: ((x: number, z: number) => boolean) | null = null;
 
   /** What stands on the road and has to be driven round: x, z, x, z, ... */
   set obstacles(list: number[]) {
@@ -204,6 +218,49 @@ export class Crowd {
     const live = this.near.filter(({ path, s }) => this.net.leads(path, s, 1) || this.net.leads(path, s, -1));
     if (live.length) this.near = live;
     this.edge = this.near.filter(n => n.far);
+    // Goals that were beyond the horizon and have come near.
+    for (const a of this.agents) {
+      if (!a.goal || (a.goal.path ? this.net.paths.has(a.goal.path) : Math.hypot(a.goal.x - x, a.goal.z - z) > radius)) continue;
+      a.goal = this.spot(a, a.goal.x, a.goal.z) ?? a.goal;
+      a.plan = [];
+    }
+  }
+
+  /** A place to park near x, z: beside a quiet road, clear of walls, crossings and others. */
+  private spot(a: Agent, x: number, z: number): Goal | null {
+    const near: { path: Path; s: number; far: number }[] = [];
+    for (const { path, s } of this.near) {
+      if (path.width > 8 || path.length < 45 || path.pavement || path.y) continue;
+      const at = along(path, s);
+      const far = (at.x - x) ** 2 + (at.z - z) ** 2;
+      if (far < 150 ** 2) near.push({ path, s, far });
+    }
+    const half = halfLength(a);
+    for (const { path, s } of near.sort((p, q) => p.far - q.far).slice(0, 20)) for (const dir of [1, -1] as const) {
+      // A road out of a dead end cannot be reached by those who do not go into dead ends.
+      if ((dir < 0 && path.oneway) || s < 15 || s > path.length - 15 || !this.net.leads(path, s, dir) || (!path.oneway && !this.net.leads(path, s, -dir as 1 | -1)) || this.net.busy(path, s, half + 1)) continue;
+      const at = along(path, s);
+      const [fx, fz] = [at.dx * dir, at.dz * dir];
+      const [px, pz] = [at.x - fz * verge(path), at.z + fx * verge(path)];
+      if (this.agents.some(b => b !== a && ((b.goal?.path === path && Math.abs(b.goal.s - s) < half + halfLength(b) + 2) || (b.parked > 0 && Math.hypot(b.x - px, b.z - pz) < half + halfLength(b) + 1)))) continue;
+      if ([-half, 0, half].some(l => [-1.1, 1.1].some(w => this.solid?.(px + fx * l - fz * w, pz + fz * l + fx * w)))) continue;
+      return { x: px, z: pz, path, s, dir };
+    }
+    return null;
+  }
+  /** A new trip for a car, and the place to go to; null when nothing suitable has come up. */
+  private errand(a: Agent, at: { x: number; z: number }, starts: boolean): Goal | null {
+    const [x, z, radius] = this.nearAt;
+    for (let tries = 0; tries < 4; tries++) {
+      a.trip = this.aim!(a, at, starts);
+      if (!a.trip) return null;
+      if (Math.hypot(a.trip.x - at.x, a.trip.z - at.z) < 100) continue;
+      const away = Math.hypot(a.trip.x - x, a.trip.z - z);
+      if (away > radius * 1.3) return { x: a.trip.x, z: a.trip.z, s: 0, dir: 1 };
+      const goal = away < radius ? this.spot(a, a.trip.x, a.trip.z) : null;
+      if (goal) return goal;
+    }
+    return null;
   }
 
   update(dt: number, x: number, z: number, radius: number, around?: Neighbours, stop?: (a: Look) => number) {
@@ -260,7 +317,9 @@ export class Crowd {
     this.fresh -= dt;
     this.step++;
     const places = this.fresh > 0 || !this.edge.length ? this.near : this.edge;
-    let tries = 40; // the rest on the next frames
+    // The rest on the next frames.
+    let tries = 40;
+    let plans = this.fresh > 0 ? 12 : 3;
     const off = (a: Agent, limit: number) => (a.x - x) ** 2 + (a.z - z) ** 2 > limit * limit;
     for (let i = 0; i < this.agents.length; i++) {
       const a = this.agents[i];
@@ -273,12 +332,28 @@ export class Crowd {
         const dirs = ([1, -1] as const).filter(d => d > 0 || !spot.path.oneway);
         const ways = dirs.filter(d => this.net.leads(spot.path, s, d));
         const list = ways.length ? ways : dirs;
-        if (!this.driving.appear(a, spot.path, list[Math.floor(this.random() * list.length)], s)) continue;
+        let dir = list[Math.floor(this.random() * list.length)];
+        let goal: Goal | null = null;
+        if (this.aim) {
+          // Most of the traffic is on the main roads, and heading the right way.
+          if (this.random() > (spot.path.width * (spot.path.oneway ? 2 : 1)) / 20) continue;
+          const at = along(spot.path, s);
+          if (plans <= 0 || !(goal = this.errand(a, at, false))) continue;
+          const ahead = (goal.x - at.x) * at.dx + (goal.z - at.z) * at.dz;
+          if (ahead * dir < 0 && list.length > 1) dir = -dir as 1 | -1;
+          if (ahead * dir < -0.3 * Math.hypot(goal.x - at.x, goal.z - at.z)) continue;
+          plans--;
+        }
+        if (!this.driving.appear(a, spot.path, dir, s, goal)) continue;
         // Somebody drives in the middle of this street and would not make room in time.
         if (this.agents.some(b => b.path && b.aside > 0.05 && Math.hypot(b.x - a.x, b.z - a.z) < 60)) {
           this.driving.vanish(a);
           continue;
         }
+      }
+      if (this.aim && !a.goal && a.parked <= 0 && plans-- > 0) {
+        const goal = this.errand(a, a, true);
+        if (!goal || !this.driving.leave(a, goal)) a.parked = 3;
       }
       if ((i + this.step) % 8 === 0) this.lean(a);
       if (!this.driving.drive(a, dt, stop, this.urgent(a), around?.around(a.x, a.z) ?? [])) this.driving.vanish(a);

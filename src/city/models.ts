@@ -92,6 +92,8 @@ export const headlights = (front: number, side: number, y: number) =>
 /** Brake lights, over the tail lamps; there is a third one behind the rear window. */
 export const brakes = (front: number, side: number, y: number) =>
   mergeGeometries([side, -side].map(z => part(box(0.1, 0.13, 0.36, -front, y, z), '#ff2a18')).concat(part(box(0.06, 0.05, 0.5, -front * 0.72, y + 0.5), '#ff2a18')));
+/** Amber lamps at both ends of one side: the right one when `side` is positive. */
+export const indicators = (front: number, side: number, y: number) => mergeGeometries([front, -front].map(x => part(box(0.12, 0.12, 0.2, x, y, side), '#ff9a1a')));
 /** What the headlights make visible in the air before them: open cones, v along them for a picture that fades. */
 export const cones = (front: number, side: number, y: number) =>
   mergeGeometries([side, -side].map(z => new THREE.CylinderGeometry(0.1, 0.75, 9, 16, 1, true).translate(0, -4.5, 0).rotateZ(Math.PI / 2 - 0.01).translate(front, y, z)));
