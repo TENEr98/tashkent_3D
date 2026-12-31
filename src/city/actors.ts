@@ -397,6 +397,13 @@ export class Actors {
     }
   }
 
+  /** Who moves close to a place: what can be heard there. */
+  around(x: number, z: number) {
+    const near = (crowd: Crowd, radius: number) => crowd.agents.filter((a, i) => a.path && i < crowd.active && Math.hypot(a.x - x, a.z - z) < radius);
+    const cars = near(this.cars, 80);
+    return { cars: cars.length, carSpeed: cars.reduce((sum, a) => sum + a.speed, 0) / (cars.length || 1), people: near(this.people, 40).length };
+  }
+
   setTransport(t: Transport, cards: SiteCard[]) {
     this.runways = t.runways;
     const { material } = this.solid;

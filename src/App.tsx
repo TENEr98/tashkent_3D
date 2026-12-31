@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { Command, Mode } from './city/player.ts';
 import { CityScene, type MetroStop, type Spot, type TaxiView } from './city/scene.ts';
+import { Sound } from './city/sound.ts';
 import type { Building, OldStreet, SiteCard } from './city/types.ts';
 import type { Stop } from './content/tours.ts';
 import { Access } from './ui/Access.tsx';
@@ -65,6 +66,9 @@ export function App() {
   const [copied, setCopied] = useState(false);
   const [built, setBuilt] = useState(0);
   const [served, setServed] = useState(false);
+  const sound = useRef<Sound | null>(null);
+  const [heard, setHeard] = useState(() => localStorage.getItem('sound') === '1');
+  const [volume, setVolume] = useState(() => Number(localStorage.getItem('volume') ?? 0.7));
   const [tip, setTip] = useState(() => !localStorage.getItem('tip'));
 
   useEffect(() => {
@@ -96,6 +100,39 @@ export function App() {
       scene.current = null;
     };
   }, []);
+
+  function play() {
+    sound.current ??= new Sound();
+    sound.current.volume = inside || station ? 0 : volume;
+    sound.current.start().catch(error => {
+      console.error(error);
+      setProblem('Звуки не загрузились. Проверьте интернет и включите их ещё раз.');
+      toggleSound(false);
+    });
+  }
+  function toggleSound(on: boolean) {
+    setHeard(on);
+    localStorage.setItem('sound', on ? '1' : '0');
+    if (on) play();
+    else sound.current?.stop();
+  }
+  // Left on last time: browsers let it play only after a press, so it waits for the first one.
+  useEffect(() => {
+    if (!heard || sound.current) return;
+    const first = () => play();
+    addEventListener('pointerup', first, { once: true });
+    addEventListener('keydown', first, { once: true });
+    return () => { removeEventListener('pointerup', first); removeEventListener('keydown', first); };
+  });
+  useEffect(() => {
+    if (!heard) return;
+    const timer = setInterval(() => scene.current && sound.current?.set(scene.current.hearing()), 500);
+    return () => clearInterval(timer);
+  }, [heard]);
+  // Indoors and in the metro the city is not heard.
+  useEffect(() => {
+    if (sound.current) sound.current.volume = inside || station ? 0 : volume;
+  }, [volume, inside, station]);
 
   function showSite(s: SiteCard) {
     scene.current?.flyTo(s.x, s.z, 90 + s.blocks[0] * 7);
@@ -214,6 +251,8 @@ export function App() {
             <div className="more">
               {TOOLS.map(([name, label]) => <button key={name} aria-pressed={tool === name} onClick={() => { setMore(false); toggle(name); }}>{label}</button>)}
               <button onClick={() => { setMore(false); startTaxi(); }}>Игра «Такси»</button>
+              <button aria-pressed={heard} onClick={() => toggleSound(!heard)}>Звуки города</button>
+              {heard && <input type="range" min="0" max="1" step="0.05" value={volume} aria-label="Громкость звуков города" onChange={e => { setVolume(e.target.valueAsNumber); localStorage.setItem('volume', e.target.value); }} />}
               <button onClick={share}>{copied ? 'Ссылка скопирована' : 'Поделиться видом'}</button>
             </div>
           )}
