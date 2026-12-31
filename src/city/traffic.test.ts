@@ -169,3 +169,22 @@ test('one stays on the level one is on, and falls neither off a bridge nor into 
   assert.equal(footing([deck([-58, -58], [400, 600])], 50, 0, 0)!.y, 0, 'over the ceiling');
   assert.ok(footing([deck([0, -58])], 10, 0, 0)!.y < 0, 'down the ramp');
 });
+
+test('people wait at the kerb while cars may go, and never stop in the middle of the road', () => {
+  const lights = new Signals([100, 0, 0, 140, 0]); // the road runs east, 14 m wide
+  const walker = { x: 103, z: -8, heading: Math.PI / 2, speed: 1 };
+  assert.equal(signalState(10, true), 2);
+  assert.ok(Math.abs(lights.kerb(walker, 10) - 1) < 1e-9);
+  assert.equal(signalState(40, true), 0);
+  assert.equal(lights.kerb(walker, 40), Infinity, 'the cars stand');
+  assert.equal(lights.kerb({ ...walker, z: -3 }, 10), Infinity, 'already on the road');
+  assert.equal(lights.kerb({ ...walker, heading: 0 }, 10), Infinity, 'walking along it');
+  const net = new Network();
+  net.add(makePath([1030, -300, 1030, 300], [0, 0], 2));
+  const people = new Crowd(net, 'foot', 1, seeded());
+  for (let i = 0; i < 1500; i++) {
+    people.update(0.05, 103, 0, 60, undefined, a => lights.kerb(a, 10));
+    const [a] = people.agents;
+    if (i > 1200) assert.ok(a.speed === 0 && Math.abs(a.z) > 7, `at ${a.z}`);
+  }
+});

@@ -878,7 +878,7 @@ flying.put(x, y, z, Math.atan2(Math.cos(t * 1.3) * 1.3, -Math.sin(t)), 0);
         this.people.active = this.people.agents.length * day;
         const crowd = new Neighbours(2);
         this.people.agents.forEach((a, i) => a.path && i < this.people.active && crowd.add(a));
-        this.people.update(dt, view.x, view.z, THREE.MathUtils.clamp(view.distance, 160, 420), crowd);
+        this.people.update(dt, view.x, view.z, THREE.MathUtils.clamp(view.distance, 160, 420), crowd, a => this.signals?.kerb(a, view.clock) ?? Infinity);
         if (view.month !== this.month) {
           this.month = view.month;
           this.folk.names = dressed(view.month).filter((_, i) => !this.light || i % 3 === 0);
