@@ -441,24 +441,41 @@ export function washLooks(places: [x: number, z: number, ...unknown[]][], near =
   return looks;
 }
 
-/** washes.json: the middle in metres, degrees of the entry, bays, 0 by hand or 1 automatic, the name on the map. */
-export type Wash = [x: number, z: number, angle: number, bays: number, kind: 0 | 1, name: string];
+/** washes.json: the middle in metres, degrees of the entry, bays, 0 by hand or 1 automatic, the name on the map, metres from its front to the road. */
+export type Wash = [x: number, z: number, angle: number, bays: number, kind: 0 | 1, name: string, drive: number];
 
 /** The washes of a square, those by its edge outside too. */
 export function washesIn(key: string, washes: Wash[]) {
   const [ox, oz] = cellOrigin(key);
-  return washes.filter(([x, z]) => Math.abs(x - ox - 500) < 530 && Math.abs(z - oz - 500) < 530);
+  return washes.filter(([x, z]) => Math.abs(x - ox - 500) < 555 && Math.abs(z - oz - 500) < 555);
+}
+
+/** The ground of a wash that nothing else may take: itself with a yard before the bays, and the drive from there to the road. */
+export function groundOf([, , , bays, kind, , drive]: Wash): number[][] {
+  const [x0, x1, z0, z1] = footprint(bays, kind), row = washParts(bays, kind, 0).filter(p => p.kind === 'bay' || p.kind === 'tunnel');
+  if (!row.length) return [[x0, x1, z0, z1]];
+  const middle = (row[0].aside + row[row.length - 1].aside) / 2;
+  return [[x0, x1 + Math.min(drive, 7), z0, z1], [x1, x1 + drive + 0.4, middle - 2.8, middle + 2.8]];
 }
 
 /** Whether something `room` metres around stands in the way of a wash. */
 export function onWash(washes: Wash[], x: number, z: number, room: number) {
-  return washes.some(([wx, wz, angle, bays, kind]) => {
-    if (Math.abs(wx - x) > 25 || Math.abs(wz - z) > 25) return false;
+  return washes.some(wash => {
+    const [wx, wz, angle] = wash;
+    if (Math.abs(wx - x) > 50 || Math.abs(wz - z) > 50) return false;
     const [c, s] = [Math.cos((angle * Math.PI) / 180), Math.sin((angle * Math.PI) / 180)];
     const [ahead, aside] = [(x - wx) * c + (z - wz) * s, (z - wz) * c - (x - wx) * s];
-    const [x0, x1, z0, z1] = footprint(bays, kind);
-    return ahead > x0 - room && ahead < x1 + room && aside > z0 - room && aside < z1 + room;
+    return groundOf(wash).some(([x0, x1, z0, z1]) => ahead > x0 - room && ahead < x1 + room && aside > z0 - room && aside < z1 + room);
   });
+}
+
+/** The asphalt under the bays and out to the road, flat, in the axes of the wash; u and v in metres, as on the streets. */
+export function apron(wash: Wash): THREE.BufferGeometry {
+  const [first, lane] = groundOf(wash), z = washParts(wash[3], wash[4], 0).flatMap(p => (/bay|tunnel/.test(p.kind) ? [p.aside - WASH[p.kind].size[1] / 2, p.aside + WASH[p.kind].size[1] / 2] : []));
+  const slabs = [[first[0], first[1], Math.min(...z) - 0.3, Math.max(...z) + 0.3], lane].map(([x0, x1, z0, z1]) => flat(x1 - x0, z1 - z0, (x0 + x1) / 2, 0, (z0 + z1) / 2));
+  const g = mergeGeometries(slabs), p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) g.getAttribute('uv').setXY(i, p.getX(i), p.getZ(i));
+  return g;
 }
 
 /** A square without the trees, cars and lamps that stand where there is a wash. */
@@ -481,13 +498,20 @@ export function washWalls([x, z, angle, bays, kind]: Wash): Building[] {
   return washParts(bays, kind, 0).flatMap(p => (sides[p.kind] ?? []).map(([x0, x1, z0, z1]) => rect(x, z, angle, [p.ahead + x0, p.ahead + x1, p.aside + z0, p.aside + z1])));
 }
 
+/** Lamps under the roofs, as LampLight takes them: like those of shops they burn as long as people come. */
+export function washLights([x, z, angle, bays, kind]: Wash): number[] {
+  const [c, s] = [Math.cos((angle * Math.PI) / 180), Math.sin((angle * Math.PI) / 180)];
+  return washParts(bays, kind, 0).filter(p => /bay|tunnel|tea/.test(p.kind)).flatMap(p => [x + p.ahead * c - p.aside * s, z + p.ahead * s + p.aside * c, 4]);
+}
+
 /** A whole wash as one mesh, by steps, but for the brushes: those turn. u of the uv is 0.5 on the sign, as on the shops of detailGeometry. */
 export function* washGeometry(bays: number, kind: 0 | 1, look: number): Generator<void, THREE.BufferGeometry> {
   const parts: THREE.BufferGeometry[] = [];
   for (const { kind: k, ahead, aside, angle } of washParts(bays, kind, look)) {
     if (k === 'brushes') continue;
     const g = WASH[k].make(look), p = g.getAttribute('position');
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(times(p.count, i => [k === 'sign' && p.getY(i) > 2.6 ? 0.5 : 0, 0]).flat(), 2));
+    // The board and what is on it, but not the tops of its posts.
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(times(p.count, i => [k === 'sign' && p.getY(i) > 2.5 && Math.abs(p.getX(i)) > 0.065 ? 0.5 : 0, 0]).flat(), 2));
     parts.push(g.rotateY((-angle * Math.PI) / 180).translate(ahead, 0, aside));
     yield;
   }

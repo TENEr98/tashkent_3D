@@ -1,6 +1,6 @@
 // Walls and gates of the private-house streets (mahallas). Where the plots really end is not in any open data: the yards are made up.
 // Metres from the corner of the cell. Along a -> b the road is on the side (dz, -dx) and the yard on (-dz, dx).
-import { BoxGeometry, Color, InstancedMesh, Matrix4, type BufferGeometry, type Material } from 'three';
+import { BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, InstancedMesh, Matrix4, type Material } from 'three';
 import { figures } from './doorways.ts';
 import { Mesher, type V3 } from './geometry.ts';
 import { hash } from './kit.ts';
@@ -13,7 +13,7 @@ export interface Lot {
   h: number;
   /** Kind of wall 0–5 and its shade 0..1. */
   look: number; tint: number;
-  /** at: middle of the gate, metres from a. A wicket of odd looks stands beside it, on the side of b. */
+  /** at: middle of the gate, metres from a. A wicket of odd looks stands beside it, on the side of b. Width 0: a stretch of wall with no gate. */
   gate: { at: number; width: number; height: number; look: number; roof: boolean; vine: boolean; bench: boolean; number: number };
   /** How far the wall turns into the yard at a and at b, metres. */
   turn?: [a: number, b: number];
@@ -240,10 +240,17 @@ export function* lots(cell: Cell, key: string, mains: Road[] = []): Generator<vo
           return deep > 0.4 ? Math.round(deep * 100) / 100 : 0;
         };
 
+        const round = (n: number) => Math.round(n * 1000) / 1000;
+        const stretch = (a: number, b: number) => ({ ax: round(x(a, off)), az: round(z(a, off)), bx: round(x(b, off)), bz: round(z(b, off)) });
         for (const [from, to] of free) {
           const length = to - from;
-          // shortcut: stretches under 7 m stay open. A yard is meant to be 12-22 m, houses cut many stretches short.
-          if (length < 7) continue;
+          if (length < 7) {
+            // Too short for a yard with a gate: between two houses the wall of the yard before goes on.
+            if (length < 1) continue;
+            const { h, look, tint } = last ?? { h: 2.3, look: Math.floor(hash(gx, gz, 2) * 6), tint: hash(gx, gz, 7) };
+            out.push({ ...stretch(from, to), h, look, tint, gate: { at: 0, width: 0, height: 0, look: 0, roof: false, vine: false, bench: false, number: 0 }, turn: [turn(from), turn(to)] });
+            continue;
+          }
           const parts = Math.max(Math.ceil(length / 22), Math.min(Math.floor(length / 12), Math.round(length / 16)));
           const cuts = Array.from({ length: parts + 1 }, (_, j) => from + (length * j) / parts);
           const wide = length / parts;
@@ -262,9 +269,8 @@ export function* lots(cell: Cell, key: string, mains: Road[] = []): Generator<vo
             const slack = b - a - width - wicket - 0.8;
             const at = 0.4 + width / 2 + Math.max(0, slack) * h(6);
             const turns: [number, number] = [j ? 0 : turn(from), j < parts - 1 ? 0 : turn(to)];
-            const round = (n: number) => Math.round(n * 1000) / 1000;
             const lot: Lot = {
-              ax: round(x(a, off)), az: round(z(a, off)), bx: round(x(b, off)), bz: round(z(b, off)), h: high, look, tint: h(7),
+              ...stretch(a, b), h: high, look, tint: h(7),
               gate: { at: round(at), width, height: Math.round((Math.max(2.3, high) + 0.1 + 0.3 * h(8)) * 10) / 10, look: gateLook, roof: count % 2 === 0, bench: count % 3 === 1, vine: count % 4 === 1, number },
               ...((turns[0] || turns[1]) && { turn: turns }),
             };
@@ -341,26 +347,28 @@ function paint(css: string, light = 1) {
 }
 
 const FRONT = 1, BACK = 2, TOP = 4, ENDS = 8, UNDER = 16, ALL = 31;
+/** What the material of the trims draws on a face by itself, see withYears() in scene.ts: it goes to v of the uv. */
+const BRICK = 1, PLASTER = 2;
 type Point = [u: number, y: number, o: number];
 
 /** Shapes on a line: u along it from (ax, az), y up, o out of the wall towards the road. */
 function draw(mesh: Mesher, ax: number, az: number, dx: number, dz: number) {
   const at = ([u, y, o]: Point): V3 => [ax + dx * u + dz * o, y, az + dz * u - dx * o];
-  /** Corners counterclockwise for who looks at the face. */
-  const quad = (a: Point, b: Point, c: Point, d: Point, tint: Color, shines = 0) => {
-    const uv = [shines, 0, shines, 0, shines, 0];
+  /** Corners counterclockwise for who looks at the face. grain: BRICK or PLASTER; less than 1, a lamp, as in detailGeometry. */
+  const quad = (a: Point, b: Point, c: Point, d: Point, tint: Color, grain = 0) => {
+    const uv = grain < 1 ? [grain, 0, grain, 0, grain, 0] : [0, grain, 0, grain, 0, grain];
     mesh.triangle(at(a), at(b), at(c), tint, uv, 0);
     mesh.triangle(at(a), at(c), at(d), tint, uv, 0);
   };
   const tri = (a: Point, b: Point, c: Point, tint: Color) => mesh.triangle(at(a), at(b), at(c), tint, undefined, 0);
-  const box = (l: number, r: number, y: number, u: number, back: number, o: number, tint: Color, faces = FRONT | TOP | ENDS, shines = 0) => {
-    if (faces & FRONT) quad([l, y, o], [l, u, o], [r, u, o], [r, y, o], tint, shines);
-    if (faces & BACK) quad([r, y, back], [r, u, back], [l, u, back], [l, y, back], tint, shines);
-    if (faces & TOP) quad([l, u, o], [l, u, back], [r, u, back], [r, u, o], tint, shines);
-    if (faces & UNDER) quad([l, y, back], [l, y, o], [r, y, o], [r, y, back], tint, shines);
+  const box = (l: number, r: number, y: number, u: number, back: number, o: number, tint: Color, faces = FRONT | TOP | ENDS, grain = 0) => {
+    if (faces & FRONT) quad([l, y, o], [l, u, o], [r, u, o], [r, y, o], tint, grain);
+    if (faces & BACK) quad([r, y, back], [r, u, back], [l, u, back], [l, y, back], tint, grain);
+    if (faces & TOP) quad([l, u, o], [l, u, back], [r, u, back], [r, u, o], tint, grain);
+    if (faces & UNDER) quad([l, y, back], [l, y, o], [r, y, o], [r, y, back], tint, grain);
     if (faces & ENDS) {
-      quad([l, y, back], [l, u, back], [l, u, o], [l, y, o], tint, shines);
-      quad([r, y, o], [r, u, o], [r, u, back], [r, y, back], tint, shines);
+      quad([l, y, back], [l, u, back], [l, u, o], [l, y, o], tint, grain);
+      quad([r, y, o], [r, u, o], [r, u, back], [r, y, back], tint, grain);
     }
   };
   /** A patch on the face at depth o. */
@@ -369,6 +377,8 @@ function draw(mesh: Mesher, ax: number, az: number, dx: number, dz: number) {
   const ridge = (l: number, r: number, y: number, w: number, rise: number, tint: Color, ends = true) => {
     quad([l, y, w], [l, y + rise, 0], [r, y + rise, 0], [r, y, w], tint);
     quad([r, y, -w], [r, y + rise, 0], [l, y + rise, 0], [l, y, -w], tint);
+    // From below the sky would show between it and the wall.
+    quad([l, y, -w], [l, y, w], [r, y, w], [r, y, -w], tint);
     if (!ends) return;
     tri([l, y, -w], [l, y + rise, 0], [l, y, w], tint);
     tri([r, y, w], [r, y + rise, 0], [r, y, -w], tint);
@@ -417,7 +427,7 @@ function paintWall({ quad, tri, box, flat, ridge, rhombus }: Draw, l: number, r:
     const n = Math.max(1, Math.round(size / (step * sparse)));
     for (let i = 0; i <= n; i++) each(Math.min(r - 0.2, Math.max(l + 0.2, l + (size * i) / n)), i);
   };
-  const body = (a: number, b: number, top: number, tint: Color, from = 0) => box(a, b, from, top, -0.11, 0.11, tint, FRONT | BACK | (a === l || b === r ? ENDS : 0));
+  const body = (a: number, b: number, top: number, tint: Color, from = 0) => box(a, b, from, top, -0.11, 0.11, tint, FRONT | BACK | (a === l || b === r ? ENDS : 0), look === 2 ? BRICK : PLASTER);
 
   if (look === 0) { // Clay: humped, patched, a rounded cap.
     parts(1.7, (a, b, i) => {
@@ -433,25 +443,20 @@ function paintWall({ quad, tri, box, flat, ridge, rhombus }: Draw, l: number, r:
         tri(corner(-0.25, 0, 240), corner(0.3, 0.04, 280), corner(0, 0.2, 300), tint);
       }
     });
-    box(l, r, 0, 0.3, -0.11, 0.17, paint('#8a7358'), FRONT | TOP);
-    posts(3.6, u => box(u - 0.2, u + 0.2, 0, h - 0.3, -0.11, 0.2, paint(css, 0.88), FRONT | TOP | ENDS));
+    box(l, r, 0, 0.3, -0.11, 0.17, paint('#8a7358'), FRONT | TOP, PLASTER);
+    posts(3.6, u => box(u - 0.2, u + 0.2, 0, h - 0.3, -0.11, 0.2, paint(css, 0.88), FRONT | TOP | ENDS, PLASTER));
   } else if (look === 1) { // Whitewash under tiles.
     parts(3.5, (a, b, i) => body(a, b, h - 0.2, paint(css, 0.95 + rnd(i) * 0.07)));
     box(l, r, 0, 0.55, -0.11, 0.135, paint('#76878f'), FRONT | TOP);
     parts(0.7, (a, b, i) => ridge(a, b, h - 0.22 + (i % 2) * 0.025, 0.24, 0.2, paint('#a4513a', i % 2 ? 0.8 : 1.1), a === l || b === r));
-    posts(3.5, u => box(u - 0.13, u + 0.13, 0, h - 0.2, -0.11, 0.16, paint(css, 0.9), FRONT | ENDS));
-  } else if (look === 2) { // Yellow brick with its joints.
+    posts(3.5, u => box(u - 0.13, u + 0.13, 0, h - 0.2, -0.11, 0.16, paint(css, 0.9), FRONT | ENDS, PLASTER));
+  } else if (look === 2) { // Yellow brick.
     body(l, r, h - 0.1, paint(css));
-    box(l, r, 0, 0.45, -0.11, 0.14, paint('#b39a76'), FRONT | TOP);
-    for (let y = 0.45, row = 0; y < h - 0.2; y += 0.32, row++) {
-      flat(l, r, y, y + 0.02, 0.112, paint('#efe4c8'));
-      // Upright joints, shifted from course to course: without them the wall reads as planks.
-      if (fine) for (let u = l + (row % 2 ? 0.45 : 1.1); u < r - 0.3; u += 2.4) flat(u, u + 0.025, y + 0.02, Math.min(y + 0.32, h - 0.1), 0.113, paint('#efe4c8'));
-    }
-    box(l, r, h - 0.1, h, -0.16, 0.16, paint('#9b5a3c'), FRONT | BACK | TOP | ENDS);
+    box(l, r, 0, 0.45, -0.11, 0.14, paint('#a39c90'), FRONT | TOP, PLASTER);
+    box(l, r, h - 0.1, h, -0.16, 0.16, paint('#9b5a3c'), ALL);
     posts(3.2, u => {
-      box(u - 0.2, u + 0.2, 0, h + 0.06, -0.14, 0.17, paint(css, 0.9), FRONT | ENDS);
-      box(u - 0.24, u + 0.24, h + 0.06, h + 0.14, -0.18, 0.21, paint('#9b5a3c'), FRONT | TOP | BACK);
+      box(u - 0.2, u + 0.2, 0, h + 0.06, -0.14, 0.17, paint(css, 0.9), FRONT | ENDS, BRICK);
+      box(u - 0.24, u + 0.24, h + 0.06, h + 0.14, -0.18, 0.21, paint('#9b5a3c'), ALL);
     });
   } else if (look === 3) { // Cast concrete slabs with rhombi, between posts.
     parts(3.2, (a, b, i) => {
@@ -465,8 +470,8 @@ function paintWall({ quad, tri, box, flat, ridge, rhombus }: Draw, l: number, r:
       const w = (b - a - 0.7) / 6;
       for (let k = 0; k < 3; k++) rhombus(a + 0.35 + w * (2 * k + 1), (h + 0.56) / 2, w * 0.92, (h - 1.4) / 2, 0.115, 0.07, light);
     });
-    box(l, r, h - 0.08, h, -0.14, 0.14, paint(css, 0.8), FRONT | BACK | TOP | ENDS);
-    posts(3.2, u => box(u - 0.09, u + 0.09, 0, h + 0.08, -0.14, 0.17, paint(css, 0.82), FRONT | TOP | ENDS));
+    box(l, r, h - 0.08, h, -0.14, 0.14, paint(css, 0.8), ALL);
+    posts(3.2, u => box(u - 0.09, u + 0.09, 0, h + 0.08, -0.14, 0.17, paint(css, 0.82), FRONT | TOP | ENDS, PLASTER));
   } else if (look === 4) { // Profiled sheet on steel posts.
     const n = Math.max(1, Math.round(size / (0.48 * sparse)));
     for (let i = 0; i < n; i++) {
@@ -490,8 +495,8 @@ function paintWall({ quad, tri, box, flat, ridge, rhombus }: Draw, l: number, r:
       }
     }
     box(l, r, 0.85, 0.93, -0.14, 0.17, paint('#8f8577'), FRONT | TOP | ENDS);
-    box(l, r, h - 0.08, h + 0.02, -0.17, 0.17, paint('#7c5a48'), FRONT | BACK | TOP | ENDS);
-    posts(3.5, u => box(u - 0.17, u + 0.17, 0, h + 0.02, -0.11, 0.16, paint(css, 0.86), FRONT | ENDS));
+    box(l, r, h - 0.08, h + 0.02, -0.17, 0.17, paint('#7c5a48'), ALL);
+    posts(3.5, u => box(u - 0.17, u + 0.17, 0, h + 0.02, -0.11, 0.16, paint(css, 0.86), FRONT | ENDS, PLASTER));
   }
 }
 
@@ -594,8 +599,7 @@ function paintGate(on: Draw, lot: Lot, size: number, seed: number) {
 
   paintLeaves(on, l + 0.17, r - (wicket ? 0.16 : 0.17), H, look);
   for (const u of wicket ? [l, r, to] : [l, r]) {
-    box(u - 0.18, u + 0.18, 0, tall, -0.2, 0.2, paint(pillar), FRONT | BACK | ENDS);
-    if (brick) for (let y = 0.6; y < tall - 0.2; y += 0.6) flat(u - 0.18, u + 0.18, y, y + 0.025, 0.202, paint('#eadfc4'));
+    box(u - 0.18, u + 0.18, 0, tall, -0.2, 0.2, paint(pillar), FRONT | BACK | ENDS, brick ? BRICK : PLASTER);
     // A low pyramid for a cap, a little wider than the post.
     const tip: Point = [u, tall + 0.24, 0], c: Point[] = [[u - 0.24, tall, 0.26], [u + 0.24, tall, 0.26], [u + 0.24, tall, -0.26], [u - 0.24, tall, -0.26]];
     for (let i = 0; i < 4; i++) tri(c[i], c[(i + 1) % 4], tip, paint('#8a7d6c', i % 2 ? 0.85 : 1.05));
@@ -662,8 +666,8 @@ function paintGate(on: Draw, lot: Lot, size: number, seed: number) {
     }
   }
 
-  if (gate.vine) { // A pergola of pipes before the gate, thick with leaves, bunches hanging under it.
-    const [a, b, y] = [from - 0.3, to + 0.3, Math.max(tall + (gate.roof ? 0.7 : 0.3), h + 0.3)];
+  if (gate.vine) { // A pergola of pipes before the gate, bunches hanging under it; its leaves are apart, see vines().
+    const [a, b, y] = pergola(lot);
     const pipe = paint('#6d5a45');
     for (const u of [a, b]) {
       box(u - 0.035, u + 0.035, 0, y, 0.93, 1, pipe, FRONT | ENDS);
@@ -678,33 +682,74 @@ function paintGate(on: Draw, lot: Lot, size: number, seed: number) {
       prev = next;
     }
     const rnd = (i: number) => hash(seed, i, 7);
-    const leaves = 16;
-    const greens = ['#4f7d32', '#6a9a3a', '#3d682c', '#86a93f'];
-    for (let i = 0; i < leaves; i++) {
-      // Most lie on top, every fourth hangs down over the front.
-      const u = a + ((i + rnd(i)) / leaves) * (b - a), s = 0.24 + rnd(i + 100) * 0.1;
-      const hang = i % 3 === 0;
-      const o = hang ? 1.02 : -0.05 + rnd(i + 200) * 1.05;
-      const yy = hang ? y - rnd(i + 300) * 0.22 : y + 0.02 + rnd(i + 300) * 0.16;
-      const c: Point[] = hang
-        ? [[u - s, yy, o], [u, yy + s, o + 0.03], [u + s, yy, o], [u, yy - s, o + 0.05]]
-        : [[u - s, yy, o], [u, yy - 0.04, o + s], [u + s, yy + 0.05, o], [u, yy + 0.03, o - s]];
-      const tint = paint(greens[i % 4]);
-      // Both faces: a leaf is seen from below as well.
-      quad(c[0], c[3], c[2], c[1], tint);
-      quad(c[0], c[1], c[2], c[3], tint);
-    }
-    for (let i = 0; i < 4; i++) {
-      const u = a + 0.25 + (i / 3) * (b - a - 0.5), o = 0.95 + rnd(i + 400) * 0.12, top = y - 0.04 - rnd(i + 500) * 0.12;
-      const tint = paint(seed % 2 ? '#6b3a78' : '#b7c655');
-      // A bunch: wide above, narrowing to a point.
-      const c: Point[] = [[u - 0.11, top - 0.14, o], [u, top - 0.14, o + 0.11], [u + 0.11, top - 0.14, o], [u, top - 0.14, o - 0.11]];
-      for (let k = 0; k < 4; k++) {
-        tri(c[k], c[(k + 1) % 4], [u, top, o], paint(seed % 2 ? '#8a5296' : '#cbd672'));
-        tri(c[(k + 1) % 4], c[k], [u, top - 0.46, o], tint);
+    const [skin, bloom] = seed % 2 ? ['#54306a', '#6e4a80'] : ['#93a246', '#aab961'];
+    for (let i = 0; i < 6; i++) {
+      const u = a + 0.3 + ((i + rnd(i) * 0.6) / 6) * (b - a - 0.5), o = 0.15 + rnd(i + 400) * 0.75, top = y - 0.12 - rnd(i + 500) * 0.16;
+      // A bunch has shoulders and narrows to a blunt end.
+      const ring = (r: number, down: number, turn: number) => Array.from({ length: 5 }, (_, k): Point => [u + r * Math.cos(k * 1.2566 + turn), top - down, o + r * Math.sin(k * 1.2566 + turn)]);
+      const [wide, end] = [ring(0.062, 0.07, 0), ring(0.028, 0.22, 0.6)];
+      for (let k = 0; k < 5; k++) {
+        const n = (k + 1) % 5;
+        tri(wide[n], wide[k], [u, top, o], paint(bloom));
+        tri(wide[k], wide[n], end[k], paint(skin));
+        tri(wide[n], end[n], end[k], paint(skin, 0.8));
       }
     }
   }
+}
+
+/** Where the lamps over the gates throw light, as LampLight takes them but in metres of the cell. */
+export const gateLights = (list: Lot[]) => list.flatMap(({ ax, az, bx, bz, gate }) => {
+  const size = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / size, dz = (bz - az) / size;
+  return gate.width ? [ax + dx * gate.at + dz * 0.9, az + dz * gate.at - dx * 0.9, 3] : [];
+});
+
+/** The frame of the vine: from and to along the wall, and its height. */
+function pergola(lot: Lot): [a: number, b: number, y: number] {
+  const [from, to] = opening(lot);
+  return [from - 0.3, to + 0.3, Math.max(lot.gate.height + 0.22 + (lot.gate.roof ? 0.7 : 0.3), lot.h + 0.3)];
+}
+
+/** Twigs of the poplar in trees.webp, whose round leaves are the nearest to those of a vine: left, right, bottom, top of the picture. */
+const TWIGS = [0.707, 0.815, 0.68, 0.975];
+/** Leaves over the gates that have a vine, for the material of the trees; null where there are none. */
+export function vines(list: Lot[]): BufferGeometry | null {
+  const [position, normal, uv]: number[][] = [[], [], []];
+  for (const lot of list) {
+    if (!lot.gate.vine) continue;
+    const { ax, az, bx, bz } = lot;
+    const size = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / size, dz = (bz - az) / size;
+    const [a, b, y] = pergola(lot), long = (b - a) / 2;
+    let salt = 0;
+    const rnd = () => hash(Math.round(ax * 10), Math.round(az * 10), 50 + salt++);
+    /** A card from corner to corner: p and q are the ends of its upper edge, r and s of the lower one; the twigs run along it. */
+    const card = (p: Point, q: Point, r: Point, s: Point) => {
+      const [u0, u1, v0, v1] = rnd() < 0.5 ? TWIGS : [TWIGS[1], TWIGS[0], TWIGS[3], TWIGS[2]];
+      const corners: [Point, number, number][] = [[p, u0, v0], [r, u1, v0], [q, u0, v1], [q, u0, v1], [r, u1, v0], [s, u1, v1]];
+      for (const [[u, h, o], tu, tv] of corners) {
+        position.push(ax + dx * u + dz * o, h, az + dz * u - dx * o);
+        // Lit from above on both sides, as leaves are.
+        normal.push(dz * 0.3, 0.95, -dx * 0.3);
+        uv.push(tu, tv);
+      }
+    };
+    for (const i of [0, 1]) {
+      const [l, r] = [a - 0.2 + i * long, a + 0.2 + (i + 1) * long];
+      const lift = () => y + 0.03 + rnd() * 0.16;
+      // Two rows lie on the frame, a third over their seam, and the rest hangs down before the gate.
+      card([l, lift(), -0.35], [r, lift(), -0.35], [l, lift() + 0.06, 0.5], [r, lift() + 0.06, 0.5]);
+      card([l, lift() + 0.06, 0.4], [r, lift() + 0.06, 0.4], [l, lift(), 1.25], [r, lift(), 1.25]);
+      card([l + 0.3, lift() + 0.14, 0.05], [r - 0.2, lift() + 0.14, 0.1], [l + 0.3, lift() + 0.12, 0.85], [r - 0.2, lift() + 0.12, 0.8]);
+      card([l, y + 0.16, 1.0], [r, y + 0.16, 1.02], [l, y - 0.32 - rnd() * 0.25, 1.1], [r, y - 0.32 - rnd() * 0.25, 1.12]);
+    }
+    for (const u of [a - 0.06, b + 0.06]) card([u, y + 0.14, -0.3], [u, y + 0.14, 1.15], [u, y - 0.4 - rnd() * 0.2, -0.25], [u, y - 0.3 - rnd() * 0.3, 1.1]);
+    // Up the post by the trunk.
+    card([a - 0.02, y, 1.06], [a - 0.02, 0.9, 1.06], [a + 0.34, y, 1.08], [a + 0.2, 1.1, 1.08]);
+  }
+  if (!position.length) return null;
+  const g = new BufferGeometry();
+  for (const [name, numbers, n] of [['position', position, 3], ['normal', normal, 3], ['uv', uv, 2]] as const) g.setAttribute(name, new Float32BufferAttribute(numbers, n));
+  return g;
 }
 
 /** Walls and gates of these yards as one mesh with colours in the vertices; u of the uv is 0.3 on the lamps over the gates. */

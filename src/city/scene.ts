@@ -25,9 +25,9 @@ import { CLOUDS, Stars } from './stars.ts';
 import { type Dressed, Dressing } from './dressing.ts';
 import { furnish } from './furnish.ts';
 import { waysAround } from './kit.ts';
-import { type Lot, lotsGeometry, walls, wallsAfar } from './mahalla.ts';
+import { gateLights, type Lot, lotsGeometry, vines, walls, wallsAfar } from './mahalla.ts';
 import { YARD } from './yard.ts';
-import { BRUSHES, clearWashes, onWash, type Wash, washGeometry, washLooks, washParts, washWalls } from './wash.ts';
+import { apron, BRUSHES, clearWashes, onWash, type Wash, washGeometry, washLights, washLooks, washParts, washWalls } from './wash.ts';
 import { moonVector, sunVector, tashkentNow } from './sun.ts';
 import * as textures from './textures.ts';
 import { type Building, CELL, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Mark, type Road, type Site, type SiteCard, type Transport } from './types.ts';
@@ -208,10 +208,34 @@ function withYears<T extends THREE.Material>(material: T, windows?: { value: num
           if (homes > 0.5 && luck(pane + 9.0) < 0.07) totalEmissiveRadiance *= vec3(0.45, 0.7, 1.25) * (0.55 + 0.6 * luck(vec2(floor(now * 3.0 + luck(pane) * 9.0), pane.x)));`);
     }
     if (material.name === 'trim') {
-      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vShop;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvShop = uv.x;');
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vTrim;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvTrim = uv;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float shops, dusk; varying float vShop;')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += shops * (vShop > 0.75 ? vec3(0.95, 0.78, 0.5) * 0.7 : vShop > 0.4 ? vColor.rgb * 1.6 : vec3(0.0)) + (vShop > 0.2 && vShop < 0.4 ? vec3(2.2, 1.7, 1.0) * dusk : vec3(0.0));');
+        .replace('#include <common>', `#include <common>
+          uniform float shops, dusk; varying vec2 vTrim;
+          float trimHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+          float trimNoise(vec2 p) {
+            vec2 i = floor(p), f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(trimHash(i), trimHash(i + vec2(1, 0)), f.x), mix(trimHash(i + vec2(0, 1)), trimHash(i + vec2(1, 1)), f.x), f.y);
+          }`)
+        // Bricks and rough plaster are too small to be made of triangles: they are drawn by the place on the wall.
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          if (vTrim.y > 0.5) {
+            vec3 out_ = cross(dFdx(vCity), dFdy(vCity));
+            vec2 p = vec2(dot(vCity.xz, normalize(vec2(-out_.z, out_.x) + 0.00001)), vCity.y);
+            if (vTrim.y < 1.5) {
+              vec2 brick = p * vec2(3.85, 11.8), blur = fwidth(brick);
+              brick.x += 0.5 * mod(floor(brick.y), 2.0);
+              float seen = 1.0 - smoothstep(0.3, 0.8, max(blur.x, blur.y));
+              vec2 joint = smoothstep(vec2(0.47, 0.41) - blur, vec2(0.48, 0.43) + blur * 0.5, abs(fract(brick) - 0.5));
+              diffuseColor.rgb *= 1.0 + (trimHash(floor(brick)) - 0.5) * 0.4 * seen;
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.45, 0.36), mix(0.14, max(joint.x, joint.y), seen) * 0.75);
+            }
+            // Blotches, streaks of rain from the top, dust from the street.
+            diffuseColor.rgb *= 0.82 + 0.2 * trimNoise(p * 1.7) + 0.12 * trimNoise(p * 11.0) * (1.0 - smoothstep(0.02, 0.12, fwidth(p.y))) + 0.1 * trimNoise(p * vec2(5.0, 0.6));
+            diffuseColor.rgb *= mix(vec3(0.8, 0.74, 0.66), vec3(1.0), smoothstep(0.0, 0.7, p.y + 0.35 * trimNoise(p * 2.6)));
+          }`)
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += shops * (vTrim.x > 0.75 ? vec3(0.95, 0.78, 0.5) * 0.7 : vTrim.x > 0.4 ? vColor.rgb * 1.6 : vec3(0.0)) + (vTrim.x > 0.2 && vTrim.x < 0.4 ? vec3(2.2, 1.7, 1.0) * dusk : vec3(0.0));');
     }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float year;\nuniform float upTo, history, snow;')
@@ -278,6 +302,8 @@ interface Plot {
   z: number;
   /** From how far it is seen, the height of the viewer counted in; metres. */
   far: number;
+  /** Where its lamps throw light, as LampLight takes them. */
+  lamps: number[];
   /** By steps, so that no frame waits for it. */
   build(): Generator<void, THREE.Mesh>;
 }
@@ -330,7 +356,7 @@ export class CityScene {
   private transport: Transport | null = null;
   /** Parks of the whole city, null until they are known. */
   private grounds: Park[] | null = null;
-  private lampCells = new Map<string, { spots: number[]; x: number; z: number }>();
+  private lampCells = new Map<string | Plot, { spots: number[]; x: number; z: number }>();
   private lampVersion = 0;
   /** Main roads by square. */
   private mains = new Map<string, Road[]>();
@@ -342,7 +368,7 @@ export class CityScene {
   private flight: { from: THREE.Vector3[]; to: THREE.Vector3[]; start: number; length: number } | null = null;
   private dirty = true;
   private shadowsDue = true;
-  /** Something small has been added: its shadow can wait a little. */
+  /** Something has been added on the way: one redraw a second is enough for all of it. */
   private shadowsLater = false;
   private shadowsAt = 0;
   private beat = 0;
@@ -611,7 +637,7 @@ export class CityScene {
       const index = await json<CityIndex>('index.json', signal);
       this.washes = await washes;
       const looks = washLooks(this.washes);
-      this.plots.set('', this.washes.map((wash, i) => ({ x: wash[0], z: wash[1], far: 1100, build: () => this.carWash(wash, looks[i]) })));
+      this.plots.set('', this.washes.map((wash, i) => ({ x: wash[0], z: wash[1], far: 1100, lamps: washLights(wash), build: () => this.carWash(wash, looks[i]) })));
       this.detailed = new Set(index.cells);
       this.index = index;
       this.events.onProgress(0.15);
@@ -938,13 +964,14 @@ export class CityScene {
       tiles.set(k, [...(tiles.get(k) ?? []), lot]);
     }
     const build = function* (this: CityScene, tile: Lot[]) {
-      const mesh = new THREE.Mesh(yield* lotsGeometry(tile), this.trim);
+      const mesh = new THREE.Mesh(yield* lotsGeometry(tile), this.trim), leaves = vines(tile);
+      if (leaves) mesh.add(new THREE.Mesh(leaves, this.leaves));
       mesh.position.set(ox, 0, oz);
       return mesh;
     }.bind(this);
     this.plots.set(key, [...tiles].map(([k, tile]) => {
       const [i, j] = k.split('_').map(Number);
-      return { x: ox + (i + 0.5) * TILE, z: oz + (j + 0.5) * TILE, far: 340, build: () => build(tile) };
+      return { x: ox + (i + 0.5) * TILE, z: oz + (j + 0.5) * TILE, far: 340, lamps: gateLights(tile).map((v, n) => (n % 3 ? (n % 3 < 2 ? v + oz : v) : v + ox)), build: () => build(tile) };
     }));
     const before = group.userData.afar as THREE.InstancedMesh | undefined;
     before?.removeFromParent();
@@ -957,10 +984,16 @@ export class CityScene {
     group.userData.solids = [houses, fences];
     group.userData.lots = list;
   }
-  private *carWash([x, z, angle, bays, kind]: Wash, look: number): Generator<void, THREE.Mesh> {
+  private *carWash(place: Wash, look: number): Generator<void, THREE.Mesh> {
+    const [x, z, angle, bays, kind] = place;
     const wash = new THREE.Mesh(yield* washGeometry(bays, kind, look), this.trim);
     wash.position.set(x, 0, z);
     wash.rotation.y = (-angle * Math.PI) / 180;
+    if (bays) {
+      const ground = new THREE.Mesh(apron(place), this.street);
+      ground.renderOrder = -12;
+      wash.add(ground);
+    }
     for (const { ahead, aside } of washParts(bays, kind, look).filter(p => p.kind === 'brushes')) for (const { make, x, y, z, axis } of BRUSHES) {
       const brush = new THREE.Mesh(make(), this.trim);
       brush.position.set(ahead + x, y, aside + z);
@@ -977,16 +1010,23 @@ export class CityScene {
     const thing = this.built.get(plot);
     if (!thing) return;
     this.built.delete(plot);
+    if (this.lampCells.delete(plot)) this.lampVersion++;
     this.close.remove(thing);
     thing.traverse(o => o instanceof THREE.Mesh && o.geometry.dispose());
   }
   private *construct(plot: Plot, key: string): Generator<void, void> {
     const thing = yield* plot.build();
     if (!this.plots.get(key)?.includes(plot)) return thing.geometry.dispose(); // left behind meanwhile
-    thing.castShadow = thing.receiveShadow = true;
+    // What is painted on the ground throws no shadow.
+    thing.traverse(o => Object.assign(o, { receiveShadow: true, castShadow: o.renderOrder >= 0 }));
     this.built.set(plot, thing);
+    this.lampCells.set(plot, { x: plot.x - CELL / 2, z: plot.z - CELL / 2, spots: plot.lamps });
+    this.lampVersion++;
     this.close.add(thing);
-    this.dirty = this.shadowsLater = true;
+    this.dirty = true;
+    // The plain walls have thrown the same shadow far and wide already.
+    if (key) this.shaded[0] = '';
+    else this.shadowsLater = true;
   }
 
   /** Goes on with the long work, but for no more than a few milliseconds: the picture has to move. */
@@ -1362,8 +1402,8 @@ export class CityScene {
     this.stream(now);
     this.erect();
     this.work();
-    for (const things of [this.dressing, this.yards]) if (things.update(target.x, target.z, this.camera.position.y)) this.dirty = this.shadowsLater = true;
-    for (const thing of this.built.values()) for (const brush of thing.children) brush.rotation[brush.userData.axis as 'y' | 'z'] = now / 250;
+    for (const things of [this.dressing, this.yards]) if (things.update(target.x, target.z, this.camera.position.y)) [this.dirty, this.shaded[0]] = [true, ''];
+    for (const thing of this.built.values()) for (const { rotation, userData: { axis } } of thing.children) if (axis) rotation[axis as 'y' | 'z'] = now / 250;
     this.time.value = now / 1000;
     shared.now.value = (now / 1000) % 1000;
 

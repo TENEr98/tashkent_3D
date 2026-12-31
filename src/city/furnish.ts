@@ -3,7 +3,7 @@ import { type Lot, lots, tuck, walls } from './mahalla.ts';
 import { dress, type Placed } from './street.ts';
 import { type Cell, cellOrigin, Kind, type Road, type Transport } from './types.ts';
 import { rect } from './walk.ts';
-import { footprint, type Wash, washesIn } from './wash.ts';
+import { groundOf, type Wash, washesIn } from './wash.ts';
 import { type YardPlaced, yards } from './yard.ts';
 
 /** What stands in the way of small things and is not in the cell. */
@@ -29,7 +29,7 @@ const pairs = (triples: number[]) => triples.filter((_, i) => i % 3 < 2);
 export function* furnish(key: string, cell: Cell, ways: Road[], { washes, transport: { sites, things, busStops, entrances }, parks }: Around): Generator<void, Furniture> {
   const [ox, oz] = cellOrigin(key);
   const taken = [
-    ...washesIn(key, washes).map(([x, z, angle, bays, kind]) => rect(x - ox, z - oz, angle, footprint(bays, kind))),
+    ...washesIn(key, washes).flatMap(wash => groundOf(wash).map(area => rect(wash[0] - ox, wash[1] - oz, wash[2], area))),
     ...sites.filter(({ p: [x, z] }) => Math.abs(x / 10 - ox - 500) < 700 && Math.abs(z / 10 - oz - 500) < 700).map(s => ({ p: s.p.map((v, i) => v - (i % 2 ? oz : ox) * 10), h: 30, k: Kind.public })),
   ];
   const full: Cell = { ...cell, buildings: [...cell.buildings, ...taken] };

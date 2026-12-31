@@ -1,10 +1,11 @@
 // public/city/washes.json: the car washes of OpenStreetMap (ODbL), each moved to free ground with its entry to the road.
-// A row is [x, z, degrees the entry looks to, number of bays, 0 by hand or 1 automatic, name or ""]; no bays: only a sign by a wall.
+// A row is [x, z, degrees the entry looks to, number of bays, 0 by hand or 1 automatic, name or "", metres of drive to the road]; no bays: only a sign by a wall.
 // Run: node scripts/washes.ts, after the city is built (the city build runs it too).
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { insideOf, toBox, toSegment } from '../src/city/kit.ts';
 import { type Cell, cellOrigin } from '../src/city/types.ts';
-import { footprint } from '../src/city/wash.ts';
+import { rect } from '../src/city/walk.ts';
+import { footprint, type Wash as Row } from '../src/city/wash.ts';
 import { centroid, inside, joinRings, project, type Pt } from './geo.ts';
 
 /** How far from its place on the map a wash may move, metres. */
@@ -61,6 +62,11 @@ for (const [key, cell] of [...overview, ...json('index.json').cells.map((key: st
 const transport = json('transport.json');
 for (const site of transport.sites) addShape([site.p]);
 for (const stadium of transport.stadiums) addShape([stadium.outer]);
+// The roofs of filling stations, as they are drawn: metres for a station of size 1, see fuel and pumps in models.ts.
+for (const [kind, roof] of [['fuel', [-0.86, 1.08, -0.56, 0.98]], ['pumps', [-0.51, 1.08, -0.05, 0.98]]] as const) {
+  const list: number[] = transport.things[kind] ?? [];
+  for (let i = 0; i < list.length; i += 4) addShape([rect(list[i], list[i + 1], list[i + 2], roof.map(v => (v * list[i + 3]) / 10)).p]);
+}
 
 /** The nearest point of a road a car can drive on. */
 function nearestRoad(x: number, z: number) {
@@ -87,6 +93,16 @@ function walled([ax, az]: Pt, [bx, bz]: Pt) {
     for (const rings of around(shapes, x, z, 1)) if (insideOf(rings, x, z)) return true;
   }
   return false;
+}
+
+/** How far ahead of the wash the road begins. */
+function driveOf({ x, z, angle }: Spot, bays: number, kind: 0 | 1) {
+  const [, x1] = footprint(bays, kind), [fx, fz] = [Math.cos((angle * Math.PI) / 180), Math.sin((angle * Math.PI) / 180)];
+  for (let t = 0; t < 40; t += 0.2) {
+    const [px, pz] = [x + fx * (x1 + t), z + fz * (x1 + t)];
+    for (const s of around(segments, px, pz, 1)) if (s.road && toSegment(px, pz, s.ax, s.az, s.bx, s.bz) < s.half) return round(t);
+  }
+  return 0;
 }
 
 interface Spot { x: number; z: number; angle: number; score: number }
@@ -199,7 +215,7 @@ const contours = [...places.values()].filter(w => w.ring);
 const all = [...places.values()].filter(w => w.ring || !contours.some(c => inside(w.at, c.ring!)))
   .sort((a, b) => Number(!a.ring) - Number(!b.ring) || a.id - b.id);
 
-const rows: [number, number, number, number, 0 | 1, string][] = [];
+const rows: Row[] = [];
 let lost = 0, bare = 0, blind = 0;
 for (const { at, ring, tags } of all) {
   const kind = (tags.automated === 'yes' && tags.self_service !== 'yes') || /автомат мойка/i.test(tags.name ?? '') ? 1 : 0;
@@ -226,7 +242,7 @@ for (const { at, ring, tags } of all) {
   if (!found.clear) blind++;
   const name: string = tags['name:ru'] ?? tags.name ?? '';
   const sign = PERSON.test(`${name} ${tags.name ?? ''}`) ? 'Автомойка' : name;
-  rows.push([found.x, found.z, found.angle, found.bays, found.bays ? kind : 0, sign]);
+  rows.push([found.x, found.z, found.angle, found.bays, found.bays ? kind : 0, sign, found.bays ? driveOf(found, found.bays, kind) : 0]);
   // The next washes keep off this one.
   const [x0, x1, z0, z1] = footprint(found.bays, found.bays ? kind : 0);
   const [fx, fz] = [Math.cos((found.angle * Math.PI) / 180), Math.sin((found.angle * Math.PI) / 180)];

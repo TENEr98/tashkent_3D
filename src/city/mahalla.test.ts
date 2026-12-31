@@ -69,11 +69,17 @@ test('walls of real streets stand in nobody\'s way, every yard has one gate, nei
       if (close(solid, wall, 1).some(s => apart(wall, s) < 0.01) || inside(rings, ax, az) || inside(rings, bx, bz)) bad('in a house');
     }
     const streets = cells.flatMap(c => c.cell.roads.filter(r => r.c === 0).flatMap(r => edges(r.p, c.at).map(s => [...s, r.w / 20])));
-    let short = 0;
+    let short = 0, plain = 0;
     for (const [n, lot] of list.entries()) {
       const { ax, az, bx, bz, gate } = lot;
       const size = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / size, dz = (bz - az) / size;
       const bad = (what: string) => broken.push(`${what} at ${ax.toFixed(1)} ${az.toFixed(1)}`);
+      if (!gate.width) {
+        // A stretch between two houses, part of the yard before it.
+        if (size > 7.01) bad(`${size.toFixed(1)} m without a gate`);
+        plain++;
+        continue;
+      }
       const [from, to] = opening(lot);
       if (size < 4.99 || size > 22.01) bad(`${size.toFixed(1)} m long`);
       if (size < 12) short++;
@@ -101,7 +107,7 @@ test('walls of real streets stand in nobody\'s way, every yard has one gate, nei
     assert.ok(largest <= 700, `${key}: ${largest} in one yard`);
     assert.ok(finish(lotsGeometry(list)).getAttribute('uv').array.includes(Math.fround(0.3)), 'lamps');
     most[key] = metres;
-    console.log(`${key}: ${list.length} yards (${short} under 12 m), ${metres.toFixed(0)} m of wall, 0 broken, ${best.toFixed(1)} ms, ${total} triangles, ${largest} in the richest yard`);
+    console.log(`${key}: ${list.length - plain} yards (${short} under 12 m), ${plain} stretches without a gate, ${metres.toFixed(0)} m of wall, 0 broken, ${best.toFixed(1)} ms, ${total} triangles, ${largest} in the richest yard`);
     // The limit is 15 ms, met when run alone; the whole suite runs side by side and on slower machines.
     assert.ok(best < 50, `${key}: ${best.toFixed(1)} ms`);
   }

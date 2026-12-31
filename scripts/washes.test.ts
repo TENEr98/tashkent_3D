@@ -103,7 +103,8 @@ test('the entry looks towards the nearest road', () => {
 });
 
 test('rows are sound and close washes look different', () => {
-  for (const [, , angle, bays, kind, name] of washes) {
+  for (const [, , angle, bays, kind, name, drive] of washes) {
+    assert.ok(bays ? drive >= 0 && drive < 40 : drive === 0, `${name}: ${drive} m to the road`);
     assert.ok(Math.abs(angle) <= 180 && (bays === 0 || (kind === 1 ? bays === 1 : bays >= 2 && bays <= 4)));
     assert.doesNotMatch(name, /Дим[аы]|Дилшод|Рустам|Максуд|Замира|Пулат|Абдурах/);
   }
