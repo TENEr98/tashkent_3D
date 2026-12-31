@@ -48,6 +48,8 @@ npm run city:build   # public/city
 
 ## Лицензии
 
+Код: [MIT](../LICENSE). На модели, фотографии и данные в `public` она не распространяется, у них свои условия:
+
 Модели в `public/models`: CC BY 4.0, авторы перечислены в [`public/credits.html`](../public/credits.html), ссылку на эту страницу убирать нельзя.
 Исключение: `timur.glb`, CC BY-NC 4.0. Если сайт станет коммерческим, этот файл и запись в `transport.scans` нужно убрать.
 Текстуры в `public/textures`: CC0.

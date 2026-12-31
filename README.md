@@ -76,7 +76,7 @@ Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright
 
 ## License
 
-The code has no license yet; it will be added soon. Models and data keep their own licenses, listed in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and [credits.html](public/credits.html). A few models and the building register may be used for non-commercial purposes only.
+The code is under the [MIT License](LICENSE). It does not cover the models, photos and data in `public/`: they keep their own licenses, listed in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and [credits.html](public/credits.html). A few models and the building register may be used for non-commercial purposes only.
 
 ---
 
