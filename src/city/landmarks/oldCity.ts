@@ -66,7 +66,7 @@ export function imamSquare() {
   // Flower beds with a stone rim, lamps along them.
   for (const [x, z] of [[-34, -22], [0, -22], [34, -22], [-20, 14], [20, 10]]) {
     m.box('marble', 17, 0.4, 7, x, 0, z);
-    m.box('greenRoof', 16, 0.45, 6, x, 0, z);
+    m.box('turf', 16, 0.45, 6, x, 0, z);
     for (const s of [-1, 1]) {
       m.cylinder('bronze', 0.06, 0.1, 4, x + s * 9.6, 0, z, 8);
       m.cylinder('lamp', 0.24, 0.16, 0.5, x + s * 9.6, 4, z, 10);
