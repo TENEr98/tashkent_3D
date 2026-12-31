@@ -533,6 +533,10 @@ export function buildStation(design: Design, colour: string) {
     above,
     ground: (x: number, z: number) => groundAt(design, posts, x, z),
     start: { x: -44, z: design.side ? 6.6 : 1.7 },
+    /** Where one comes in from the street: at the top of the stairs. Stations of the viaduct have none. */
+    top: above ? null : { x: -(HALF + STAIRS.length + 0.3), z: stairs[0] },
+    /** Has the visitor gone up the stairs and out? */
+    leaves: (x: number) => !above && Math.abs(x) > HALF + STAIRS.length + 0.9,
     /** Resolves when the trains are there; without them the station still works. */
     trains: loadCarriage().then(model => (gone ? drop(model) : board(model))),
     /** `t` is seconds since one came in. */

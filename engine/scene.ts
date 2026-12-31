@@ -11,6 +11,7 @@ import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeo
 import { city } from './city.ts';
 import { arena, card, clearThings, footprint, type Landmark, openTrees, plain } from './ground/landmark.ts';
 import * as models from './models/models.ts';
+import { type Door, entranceKind, walkIn } from './metro/stationEntrances.ts';
 import { pitch } from './ground/pitch.ts';
 import { type Command, commandFor, type Mode, Player } from './traffic/player.ts';
 import { ROOM_FUNCTIONS, ROOM_PIXEL } from './rooms/rooms.ts';
@@ -61,6 +62,8 @@ export interface SceneEvents {
   onTaxi(state: TaxiView | null): void;
   /** The station one can go into from here: its entrance is at hand, or the metro map shows it. */
   onMetro(stop: MetroStop | null): void;
+  /** The visitor has walked down the stairs into this station. */
+  onDescend(stop: MetroStop): void;
   /** A topchan at hand where one can sit down. */
   onTable(table: Table | null): void;
   /** The visitor has sat down for tea, or got up. */
@@ -638,7 +641,10 @@ export class CityScene {
       this.actors.setTransport(transport, cards);
       [this.stops, this.stairs] = [transport.busStops, transport.entrances].map(list => list.filter((_, i) => i % 3 < 2));
       this.metro = transport.metro.flatMap(line => line.stops.map(([name, x, z]) => ({ name, line: line.name, colour: line.colour, x, z })));
-      this.metroDoors = transport.entrances;
+      this.metroDoors = Array.from({ length: transport.entrances.length / 3 }, (_, i) => {
+        const [x, z, turn] = transport.entrances.slice(i * 3, i * 3 + 3);
+        return { x, z, turn, kind: entranceKind(transport.metro, x, z) };
+      });
       this.fountains = new Fountains(transport.fountains);
       this.jets = transport.fountains.map(f => (f.p ?? f.j)!.slice(0, 2));
       this.scene.add(this.fountains.group);
@@ -1377,10 +1383,12 @@ export class CityScene {
     const { x, z } = body;
     // Houses do not reach down into an underpass.
     player.step(this.mode as 'walk' | 'drive', dt, (body.y ?? 0) < -2.5 ? [] : this.nearby(x, z), this.actors.cars.agents.filter(c => c.path)); // the others are not on the road now
+    const stairs = this.mode === 'walk' ? this.descend({ x, z }) : null;
     const [cx, cz] = cellKey(x, z).split('_').map(Number);
-    const decks = this.bridges.filter(({ key }) => key.split('_').map(Number).every((n, i) => Math.abs(n - [cx, cz][i]) < 2));
+    const decks = stairs ? [] : this.bridges.filter(({ key }) => key.split('_').map(Number).every((n, i) => Math.abs(n - [cx, cz][i]) < 2));
     const under = footing(decks, body.x, body.z, body.y ?? 0);
-    if (under) Object.assign(body, { y: under.y + (under.y ? DECK : 0), climb: under.climb * (under.dx * Math.cos(body.heading) + under.dz * Math.sin(body.heading) > 0 ? 1 : -1) });
+    if (stairs) { /* stands on them */ }
+    else if (under) Object.assign(body, { y: under.y + (under.y ? DECK : 0), climb: under.climb * (under.dx * Math.cos(body.heading) + under.dz * Math.sin(body.heading) > 0 ? 1 : -1) });
     else if (footing(decks, x, z, body.y ?? 0)) Object.assign(body, { x, z, speed: 0 }); // held back by the parapet
     else body.y = (body.y ?? 0) - 1; // set down over a cutting: falls to its floor
     const y = body.y ?? 0;
@@ -1633,7 +1641,9 @@ export class CityScene {
   }
 
   private metro: MetroStop[] = [];
-  private metroDoors: number[] = [];
+  private metroDoors: Door[] = [];
+  /** The entrance the visitor went down. */
+  private below: Door | null = null;
   private metroSaid: MetroStop | null = null;
   private nearestStop(x: number, z: number) {
     return this.metro.reduce<MetroStop | null>((best, s) => (best && Math.hypot(best.x - x, best.z - z) <= Math.hypot(s.x - x, s.z - z) ? best : s), null);
@@ -1643,10 +1653,38 @@ export class CityScene {
     if (this.mode === 'fly') stop = this.actors.metro.visible ? this.nearestStop(x, z) : null;
     else if (this.mode === 'walk') {
       const { body } = this.player;
-      const doors = this.metroDoors;
-      for (let i = 0; i < doors.length; i += 3) if (Math.hypot(doors[i] - body.x, doors[i + 1] - body.z) < 14) stop = this.nearestStop(doors[i], doors[i + 1]);
+      for (const door of this.metroDoors) if (Math.hypot(door.x - body.x, door.z - body.z) < 14) stop = this.nearestStop(door.x, door.z);
     }
     if (stop !== this.metroSaid) this.events.onMetro((this.metroSaid = stop));
+  }
+
+  /** Down the stairs of the metro, or null when none are underfoot. */
+  private descend(was: Pick<Spot, 'x' | 'z'>) {
+    const { body } = this.player;
+    for (const door of this.metroDoors) {
+      if (Math.hypot(door.x - body.x, door.z - body.z) > 7) continue;
+      const stairs = walkIn(door, was, body);
+      if (!stairs) continue;
+      Object.assign(body, { x: stairs.x, z: stairs.z, y: stairs.y, climb: 0 });
+      const stop = stairs.inside && this.nearestStop(door.x, door.z);
+      if (stop) {
+        this.below = door;
+        this.player.held.clear();
+        this.events.onDescend(stop);
+      }
+      return stairs;
+    }
+    return null;
+  }
+  /** Back on the street before the entrance one went down, facing away from it. */
+  comeUp() {
+    const door = this.below;
+    this.below = null;
+    if (!door || this.mode !== 'walk') return;
+    const turn = (door.turn * Math.PI) / 180;
+    const [x, z] = freeSpot(this.nearby(door.x, door.z), door.x - Math.cos(turn) * 5.5, door.z - Math.sin(turn) * 5.5);
+    Object.assign(this.player.body, { x, z, y: 0, heading: turn + Math.PI, speed: 0 });
+    this.player.pitch = 0;
   }
 
   showMetro(on: boolean) {

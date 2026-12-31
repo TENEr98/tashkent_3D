@@ -10,7 +10,7 @@ const PAD: [Command, string, string][] = [['up', '▲', 'Вперёд'], ['left'
 const EYE = 1.65;
 
 /** A walk inside one metro station, over the whole screen. Names come from transport.json. */
-export function Station({ name, line, colour, onClose }: { name: string; line: string; colour: string; onClose(): void }) {
+export function Station({ name, line, colour, walked = false, onClose }: { name: string; line: string; colour: string; /** Came down the stairs from the street. */ walked?: boolean; onClose(): void }) {
   const stage = useRef<HTMLDivElement>(null);
   const door = useRef<HTMLButtonElement>(null);
   const held = useRef(new Set<Command>());
@@ -53,7 +53,8 @@ export function Station({ name, line, colour, onClose }: { name: string; line: s
 
     const camera = new THREE.PerspectiveCamera(68, 1, 0.08, 500);
     camera.rotation.order = 'YXZ';
-    const at = { ...station.start, y: 0 };
+    const at = { y: 0, ...((walked && station.top) || station.start) };
+    at.y = station.ground(at.x, at.z) ?? 0;
     // Along the platform.
     let [yaw, pitch] = [-Math.PI / 2, 0.03];
 
@@ -86,6 +87,7 @@ export function Station({ name, line, colour, onClose }: { name: string; line: s
         if (station.ground(at.x, z) !== null) at.z = z;
       }
       at.y += ((station.ground(at.x, at.z) ?? at.y) - at.y) * Math.min(1, dt * 12);
+      if (station.leaves(at.x)) return close.current();
       camera.position.set(at.x, at.y + EYE, at.z);
       camera.rotation.set(pitch, yaw, 0);
       station.update(clock);
@@ -98,18 +100,26 @@ export function Station({ name, line, colour, onClose }: { name: string; line: s
     });
 
     let finger: { id: number; x: number; y: number } | null = null;
+    const canvas = renderer.domElement;
+    const look = (dx: number, dy: number, turn: number) => {
+      yaw += dx * turn;
+      pitch = Math.max(-1.3, Math.min(1.3, pitch + dy * turn));
+    };
+    // As on the street: with a mouse the view follows it freely, Esc gives the pointer back.
+    const catchMouse = () => void Promise.resolve(canvas.requestPointerLock()).catch(() => {});
+    if (document.pointerLockElement) catchMouse(); // it was caught on the street
     const down = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') return catchMouse();
       finger = { id: e.pointerId, x: e.clientX, y: e.clientY };
       renderer.domElement.setPointerCapture(e.pointerId);
     };
     const move = (e: PointerEvent) => {
+      if (document.pointerLockElement === canvas) return look(e.movementX, e.movementY, -0.0024);
       if (finger?.id !== e.pointerId) return;
-      yaw += (e.clientX - finger.x) * 0.0042;
-      pitch = Math.max(-1.3, Math.min(1.3, pitch + (e.clientY - finger.y) * 0.0042));
+      look(e.clientX - finger.x, e.clientY - finger.y, 0.0042);
       finger = { id: e.pointerId, x: e.clientX, y: e.clientY };
     };
     const up = () => { finger = null; };
-    const canvas = renderer.domElement;
     canvas.addEventListener('pointerdown', down);
     canvas.addEventListener('pointermove', move);
     canvas.addEventListener('lostpointercapture', up);
@@ -149,7 +159,7 @@ export function Station({ name, line, colour, onClose }: { name: string; line: s
       canvas.remove();
       if (before instanceof HTMLElement) before.focus();
     };
-  }, [name, colour]);
+  }, [name, colour, walked]);
 
   return (
     <section className="station" role="dialog" aria-modal="true" aria-label={`Станция ${name}`}>
@@ -160,7 +170,7 @@ export function Station({ name, line, colour, onClose }: { name: string; line: s
         <p>{waits.map((wait, i) => <span key={i}>{i > 0 && ' · '}Путь {i + 1}: <output aria-live="off">{wait ? `${wait} с` : 'поезд стоит'}</output></span>)}</p>
       </header>
       <button ref={door} className="close" onClick={onClose} aria-label="Выйти со станции">×</button>
-      <p className="hint">WASD или стрелки: идти, Shift: быстрее, мышь с нажатой кнопкой: осмотреться, Esc: выход</p>
+      <p className="hint">WASD или стрелки: идти, Shift: быстрее, щелчок и мышь: осмотреться, Esc: выход. Лестница в конце платформы ведёт на улицу</p>
       <p className="note">
         {problem && <>{problem}<br /></>}
         {design.sure
