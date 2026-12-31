@@ -22,6 +22,7 @@ npm run city:names   # только старые названия улиц (publ
 | `scripts/heights.ts` | высота мостов, съездов и подземных проездов |
 | `scripts/districts.ts` | границы двенадцати районов в `public/city/districts.json` |
 | `scripts/quarters.ts` | махалли и массивы для подписи при входе, `public/city/quarters.json` |
+| `scripts/washes.ts` | места автомоек и сторона въезда, `public/city/washes.json`; предметы и расстановка в `src/city/wash.ts` |
 | `scripts/feeds.ts` | ленты RSS об изменениях строек, создаются при сборке |
 | `scripts/roads.ts` | где прерывается разметка, куда ведут полосы, островки у съездов |
 | `src/city/scene.ts` | сцена, камера, подгрузка кварталов, свет и погода |
