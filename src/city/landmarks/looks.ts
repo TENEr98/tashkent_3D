@@ -97,6 +97,47 @@ const lattice = () => canvas(128, 128, c => {
   }
 }, [0.9, 0.9]);
 
+/** Concrete sun screens of the seventies: rows of rounded openings. */
+const screen = (css: string, back: string, size: number) => canvas(256, 256, c => {
+  c.fillStyle = css;
+  c.fillRect(0, 0, 256, 256);
+  c.fillStyle = back;
+  for (const [x, y] of [[0, 0], [128, 0], [64, 128], [192, 128], [-64, 128]]) {
+    c.beginPath();
+    c.moveTo(x + 64, y + 6);
+    c.quadraticCurveTo(x + 118, y + 50, x + 104, y + 118);
+    c.lineTo(x + 24, y + 118);
+    c.quadraticCurveTo(x + 10, y + 50, x + 64, y + 6);
+    c.fill();
+    c.fillStyle = css;
+    c.fillRect(x + 60, y, 8, 120);
+    c.fillStyle = back;
+  }
+}, [size, size]);
+
+/** Bays of the hotel: a deep loggia behind a pale concrete frame. */
+const loggias = (night: boolean) => {
+  const random = dice(63);
+  return canvas(512, 512, c => {
+    c.fillStyle = night ? '#000' : '#cfc8b6';
+    c.fillRect(0, 0, 512, 512);
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+      const on = random() > 0.6;
+      c.fillStyle = night ? (on ? '#d79a4e' : '#040506') : '#3d3a36';
+      c.beginPath();
+      c.moveTo(x * 64 + 8, y * 64 + 58);
+      c.lineTo(x * 64 + 8, y * 64 + 24);
+      c.quadraticCurveTo(x * 64 + 12, y * 64 + 8, x * 64 + 32, y * 64 + 8);
+      c.quadraticCurveTo(x * 64 + 52, y * 64 + 8, x * 64 + 56, y * 64 + 24);
+      c.lineTo(x * 64 + 56, y * 64 + 58);
+      c.fill();
+      if (night) continue;
+      c.fillStyle = '#b9876b';
+      c.fillRect(x * 64 + 8, y * 64 + 42, 48, 16);
+    }
+  }, [22, 27]);
+};
+
 /** Carved doors. */
 const carving = () => canvas(256, 256, c => {
   c.fillStyle = '#5b3219';
@@ -131,6 +172,16 @@ const windows = (wall: string, glass: string, w: number, h: number, seed: number
   return { map: draw(false), emissiveMap: draw(true) };
 };
 
+/** White letters on nothing, `ratio` times as wide as high. */
+export const letters = (text: string, ratio: number) => canvas(1024, 128, c => {
+  c.scale(1024 / (128 * ratio), 1);
+  c.fillStyle = '#fff';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.font = '700 104px Georgia, serif';
+  c.fillText(text, 64 * ratio, 68, 124 * ratio);
+}, [1, 1]);
+
 type Params = THREE.MeshStandardMaterialParameters;
 /** `flood`: washed with warm light from below at night; `lit`: shines by itself; `glow`: faintly by day too. */
 const look = (name: '' | 'flood' | 'lit' | 'crown', p: Params) => {
@@ -149,15 +200,15 @@ const make = () => {
     redBrick: look('flood', { map: brickwork([168, 92, 66]) }),
     glazed: look('flood', { map: brickwork([214, 186, 144], true), roughness: 0.6 }),
     tile: look('flood', { map: majolica(), roughness: 0.4 }),
-    whiteTile: look('flood', { map: majolica('#e9ece9', '#5b86b8', '#7fa9c9'), roughness: 0.4 }),
+    whiteTile: look('flood', { map: majolica('#d5d9d6', '#5b86b8', '#7fa9c9'), roughness: 0.4 }),
     frieze: look('flood', { map: frieze(), roughness: 0.4 }),
-    turquoise: look('flood', glaze('#3fa9ad')),
-    azure: look('flood', glaze('#2b86b8')),
-    green: look('flood', glaze('#2f8577')),
-    white: look('flood', { color: '#f1efe8', roughness: 0.7 }),
-    marble: look('flood', { color: '#e6e2d8', roughness: 0.45 }),
-    cream: look('flood', { color: '#ead9b4' }),
-    sand: look('flood', { color: '#d6bb8d' }),
+    turquoise: look('flood', glaze('#5a9f9c')),
+    azure: look('flood', glaze('#3b7c9e')),
+    green: look('flood', glaze('#40806f')),
+    white: look('flood', { color: '#d8d5cc', roughness: 0.7 }),
+    marble: look('flood', { color: '#cfcabf', roughness: 0.45 }),
+    cream: look('flood', { color: '#d9c8a2' }),
+    sand: look('flood', { color: '#c4a677' }),
     concrete: look('flood', { color: '#b9b5ac' }),
     paving: look('', { color: '#c9c2b4', roughness: 0.95 }),
     granite: look('', { color: '#4b3f3c', roughness: 0.35 }),
@@ -175,6 +226,13 @@ const make = () => {
     blueRoof: look('', { color: '#2d6fa8', roughness: 0.5 }),
     glass: look('lit', { color: '#2d4652', metalness: 0.75, roughness: 0.12, emissive: '#ffca85', emissiveIntensity: 0 }),
     windows: look('lit', { ...windows('#efe9dc', '#34454f', 3.2, 4.2, 5), emissive: '#fff', emissiveIntensity: 0 }),
+    screen: look('flood', { map: screen('#d9d6cc', '#6c7780', 5) }),
+    bigScreen: look('flood', { map: screen('#d3c7a8', '#4c4a45', 7) }),
+    loggias: look('lit', { map: loggias(false), emissiveMap: loggias(true), emissive: '#fff', emissiveIntensity: 0 }),
+    sky: look('flood', { color: '#5fa3bf', roughness: 0.45 }),
+    blueWall: look('flood', { color: '#5f9fc4' }),
+    ochre: look('flood', { color: '#cfb27c' }),
+    basalt: look('', { color: '#26282b', roughness: 0.3 }),
     lamp: look('crown', { color: '#fff3d6', emissive: '#ffdf9e', emissiveIntensity: 0.15 }),
     blueLamp: look('crown', { color: '#8fb8d8', emissive: '#4f8dff', emissiveIntensity: 0.15 }),
   };

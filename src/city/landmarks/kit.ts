@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { type Look, looks } from './looks.ts';
+import { letters, type Look, looks } from './looks.ts';
 
 export type XZ = [x: number, z: number];
 
@@ -37,6 +37,7 @@ function metric(g: THREE.BufferGeometry) {
 export class Model {
   private parts = new Map<Look, THREE.BufferGeometry[]>();
   private origin: THREE.Matrix4;
+  private signs: THREE.Mesh[] = [];
   private at = new THREE.Matrix4();
   constructor(x: number, z: number, degrees = 0) {
     this.origin = new THREE.Matrix4().makeRotationY((-degrees * Math.PI) / 180).setPosition(x, 0, z);
@@ -68,10 +69,12 @@ export class Model {
     this.add(look, new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z));
   }
   cylinder(look: Look, top: number, bottom: number, h: number, x = 0, y = 0, z = 0, sides = 24) {
-    const g = new THREE.CylinderGeometry(top, bottom, h, sides).translate(x, y + h / 2, z);
+    let g: THREE.BufferGeometry = new THREE.CylinderGeometry(top, bottom, h, sides).translate(x, y + h / 2, z);
     const uv = g.getAttribute('uv');
     const round = Math.max(top, bottom) * Math.PI * 2;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * round, uv.getY(i) * h);
+    // Few sides are facets, many are a round surface.
+    if (sides <= 12 && Math.max(top, bottom) > 1) (g = g.toNonIndexed()).computeVertexNormals();
     this.add(look, g, true);
   }
   /** Turned on a lathe: pairs of radius and height. `ribs` swell the surface like a melon. */
@@ -110,6 +113,14 @@ export class Model {
     this.add(look, new THREE.CylinderGeometry(end, thick, p.distanceTo(q), sides).applyQuaternion(turn).translate(...p.add(q).multiplyScalar(0.5).toArray()));
   }
 
+  /** Raised letters on a wall that looks at +z. */
+  sign(text: string, w: number, h: number, x: number, y: number, z: number, color = '#ffffff') {
+    const map = letters(text, w / h);
+    const material = new THREE.MeshStandardMaterial({ map, color, emissive: color, emissiveMap: map, emissiveIntensity: 0, transparent: true, roughness: 0.6 });
+    material.name = 'lit';
+    this.signs.push(new THREE.Mesh(new THREE.PlaneGeometry(w, h).translate(x, y, z).applyMatrix4(this.at).applyMatrix4(this.origin), material));
+  }
+
   /** The city around needs one group, a mesh for each material. */
   build() {
     const group = new THREE.Group();
@@ -119,6 +130,7 @@ export class Model {
       group.add(mesh);
       for (const g of list) g.dispose();
     }
+    if (this.signs.length) group.add(...this.signs);
     return group;
   }
 }

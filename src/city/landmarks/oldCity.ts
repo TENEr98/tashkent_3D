@@ -78,7 +78,14 @@ export function khastImam() {
     pishtaq(m, 10.5, 12.4, 4, x, 28.6);
     dome(m, 'green', 6.1, x, z, 10, 4.6);
   }
-  for (const at of [[-3164.4, -2863.1], [-3191.3, -2954.7]] as XZ[]) minaret(m, ...m.local(at), 53, 3.5, { cap: 'gold' });
+  for (const at of [[-3164.4, -2863.1], [-3191.3, -2954.7]] as XZ[]) {
+    // Plain brick with thin glazed belts and a flared lantern, 53 m.
+    const [x, z] = m.local(at);
+    m.cylinder('brick', 2.3, 3.6, 47, x, 0, z, 28);
+    for (const y of [16, 38, 43.5]) m.cylinder('tile', 3.62 - y * 0.0277, 3.64 - y * 0.0277, 0.7, x, y, z, 28);
+    m.turned('brick', [[2.3, 0], [2.5, 3.5], [3.4, 5], [3.4, 5.8], [0, 6]], x, 47, z, 28);
+    for (let i = 0; i < 8; i++) m.box('dark', 0.9, 2.2, 0.9, x + Math.cos(i * 0.785) * 2, 47.6, z + Math.sin(i * 0.785) * 2);
+  }
   return m.build();
 }
 
@@ -231,12 +238,12 @@ export function sheikhantaur() {
 
 const YUNUS: XZ = [-1711.4, -1350.5];
 export function yunusKhan() {
-  const m = new Model(...YUNUS, 0);
-  // T-shaped khanaka without a dome over the front, two thin turrets at the portal.
-  hall(m, 22, 8.6, 14, 0, -4, 5, { wall: 'oldBrick', back: 'oldBrick' });
-  pishtaq(m, 12.5, 14, 6, 0, 7, { wall: 'oldBrick' });
-  for (const s of [-1, 1]) m.cylinder('oldBrick', 0.75, 0.95, 14.6, s * 6.5, 0, 6.6, 14);
-  dome(m, 'oldBrick', 4, 0, -4, 8.6, 1.4, { wall: 'oldBrick', tall: 0.8 });
+  const m = new Model(-1865.4, -1300.3, 0);
+  // A small khanaka with a tall portal and two thin turrets.
+  hall(m, 15, 8.4, 9, 0, -2, 5, { wall: 'oldBrick', back: 'oldBrick' });
+  pishtaq(m, 10, 12.5, 4.5, 0, 6.4, { wall: 'oldBrick' });
+  for (const s of [-1, 1]) m.cylinder('oldBrick', 0.55, 0.75, 13, s * 5.3, 0, 6, 14);
+  dome(m, 'oldBrick', 4.6, 0, -2, 8.4, 1.4, { wall: 'oldBrick', tall: 0.8 });
   return m.build();
 }
 
@@ -275,5 +282,24 @@ export function zayniddin() {
   const [x, z] = m.local([-6396.4, -1406.6]);
   m.cylinder('oldBrick', 5, 5.2, 4, x, 0, z, 10);
   dome(m, 'oldBrick', 3.7, x, z, 4, 0.6, { wall: 'oldBrick', tall: 0.8 });
+  return m.build();
+}
+
+export function abulkasym() {
+  const m = new Model(-3317.8, 520.5, -7.8);
+  const [w, d] = [50, 41];
+  for (const [bw, bd, x, z] of [[w, 7, 0, d / 2 - 3.5], [w, 7, 0, 3.5 - d / 2], [7, d - 13, 3.5 - w / 2, 0], [7, d - 13, w / 2 - 3.5, 0]]) m.box('brick', bw - 1.2, 8.4, bd - 1.2, x, 0, z);
+  walls(m, [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]], length => {
+    for (const y of [0, 4.3]) arcade(m, -length / 2, length / 2, y, 4.2, 0.2, 4.2, { back: 'brick', deep: 0.7 });
+  });
+  for (const [turn, x, z, length] of [[180, 0, d / 2 - 7, w - 14], [0, 0, 7 - d / 2, w - 14], [-90, w / 2 - 7, 0, d - 14], [90, 7 - w / 2, 0, d - 14]]) m.within(x, z, turn, () => {
+    for (const y of [0, 4.3]) arcade(m, -length / 2, length / 2, y, 4.2, 0.7, 3.8, { deep: 1.2 });
+  });
+  pishtaq(m, 14, 15, 7, 0, d / 2 + 1.4);
+  for (const s of [-1, 1]) {
+    m.cylinder('brick', 1.3, 1.7, 11, (s * w) / 2, 0, d / 2, 18);
+    dome(m, 'turquoise', 1.3, (s * w) / 2, d / 2, 11, 0.6);
+    dome(m, 'turquoise', 3.2, s * 12, d / 2 - 4, 8.4, 2);
+  }
   return m.build();
 }
