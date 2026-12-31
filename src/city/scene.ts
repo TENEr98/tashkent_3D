@@ -3,7 +3,7 @@ import { MapControls } from 'three/addons/controls/MapControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Weather } from '../weather.ts';
 import { Actors } from './actors.ts';
-import { loadModel, type Model, photo, type Stand, standIn } from './assets.ts';
+import { loadModel, loadModels, type Model, photo, type Stand, standIn } from './assets.ts';
 import { carOf, colourOf } from './cars.ts';
 import { worn } from './asphalt.ts';
 import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, fenceGeometry, frontOf, goreGeometry, holeGeometry, kerbGeometry, markingGeometry, middleGeometry, panelGeometry, pavementGeometry, PAVEMENT, pitGeometry, railGeometry, ribbonGeometry, roadGeometry, signGeometry, spanGeometry, stainGeometry, stopGeometry, trackGeometry, worksGeometry, YEAR_ZERO } from './geometry.ts';
@@ -264,6 +264,8 @@ export class CityScene {
   private beat = 0;
   private valetAt = 0;
   private loading = true;
+  /** The outline of the whole city is built. */
+  private standing = false;
   private failedUntil = 0;
   private last = 0;
   /** Average frame time in ms, and when the sharpness was last changed. */
@@ -501,16 +503,28 @@ export class CityScene {
   private async start() {
     const { signal } = this.abort;
     try {
-      const [index, overview, transport, cards] = await Promise.all([
-        json<CityIndex>('index.json', signal),
-        json<Record<string, Cell>>('overview.json', signal),
-        json<Transport>('transport.json', signal),
-        json<SiteCard[]>('sites.json', signal),
-      ]);
-      for (const [key, cell] of Object.entries(overview)) {
+      const later = Promise.all([json<Transport>('transport.json', signal), json<SiteCard[]>('sites.json', signal)]);
+      later.catch(() => {}); // reported below, unless the overview has failed first
+      const whole = json<Record<string, Cell>>('overview.json', signal);
+      whole.catch(() => {});
+      this.index = await json<CityIndex>('index.json', signal);
+      // The city appears from the middle outwards instead of a blank screen until all of it is ready.
+      const { x, z } = this.controls.target;
+      const away = ([key]: [string, Cell]) => { const [a, b] = cellOrigin(key); return Math.hypot(a + 500 - x, b + 500 - z); };
+      let until = performance.now() + 30;
+      for (const [key, cell] of Object.entries(await whole).sort((a, b) => away(a) - away(b))) {
         this.scene.add(this.build(key, cell));
         this.actors.addRoads(key, cell);
+        if (performance.now() < until) continue;
+        this.redraw();
+        await new Promise(resolve => setTimeout(resolve));
+        if (signal.aborted) return;
+        until = performance.now() + 30;
       }
+      this.standing = true;
+      this.redraw();
+      const [transport, cards] = await later;
+      if (signal.aborted) return;
       clearThings(transport);
       this.actors.setTransport(transport, cards);
       this.metro = transport.metro.flatMap(line => line.stops.map(([name, x, z]) => ({ name, line: line.name, colour: line.colour, x, z })));
@@ -522,7 +536,6 @@ export class CityScene {
       this.unbuilt.push(...transport.stadiums.map(arena));
       this.scene.add(this.landmarks);
       this.relight();
-      this.index = index;
       this.redraw();
     } catch (error) {
       this.fail(error);
@@ -542,6 +555,7 @@ export class CityScene {
   private fail(error: unknown) {
     if (this.abort.signal.aborted) return;
     console.error(error);
+    loadModels();
     this.events.onError();
   }
 
@@ -811,7 +825,8 @@ export class CityScene {
       }
     }
     // Once the blocks around the viewer stand, the rest arrives without a word.
-    const waiting = this.index.cells.some(key => distance(key) < 1100 && !this.cells.get(key));
+    const waiting = !this.standing || this.index.cells.some(key => distance(key) < 1100 && !this.cells.get(key));
+    if (!waiting) loadModels();
     if (waiting !== this.loading) this.events.onLoading((this.loading = waiting));
   }
 

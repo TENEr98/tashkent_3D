@@ -83,7 +83,12 @@ const SOURCES = {
 } satisfies Record<string, Source>;
 export type ModelName = keyof typeof SOURCES;
 
+/** Models wait until the first view stands: they are heavy and the city can do without them for a moment. */
+export let loadModels!: () => void;
+export const firstView = new Promise<void>(resolve => (loadModels = resolve));
+
 export async function loadModel(name: ModelName): Promise<Model> {
+  await firstView;
   const source: Source = SOURCES[name];
   const { scene } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/${name}.glb`);
   scene.rotation.y = { '+x': 0, '-x': Math.PI, '+z': Math.PI / 2 }[source.front];
