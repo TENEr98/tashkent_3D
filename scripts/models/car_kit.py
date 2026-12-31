@@ -244,7 +244,7 @@ PLATES = ['01 H 702 RA', '01 A 318 KB', '01 D 059 PB', '10 C 447 EA', '01 S 926 
 
 def number_plates(numbers=PLATES):
     """
-    Sixteen number plates, two in a row, eight rows from the bottom: src/city/variety.ts picks one by the number of the car,
+    Sixteen number plates, two in a row, eight rows from the bottom: engine/people/variety.ts picks one by the number of the car,
     so a car takes the first, plates.uv(PLATES[0], points on 0.52 x 0.112 m), and its material must be called Plate.
     """
     import blf
@@ -849,7 +849,7 @@ def lattice(a, b):
 
 
 def lit(body, places, out=0.008):
-    """A patch of light for OWN in src/city/models.ts: places on the wrap lifted above the glass, as the game counts them: x, height, side."""
+    """A patch of light for OWN in engine/models/models.ts: places on the wrap lifted above the glass, as the game counts them: x, height, side."""
     q = np.array(places, float)
     return [[round(float(v), 3) for v in (x, z, y)] for x, y, z in body.wrap(q) + Car.normals(body.wrap, q) * out]
 
@@ -944,7 +944,7 @@ def far_wheel(car, x, y, r, width, rim, atlas):
 
 
 def roof_rack(car, body, y, fronts, uv, material='Rack'):
-    """Two rails and cross bars; only some cars wear it, see src/city/variety.ts."""
+    """Two rails and cross bars; only some cars wear it, see engine/people/variety.ts."""
     on = lambda x, y, up: body.deck(np.array([[x, y]]))[0] + [0, 0, up]
     a, b = max(fronts) + 0.12, min(fronts) - 0.12
     x = np.linspace(a, b, 5)

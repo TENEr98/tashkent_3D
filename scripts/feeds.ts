@@ -1,7 +1,7 @@
 // RSS feeds of what has changed at building sites: one per district, one per site that has changed. Made when the site
 // is built (vite.config.ts) from what the weekly update has noted in sites.json.
-import { DISTRICT_IDS } from '../src/city/districts.ts';
-import type { SiteCard } from '../src/city/types.ts';
+import { DISTRICT_IDS } from '../tashkent/districts.ts';
+import type { SiteCard } from '../engine/types.ts';
 import { REGISTER, TERMS } from '../src/ui/report.ts';
 import { SITE } from './pages.ts';
 

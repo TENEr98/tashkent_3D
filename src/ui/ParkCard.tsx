@@ -1,4 +1,4 @@
-import type { Park } from '../city/parks-layout.ts';
+import type { Park } from '../../engine/ground/parks-layout.ts';
 import { Mistake } from './Mistake.tsx';
 
 const KIND = { park: 'Парк', fun: 'Парк с аттракционами', water: 'Аквапарк', zoo: 'Зоопарк', beach: 'Пляж' };

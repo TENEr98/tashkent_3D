@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { DISTRICT_IDS, districtOf } from '../city/districts.ts';
-import type { SiteCard } from '../city/types.ts';
+import { districtOf } from '../../engine/ground/where.ts';
+import { DISTRICT_IDS } from '../../tashkent/districts.ts';
+import type { SiteCard } from '../../engine/types.ts';
 import { csv, ofDistrict } from './report.ts';
 
 const city = (file: string) => JSON.parse(readFileSync(new URL(`../../public/city/${file}.json`, import.meta.url), 'utf8'));

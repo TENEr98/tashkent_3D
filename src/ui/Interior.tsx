@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { inside, type Layout, layout, levelsOf, type RoomKind, turn } from '../city/interior.ts';
-import { bumps, furnish, solids, standIn } from '../city/interiorFurniture.ts';
-import { disposeInterior, interiorScene } from '../city/interiorScene.ts';
-import { type Command, commandFor } from '../city/player.ts';
-import type { Building } from '../city/types.ts';
+import { inside, type Layout, layout, levelsOf, type RoomKind, turn } from '../../engine/rooms/interior.ts';
+import { bumps, furnish, solids, standIn } from '../../engine/rooms/interiorFurniture.ts';
+import { disposeInterior, interiorScene } from '../../engine/rooms/interiorScene.ts';
+import { type Command, commandFor } from '../../engine/traffic/player.ts';
+import type { Building } from '../../engine/types.ts';
 import './interior.css';
 
 const NAMES: Record<RoomKind, string> = {

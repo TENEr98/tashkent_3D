@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { SiteCard } from '../src/city/types.ts';
+import type { SiteCard } from '../engine/types.ts';
 import { type Listed, wanted, whatChanged } from './register.ts';
 
 const site = { status: 'building', deadline: '2026-05-01', blocks: [9, 9] } as SiteCard;

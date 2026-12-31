@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { type Cell, cellKey, cellOrigin, type Mark } from '../src/city/types.ts';
+import { type Cell, cellKey, cellOrigin, type Mark } from '../engine/types.ts';
 
 const city = new URL('../public/city/', import.meta.url);
 const read = (name: string) => JSON.parse(readFileSync(new URL(`${name}.json`, city), 'utf8'));

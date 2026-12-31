@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { DISTRICT_IDS } from '../city/districts.ts';
-import type { SiteCard } from '../city/types.ts';
+import { DISTRICT_IDS } from '../../tashkent/districts.ts';
+import type { SiteCard } from '../../engine/types.ts';
 import { Report } from './Report.tsx';
 import { STATUS_WORDS } from './report.ts';
 

@@ -1,5 +1,5 @@
 import { readFileSync, statSync } from 'node:fs';
-import type { Place } from '../src/city/community.ts';
+import type { Place } from '../engine/ground/landmark.ts';
 
 const LICENSES = ['CC0 1.0', 'CC BY 4.0', 'CC BY 3.0', 'MIT'];
 export const LIMIT = { bytes: 1_500_000, triangles: 30_000 };

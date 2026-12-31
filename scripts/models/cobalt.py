@@ -362,7 +362,7 @@ def assemble(trim='base', fine=True):
         q = np.array([[(0.50, y - 0.028), (0.50, y + 0.028), (0.445, y + 0.028)], [(0.50, y - 0.028), (0.445, y + 0.028), (0.445, y - 0.028)]])
         up = np.array([[(0, 0), (1, 0), (1, 1)], [(0, 0), (1, 1), (0, 1)]], float)
         car.add('Rest', body.deck(q.reshape(-1, 2)) + [0, 0, 0.004], car.normals(body.deck, q.reshape(-1, 2)), atlas.uv('sticker', up.reshape(-1, 2)))
-    # What only some cars have: src/city/variety.ts hides it on the rest.
+    # What only some cars have: engine/people/variety.ts hides it on the rest.
     if not rich:
         roof_rack(car, body, 0.555, (0.12, -0.42, -0.95) if trim == 'base' else (0.20, -0.62, -0.95), flat('grey'))
     net = rounded(WINDOWS[1][1], step=0.15)

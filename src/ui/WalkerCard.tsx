@@ -1,4 +1,4 @@
-import type { WalkerView } from '../city/scene.ts';
+import type { WalkerView } from '../../engine/scene.ts';
 import { metres } from './tools.ts';
 
 export function WalkerCard({ walker: { role, text, left, name }, onClose }: { walker: WalkerView; onClose(): void }) {

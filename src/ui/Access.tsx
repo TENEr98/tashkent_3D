@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { type Route, Walkways } from '../city/route.ts';
-import type { CityScene, Spot } from '../city/scene.ts';
+import { type Route, Walkways } from '../../engine/traffic/route.ts';
+import type { CityScene, Spot } from '../../engine/scene.ts';
 import { duration, metres, toLatLon } from './tools.ts';
 import './tools.css';
 

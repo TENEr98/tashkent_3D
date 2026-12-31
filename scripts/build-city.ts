@@ -6,12 +6,12 @@
 //   index.json     which cells exist, and totals;  search.json  named places
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fromArrayBuffer } from 'geotiff';
-import { type Addresses, type Area, type Building, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Points, type Road, type Runway, type SearchEntry, type SignKind, SIGNS, type SiteCard, type Sport, type Thing, type Transport, WALK, type WalkEdge } from '../src/city/types.ts';
+import { type Addresses, type Area, type Building, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Points, type Road, type Runway, type SearchEntry, type SignKind, SIGNS, type SiteCard, type Sport, type Thing, type Transport, WALK, type WalkEdge } from '../engine/types.ts';
 import { fountains } from './fountains.ts';
 import { COVERED, liftWays, type Way } from './heights.ts';
 import { ARROW, approaches, type Approach, type Carriageway, clip, laneArrows, narrowed, Roads, walk as along } from './roads.ts';
-import { bend as curve } from '../src/city/geometry.ts';
-import { laneCount } from '../src/city/lanes.ts';
+import { bend as curve } from '../engine/ground/geometry.ts';
+import { laneCount } from '../engine/traffic/lanes.ts';
 import { centroid, inside, joinRings, joinRoute, metres, Occupancy, project, simplify, unproject, type Pt, signedArea } from './geo.ts';
 
 type LatLon = { lat: number; lon: number };
@@ -136,7 +136,7 @@ const worship = places.filter(e => e.type === 'node' && e.tags?.amenity === 'pla
 const drafts: Draft[] = [];
 const sites: Transport['sites'] = [];
 const siteCentres: Pt[] = [];
-/** Modelled by hand in src/city/landmarks.ts: MDIS, Humo Arena and the shafts of Nest One. Their podium comes from the map. */
+/** Modelled by hand in tashkent/landmarks/arenas.ts: MDIS, Humo Arena and the shafts of Nest One. Their podium comes from the map. */
 const BY_HAND = new Set([2591088, 636288920, 897512593, 1330692191, 1330692192, 1330692193, 1330692194, 1330692195]);
 /** Bowls with an opening for the pitch. The colours of the seats are those of the clubs, not checked seat by seat. */
 const STADIUMS: Record<number, Omit<Transport['stadiums'][number], 'outer' | 'inner'>> = {
@@ -1139,7 +1139,9 @@ for (const { line, offset, oneway, y } of lit) {
 }
 
 // ---------- metro, buses, airport ----------
-const extra = ['metro.json', 'transport.json'].flatMap(read);
+/** Stations the map has no point of its own for: without one, Sergeli would take the name of its neighbour. */
+const UNMAPPED: Element[] = [{ type: 'node', id: 0, lat: 41.2207, lon: 69.2088, tags: { station: 'subway', name: 'Sergeli', 'name:ru': 'Сергели' } }];
+const extra = [...['metro.json', 'transport.json'].flatMap(read), ...UNMAPPED];
 const flat = (line: Pt[]): Points => line.flatMap(p => p.map(round));
 const at = (e: Partial<LatLon>) => project(e.lon!, e.lat!);
 const route = (e: Element) => joinRoute(e.members!.filter(m => m.type === 'way' && m.geometry && m.role === '').map(m => lifted.get(m.ref)?.line ?? points(m.geometry!)));
@@ -1628,7 +1630,7 @@ for (const e of elements.values()) {
 // ---------- search ----------
 const named: SearchEntry[] = [];
 const seen = new Set<string>();
-for (const e of [...elements.values(), ...places]) {
+for (const e of [...UNMAPPED, ...elements.values(), ...places]) {
   const t = e.tags ?? {};
   if (!t.name || t.landuse || t.waterway || t.railway === 'rail') continue;
   let p: Pt;

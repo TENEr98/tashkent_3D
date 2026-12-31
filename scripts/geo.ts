@@ -1,15 +1,10 @@
+import { projection } from '../engine/ground/geo.ts';
+import { AT } from '../tashkent/place.ts';
+
 export type Pt = [x: number, z: number];
 
-const LON0 = 69.2797;
-const LAT0 = 41.3114;
-const MX = 111_320 * Math.cos((LAT0 * Math.PI) / 180);
-const MZ = 111_195;
-
-/** Metres from Amir Temur Square; x east, z south. */
-export const project = (lon: number, lat: number): Pt => [(lon - LON0) * MX, (LAT0 - lat) * MZ];
-
-/** Longitude and latitude back from metres. */
-export const unproject = (x: number, z: number): [number, number] => [LON0 + x / MX, LAT0 - z / MZ];
+/** Metres from Amir Temur Square, x east, z south, and longitude and latitude back from metres. */
+export const { project, unproject } = projection(AT);
 
 export function signedArea(ring: Pt[]) {
   let sum = 0;

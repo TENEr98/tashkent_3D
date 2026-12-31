@@ -1,0 +1,157 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { city } from '../city.ts';
+import { firstView } from '../models/assets.ts';
+import { type Building, type Cell, cellOrigin, Kind, type Stadium, type Transport } from '../types.ts';
+import { projection } from './geo.ts';
+import { stadium } from './stadium.ts';
+
+export interface Landmark {
+  name: string;
+  /** Checked facts for the card. */
+  about: string;
+  /** Circles, x z radius, inside which the plain buildings of the map give way. */
+  clear: [x: number, z: number, radius: number][];
+  /** Where the front looks: one arrives from that side. */
+  face: [x: number, z: number];
+  /** First year it can be seen in the history of the city; without it, always. */
+  since?: number;
+  build(): THREE.Group;
+}
+
+/** Stadiums come from the map, so their place is known only when it has loaded. */
+export function arena(s: Stadium): Landmark {
+  const [x, z] = middle(s.outer);
+  return { name: `Стадион ${s.name}`, face: [0, 1], about: city.stadiums?.[s.name] ?? 'Городской стадион.', clear: [[x / 10, z / 10, 0]], build: () => stadium(s) };
+}
+
+const middle = (p: number[]): [x: number, z: number] => {
+  let [x, z] = [0, 0];
+  for (let i = 0; i < p.length; i += 2) {
+    x += p[i];
+    z += p[i + 1];
+  }
+  return [(x * 2) / p.length, (z * 2) / p.length];
+};
+const covered = (x: number, z: number) => (city.landmarks ?? []).some(l => l.clear.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r));
+
+/** Buildings of a cell without those a landmark stands in for. */
+export function plain(key: string, cell: Cell) {
+  const [ox, oz] = cellOrigin(key);
+  return cell.buildings.filter(b => {
+    const [x, z] = middle(b.p);
+    return !covered(ox + x / 10, oz + z / 10);
+  });
+}
+
+/** Trees of a cell that do not grow through a landmark. */
+export function openTrees(key: string, { trees }: Cell) {
+  const [ox, oz] = cellOrigin(key);
+  return trees.filter((_, i) => !covered(ox + trees[i - (i % 2)] / 10, oz + trees[i - (i % 2) + 1] / 10));
+}
+
+/** Takes the generic monuments out of the places where a landmark has its own. */
+export function clearThings({ things }: Transport) {
+  for (const [kind, list] of Object.entries(things) as [keyof Transport['things'], number[]][]) {
+    if (!/statue|sculpture|bust|obelisk|stele|flame/.test(kind)) continue;
+    things[kind] = list.filter((_, i) => !covered(list[i - (i % 4)], list[i - (i % 4) + 1]));
+  }
+}
+
+/** What the card needs to know, in the shape of an ordinary building whose outline is the box round the model. */
+export function card({ name, about, since }: Landmark, group: THREE.Group): Building {
+  const { min, max } = new THREE.Box3().setFromObject(group);
+  return { p: [min.x, min.z, max.x, min.z, max.x, max.z, min.x, max.z].map(v => Math.round(v * 10)), h: Math.round(max.y * 10), k: Kind.public, n: name, about, y: since };
+}
+
+/** Where a model stands in the way of somebody on foot, between the knee and the head: points every third of a metre, x and z by turns. */
+export function footprint(group: THREE.Object3D) {
+  const points: number[] = [];
+  const seen = new Set<number>();
+  const one = new THREE.Matrix4();
+  group.updateMatrixWorld(true);
+  group.traverse(o => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const { index, attributes: { position } } = o.geometry as THREE.BufferGeometry;
+    const p = position.array;
+    for (let copy = 0; copy < (o instanceof THREE.InstancedMesh ? o.count : 1); copy++) {
+      const m = (o instanceof THREE.InstancedMesh ? (o.getMatrixAt(copy, one), one.premultiply(o.matrixWorld)) : o.matrixWorld).elements;
+      /** A coordinate of the vertex that starts at i: 0 is x, 1 is y, 2 is z. */
+      const at = (i: number, k: number) => m[k] * p[i] + m[k + 4] * p[i + 1] + m[k + 8] * p[i + 2] + m[k + 12];
+      const corner = (i: number) => (index ? index.getX(i) : i) * 3;
+      for (let i = 0; i < (index ?? position).count; i += 3) {
+        const corners = [corner(i), corner(i + 1), corner(i + 2)];
+        const [ya, yb, yc] = [at(corners[0], 1), at(corners[1], 1), at(corners[2], 1)];
+        if (Math.max(ya, yb, yc) < 0.4 || Math.min(ya, yb, yc) > 1.6) continue;
+        for (const height of [0.4, 0.95, 1.6]) {
+          // The line in which a level plane cuts the triangle.
+          const cut: number[] = [];
+          for (const [s, t, from, to] of [[0, 1, ya, yb], [1, 2, yb, yc], [2, 0, yc, ya]]) if (from > height !== to > height) {
+            const k = (height - from) / (to - from);
+            for (const axis of [0, 2]) cut.push(at(corners[s], axis) * (1 - k) + at(corners[t], axis) * k);
+          }
+          if (cut.length < 4) continue;
+          const parts = Math.ceil(Math.hypot(cut[2] - cut[0], cut[3] - cut[1]) / 0.35) || 1;
+          for (let k = 0; k <= parts; k++) {
+            const [x, z] = [cut[0] + ((cut[2] - cut[0]) * k) / parts, cut[1] + ((cut[3] - cut[1]) * k) / parts];
+            const key = Math.floor(x * 3) * 200_003 + Math.floor(z * 3);
+            if (seen.has(key)) continue;
+            seen.add(key);
+            points.push(x, z);
+          }
+        }
+      }
+    }
+  });
+  return points;
+}
+
+/** community/<folder>/place.json, described in CONTRIBUTING.md. */
+export interface Place {
+  name: string;
+  about: string;
+  sources: string[];
+  author: string;
+  license: string;
+  lat: number;
+  lon: number;
+  /** Where the front looks, degrees clockwise from north. */
+  facing: number;
+  /** Front, height and depth, metres. */
+  size: [front: number, height: number, depth: number];
+  /** Metres around in which the plain buildings of the map give way. */
+  clear: number;
+  since?: number;
+}
+
+/** The same kind of landmark, only its shape comes from a file. The front of the model looks along +z. */
+export function fromFile(place: Place, model: string): Landmark {
+  const [x, z] = projection(city.at).project(place.lon, place.lat);
+  const turn = Math.PI - (place.facing * Math.PI) / 180;
+  return {
+    name: place.name,
+    about: `${place.about} Модель: ${place.author}, ${place.license}.`,
+    clear: [[x, z, place.clear]],
+    face: [Math.sin(turn), Math.cos(turn)],
+    since: place.since,
+    build() {
+      const group = new THREE.Group();
+      group.position.set(x, 0, z);
+      group.rotation.y = turn;
+      const [front, height, depth] = place.size;
+      // Unseen, but it can be clicked and measured before the model has come.
+      const box = new THREE.Mesh(new THREE.BoxGeometry(front, height, depth).translate(0, height / 2, 0), new THREE.MeshStandardMaterial());
+      box.visible = false;
+      group.add(box);
+      // shortcut: every model is loaded once the city stands, by distance when there are more than about fifty.
+      firstView.then(() => new GLTFLoader().loadAsync(model)).then(
+        ({ scene }) => {
+          scene.traverse(o => { o.castShadow = o.receiveShadow = true; });
+          group.add(scene);
+        },
+        error => console.error(`${place.name}: no model`, error),
+      );
+      return group;
+    },
+  };
+}

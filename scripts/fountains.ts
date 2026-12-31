@@ -1,4 +1,4 @@
-import type { Fountain } from '../src/city/fountains.ts';
+import type { Fountain } from '../engine/ground/fountains.ts';
 import { centroid, inside, joinRings, project, type Pt, signedArea } from './geo.ts';
 
 type LatLon = { lat: number; lon: number };

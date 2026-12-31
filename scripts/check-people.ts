@@ -1,12 +1,16 @@
 // Three minutes of people without a picture: who has no aim, who stands stuck, walks on the road, comes out of nowhere. Usage: node scripts/check-people.ts [minutes] [place] [why]
 import { readFileSync } from 'node:fs';
-import { footprint, LANDMARKS } from '../src/city/landmarks/index.ts';
-import { along, makePath, Network } from '../src/city/net.ts';
-import { entranceKind, PITS } from '../src/city/stationEntrances.ts';
-import { type Agent, type Body, Crowd, Neighbours, Signals } from '../src/city/traffic.ts';
-import { type Cell, cellOrigin, type CityIndex, type SiteCard, type Transport } from '../src/city/types.ts';
-import { busLines, kerbside, type Walker, Walkers } from '../src/city/walkers.ts';
-import type { Ways } from '../src/city/ways.ts';
+import { open } from '../engine/city.ts';
+import { footprint } from '../engine/ground/landmark.ts';
+import { tashkent } from '../tashkent/index.ts';
+import { LANDMARKS } from '../tashkent/landmarks/index.ts';
+import { along, makePath, Network } from '../engine/traffic/net.ts';
+import { entranceKind, PITS } from '../engine/metro/stationEntrances.ts';
+import { sizeFor } from '../engine/traffic/cars.ts';
+import { type Body, Crowd, Neighbours, Signals } from '../engine/traffic/traffic.ts';
+import { type Cell, cellOrigin, type CityIndex, type SiteCard, type Transport } from '../engine/types.ts';
+import { busLines, kerbside, type Walker, Walkers } from '../engine/people/walkers.ts';
+import type { Ways } from '../engine/people/ways.ts';
 
 const STEP = 1 / 30;
 const RADIUS = 160;
@@ -126,7 +130,7 @@ for (const [name, x, z] of PLACES) {
   for (const hour of HOURS) {
     const random = seeded(7);
     const cars = new Crowd(roads, 'car', 260, random);
-    cars.agents.forEach((a, i) => i % 9 === 4 && (a.long = 1.3));
+    cars.agents.forEach((a, i) => Object.assign(a, sizeFor(i, cars.urgent(a))));
     cars.active = hour === 3 ? 45 : 150;
     let before = new Map<number, { x: number; z: number; y: number; doing: string }>();
     const since = new Map<number, { x: number; z: number; t: number }>();
@@ -152,7 +156,7 @@ for (const [name, x, z] of PLACES) {
       for (const a of cars.agents) if (a.path) around.add(a);
       for (const w of people.onRoad()) around.add(w);
       for (const b of buses) for (const l of [-3.5, 3]) around.add({ ...b, x: b.x + Math.cos(b.heading) * l, z: b.z + Math.sin(b.heading) * l });
-      cars.update(STEP, x, z, 260, around, (a: Agent) => signals.ahead(a, clock));
+      cars.update(STEP, x, z, 260, around, a => signals.ahead(a, clock));
       const began = process.cpuUsage(); // the clock would count whatever else the computer is busy with
       // The plan is worked on by milliseconds: at first there is time for all of it, or a slow computer would draw it all the way through.
       people.update(STEP, { x, z, clock, month: 10, rest: false }, RADIUS, { signals, cars: cars.agents.filter(a => a.path), buses }, t < 3 ? 100 : 1);
