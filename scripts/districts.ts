@@ -8,7 +8,8 @@ const cache = new URL('../data-cache/', import.meta.url);
 const found = new Map<string, District>();
 for (const file of readdirSync(cache).filter(f => /^\d_\d\.json$/.test(f))) {
   for (const e of JSON.parse(readFileSync(new URL(file, cache), 'utf8')).elements) {
-    const name = e.tags?.['name:ru']?.replace(' район', '');
+    // The map misspells Bektemir in Russian.
+    const name = e.tags?.['name:ru']?.replace(' район', '').replace('Бектимир', 'Бектемир');
     if (e.type !== 'relation' || e.tags.admin_level !== '6' || !(name in DISTRICT_IDS) || found.has(name)) continue;
     // Each way is thinned on its own: neighbours share it, so their common border stays common.
     const ways: Pt[][] = e.members.filter((m: any) => m.type === 'way').map((m: any) => simplify(m.geometry.map((p: any) => project(p.lon, p.lat)), 10).map(p => p.map(Math.round)));
