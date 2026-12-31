@@ -38,8 +38,11 @@ function overlap(a: Agent, b: Agent) {
   return true;
 }
 
-const seconds = Number(process.argv[2] ?? 3) * 60;
-const only = process.argv[3];
+const args = process.argv.slice(2);
+// The place alone will do: taken for minutes it would find no cars and no faults.
+if (Number.isNaN(Number(args[0] ?? 3))) args.unshift('3');
+const seconds = Number(args[0] ?? 3) * 60;
+const only = args[1];
 const HOUR = 8.5;
 // Where people go is told by the buildings of the whole city.
 const places = new Places();
@@ -65,7 +68,7 @@ for (const [name, x, z] of PLACES) {
     }
   }
   const signals = new Signals(transport.signals);
-  const random = seeded(Number(process.argv[4] ?? 7));
+  const random = seeded(Number(args[2] ?? 7));
   const cars = new Crowd(roads, 'car', 1100, random);
   cars.agents.forEach((a, i) => Object.assign(a, sizeFor(i, cars.urgent(a))));
   const people = new Crowd(walks, 'foot', 220, random);
