@@ -92,7 +92,9 @@ export interface Cell {
   tapers?: Points;
   /** Guard rails of fast roads. */
   guards?: Points[];
-  /** Kerbs around the islands of roundabouts. */
+  /** Asphalt in the middle of crossings of two avenues. */
+  middles?: Points[];
+  /** Kerbs around islands, medians and verges. */
   kerbs?: Points[];
   /** Parapets of level bridges over water. */
   spans?: Points[];
@@ -203,6 +205,8 @@ export interface Transport {
   queues: number[];
   /** Traffic lights: x, z, direction of the road in degrees, width in decimetres, 1 when it is the crossing itself. */
   signals: number[];
+  /** Their posts: x, z, direction in degrees of the traffic they are for. */
+  posts: number[];
 }
 
 /** walk.json: pieces of path between junctions, decimetres from the city centre, with flags of WALK. */

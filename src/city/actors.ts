@@ -493,18 +493,11 @@ export class Actors {
       }
     }
 
-    const posts: { x: number; z: number; angle: number; eastWest: boolean }[] = [];
-    for (let i = 0; i < t.signals.length; i += 5) {
-      const [x, z, degrees, width, junction] = t.signals.slice(i, i + 5);
-      const half = width / 20;
-      for (const quarter of junction ? [0, 1, 2, 3] : [0, 2]) {
-        const a = (degrees * Math.PI) / 180 + (quarter * Math.PI) / 2;
-        const [dx, dz] = [Math.cos(a), Math.sin(a)];
-        // On the right of those who drive along a, on the far side when the light stands in the crossing itself.
-        const on = junction ? half + 1 : 0;
-        posts.push({ x: x + dx * on - dz * (half + 0.7), z: z + dz * on + dx * (half + 0.7), angle: a, eastWest: Math.abs(dx) > Math.abs(dz) });
-      }
-    }
+    const posts = Array.from({ length: t.posts.length / 3 }, (_, i) => {
+      const [x, z, degrees] = t.posts.slice(i * 3, i * 3 + 3);
+      const angle = (degrees * Math.PI) / 180;
+      return { x, z, angle, eastWest: Math.abs(Math.cos(angle)) > Math.abs(Math.sin(angle)) };
+    });
     const stand = (geometry: THREE.BufferGeometry, look: THREE.Material, list: typeof posts) =>
       // The arm (+x) reaches left over the road and the lenses (-z) face the drivers.
       scatter(geometry, look, list.length, i => ({ x: list[i].x, z: list[i].z, matrix: matrix.makeRotationY(-list[i].angle + Math.PI / 2).setPosition(list[i].x, 0, list[i].z) }), 1500);

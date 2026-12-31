@@ -278,6 +278,7 @@ const roadAt = new Map<string, { angle: number; width: number; road: Street }>()
 const degrees = (dx: number, dz: number) => Math.round((Math.atan2(dz, dx) * 180) / Math.PI);
 let roadKm = 0;
 const MAIN = /^(motorway|trunk|primary|secondary|tertiary)$/;
+const RANK: Record<string, number> = { motorway: 6, trunk: 6, primary: 5, secondary: 4, tertiary: 3 };
 const kindOf = (t: Record<string, string>) => (t.highway ?? '').replace('_link', '');
 /** Underpasses for cars; passages through buildings and culverts stay level. */
 const underpass = (t: Record<string, string>) => t.tunnel === 'yes' && (MAIN.test(kindOf(t)) || t.highway === 'unclassified') && Number(t.layer) < 0;
@@ -326,12 +327,13 @@ for (const e of elements.values()) {
     const oneway = /^(yes|-1)$/.test(t.oneway ?? '') || t.junction === 'roundabout' || (type === 'motorway' && t.oneway !== 'no');
     const pavement = !link && /^(primary|secondary|tertiary|unclassified|residential)$/.test(type);
     const width = widthOf(t);
-    const main = MAIN.test(type);
+    // Some wide city streets are mapped as residential ones; their lanes tell.
+    const main = MAIN.test(type) || (type !== 'service' && Number.parseInt(t.lanes ?? '', 10) >= 3 && width > 9);
     const { cell: target, local } = cell(main ? 'overview' : 'detail', line[0]);
     target.roads.push({ p: local(line), w: round(width), c: main ? 1 : 0, ...(oneway && { o: 1 }), ...(pavement && !up && { s: 1 }), ...heights(line) });
     const road = target.roads.at(-1)!;
     const bus = oneway && /designated$/.test(t['bus:lanes'] ?? '');
-    const rank = (6 - ['trunk', 'primary', 'secondary', 'tertiary'].indexOf(type.replace('motorway', 'trunk')) * (main ? 1 : 0)) * (main ? 1 : 0.2) - (link ? 0.5 : 0) + width / 1000;
+    const rank = (RANK[type] ?? (main ? 2.5 : 1.2)) - (link ? 0.5 : 0) + width / 1000;
     const street: Street = { line, y: line.map(p => heightAt.get(p.map(round).join()) ?? 0), half: width / 2, oneway, rank, main, ...(t.junction === 'roundabout' && { ring: true }), ...(bus && { bus }), name: t.name, pavement: pavement && !up, up: !!up, type, link, bridge: !!t.bridge && t.bridge !== 'no', tags: t, reversed: t.oneway === '-1' };
     if (road.y) raised.push({ road, street });
     line.forEach((p, i) => {
@@ -340,7 +342,7 @@ for (const e of elements.values()) {
       const [a, b] = [line[Math.max(0, i - 1)], line[Math.min(line.length - 1, i + 1)]];
       roadAt.set(p.map(round).join(), { angle: degrees(b[0] - a[0], b[1] - a[1]), width, road: street });
     });
-    if (main && !link && !up) lit.push({ line, offset: width / 2 + 0.6, oneway });
+    if (main && !link && !up) lit.push({ line, offset: width / 2 + 0.9, oneway });
     taken.line(line, width / 2 + 0.5);
     carriageways.push(street);
     for (let i = 1; i < line.length; i++) roadKm += Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]) / 1000;
@@ -584,12 +586,15 @@ for (const p of [...zebras.values()].flat()) {
   const it = { p, ux: Math.cos((angle * Math.PI) / 180), uz: Math.sin((angle * Math.PI) / 180), reach: width / 2 + PAVEMENT };
   for (const k of new Set([-1, 1].flatMap(i => [-1, 1].map(j => `${Math.floor((p[0] + i * it.reach) / SQUARE)}_${Math.floor((p[1] + j * it.reach) / SQUARE)}`)))) dropped.set(k, [...(dropped.get(k) ?? []), it]);
 }
+function onZebra([x, z]: Pt, along = 1.2) {
+  return (dropped.get(`${Math.floor(x / SQUARE)}_${Math.floor(z / SQUARE)}`) ?? []).some(({ p, ux, uz, reach }) => {
+    const [dx, dz] = [x - p[0], z - p[1]];
+    return Math.abs(dx * ux + dz * uz) < along && Math.abs(dz * ux - dx * uz) < reach;
+  });
+}
 /** Is a pavement centred here clear of every carriageway, and of the stairs down to the metro? */
 function clear([x, z]: Pt) {
-  for (const { p, ux, uz, reach } of dropped.get(`${Math.floor(x / SQUARE)}_${Math.floor(z / SQUARE)}`) ?? []) {
-    const [dx, dz] = [x - p[0], z - p[1]];
-    if (Math.abs(dx * ux + dz * uz) < 1.2 && Math.abs(dz * ux - dx * uz) < reach) return false; // the kerb is dropped there
-  }
+  if (onZebra([x, z])) return false; // the kerb is dropped there
   if (stairs.some(p => Math.hypot(p[0] - x, p[1] - z) < 7.5)) return false;
   for (const [a, b, half] of segments.get(`${Math.floor(x / SQUARE)}_${Math.floor(z / SQUARE)}`) ?? []) {
     const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
@@ -734,6 +739,69 @@ for (const e of elements.values()) {
   line.slice(1).forEach((b, i) => wet(line[i], b, 2));
 }
 let spanCount = 0;
+/** Points of the fences between the directions, which stand on a kerb of their own. */
+const fenced = new Map<string, Pt[]>();
+for (const { line, half, main, link, oneway, up } of carriageways) {
+  if (!main || link || !oneway || up || half < 4.5) continue;
+  let run: Pt[] = [];
+  const finish = () => {
+    if (run.length > 6 && inCity(run[0])) {
+      const { cell: target, local } = cell('detail', run[0]);
+      target.fences.push(local(simplify(run, 0.08)));
+      for (const [x, z] of run) for (const [dx, dz] of [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]]) {
+        const k = `${Math.floor((x + dx) / 4)}_${Math.floor((z + dz) / 4)}`;
+        fenced.set(k, [...(fenced.get(k) ?? []), [x, z]]);
+      }
+    }
+    run = [];
+  };
+  for (let i = 1; i < line.length; i++) {
+    const [a, b] = [line[i - 1], line[i]];
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (length < 0.1) continue;
+    const [ux, uz] = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+    for (let k = 0, steps = Math.ceil(length / 3); k <= steps; k++) {
+      const [x, z] = [a[0] + (ux * length * k) / steps, a[1] + (uz * length * k) / steps];
+      const left = (out: number): Pt => [x + uz * out, z - ux * out];
+      // The other direction must run back beside this one, not too far away.
+      const opposite = [6, 9, 12, 16, 20].some(out => (segments.get(`${Math.floor(left(half + out)[0] / SQUARE)}_${Math.floor(left(half + out)[1] / SQUARE)}`) ?? []).some(([c, d, h]) => {
+        const [ex, ez] = [d[0] - c[0], d[1] - c[1]];
+        const l = Math.hypot(ex, ez) || 1;
+        const p = left(half + out);
+        const t = ((p[0] - c[0]) * ex + (p[1] - c[1]) * ez) / l ** 2;
+        return t >= 0 && t <= 1 && (ex * ux + ez * uz) / l < -0.9 && Math.hypot(p[0] - c[0] - ex * t, p[1] - c[1] - ez * t) < h;
+      }));
+      if (opposite && clear(left(half + PAVEMENT / 2)) && !junction(left(half + 0.5), ux, uz)) run.push(left(half + 0.45));
+      else finish();
+    }
+  }
+  finish();
+}
+
+// The middle of a crossing of two avenues, between their four carriageways, is asphalt too.
+{
+  const short = carriageways.filter(r => r.main && r.oneway && !r.ring && !r.up && [...along(r)].at(-1)!.s < 45);
+  const ends = new Map<string, Street[]>();
+  const k = (p: Pt) => p.map(round).join();
+  for (const r of short) ends.set(k(r.line[0]), [...(ends.get(k(r.line[0])) ?? []), r]);
+  const seen = new Set<Street>();
+  for (const first of short) {
+    if (seen.has(first)) continue;
+    // Go round to the left, from one short road to the next, until back at the start.
+    const ring = [first];
+    const home = k(first.line[0]);
+    while (ring.length < 6 && k(ring.at(-1)!.line.at(-1)!) !== home) {
+      const [a, b] = ring.at(-1)!.line.slice(-2);
+      const next = (ends.get(k(b)) ?? []).find(r => !ring.includes(r) && (b[0] - a[0]) * (r.line[1][1] - r.line[0][1]) - (b[1] - a[1]) * (r.line[1][0] - r.line[0][0]) < 0);
+      if (!next) break;
+      ring.push(next);
+    }
+    if (ring.length < 3 || k(ring.at(-1)!.line.at(-1)!) !== home) continue;
+    ring.forEach(r => seen.add(r));
+    const { cell: target, local } = cell('overview', first.line[0]);
+    (target.middles ??= []).push(local(ring.flatMap(r => r.line.slice(0, -1))));
+  }
+}
 for (const road of carriageways) {
   if (road.ring && road.half < 20) for (const line of edges(road, -road.half - 0.3, 1, q => !roads.covered(q, road, 0))) {
     const { cell: target, local } = cell('detail', line[0]);
@@ -741,6 +809,15 @@ for (const road of carriageways) {
   }
   if (road.up) continue;
   const rim = openings.get(road) ?? [];
+  // A kerb wherever the road borders on grass: medians and verges without a pavement.
+  if (road.main && !road.ring && !/^(motorway|trunk)$/.test(road.type)) for (const side of [-1, 1]) {
+    if (road.pavement && (side > 0 || !road.oneway)) continue;
+    const fence = (q: Pt) => (fenced.get(`${Math.floor(q[0] / 4)}_${Math.floor(q[1] / 4)}`) ?? []).some(f => Math.hypot(f[0] - q[0], f[1] - q[1]) < 2);
+    for (const line of edges(road, side * (road.half + 0.15), 2, q => !roads.covered(q, road, 0, 0.1) && !onZebra(q, 1.6) && !fence(q))) {
+      const { cell: target, local } = cell('detail', line[0]);
+      (target.kerbs ??= []).push(local(line));
+    }
+  }
   if (road.main && /^(motorway|trunk)$/.test(road.type) && !road.pavement && !road.ring) for (const side of [-1, 1]) {
     // On the left the fence between the directions does the same service where there is one.
     for (const line of edges(road, side * (road.half + 0.45), 15, (q, s) => !roads.covered(q, road, 0, 0.3) && !rim.some(([n, from, to]) => n === (side < 0 ? 0 : 1) && s > from && s < to))) {
@@ -836,40 +913,6 @@ for (const [i, road] of carriageways.entries()) {
 }
 console.log(`${spanCount} parapets over water, ${trackCount} railway crossings`);
 
-// ---------- strips between the directions ----------
-for (const { line, half, main, link, oneway, up } of carriageways) {
-  if (!main || link || !oneway || up || half < 4.5) continue;
-  let run: Pt[] = [];
-  const finish = () => {
-    if (run.length > 6 && inCity(run[0])) {
-      const { cell: target, local } = cell('detail', run[0]);
-      target.fences.push(local(simplify(run, 0.08)));
-    }
-    run = [];
-  };
-  for (let i = 1; i < line.length; i++) {
-    const [a, b] = [line[i - 1], line[i]];
-    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (length < 0.1) continue;
-    const [ux, uz] = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
-    for (let k = 0, steps = Math.ceil(length / 3); k <= steps; k++) {
-      const [x, z] = [a[0] + (ux * length * k) / steps, a[1] + (uz * length * k) / steps];
-      const left = (out: number): Pt => [x + uz * out, z - ux * out];
-      // The other direction must run back beside this one, not too far away.
-      const opposite = [6, 9, 12, 16, 20].some(out => (segments.get(`${Math.floor(left(half + out)[0] / SQUARE)}_${Math.floor(left(half + out)[1] / SQUARE)}`) ?? []).some(([c, d, h]) => {
-        const [ex, ez] = [d[0] - c[0], d[1] - c[1]];
-        const l = Math.hypot(ex, ez) || 1;
-        const p = left(half + out);
-        const t = ((p[0] - c[0]) * ex + (p[1] - c[1]) * ez) / l ** 2;
-        return t >= 0 && t <= 1 && (ex * ux + ez * uz) / l < -0.9 && Math.hypot(p[0] - c[0] - ex * t, p[1] - c[1] - ez * t) < h;
-      }));
-      if (opposite && clear(left(half + PAVEMENT / 2)) && !junction(left(half + 0.5), ux, uz)) run.push(left(half + 0.45));
-      else finish();
-    }
-  }
-  finish();
-}
-
 // ---------- holes ----------
 /** Does another carriageway, going another way, cover this point? */
 function junction([x, z]: Pt, dx: number, dz: number) {
@@ -958,7 +1001,8 @@ for (const { line, offset, oneway } of lit) {
     for (; next < length; next += 35) {
       for (const side of oneway ? [offset] : [-offset, offset]) {
         const p: Pt = [a[0] + ux * next - uz * side, a[1] + uz * next + ux * side];
-        if (inCity(p)) lamp(p, degrees(uz * side, -ux * side));
+        // Behind the kerb, and never on another road or a crossing.
+        if (inCity(p) && !roads.covered(p, null, 0, 0.5) && !onZebra(p)) lamp(p, degrees(uz * side, -ux * side));
       }
     }
     next -= length;
@@ -973,7 +1017,7 @@ const route = (e: Element) => joinRoute(e.members!.filter(m => m.type === 'way' 
 const METRO_NAMES: Record<string, string> = { 1: 'Чиланзарская', 2: 'Узбекистанская', 3: 'Юнусабадская', 4: 'Кольцевая' };
 const METRO_COLOURS: Record<string, string> = { 1: '#e2352f', 2: '#2f6fe0', 3: '#2fa84f', 4: '#9a45e8' };
 const stations = extra.filter(e => e.type === 'node' && e.tags?.station === 'subway').map(e => ({ name: name(e.tags!), p: at(e) }));
-const transport: Transport = { metro: [], entrances: [], buses: [], busStops: [], runways: [], rails: [], stock: [], things: {}, fountains: [], signals: [], queues: [], sites, scans: [], stadiums };
+const transport: Transport = { metro: [], entrances: [], buses: [], busStops: [], runways: [], rails: [], stock: [], things: {}, fountains: [], signals: [], posts: [], queues: [], sites, scans: [], stadiums };
 const surfaces: { p: Pt[]; w: number }[] = [];
 const entrances: Pt[] = [];
 for (const e of extra) {
@@ -1113,7 +1157,18 @@ for (const e of read('signals.json')) {
   const p = at(e);
   const key = p.map(round).join();
   const road = roadAt.get(key);
-  if (road && inCity(p)) transport.signals.push(...p.map(v => Math.round(v * 10) / 10), road.angle, round(road.width), (meetings.get(key) ?? 0) > 2 ? 1 : 0);
+  if (!road || !inCity(p)) continue;
+  const junction = (meetings.get(key) ?? 0) > 2;
+  transport.signals.push(...p.map(v => Math.round(v * 10) / 10), road.angle, round(road.width), junction ? 1 : 0);
+  const half = road.width / 2;
+  for (const quarter of junction ? [0, 1, 2, 3] : road.road.oneway ? [0] : [0, 2]) {
+    const a = (road.angle * Math.PI) / 180 + (quarter * Math.PI) / 2;
+    const [dx, dz] = [Math.cos(a), Math.sin(a)];
+    // On the right of those who drive along a, on the far side when the light stands in the crossing itself; behind the kerb, wherever that is.
+    const forward = junction ? half + 1 : 0;
+    const spot = [0.8, 2, 3.5, 5, 7].map((out): Pt => [p[0] + dx * forward - dz * (half + out), p[1] + dz * forward + dx * (half + out)]).find(q => !roads.covered(q, null, 0, 0.4));
+    if (spot) transport.posts.push(...spot.map(v => Math.round(v * 10) / 10), degrees(dx, dz));
+  }
 }
 
 // ---------- monuments, squares, park furniture ----------
