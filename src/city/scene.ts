@@ -1720,7 +1720,9 @@ export class CityScene {
     this.select(null);
     if (site) return this.events.onSite(site.card);
     const ground = this.ray(e).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0)), new THREE.Vector3());
-    if (ground && this.parks) this.events.onPark(parkAt(this.parks.data.parks, ground.x, ground.z));
+    if (!ground || !this.parks) return;
+    this.picked = { x: ground.x, z: ground.z };
+    this.events.onPark(parkAt(this.parks.data.parks, ground.x, ground.z));
   }
 
   select(building: Building | null, origin?: THREE.Vector3) {

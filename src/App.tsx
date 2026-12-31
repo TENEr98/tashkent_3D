@@ -218,8 +218,8 @@ export function App() {
       {tool === 'access' && scene.current && <Access scene={scene.current} point={point} onClose={() => open(null)} />}
       {tool === 'sites' && !site && <SitesPanel near={near} onAll={() => lookAround(null)} onClose={() => open(null)} onFly={s => { scene.current?.flyTo(s.x, s.z, 90 + s.blocks[0] * 7); setSite(s); }} />}
       {site && (!tool || tool === 'sites') && <SiteStory site={site} onClose={() => setSite(null)} />}
-      {park && !tool && <ParkCard park={park} onClose={() => setPark(null)} />}
-      {picked && !site && (!tool || tool === 'sites') && <BuildingCard building={picked} onClose={() => scene.current?.select(null)} onFly={() => scene.current?.flyToPicked()} onWalk={() => { toggleMetro(false); open(null); scene.current?.walkToPicked(); }} onNear={name => { const at = scene.current!.wherePicked(); scene.current?.select(null); lookAround({ name, ...at }); }} onInside={() => { scene.current?.pause(true); setInside(picked); }} />}
+      {park && !tool && <ParkCard park={park} at={scene.current!.wherePicked()} onClose={() => setPark(null)} />}
+      {picked && !site && (!tool || tool === 'sites') && <BuildingCard building={picked} at={scene.current!.wherePicked()} onClose={() => scene.current?.select(null)} onFly={() => scene.current?.flyToPicked()} onWalk={() => { toggleMetro(false); open(null); scene.current?.walkToPicked(); }} onNear={name => { const at = scene.current!.wherePicked(); scene.current?.select(null); lookAround({ name, ...at }); }} onInside={() => { scene.current?.pause(true); setInside(picked); }} />}
       {inside && <Suspense><Interior building={inside} onClose={() => { setInside(null); scene.current?.pause(false); }} /></Suspense>}
       {stop && !station && !inside && <button className="to-station" style={{ borderColor: stop.colour }} onClick={() => { scene.current?.pause(true); setStation(stop); }}>Войти на станцию «{stop.name}»</button>}
       {station && <Suspense><Station name={station.name} line={station.line} colour={station.colour} onClose={() => { setStation(null); scene.current?.pause(false); }} /></Suspense>}

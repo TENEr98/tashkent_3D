@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { duration, metres, parseBest, side, sunLoss, toLatLon } from './tools.ts';
+import { duration, metres, mistakeLinks, parseBest, side, sunLoss, toLatLon } from './tools.ts';
 
 test('minutes as people say them', () => {
   assert.deepEqual([0, 45, 60, 190, 59.7].map(duration), ['0 мин', '45 мин', '1 ч', '3 ч 10 мин', '1 ч']);
@@ -30,4 +30,13 @@ test('the arrow in words', () => {
 
 test('junk in the storage is no record', () => {
   assert.deepEqual([null, '', 'junk', '-5', 'Infinity', '12000'].map(parseBest), [0, 0, 0, 0, 0, 12000]);
+});
+
+test('a mistake report opens the same place and carries nothing about the visitor', () => {
+  const { github, osm } = mistakeLinks('Дом №1 & двор', 1000.4, -2000, 'https://view-tashkent3d.uz/');
+  const form = new URL(github).searchParams;
+  assert.deepEqual([...form.keys()], ['template', 'title', 'link', 'coords']);
+  assert.equal(form.get('title'), 'Ошибка: Дом №1 & двор');
+  assert.equal(form.get('link'), 'https://view-tashkent3d.uz/#1000,-2000,1000,120,-1830');
+  assert.equal(osm, `https://www.openstreetmap.org/edit#map=19/${form.get('coords')!.replace(', ', '/')}`);
 });

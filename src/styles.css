@@ -81,6 +81,8 @@ small { color: #4a5e64; font-size: 13px; }
 .moment.brief { width: auto; padding: 8px 12px; border: 0; background: #fffffff0; font-weight: 600; }
 .card .row { margin-top: 12px; }
 .card .row button { flex: 1; padding: 8px; border: 1px solid #b9c7ca; border-radius: 6px; background: #fff; }
+.card summary { margin-top: 12px; padding: 4px 0; font-size: 13px; color: var(--accent); cursor: pointer; }
+.card details a { color: var(--accent); }
 .tip { position: fixed; left: 50%; bottom: 60px; transform: translateX(-50%); width: min(440px, calc(100% - 24px)); padding: 14px 16px; border-radius: 10px; background: var(--ink); color: #fff; }
 .tip p { margin: 0 0 10px; }
 .tip button { padding: 7px 14px; border: 0; border-radius: 6px; background: #fff; color: var(--ink); }
@@ -103,6 +105,7 @@ small { color: #4a5e64; font-size: 13px; }
   .moment { bottom: 50px; }
   .moment:not(.brief) { width: 230px; padding: 8px 10px; gap: 6px; font-size: 13px; }
   .card, .history { left: 12px; right: 12px; width: auto; bottom: 230px; }
+  .card { max-height: calc(100vh - 290px); overflow-y: auto; }
   .site, .sites { right: 12px; max-height: 46vh; }
   .pad { right: 10px; bottom: 50px; grid-template-columns: repeat(3, 48px); }
   .pad button { height: 52px; }
