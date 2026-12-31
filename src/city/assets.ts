@@ -34,7 +34,6 @@ const SOURCES = {
   tahoe: { front: '+x', length: 5.35 },
   niva: { front: '+x', length: 3.74 },
   polo: { front: '+x', length: 4.38 },
-  gaznext: { front: '+x', length: 6.2 },
   tesla3: { front: '+x', length: 4.69 },
   sclass: { front: '+x', length: 5.12 },
   gclass: { front: '+x', length: 4.66 },

@@ -27,7 +27,6 @@ export const CARS: Car[] = [
   { model: 'tahoe', often: 3, size: [5.35, 1.91, 2.23] },
   { model: 'niva', often: 3, size: [3.74, 1.87, 1.77], colour: '#3d4a78' },
   { model: 'polo', often: 3, size: [4.38, 1.43, 1.78] },
-  { model: 'gaznext', often: 3, size: [6.2, 2.8, 2.28] },
   { model: 'tesla3', often: 2, size: [4.69, 1.46, 1.91] },
   { model: 'sclass', often: 2, size: [5.12, 1.47, 1.87] },
   { model: 'gclass', often: 2, size: [4.66, 1.95, 1.88] },
