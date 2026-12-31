@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Weather } from '../weather.ts';
-import { air, awake, HAZE, health, LAMPS, LampLight, relate, skyAt } from './air.ts';
+import { air, awake, HAZE, health, LAMPS, LampLight, relate, skyAt, TRADING } from './air.ts';
 import { Actors } from './actors.ts';
 import { loadModel, loadModels, type Model, photo, type Stand, standIn } from './assets.ts';
 import { carOf, colourOf } from './cars.ts';
@@ -12,6 +12,7 @@ import { arena, card, clearThings, type Landmark, LANDMARKS, openTrees, plain } 
 import * as models from './models.ts';
 import { pitch } from './pitch.ts';
 import { type Command, commandFor, type Mode, Player } from './player.ts';
+import { ROOM_FUNCTIONS, ROOM_PIXEL } from './rooms.ts';
 import { type Block, sunMinutes } from './shade.ts';
 import { Taxi, type TaxiState } from './taxi.ts';
 import { Fountains, SEASON } from './fountains.ts';
@@ -54,7 +55,7 @@ export interface SceneEvents {
   onError(): void;
 }
 /** Vertex shader values shared by every wall in the city. */
-const shared = { upTo: { value: 254 }, history: { value: 0 }, snow: { value: 0 }, /** Lit share of windows, brightness of shops, and of whatever burns all night. */ lit: { value: 0 }, shops: { value: 0 }, dusk: { value: 0 }, now: { value: 0 } };
+const shared = { upTo: { value: 254 }, history: { value: 0 }, snow: { value: 0 }, /** Lit share of windows, brightness of shops, and of whatever burns all night. */ lit: { value: 0 }, shops: { value: 0 }, clock: { value: 0 }, dusk: { value: 0 }, now: { value: 0 } };
 
 const css = (value: string) => new THREE.Color(value);
 
@@ -191,22 +192,27 @@ function withYears<T extends THREE.Material>(material: T, windows?: { value: num
     Object.assign(shader.uniforms, shared, windows && { lit: windows, homes: { value: windows === shared.lit ? 1 : 0 } });
     if (windows) {
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float lit, homes, now;\nfloat luck(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }')
+        .replace('#include <common>', '#include <common>\nuniform float lit, homes, now;\nfloat luck(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }' + ROOM_FUNCTIONS)
         // The picture has all windows lit; the hour decides who is awake, always the same people first. Two or three windows
         // are one flat, some of its rooms are dark, and one end of a house may be livelier than the other.
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           vec2 pane = floor(vEmissiveMapUv * 8.0), flat_ = vec2(floor((pane.x + mod(pane.y, 2.0)) / 2.5), pane.y);
-          totalEmissiveRadiance *= step(luck(flat_ + 17.0), lit * (0.55 + 0.9 * luck(floor(vEmissiveMapUv.xx) + 3.0))) * step(luck(pane), 0.72) * (0.6 + 0.6 * luck(pane + 31.0));
+          float paneOn = step(luck(flat_ + 17.0), lit * (0.55 + 0.9 * luck(floor(vEmissiveMapUv.xx) + 3.0))) * step(luck(pane), 0.72) * (0.6 + 0.6 * luck(pane + 31.0));
+          // Somebody watches television.
+          vec3 screen = homes > 0.5 && luck(pane + 9.0) < 0.07 ? vec3(0.45, 0.7, 1.25) * (0.55 + 0.6 * luck(vec2(floor(now * 3.0 + luck(pane) * 9.0), pane.x))) : vec3(1.0);
+          totalEmissiveRadiance *= paneOn * screen;
           // Staircases burn all night, one over the other.
           if (homes > 0.5 && mod(pane.x, 7.0) == 3.0 && pane.y > 0.0) totalEmissiveRadiance = emissive * vec3(0.62, 0.55, 0.36) * dot(emissiveColor.rgb, vec3(0.5)) * step(0.12, luck(pane.xx));
-          // Somebody watches television.
-          if (homes > 0.5 && luck(pane + 9.0) < 0.07) totalEmissiveRadiance *= vec3(0.45, 0.7, 1.25) * (0.55 + 0.6 * luck(vec2(floor(now * 3.0 + luck(pane) * 9.0), pane.x)));`);
+          ${ROOM_PIXEL}`)
+        // Panes mirror the sky, the more the flatter one looks at them.
+        .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+          material.specularColor = material.specularColorBlended = mix(material.specularColorBlended, vec3(0.12), glazed);`);
     }
     if (material.name === 'trim') {
-      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vShop;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvShop = uv.x;');
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vShop;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvShop = uv;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float shops, dusk; varying float vShop;')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += shops * (vShop > 0.75 ? vec3(0.95, 0.78, 0.5) * 0.7 : vShop > 0.4 ? vColor.rgb * 1.6 : vec3(0.0)) + (vShop > 0.2 && vShop < 0.4 ? vec3(2.2, 1.7, 1.0) * dusk : vec3(0.0));');
+        .replace('#include <common>', `#include <common>\nuniform float shops, dusk, clock; varying vec2 vShop;\n${TRADING}`)
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += shops * trading(vShop.y, clock) * (vShop.x > 0.75 ? vec3(0.95, 0.78, 0.5) * 0.7 : vShop.x > 0.4 ? vColor.rgb * 1.6 : vec3(0.0)) + (vShop.x > 0.2 && vShop.x < 0.4 ? vec3(2.2, 1.7, 1.0) * dusk : vec3(0.0));');
     }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float year;\nuniform float upTo, history, snow;')
@@ -1247,7 +1253,7 @@ export class CityScene {
     this.shade(distance);
     // Lamps stand only in the blocks that are loaded: from high up the avenues shine by themselves.
     this.avenue.emissiveIntensity = this.night * 0.035 * THREE.MathUtils.smoothstep(distance, 1200, 4000);
-    if (this.bulb.visible) this.lampLight.update(this.renderer, target.x, target.z, distance, now, this.lampVersion, shared.shops.value, this.lampCells.values());
+    if (this.bulb.visible) this.lampLight.update(this.renderer, target.x, target.z, distance, now, this.lampVersion, shared.shops.value, this.hour, this.lampCells.values());
     this.renderer.render(this.scene, this.camera);
     this.actors.shades(true);
   }
@@ -1582,7 +1588,8 @@ export class CityScene {
     const evening = 1 - THREE.MathUtils.smoothstep(height, -0.08, 0.14);
     this.walls.emissiveIntensity = evening * 1.6;
     this.glass.emissiveIntensity = evening * 1.3;
-    shared.shops.value = shops * evening;
+    shared.shops.value = evening;
+    shared.clock.value = this.hour;
     shared.dusk.value = THREE.MathUtils.smoothstep(evening, 0.3, 0.9);
     air.airLamps.value.w = THREE.MathUtils.smoothstep(evening, 0.45, 1) * 2.1;
     this.bulb.visible = evening > 0.45;

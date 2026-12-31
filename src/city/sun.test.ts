@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { awake, health, sickly, skyAt } from './air.ts';
+import { ALWAYS, awake, closing, health, sickly, skyAt, trading } from './air.ts';
 import { moonVector, sunVector } from './sun.ts';
 
 const degrees = (sin: number) => (Math.asin(sin) * 180) / Math.PI;
@@ -43,4 +43,17 @@ test('one to three lamps in a hundred are out, always the same, and sick ones fa
     turns += Number((sickly(t + 50) - sickly(t)) * (sickly(t) - sickly(t - 50)) < 0);
   }
   assert.ok(turns < 60, `${turns} turns a minute`); // three flashes a second are dangerous
+});
+
+test('every shop shuts at an hour of its own, and only a few burn all night', () => {
+  const all = Array.from({ length: 4000 }, (_, i) => closing(i * 37 + 5, i % 6));
+  const share = (hour: number) => all.filter(c => trading(c, hour)).length / all.length;
+  assert.ok(share(3) > 0.08 && share(3) < 0.17, `at three in the morning ${share(3)}`);
+  assert.equal(share(12), 1);
+  assert.ok(share(21) > 0.5 && share(21) < 0.8, `at nine in the evening ${share(21)}`);
+  assert.equal(share(22.75), share(3));
+  // A quarter of an hour, whole when it comes back from the light on the pavement.
+  for (const c of all) assert.equal(Math.round(((4 + 1 + c / 100) % 1) * 400) / 4, c);
+  assert.ok(new Set(all).size > 8 && all.includes(ALWAYS));
+  assert.equal(closing(123, 2), closing(123, 2));
 });

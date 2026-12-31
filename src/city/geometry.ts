@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color, ShapeUtils, Vector2 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { closing } from './air.ts';
 import { doorway } from './doorways.ts';
 import { laneCount, laneLines } from './lanes.ts';
 import { type Area, type Building, type Cell, Kind, type Mark, type Points, type Road } from './types.ts';
@@ -268,8 +269,8 @@ function portico(mesh: Mesher, b: Building) {
 
 /** Draws boxes on the wall that starts at `start` and runs along d: `at` metres along it, `y` up, sticking out by `depth` from `back`. */
 function wallBox(mesh: Mesher, start: Vector2, d: Vector2) {
-  return (at: number, y: number, w: number, h: number, depth: number, tint: Color, shines = 0, back = 0) => {
-    const uv = [shines, 0, shines, 0, shines, 0];
+  return (at: number, y: number, w: number, h: number, depth: number, tint: Color, shines = 0, back = 0, until = 0) => {
+    const uv = [shines, until, shines, until, shines, until];
     const p = (along: number, up: number, out: number): V3 => [start.x + d.x * along + d.y * out, up, start.y + d.y * along - d.x * out];
     const quad = (a: V3, e: V3, f: V3, g: V3) => {
       mesh.triangle(a, e, f, tint, uv);
@@ -302,7 +303,7 @@ export function doorsOf(ring: Vector2[]) {
   return doors;
 }
 
-/** Things that stick out of the walls: balconies, cornices, entrances, gates; u of the uv is 1 on shop windows, 0.5 on their signs and 0.3 on the lamps over doors. Built only for the blocks around the viewer. */
+/** Things that stick out of the walls: balconies, cornices, entrances, gates; u of the uv is 1 on shop windows, 0.5 on their signs and 0.3 on the lamps over doors, v is the hour when a shop shuts. Built only for the blocks around the viewer. */
 export function detailGeometry(buildings: Building[]) {
   const mesh = new Mesher();
   const starts: number[] = [];
@@ -355,9 +356,10 @@ export function detailGeometry(buildings: Building[]) {
         // Shops on the ground floor: a sign over the window and an awning.
         if (hash % 3 === 0 && length > 14 && w % 7 !== 3 && floors > 1) {
           const shop = SHOPS[(hash + Math.floor(w / 2)) % SHOPS.length];
-          box(at, 0.75, step * 0.9, 1.75, 0.06, SHOPGLASS, 1);
+          const until = closing(hash, Math.floor(w / 2));
+          box(at, 0.75, step * 0.9, 1.75, 0.06, SHOPGLASS, 1, 0, until);
           for (const x of [-0.45, 0, 0.45]) box(at + x * step, 0.75, 0.07, 1.75, 0.03, TRIM, 0, 0.06);
-          box(at, 2.55, step * 0.98, 0.5, 0.2, shop, 0.5);
+          box(at, 2.55, step * 0.98, 0.5, 0.2, shop, 0.5, 0, until);
           if (w % 2) box(at, 2.46, step * 0.94, 0.07, 1.15, shop);
         }
       }
@@ -373,7 +375,7 @@ export function detailGeometry(buildings: Building[]) {
   return dated(mesh, buildings, starts);
 }
 
-/** Light that falls on the pavement from doors and shop windows: x, z, 1 for shops, ... Follows the walls of detailGeometry. */
+/** Light that falls on the pavement from doors and shop windows: x, z, 1 and a hundredth of the closing hour for shops, ... Follows the walls of detailGeometry. */
 export function frontLights(buildings: Building[]) {
   const lights: number[] = [];
   for (const b of buildings) {
@@ -392,7 +394,7 @@ export function frontLights(buildings: Building[]) {
       for (let w = 0; w < windows; w += 2) {
         if (w % 7 === 3) continue;
         const at = ((w + 0.5) * length) / windows;
-        lights.push(from.x + dx * at + dz * 2, from.y + dz * at - dx * 2, 1);
+        lights.push(from.x + dx * at + dz * 2, from.y + dz * at - dx * 2, 1 + closing(hash, w / 2) / 100);
       }
     });
   }
