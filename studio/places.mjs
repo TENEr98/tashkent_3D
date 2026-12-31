@@ -70,7 +70,7 @@ function house(x, z, reach) {
   // A dome, a minaret or a chimney may stand high over the walls.
   const { geometry } = buildingGeometry(parts.map(({ b }) => b));
   geometry.computeBoundingBox();
-  return { p: ring.flat(), h: geometry.boundingBox.max.y, walls, sloped: sloped(b) || undefined, floors: Math.max(1, Math.round((walls - 0.6) / FLOOR)) };
+  return { p: ring.flat(), h: geometry.boundingBox.max.y, walls, sloped: sloped(b) || undefined, floors: Math.max(1, Math.round((walls - 0.6) / FLOOR)), since: b.y };
 }
 
 /** Where people walk around a place: the pavements, footpaths and the edges of small streets, x and z by turns. One point is enough for every ten degrees at every distance. */

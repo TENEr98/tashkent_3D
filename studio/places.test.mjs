@@ -6,6 +6,7 @@ test('a place is found by its name in any alphabet, by its address and as a stat
   for (const words of ['Чорсу', 'Chorsu', 'базар чорсу']) assert.deepEqual([place(words).name, place(words).landmark], ['Базар Чорсу', true], words);
   const tower = place('Амира Темура 15');
   assert.ok(Math.hypot(tower.x - 2, tower.z + 559) < 40 && tower.h > 59 && tower.floors > 15, `${tower.name}: ${tower.x}, ${tower.z}, ${tower.h} m`);
+  assert.ok(tower.since > 1990, 'and it is known since when it stands');
   const station = place('станция Космонавтов');
   assert.ok(station.name === 'Станция «Космонавтов»' && Math.hypot(station.x + 1195, station.z - 721) < 100 && station.h < 6, `${station.name}: ${station.x}, ${station.z}`);
 });

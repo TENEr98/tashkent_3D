@@ -40,6 +40,7 @@ async function shoot(args) {
     const { place, spot, square } = await import('./places.mjs');
     const { others = [], ...found } = typeof at === 'string' ? place(at) : town ? square(at[0], at[1]) : spot(at[0], at[1]);
     subject = found;
+    if (order.year < found.since) console.error(`в ${order.year} году этого дома ещё нет, снимаю его место`);
     if (typeof at === 'string') console.error(`${found.name}${others.length ? `\nпохожие места: ${others.slice(0, 4).join('; ')}` : ''}`);
   }
   const { picture, camera, after, said } = await take({ ...order, subject }, town);
