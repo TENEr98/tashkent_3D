@@ -79,7 +79,7 @@ export const DESIGNS: Record<string, Design> = {
     source: commons('Chinor (Tashkent Metro)'), sure: true,
   },
   Янгихаёт: elevated('YANGIHAYOT', commons('Yangihayot (Tashkent Metro)'), true),
-  // OpenStreetMap gives two stations this name: the first of them is really Sergeli.
+  Сергели: { ...elevated('SERGELI'), source: commons('Yangihayot (Tashkent Metro)') },
   Узгариш: { ...elevated("O'ZGARISH"), source: commons('Yangihayot (Tashkent Metro)') },
   Чаштепа: elevated('CHOSHTEPA', file('Choshtepa bekati.jpg'), true),
   Алмазар: {

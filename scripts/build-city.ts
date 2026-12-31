@@ -1139,7 +1139,9 @@ for (const { line, offset, oneway, y } of lit) {
 }
 
 // ---------- metro, buses, airport ----------
-const extra = ['metro.json', 'transport.json'].flatMap(read);
+/** Stations the map has no point of its own for: without one, Sergeli would take the name of its neighbour. */
+const UNMAPPED: Element[] = [{ type: 'node', id: 0, lat: 41.2207, lon: 69.2088, tags: { station: 'subway', name: 'Sergeli', 'name:ru': 'Сергели' } }];
+const extra = [...['metro.json', 'transport.json'].flatMap(read), ...UNMAPPED];
 const flat = (line: Pt[]): Points => line.flatMap(p => p.map(round));
 const at = (e: Partial<LatLon>) => project(e.lon!, e.lat!);
 const route = (e: Element) => joinRoute(e.members!.filter(m => m.type === 'way' && m.geometry && m.role === '').map(m => lifted.get(m.ref)?.line ?? points(m.geometry!)));
@@ -1628,7 +1630,7 @@ for (const e of elements.values()) {
 // ---------- search ----------
 const named: SearchEntry[] = [];
 const seen = new Set<string>();
-for (const e of [...elements.values(), ...places]) {
+for (const e of [...elements.values(), ...places, ...UNMAPPED]) {
   const t = e.tags ?? {};
   if (!t.name || t.landuse || t.waterway || t.railway === 'rail') continue;
   let p: Pt;

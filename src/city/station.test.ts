@@ -14,6 +14,11 @@ test('every station of the map has a design, and no design is left without a sta
   assert.deepEqual(Object.keys(DESIGNS).filter(name => !names.has(name)), []);
 });
 
+test('no two stations of a line share a name', () => {
+  for (const { name, stops } of metro) assert.equal(new Set(stops.map(([stop]) => stop)).size, stops.length, name);
+  assert.deepEqual(metro[1].stops.slice(0, 6).map(([stop]) => stop), ['Чинара', 'Янгихаёт', 'Сергели', 'Узгариш', 'Чаштепа', 'Алмазар']);
+});
+
 test('a design made after photographs says where they are', () => {
   for (const name of OWN_DESIGN) assert.match(DESIGNS[name].source, /^https:\/\//, name);
 });
