@@ -151,8 +151,9 @@ export class Stars {
       look.set([mag / 10, bv / 10], i * 2);
     }
     const geometry = new THREE.BufferGeometry()
-      .setAttribute('position', new THREE.BufferAttribute(position, 3))
-      .setAttribute('look', new THREE.BufferAttribute(look, 2));
+      // The planets among them move, see movePlanets().
+      .setAttribute('position', new THREE.BufferAttribute(position, 3).setUsage(THREE.DynamicDrawUsage))
+      .setAttribute('look', new THREE.BufferAttribute(look, 2).setUsage(THREE.DynamicDrawUsage));
     const material = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false, // still tested against houses and everything else solid
