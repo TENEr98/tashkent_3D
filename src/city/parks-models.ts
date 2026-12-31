@@ -19,8 +19,8 @@ export interface Part {
 export interface Kind {
   far: number;
   parts: Part[];
-  /** Only when it is warm, or only while people are about. */
-  when?: 'summer' | 'day' | 'bathing';
+  /** Only from April to October, or only in the hours of the open season. */
+  when?: 'summer' | 'bathing';
   tints?: string[];
   y?: number;
 }
@@ -29,7 +29,7 @@ export interface Kind {
 export const glow = { value: 0 };
 export const painted = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.05, side: THREE.DoubleSide });
 /** The same paint with lamps on it. */
-const lit = painted.clone();
+export const lit = painted.clone();
 lit.onBeforeCompile = shader => {
   shader.uniforms.glow = glow;
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float glow;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor.rgb * glow;');
@@ -134,18 +134,19 @@ const pirate: Part[] = [
   { make: own(13, () => [part(box(11, 0.3, 5.4, 0, 0.15), '#8c6a48'), ...[-1, 1].flatMap(z => [part(bar([-3.4, 0.2, z * 2.4], [0, 8.6, z * 1.9], 0.2), '#2c5f8f'), part(bar([3.4, 0.2, z * 2.4], [0, 8.6, z * 1.9], 0.2), '#2c5f8f')]), part(bar([0, 8.6, -2.3], [0, 8.6, 2.3], 0.28, 12), '#f0a81f')], lit) },
   {
     make: own(13, () => {
-      const hull = Array.from({ length: 11 }, (_, i) => {
-        const x = -5 + i;
-        const rise = (x / 5) ** 2 * 1.9;
-        const w = 2.6 * Math.sqrt(1 - (Math.abs(x) / 5.4) ** 2);
-        return [part(box(1.02, 1.1, w, x, -7 + rise), i % 2 ? '#7a4524' : '#8d5530'), part(box(1.02, 0.18, w + 0.16, x, -6.4 + rise), '#f0a81f')];
-      }).flat();
+      // Side view of a boat, cut out and made three slices thick so that it narrows downwards.
+      const slice = (low: number, wide: number, css: string) => {
+        const side = new THREE.Shape();
+        side.moveTo(-5.6, 2.2).quadraticCurveTo(0, -2.1, 5.8, 2.6).lineTo(5.2, 1.4 + low).quadraticCurveTo(0, -3.4 + low * 0.6, -5, 1.1 + low).closePath();
+        return part(new THREE.ExtrudeGeometry(side, { depth: wide, bevelEnabled: false, curveSegments: 14 }).translate(0, -6.5, -wide / 2), css);
+      };
+      const hull = [slice(0, 1.5, '#5f3419'), slice(0.55, 2.2, '#7a4524'), slice(1.1, 2.7, '#e0a030')];
       return [
         ...hull,
         ...[-1, 1].flatMap(z => [-3, 3].map(x => part(bar([0, 0, z * 1.4], [x, -6.2 + 0.6, z * 1.05], 0.11), '#cfd5d8'))),
         part(bar([0, -6.4, 0], [0, -1.2, 0], 0.13), '#5b3a22'),
         part(new THREE.CylinderGeometry(1.5, 1.7, 2.4, 10, 1, true, -0.7, 1.4).rotateY(Math.PI / 2).translate(-1.1, -3, 0), '#f3ead2'),
-        ...[-3.6, -2.4, 2.4, 3.6].flatMap((x, i) => [-0.6, 0.6].flatMap((z, j) => rider(x, -6.35 + (x / 5) ** 2 * 1.9, z, i * 2 + j))),
+        ...[-3.6, -2.4, 2.4, 3.6].flatMap((x, i) => [-0.6, 0.6].flatMap((z, j) => rider(x, -6.45 + (x / 5) ** 2 * 2, z, i * 2 + j))),
         part(new THREE.ConeGeometry(0.3, 1.8, 6).rotateZ(-1).translate(5.8, -4.2, 0), '#f0a81f'),
       ];
     }, lit),
@@ -214,10 +215,10 @@ const maze = own(38, () =>
 const bed = own(3, () => [
   part(new THREE.TorusGeometry(1.42, 0.09, 5, 28).rotateX(Math.PI / 2).translate(0, 0.08, 0), '#c9c3b6'),
   part(tube(1.4, 0.12, 0, 0, 0, 1.35, 24), '#4b3a2a'),
-  ...[[1.12, 18], [0.72, 11], [0.3, 5]].flatMap(([r, n], ring) =>
+  ...[[1.18, 30], [0.9, 23], [0.6, 15], [0.28, 7]].flatMap(([r, n], ring) =>
     around(n, (a, i) => {
       const at: [number, number, number] = [Math.cos(a + ring) * r, 0, Math.sin(a + ring) * r];
-      return [part(new THREE.ConeGeometry(0.13, 0.26, 5).rotateX(Math.PI).translate(at[0], 0.24, at[2]), '#4c7d38'), part(new THREE.IcosahedronGeometry(0.1 + (i % 3) * 0.015, 0).translate(at[0], 0.37 + ring * 0.05, at[2]), ring === 1 ? '#f7f3e6' : '#ffffff', ring === 1 ? 0 : 1)];
+      return [part(new THREE.ConeGeometry(0.11, 0.24, 4).rotateX(Math.PI).translate(at[0], 0.23, at[2]), '#4c7d38'), part(new THREE.OctahedronGeometry(0.07 + (i % 3) * 0.012, 0).translate(at[0], 0.33 + ring * 0.04, at[2]), ring % 2 ? '#f7f3e6' : '#ffffff', ring % 2 ? 0 : 1)];
     }).flat(),
   ),
 ], models.actorMaterial({ roughness: 0.9, metalness: 0, side: THREE.DoubleSide }).material);
@@ -265,7 +266,8 @@ const SKIN = ['#c99a78', '#b9825f', '#d8ad8c', '#a8714f'];
 const swimmer = own(0.5, () => [part(new THREE.SphereGeometry(0.115, 9, 7).translate(0, 0.17, 0), '#ffffff', 1), part(new THREE.SphereGeometry(0.12, 9, 4, 0, Math.PI * 2, 0, 1.4).translate(-0.012, 0.185, 0), '#2a1f19'), part(new THREE.CapsuleGeometry(0.1, 0.24, 3, 8).rotateX(Math.PI / 2).translate(0, -0.02, 0), '#ffffff', 1)], models.actorMaterial({ roughness: 0.7, metalness: 0 }).material);
 const bob: Pose = (m, t, seed) => m.makeTranslation(Math.sin(t * 0.21 + seed * 9) * 1.2, Math.sin(t * 1.7 + seed * 40) * 0.05, Math.cos(t * 0.17 + seed * 5) * 1.2);
 
-export const KINDS: Record<Prop, Kind> = {
+/** People in line are drawn by people.ts. */
+export const KINDS: Record<Exclude<Prop, 'person'>, Kind> = {
   wheel: { far: 5000, parts: WHEEL },
   carousel: { far: 700, parts: [{ make: () => model('carousel', { lamps: true }), moves: true, pose: (m, t, seed) => m.makeRotationY(-t * 0.35 + seed) }] },
   swans: { far: 700, parts: [{ make: () => model('swans', { lamps: true }), moves: true, pose: (m, t, seed) => m.makeRotationY(t * 0.3 + seed) }] },
@@ -311,7 +313,6 @@ export const KINDS: Record<Prop, Kind> = {
   umbrella: one('umbrella', 420, { when: 'bathing' }),
   ring: { far: 260, y: 0.1, when: 'bathing', parts: [{ make: () => model('swimring'), moves: true, pose: bob }] },
   swimmer: { far: 260, y: 0.17, when: 'bathing', tints: SKIN, parts: [{ make: swimmer, moves: true, pose: bob }] },
-  person: { far: 260, when: 'day', tints: ['#c8372d', '#2f6fb0', '#f0f0ea', '#e8b13a', '#3f8f5a', '#6b4b8a', '#39424a'], parts: [{ make: () => [{ geometry: models.person().scale(1 / 1.7, 1 / 1.7, 1 / 1.7), material: models.actorMaterial({ roughness: 0.9, metalness: 0 }).material }] }] },
   pen: { far: 700, parts: [{ make: pen }] },
   tiger: { far: 350, parts: [{ make: () => model('tiger').then(stripes) }] },
   lioness: one('tiger', 350),

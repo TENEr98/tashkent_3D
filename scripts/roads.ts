@@ -22,6 +22,8 @@ export interface Gore { p: Pt[]; y: number[]; width: number }
 const SQUARE = 40;
 const REACH = 20;
 const STEP = 2;
+/** Widest gap between the two carriageways of an avenue at a crossing, from edge to edge. */
+const BOX = 26;
 
 export class Roads {
   private squares = new Map<string, Stretch[]>();
@@ -84,7 +86,7 @@ export function* walk(road: Carriageway, step = STEP): Generator<Step> {
 export interface Clipped {
   /** Stretches where a line is not painted: its number in laneLines, from, to, metres from the start of the road. */
   cut: [line: number, from: number, to: number][];
-  /** Where other main roads cross. */
+  /** Where other main roads cross; the two halves of a wide crossing count as one. */
   crossings: { from: number; to: number; rank: number; ring: boolean }[];
   gores: Gore[];
   length: number;
@@ -119,15 +121,24 @@ export function clip(road: Carriageway, roads: Roads): Clipped {
     }
     return best;
   });
-  runs(crossed.map(c => !!c), (i, j) => {
-    const all = crossed.slice(i, j + 1).map(c => c!);
+  // Between two crossings this close one is still in the middle of the junction.
+  const box = steps.map(() => false);
+  const taken = crossed.flatMap((c, i) => (c && !c.ring ? [i] : []));
+  if (!road.ring) taken.forEach((i, n) => {
+    const next = taken[n + 1];
+    if (next > i + 1 && steps[next].s - steps[i].s < BOX) box.fill(true, i, next + 1);
+  });
+  // A piece of road between the carriageways of the crossing has nothing of its own to paint.
+  if (!road.ring && length < 45 && crossed.every(c => c && !c.ring)) box.fill(true);
+  runs(crossed.map((c, i) => !!c || box[i]), (i, j) => {
+    const all = crossed.slice(i, j + 1).filter(c => !!c);
     crossings.push({ from: steps[i].s, to: steps[j].s, rank: Math.max(...all.map(c => c.rank)), ring: all.some(c => c.ring) });
   });
   lines.forEach(({ at }, n) => {
     const edge = n < 2;
     const beside: (boolean | undefined)[] = [];
     const hidden = steps.map(({ p, dx, dz, h }, i) => {
-      if (!edge && crossed[i] && !road.ring) return true;
+      if (box[i] || (!edge && crossed[i] && !road.ring)) return true;
       const q: Pt = [p[0] - dz * at, p[1] + dx * at];
       let hit = false;
       for (const o of roads.near(q, road)) {
@@ -150,7 +161,6 @@ export function clip(road: Carriageway, roads: Roads): Clipped {
       for (const [k, way] of [[i, -1], [j, 1]] as const) if (beside[k]) gores.push(...gore(road, roads, steps, k, way, n ? 1 : -1));
     });
   });
-  if (road.oneway && road.main && !road.ring) gores.push(...median(road, roads, steps));
   return { cut, crossings, gores, length };
 }
 
@@ -178,44 +188,6 @@ function gore(road: Carriageway, roads: Roads, steps: Step[], from: number, way:
     y.push(h, best.h);
   }
   return last > 0.8 && p.length > 5 ? [{ p, y, width: last }] : [];
-}
-
-/** The strip between the two directions of an avenue where it is too narrow for a fence: hatched as well. */
-function median(road: Carriageway, roads: Roads, steps: Step[]): Gore[] {
-  const found: Gore[] = [];
-  let run: Gore = { p: [], y: [], width: 0 };
-  const finish = () => {
-    if (run.p.length > 9) found.push(run);
-    run = { p: [], y: [], width: 0 };
-  };
-  for (const { p, dx, dz, h } of steps) {
-    const mine: Pt = [p[0] + dz * road.half, p[1] - dx * road.half];
-    let best: { gap: number; edge: Pt; h: number } | undefined;
-    let blocked = false;
-    for (const o of roads.near(mine, road)) {
-      const cos = o.dx * dx + o.dz * dz;
-      if (Math.abs(o.h - h) > 0.8 || !o.road.main) continue;
-      const gap = Math.abs(o.side) - o.road.half;
-      if (cos > -0.95 || !o.road.oneway) {
-        blocked ||= gap < 1;
-        continue;
-      }
-      // Both directions see the same strip: the one that starts further west draws it.
-      if (gap < 0.2 || gap > 2.2 || road.line[0][0] > o.road.line[0][0] || (best && gap > best.gap)) continue;
-      const turn = Math.sign(o.side) * o.road.half;
-      const edge: Pt = [o.foot[0] - o.dz * turn, o.foot[1] + o.dx * turn];
-      if ((edge[1] - mine[1]) * dx - (edge[0] - mine[0]) * dz < 0) best = { gap, edge, h: o.h };
-    }
-    if (!best || blocked) {
-      finish();
-      continue;
-    }
-    run.p.push(mine, best.edge);
-    run.y.push(h, best.h);
-    run.width = Math.max(run.width, best.gap);
-  }
-  finish();
-  return found;
 }
 
 export interface Approach {

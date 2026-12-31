@@ -298,6 +298,21 @@ export const chevrons = () =>
     c.fill();
   }, 256);
 
+/** Oil and rubber between the wheels, fading away backwards; one lane wide. */
+export const stains = () =>
+  canvas(c => {
+    c.clearRect(0, 0, 128, 128);
+    for (let y = 0; y < 128; y++) {
+      const fade = (1 - y / 128) ** 1.6;
+      for (const [x, w, strength] of [[40, 48, 0.3], [18, 18, 0.16], [92, 18, 0.16]]) {
+        const glow = c.createLinearGradient(x, 0, x + w, 0);
+        for (const [at, a] of [[0, 0], [0.5, strength * fade], [1, 0]]) glow.addColorStop(at, `rgba(12, 11, 10, ${a})`);
+        c.fillStyle = glow;
+        c.fillRect(x, y, w, 1);
+      }
+    }
+  }, 128);
+
 /** Four metres of a steel guard rail on posts. */
 export const guardRail = () =>
   canvas(c => {

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { loadModel, type Model } from './assets.ts';
-import { person } from './models.ts';
+import type { Model } from './assets.ts';
+import { dressed, People } from './people.ts';
 import { domeArt, floorArt, lettering, marble, PANELS, panelArt, ribArt, signArt, vaultArt, wallArt } from './stationArt.ts';
 import type { Ceiling, Design, Rings } from './stationDesigns.ts';
 import { type Finish, Kit, LAMPS } from './stationParts.ts';
@@ -109,7 +110,7 @@ export function buildStation(design: Design, colour: string) {
     const [width, z] = design.side ? [to - from, (s * (to + from)) / 2] : [to * 2, 0];
     const map = floorArt(bay * 2, width, floor);
     map.repeat.set((HALF * 2) / (bay * 2), 1);
-    show(new THREE.PlaneGeometry(HALF * 2, width).rotateX(-Math.PI / 2).translate(0, 0, z), map, { roughness: 0.2 });
+    show(new THREE.PlaneGeometry(HALF * 2, width).rotateX(-Math.PI / 2).translate(0, 0, z), map, { roughness: 0.2, color: '#b4b4b4' });
   }
   for (const s of [1, -1]) {
     const edge = s * (design.side ? from : to);
@@ -125,21 +126,23 @@ export function buildStation(design: Design, colour: string) {
     for (let x = -64; x <= 64; x += 0.8) kit.box('plaster', '#4a4038', 0.24, 0.12, 2.5, x, RAIL - 0.2, z);
   }
 
-  // Walls with the name of the station.
+  // Walls with the name of the station; names and panels stand in the middle of a bay.
   if (!above) {
     const base = design.side ? 0 : 0.35;
     const length = 12.5;
     const map = wallArt(length, wallTop - base, wall);
     map.repeat.set((HALF * 2) / length, 1);
     const name = lettering(design.latin, wall.letters, 0.62);
+    // Between arches there is less room for a long name.
+    const fit = ceiling.kind === 'domes' && ceiling.arches ? Math.min(1, 4.9 / name.w) : 1;
     const h = wallTop - base;
-    const y = wall.motif === 'cosmos' ? base + h * 0.47 : wall.motif === 'band' ? wallTop - h * 0.215 : wall.motif === 'relief' ? wallTop - 0.3 : wall.motif === 'waves' ? 2.2 : Math.min(wallTop - 0.75, 2.75);
+    const y = wall.motif === 'cosmos' ? base + h * 0.47 : wall.motif === 'band' ? wallTop - h * 0.215 : wall.motif === 'relief' || wall.motif === 'mosaic' ? wallTop - 0.3 : wall.motif === 'waves' ? 2.2 : wall.motif === 'cotton' ? wallTop - 0.42 : Math.min(wallTop - 0.75, 2.75);
     for (const s of [1, -1]) {
       const turn = s > 0 ? Math.PI : 0;
       show(new THREE.PlaneGeometry(HALF * 2, h).rotateY(turn).translate(0, base + h / 2, s * WALL), map, { roughness: wall.motif === 'cosmos' ? 0.28 : 0.45 });
       kit.box('stone', wall.plinth, HALF * 2, base - BED, 0.16, 0, (base + BED) / 2, s * (WALL - 0.04));
-      for (const x of [-33, 0, 33]) show(new THREE.PlaneGeometry(name.w, 0.62).rotateY(turn).translate(x, y, s * (WALL - 0.03)), name.texture, { transparent: true, roughness: 0.4 });
-      if (wall.panels) for (const [i, x] of [-44, -22, -11, 11, 22, 44].entries()) panel(wall.panels, x, base + h * (wall.panels === 'cosmos' ? 0.49 : 0.5), s, i + (s > 0 ? 6 : 0));
+      for (const x of [-34.375, 3.125, 34.375]) show(new THREE.PlaneGeometry(name.w * fit, 0.62 * fit).rotateY(turn).translate(x, y, s * (WALL - 0.03)), name.texture, { transparent: true, roughness: 0.4 });
+      if (wall.panels) for (const [i, x] of [-40.625, -21.875, -9.375, 9.375, 21.875, 40.625].entries()) panel(wall.panels, x, base + h * (wall.panels === 'cosmos' ? 0.49 : 0.5), s, i + (s > 0 ? 6 : 0));
     }
   }
   function panel(kind: keyof typeof PANELS, x: number, y: number, s: number, n: number) {
@@ -316,9 +319,9 @@ export function buildStation(design: Design, colour: string) {
         kit.box('plaster', '#c9c7bd', HALF * 2, 0.22, 0.3, 0, top - 0.06, s * 1.5);
         kit.box('plaster', '#24262a', HALF * 2, 0.03, 0.2, 0, top - 0.01, s * 1.85);
       }
-      for (let i = 0; i < 700; i++) {
-        const [x, z] = [(i / 700) * HALF * 2 - HALF, Math.sin(i * 12.9) * 0.62];
-        kit.add('metal', new THREE.SphereGeometry(0.17 + (i % 4) * 0.02, 7, 3, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).translate(x, top + 0.4 + Math.sin(i * 7.3) * 0.12, z), ['#e9ebd2', '#cfd6b8', '#f6f4e4', '#b9c2a4'][i % 4]);
+      for (let i = 0; i < 1900; i++) {
+        const [x, z] = [(i / 1900) * HALF * 2 - HALF, Math.sin(i * i) * 0.8];
+        kit.add('metal', new THREE.SphereGeometry(0.17 + (i % 4) * 0.02, 6, 2, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).translate(x, top + 0.4 + Math.sin(i * 7.3) * 0.12, z), ['#e9ebd2', '#cfd6b8', '#f6f4e4', '#b9c2a4'][i % 4]);
       }
       for (const x of Array.from({ length: 32 }, (_, i) => (i - 15.5) * 3.1)) for (const s of [1, -1]) kit.box('glow', '#ffffff', 1.3, 0.05, 0.08, x, top - 0.12, s * 5.2);
     }
@@ -350,11 +353,11 @@ export function buildStation(design: Design, colour: string) {
         const cap = new THREE.SphereGeometry(1, 36, 8, 0, Math.PI * 2, 0, Math.PI / 2);
         const [p, uv] = [cap.getAttribute('position'), cap.getAttribute('uv')];
         for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / 2 + 0.5, p.getZ(i) / 2 + 0.5);
-        cap.scale(r, r * (c.dome === 'star' ? 0.2 : 0.42), r).translate(x0, crown, cz);
+        cap.scale(r, r * (c.dome === 'flowers' ? 0.42 : 0.2), r).translate(x0, crown, cz);
         if (art) caps.push(cap);
         else kit.add('plaster', cap, c.domeCss);
         kit.add('plaster', new THREE.TorusGeometry(r, 0.07, 5, 40).rotateX(Math.PI / 2).translate(x0, crown, cz), c.domeCss);
-        if (c.dome === 'star') for (const turn of [0, Math.PI / 8]) kit.add('plaster', new THREE.TorusGeometry(r * 1.12, 0.045, 4, 8).rotateZ(turn).rotateX(Math.PI / 2).translate(x0, crown - 0.1, cz), '#b5b5ae');
+        if (c.dome !== 'flowers') for (const turn of [0, Math.PI / 8]) kit.add('plaster', new THREE.TorusGeometry(r * 1.12, 0.045, 4, 8).rotateZ(turn).rotateX(Math.PI / 2).translate(x0, crown - 0.1, cz), '#b5b5ae');
         // Tubes behind the rim of the dome.
         for (let i = 0; i < 4; i++) {
           const a = (i * Math.PI) / 2 + Math.PI / 4;
@@ -362,7 +365,7 @@ export function buildStation(design: Design, colour: string) {
         }
       }
     });
-    if (art) show(mergeGeometries(caps), art, { emissive: '#ffffff', emissiveMap: art, emissiveIntensity: c.domeCss === '#f2f1ea' ? 0.45 : 0.25 });
+    if (art) show(mergeGeometries(caps), art, { emissive: '#ffffff', emissiveMap: art, emissiveIntensity: 0.25 });
     if (!c.arches) return;
     const band = (half: number) => {
       const at = (s: number, up: number): [number, number] => [s * half, c.spring + c.rise * Math.sqrt(Math.max(0, 1 - s * s)) + up];
@@ -402,7 +405,7 @@ export function buildStation(design: Design, colour: string) {
         for (let i = 0; i < rows; i++) kit.box('stone', i % 2 ? '#b3b0a8' : '#bfbcb4', STAIRS.length / rows + 0.02, 0.26, STAIRS.half * 2, e * (HALF + ((i + 0.5) * STAIRS.length) / rows), (i + 0.5) * 0.25, z);
         const end = HALF + STAIRS.length;
         for (const s of [1, -1]) {
-          kit.box('stone', stone, 8, 6.4, 0.1, e * (HALF + 4), 3, z + s * (STAIRS.half + 0.05));
+          kit.box('stone', stone, 8, 6.4, 0.1, e * (HALF + 4.05), 3, z + s * (STAIRS.half + 0.05));
           kit.add('metal', new THREE.CylinderGeometry(0.03, 0.03, Math.hypot(6, 3), 6).rotateZ(Math.PI / 2 + e * Math.atan(STAIRS.slope)).translate(e * (HALF + 3), 2.4, z + s * (STAIRS.half - 0.12)), '#c3cacd');
         }
         kit.box('stone', '#b3b0a8', 2, 0.1, STAIRS.half * 2, e * (end + 1), 2.95, z);
@@ -419,12 +422,12 @@ export function buildStation(design: Design, colour: string) {
   function shelter(hall: boolean, closed: boolean) {
     const steel = '#e4e8ea';
     const line = hall ? ([[-WALL, 0], [-WALL, 6.3], [-4, 6.9], [4, 6.4], [WALL, 6], [WALL, 0]] as const).map(p => [...p] as const) : arc(WALL + 0.25, 0.4, 7, 28);
-    for (let x = -HALF; x <= HALF; x += 5) {
+    if (!hall) for (let x = -HALF; x <= HALF; x += 5) {
       for (const [k, scale] of [1, 0.955].entries()) {
-        const curve = new THREE.CatmullRomCurve3(line.map(([z, y]) => new THREE.Vector3(x, 0.4 + (y - 0.4) * scale, z * scale)), false, hall ? 'chordal' : 'centripetal', 0.1);
+        const curve = new THREE.CatmullRomCurve3(line.map(([z, y]) => new THREE.Vector3(x, 0.4 + (y - 0.4) * scale, z * scale)), false, 'centripetal');
         kit.add('metal', new THREE.TubeGeometry(curve, 40, k ? 0.05 : 0.09, 6), steel);
       }
-      if (!hall) line.forEach(([z, y], i) => {
+      line.forEach(([z, y], i) => {
         if (!i) return;
         const [a, b] = [line[i - 1], [z * 0.955, 0.4 + (y - 0.4) * 0.955]];
         const [dz, dy] = [b[0] - a[0], b[1] - a[1]];
@@ -515,7 +518,10 @@ export function buildStation(design: Design, colour: string) {
   const boards = new THREE.Mesh(mergeGeometries(signs), new THREE.MeshBasicMaterial({ map: sign, toneMapped: false }));
   group.add(boards);
 
-  group.add(...kit.meshes(materials), people(design, posts));
+  const passengers = waiting(design, posts);
+  for (const { x, z } of passengers) posts.push([x, z, 0.2]);
+  const crowd = new People(dressed(new Date().getMonth() + 1), 8);
+  group.add(...kit.meshes(materials), crowd.group);
   const { hemisphere, spots } = lights(above, design.light ?? 1, design.side ? 6.4 : 0);
   group.add(hemisphere, ...spots);
 
@@ -529,8 +535,12 @@ export function buildStation(design: Design, colour: string) {
     ground: (x: number, z: number) => groundAt(design, posts, x, z),
     start: { x: -44, z: design.side ? 6.6 : 1.7 },
     /** Resolves when the trains are there; without them the station still works. */
-    trains: loadModel('metro').then(model => (gone ? drop(model) : board(model))),
+    trains: loadCarriage().then(model => (gone ? drop(model) : board(model))),
+    /** `t` is seconds since one came in. */
     update(t: number) {
+      crowd.begin(t * 1000);
+      for (const { id, x, z, heading } of passengers) crowd.put(id, x, 0, z, heading);
+      crowd.end();
       TRACKS.forEach(({ sign: s, late }, n) => {
         const { x } = trainAt(t + late);
         for (let i = 0; i < 4; i++) {
@@ -565,6 +575,17 @@ export function buildStation(design: Design, colour: string) {
     }
   }
 }
+
+/** The carriage of the city keeps its shape only from afar; this one is whole. Both come from the same model. */
+async function loadCarriage(): Promise<Model> {
+  const { scene } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/carriage.glb`);
+  scene.updateMatrixWorld(true);
+  const parts: Model = [];
+  scene.traverse(o => {
+    if (o instanceof THREE.Mesh) parts.push({ geometry: o.geometry.applyMatrix4(o.matrixWorld), material: o.material });
+  });
+  return parts;
+}
 export type Station = ReturnType<typeof buildStation>;
 
 function waste(material: THREE.Material, seen: Set<{ dispose(): void }>) {
@@ -582,32 +603,19 @@ function drop(model: Model) {
 
 function lights(above: boolean, strength: number, z: number) {
   // Light from below stands for what the polished floor throws back at the ceiling.
-  const hemisphere = above ? new THREE.HemisphereLight('#dcebf5', '#a8a49a', 2.6) : new THREE.HemisphereLight('#fff6e8', '#cfc4b4', 1.5 * strength);
-  const spots: THREE.Light[] = [-36, -12, 12, 36].map(x => new THREE.PointLight('#fff0d6', (above ? 10 : 60) * strength, 34, 1.6).translateX(x).translateY(3.9).translateZ(z));
-  if (above) spots.push(new THREE.DirectionalLight('#fff3dc', 2.2).translateX(60).translateY(90).translateZ(50));
+  const hemisphere = above ? new THREE.HemisphereLight('#dcebf5', '#a8a49a', 1.5) : new THREE.HemisphereLight('#fff6e8', '#cfc4b4', 0.85 * strength);
+  const spots: THREE.Light[] = [-36, -12, 12, 36].map(x => new THREE.PointLight('#fff0d6', (above ? 10 : 26) * strength, 34, 1.6).translateX(x).translateY(3.9).translateZ(z));
+  if (above) spots.push(new THREE.DirectionalLight('#fff3dc', 1.8).translateX(60).translateY(90).translateZ(50));
   return { hemisphere, spots };
 }
 
-/** A few passengers by the yellow line and on the way to it. */
-function people(design: Design, posts: Post[]) {
-  const coats = ['#7a2f2f', '#2f4a6b', '#d6cfc0', '#3d5a44', '#8a6a3c', '#54506a', '#b5b9bd', '#1f2a36'];
+/** A few passengers by the yellow line and on the way to it. They face their track, some look along it. */
+function waiting(design: Design, posts: Post[]) {
   const { from, to } = plan(design.side);
-  const parts: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 16; i++) {
-    const s = i % 2 ? 1 : -1;
-    const x = -40 + i * 5.3 + Math.sin(i * 9) * 1.6;
-    const z = s * (design.side ? from + 1.1 + (i % 3) * 0.6 : to - 1.1 - (i % 3) * 0.45);
-    if (posts.some(([px, pz, r]) => Math.hypot(x - px, z - pz) < r + 0.5)) continue;
-    const g = person();
-    const [paint, color] = [g.getAttribute('paint'), g.getAttribute('color')];
-    const coat = new THREE.Color(coats[i % coats.length]);
-    for (let k = 0; k < paint.count; k++) if (paint.getX(k)) color.setXYZ(k, coat.r, coat.g, coat.b);
-    g.deleteAttribute('paint');
-    g.deleteAttribute('swing');
-    // They face their track, some look along it.
-    const face = (design.side ? s : -s) * (Math.PI / 2) + Math.sin(i * 5) * 0.7;
-    parts.push(g.scale(1, 0.94 + (i % 4) * 0.03, 1).rotateY(face).translate(x, 0, z));
-    posts.push([x, z, 0.2]);
-  }
-  return new THREE.Mesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }));
+  return Array.from({ length: 18 }, (_, id) => {
+    const s = id % 2 ? 1 : -1;
+    const x = -40 + id * 4.8 + Math.sin(id * 9) * 1.6;
+    const z = s * (design.side ? from + 1.1 + (id % 3) * 0.6 : to - 1.1 - (id % 3) * 0.45);
+    return { id, x, z, heading: (design.side ? -s : s) * (Math.PI / 2) + Math.sin(id * 5) * 0.7 };
+  }).filter(({ x, z }) => !posts.some(([px, pz, r]) => Math.hypot(x - px, z - pz) < r + 0.5));
 }

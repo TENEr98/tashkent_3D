@@ -10,7 +10,7 @@ interface Look {
   /** How far the vertex swings when walking: 1 at the foot of one leg, -1 at the other. */
   swing?: (y: number) => number;
 }
-function part(geometry: THREE.BufferGeometry, css: string, { paint = false, swing }: Look = {}) {
+export function part(geometry: THREE.BufferGeometry, css: string, { paint = false, swing }: Look = {}) {
   const g = geometry.index ? geometry.toNonIndexed() : geometry;
   g.deleteAttribute('uv');
   const c = new THREE.Color(css);
@@ -21,7 +21,7 @@ function part(geometry: THREE.BufferGeometry, css: string, { paint = false, swin
   g.setAttribute('swing', new THREE.BufferAttribute(new Float32Array(n).map((_, i) => swing?.(y.getY(i)) ?? 0), 1));
   return g;
 }
-const box = (l: number, h: number, w: number, x: number, y: number, z = 0) => new THREE.BoxGeometry(l, h, w).translate(x, y, z);
+export const box = (l: number, h: number, w: number, x: number, y: number, z = 0) => new THREE.BoxGeometry(l, h, w).translate(x, y, z);
 const wheel = (r: number, x: number, z: number) => new THREE.CylinderGeometry(r, r, 0.22, 10).rotateX(Math.PI / 2).translate(x, r, z);
 /** Narrows the top of a box: windscreens, noses. */
 function taper(g: THREE.BufferGeometry, x: number, z: number) {
@@ -112,18 +112,6 @@ const figure = (scale: number, y: number, x = 0) => [
 const serviceSign = (css: string) => mergeGeometries([...[-0.13, 0.13].map(z => part(box(0.012, 0.36, 0.012, 0, 0.18, z), '#7f878a')), part(box(0.02, 0.13, 0.36, 0, 0.3), css)]);
 export const serviceBoard = () => new THREE.PlaneGeometry(0.34, 0.11).rotateY(Math.PI / 2).translate(0.011, 0.3, 0);
 
-const stripe = (css: string, y: number, h: number, length: number, half: number, x = 0) => [-half, half].map(z => part(box(length, h, 0.02, x, y, z), css));
-/** Police sedan: the ordinary car in livery, with a light bar. */
-export const policeCar = () => mergeGeometries([car(), ...stripe('#1b57b5', 0.7, 0.2, 3.1, 0.885), ...stripe('#2f9a4a', 0.55, 0.07, 3.1, 0.89), part(box(0.3, 0.08, 1.1, -0.3, 1.5), '#2a2f33')]);
-export const ambulance = () =>
-  mergeGeometries([
-    part(loft([[-2.6, 0.9, 0.4, 2.2, 0.06], [-2.5, 0.97, 0.3, 2.35, 0.08], [0.6, 0.98, 0.28, 2.38, 0.08], [1.25, 0.96, 0.28, 2.15, 0.12], [1.9, 0.94, 0.3, 1.3, 0.08], [2.5, 0.88, 0.32, 1.1, 0.08], [2.62, 0.78, 0.4, 0.95, 0.05]]), '#f6f7f7'),
-    part(loft([[1.02, 0.84, 1.3, 2.1, 0.1], [1.35, 0.86, 1.28, 2.03, 0.14], [1.88, 0.84, 1.2, 1.36, 0.05]]), '#17212a'),
-    ...stripe('#d3202a', 1.05, 0.22, 4.3, 0.985, -0.3),
-    ...[-0.99, 0.99].flatMap(z => [part(box(0.5, 0.15, 0.02, -1.2, 1.65, z), '#d3202a'), part(box(0.15, 0.5, 0.02, -1.2, 1.65, z), '#d3202a')]),
-    ...[-1.6, 1.7].flatMap(x => [-0.88, 0.88].map(z => part(wheel(0.36, x, z), '#141516'))),
-    part(box(0.3, 0.1, 1.2, 0.4, 2.42), '#2a2f33'),
-  ]);
 /** One half of a light bar at height y. */
 export const beacon = (x: number, y: number, half: number, side: 1 | -1) => new THREE.BoxGeometry(0.24, 0.13, half * 0.9).translate(x, y, (side * half) / 2);
 
@@ -337,40 +325,6 @@ export const plane = () => {
   ]);
 };
 
-export const person = () => {
-  const limb = (r: number, l: number, y: number, z: number) => new THREE.CapsuleGeometry(r, l, 2, 7).translate(0, y, z);
-  const leg = (z: number, sign: number) => [
-    part(limb(0.078, 0.7, 0.45, z), '#2d3340', { swing: y => (0.88 - y) * sign }),
-    part(box(0.27, 0.09, 0.11, 0.05, 0.045, z), '#1d1b1a', { swing: y => (0.88 - y) * sign }),
-  ];
-  const arm = (z: number, sign: number) => [
-    part(limb(0.052, 0.46, 1.16, z), '#ffffff', { paint: true, swing: y => (1.42 - y) * sign * 0.8 }),
-    part(new THREE.SphereGeometry(0.055, 7, 5).translate(0, 0.85, z), '#c99a78', { swing: () => 0.55 * sign * 0.8 }),
-  ];
-  return mergeGeometries([
-    ...leg(0.09, 1),
-    ...leg(-0.09, -1),
-    part(new THREE.CapsuleGeometry(0.15, 0.32, 4, 10).scale(0.82, 1, 1.3).translate(0, 1.16, 0), '#ffffff', { paint: true }),
-    ...arm(0.24, -1),
-    ...arm(-0.24, 1),
-    part(new THREE.CylinderGeometry(0.05, 0.06, 0.12, 7).translate(0, 1.47, 0), '#c99a78'),
-    part(new THREE.SphereGeometry(0.105, 10, 8).scale(1, 1.2, 0.92).translate(0.01, 1.62, 0), '#c99a78'),
-    part(new THREE.SphereGeometry(0.115, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.52).scale(1.03, 1.15, 0.97).translate(-0.012, 1.64, 0), '#241d1a'),
-  ]);
-};
-
-/** An orange vest and a helmet. */
-export const worker = () => {
-  const body = person();
-  const paint = body.getAttribute('paint');
-  const color = body.getAttribute('color');
-  const vest = new THREE.Color('#f07a18');
-  for (let i = 0; i < paint.count; i++) if (paint.getX(i)) {
-    color.setXYZ(i, vest.r, vest.g, vest.b);
-    paint.setX(i, 0);
-  }
-  return mergeGeometries([body, part(new THREE.SphereGeometry(0.15, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 1.68, 0), '#f5c518'), part(new THREE.CylinderGeometry(0.18, 0.18, 0.02, 12).translate(0.03, 1.68, 0), '#f5c518')]);
-};
 export const spark = () => new THREE.OctahedronGeometry(0.28).scale(1, 1.6, 1);
 
 /** The arm reaches over the road, towards +x. */
@@ -391,68 +345,6 @@ export const busStop = () =>
     part(new THREE.CylinderGeometry(0.04, 0.04, 2.8, 6).translate(1, 1.4, 2.6), '#4b5356'),
     part(box(0.05, 0.55, 0.55, 1, 2.7, 2.6), '#1c5fd0'),
   ]);
-
-/**
- * Stairs to the metro, going down towards +x. They really lie below the street: the ground is painted first and
- * writes no depth, so the pit shows through it. Its walls face inwards only, or they would be seen from outside.
- */
-export const metroEntrance = () => {
-  const granite = '#8f8a84';
-  const marble = '#d9d4ca';
-  const steel = '#c3cacd';
-  const [from, to, half, depth] = [-3.4, 4, 1.7, 3.9];
-  const inner = (points: [number, number, number][], css: string) => {
-    const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 1, 2, 0, 2, 3].flatMap(i => points[i])), 3));
-    g.computeVertexNormals();
-    return part(g, css);
-  };
-  const steps = 13;
-  const run = (to - from) / steps;
-  const M = new THREE.Shape([[-0.5, -0.45], [-0.5, 0.45], [-0.26, 0.45], [0, 0], [0.26, 0.45], [0.5, 0.45], [0.5, -0.45], [0.28, -0.45], [0.28, 0.1], [0.06, -0.28], [-0.06, -0.28], [-0.28, 0.1], [-0.28, -0.45]].map(([x, y]) => new THREE.Vector2(x, y)));
-  const arch = (r: number, x: number) => part(new THREE.TorusGeometry(r, 0.06, 6, 18, Math.PI).rotateY(Math.PI / 2).scale(1, 0.55, 1).translate(x, 2.35, 0), steel);
-  return mergeGeometries([
-    // The pit.
-    ...Array.from({ length: steps }, (_, i) => {
-      const [x, y] = [from + i * run, (-depth * i) / steps];
-      return [
-        inner([[x, y, half], [x + run, y, half], [x + run, y, -half], [x, y, -half]], i % 2 ? '#b9b4aa' : '#c6c1b7'),
-        inner([[x + run, y, half], [x + run, y - depth / steps, half], [x + run, y - depth / steps, -half], [x + run, y, -half]], '#77726b'),
-      ];
-    }).flat(),
-    inner([[from, 0, -half], [from, -depth, -half], [to, -depth, -half], [to, 0, -half]], marble),
-    inner([[from, 0, half], [to, 0, half], [to, -depth, half], [from, -depth, half]], marble),
-    inner([[to, 0, half], [to, 0, -half], [to, -depth, -half], [to, -depth, half]], '#26241f'),
-    // Handrails follow the stairs.
-    ...[-half + 0.12, half - 0.12].map(z => part(new THREE.BoxGeometry(8.35, 0.06, 0.06).rotateZ(-Math.atan2(depth, to - from)).translate(0.3, -depth / 2 + 0.95, z), steel)),
-    // Granite parapet with a pale coping.
-    ...[-half - 0.16, half + 0.16].flatMap(z => [part(box(7.7, 0.95, 0.3, 0.35, 0.475, z), granite), part(box(7.8, 0.08, 0.42, 0.35, 0.99, z), marble)]),
-    part(box(0.3, 0.95, 4, 4.15, 0.475), granite),
-    part(box(0.42, 0.08, 4.1, 4.15, 0.99), marble),
-    part(box(1, 0.05, 4, -3.95, 0.025), '#a7a199'),
-    // Glass walls between steel posts, under a vaulted glass roof.
-    ...[-half - 0.16, half + 0.16].flatMap(z => [
-      part(box(7.2, 1.3, 0.04, 0.35, 1.7, z), '#9fc3cf'),
-      ...[-3.3, -1.45, 0.4, 2.25, 4.1].map(x => part(box(0.1, 2.4, 0.1, x, 1.2, z), steel)),
-      part(box(7.6, 0.1, 0.12, 0.4, 2.38, z), steel),
-    ]),
-    part(box(0.04, 1.3, 3.6, 4.15, 1.7), '#9fc3cf'),
-    ...[-3.3, -1.45, 0.4, 2.25, 4.1].map(x => arch(half + 0.18, x)),
-    ...[1, -1].map(side => {
-      const vault = new THREE.CylinderGeometry(half + 0.2, half + 0.2, 7.5, 20, 1, true, 0, Math.PI);
-      if (side < 0) vault.setIndex([...vault.index!.array].reverse());
-      const g = vault.toNonIndexed();
-      g.computeVertexNormals();
-      return part(g.rotateZ(Math.PI / 2).scale(1, 0.55, 1).translate(0.4, 2.35, 0), '#b8d3dc');
-    }),
-    // Name board over the way in, and the pillar with the letter.
-    part(box(0.12, 0.42, 3.6, -3.42, 2.42), '#1553c4'),
-    ...[-0.9, 0, 0.9].map(z => part(box(0.02, 0.1, 0.6, -3.49, 2.42, z), '#ffffff')),
-    part(box(0.34, 4.4, 1.1, -4.3, 2.2, 3), '#2b3034'),
-    part(box(0.4, 1.36, 1.36, -4.3, 4.9, 3), '#1553c4'),
-    ...[1, -1].map(side => part(new THREE.ExtrudeGeometry(M, { depth: 0.04, bevelEnabled: false }).rotateY((side * Math.PI) / 2).translate(-4.3 + side * 0.2, 4.9, 3), '#ffffff')),
-    ...[1, -1].map(side => part(box(0.02, 0.09, 0.7, -4.3 + side * 0.18, 3.6, 3), '#ffffff')),
-  ]);
-};
 
 /** Paint goes only where the model asks for it, and legs swing with `time`. */
 export function actorMaterial(parameters: THREE.MeshStandardMaterialParameters = {}) {

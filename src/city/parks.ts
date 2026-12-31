@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { waterMaterial } from './fountains.ts';
-import { bar, box, glow, type Kind, KINDS, painted, type Part, part, textured } from './parks-models.ts';
-import { type ParksData, type Pool, PROPS, type Prop, type Slide } from './parks-layout.ts';
+import { bar, box, glow, type Kind, KINDS, lit, painted, type Part, part, textured } from './parks-models.ts';
+import { type ParksData, type Pool, PROPS, type Slide } from './parks-layout.ts';
+import { dressed, People } from './people.ts';
 import type { Points } from './types.ts';
 
 interface View { x: number; z: number; distance: number; hour: number }
@@ -103,8 +104,10 @@ export class Parks {
   readonly data: ParksData;
   private copies: { kind: Kind; copies: Copies }[] = [];
   private plots: Plot[] = [];
-  private at = { x: Infinity, z: Infinity, distance: 0, day: false, summer: false, bathing: false };
+  private at = { x: Infinity, z: Infinity, distance: 0, bathing: false };
   private month = 7;
+  /** In line for the rides. */
+  private folk = new People(dressed(7), 40);
   private uniforms = { time: { value: 0 }, night: { value: 0 } };
   private water = waterMaterial(this.uniforms);
   private waters: THREE.Object3D[] = [];
@@ -115,9 +118,10 @@ export class Parks {
     this.data = data;
     this.water.color.set('#22b3c6');
     this.water.opacity = 0.82;
+    this.group.add(this.folk.group);
     for (const prop of PROPS) {
-      const list = data.props[prop as Prop];
-      if (!list) continue;
+      const list = data.props[prop];
+      if (!list || prop === 'person') continue;
       const kind = KINDS[prop];
       for (const p of kind.parts) {
         const copies = new Copies(kind, p, list);
@@ -151,6 +155,7 @@ export class Parks {
   /** Month 1-12, night 0-1. */
   setMoment(month: number, night: number) {
     this.month = month;
+    this.folk.names = dressed(month);
     this.uniforms.night.value = night;
     glow.value = night * 0.55;
     for (const m of textured) m.emissiveIntensity = glow.value;
@@ -169,9 +174,9 @@ export class Parks {
     let moving = false;
     const { at } = this;
     const step = Math.max(15, view.distance * 0.08);
-    if (Math.hypot(view.x - at.x, view.z - at.z) > step || Math.abs(view.distance - at.distance) > step || at.day !== day || at.bathing !== open) {
-      Object.assign(at, { x: view.x, z: view.z, distance: view.distance, day, summer, bathing: open });
-      for (const { kind, copies } of this.copies) copies.choose(view, kind.when === 'summer' ? summer : kind.when === 'day' ? day : kind.when === 'bathing' ? open : true);
+    if (Math.hypot(view.x - at.x, view.z - at.z) > step || Math.abs(view.distance - at.distance) > step || at.bathing !== open) {
+      Object.assign(at, { x: view.x, z: view.z, distance: view.distance, bathing: open });
+      for (const { kind, copies } of this.copies) copies.choose(view, kind.when === 'summer' ? summer : kind.when === 'bathing' ? open : true);
       for (const plot of this.plots) {
         const near = Math.hypot(plot.x - view.x, plot.z - view.z) < plot.far && view.distance < plot.far * 1.5;
         if (near && !plot.built) this.group.add((plot.built = plot.make()));
@@ -183,6 +188,17 @@ export class Parks {
     for (const { copies } of this.copies) {
       moving = copies.move(time) || moving;
       copies.shadows(view.distance < 260);
+    }
+    this.folk.group.visible = day && view.distance < 350;
+    if (this.folk.group.visible) {
+      this.folk.begin(now);
+      const line = this.data.props.person ?? [];
+      for (let i = 0; i < line.length; i += 4) {
+        const [x, z] = [line[i] / 10, line[i + 1] / 10];
+        if (Math.hypot(x - view.x, z - view.z) < 160) this.folk.put(i / 4, x, 0, z, (line[i + 2] * Math.PI) / 180);
+      }
+      this.folk.end();
+      this.folk.castShadow = view.distance < 260;
     }
     for (const train of this.trains) {
       if (!train.mesh.parent!.visible) continue;
@@ -223,7 +239,7 @@ export class Parks {
         if (!pool.sand) rims.push(part(new THREE.BoxGeometry(l + 0.35, 0.3, 0.45).rotateY(-Math.atan2(b[1] - a[1], b[0] - a[0])).translate((a[0] + b[0]) / 2, 0.15, (a[1] + b[1]) / 2), '#f3f1ea'));
       });
       const faces = THREE.ShapeUtils.triangulateShape(ring.map(p => new THREE.Vector2(...p)), []);
-      if (!pool.sand) for (const f of faces) face(0.1, '#7fd0dc', ...upward(f.map(i => ring[i])));
+      for (const f of faces) face(0.1, pool.sand ? '#9fc4b4' : '#7fd0dc', ...upward(f.map(i => ring[i])));
       const surface = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(faces.flatMap(f => upward(f.map(i => ring[i])).flatMap(([x, z]) => [x, 0.2, z]))), 3));
       surface.computeVertexNormals();
       sheets.push(surface.setAttribute('hue', new THREE.BufferAttribute(new Float32Array(faces.length * 3).fill(-1), 1)));
@@ -258,7 +274,7 @@ export class Parks {
       pieces.push(part(bar([p.x, 0, p.z], [p.x, p.y - 0.1, p.z], 0.16), '#f0f2f2'));
       if (p.y > 5) for (const k of [-3, 3]) pieces.push(part(bar([p.x + s.x * k, 0, p.z + s.z * k], [p.x, p.y * 0.75, p.z], 0.1), '#f0f2f2'));
     }
-    const group = solid(mergeGeometries(pieces));
+    const group = solid(mergeGeometries(pieces), lit);
     // Time at which the train passes every point: a slow chain up, then as fast as the height allows.
     const top = Math.max(...line.map(p => p.y));
     const peak = line.findIndex(p => p.y === top);
@@ -330,8 +346,8 @@ function upward(t: [number, number][]) {
   const [a, b, c] = t;
   return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0 ? [a, c, b] : t;
 }
-function solid(geometry: THREE.BufferGeometry): THREE.Object3D {
-  const mesh = new THREE.Mesh(geometry, painted);
+function solid(geometry: THREE.BufferGeometry, material: THREE.Material = painted): THREE.Object3D {
+  const mesh = new THREE.Mesh(geometry, material);
   mesh.castShadow = mesh.receiveShadow = true;
   return new THREE.Group().add(mesh);
 }

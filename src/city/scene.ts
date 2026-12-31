@@ -3,10 +3,11 @@ import { MapControls } from 'three/addons/controls/MapControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Weather } from '../weather.ts';
 import { Actors } from './actors.ts';
-import { loadModel, type Model, photo, type Stand, standIn } from './assets.ts';
+import { loadModel, loadModels, type Model, photo, type Stand, standIn } from './assets.ts';
 import { carOf, colourOf } from './cars.ts';
-import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, fenceGeometry, frontOf, goreGeometry, holeGeometry, kerbGeometry, markingGeometry, panelGeometry, pavementGeometry, PAVEMENT, pitGeometry, railGeometry, ribbonGeometry, signGeometry, spanGeometry, stopGeometry, trackGeometry, worksGeometry, YEAR_ZERO } from './geometry.ts';
-import { humoArena, mdis, nestOne, stadium } from './landmarks.ts';
+import { worn } from './asphalt.ts';
+import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, fenceGeometry, frontOf, goreGeometry, holeGeometry, kerbGeometry, markingGeometry, middleGeometry, panelGeometry, pavementGeometry, PAVEMENT, pitGeometry, railGeometry, ribbonGeometry, roadGeometry, signGeometry, spanGeometry, stainGeometry, stopGeometry, trackGeometry, worksGeometry, YEAR_ZERO } from './geometry.ts';
+import { arena, card, clearThings, type Landmark, LANDMARKS, openTrees, plain } from './landmarks/index.ts';
 import * as models from './models.ts';
 import { pitch } from './pitch.ts';
 import { type Command, commandFor, type Mode, Player } from './player.ts';
@@ -15,8 +16,8 @@ import { Taxi, type TaxiState } from './taxi.ts';
 import { Fountains } from './fountains.ts';
 import { Parks } from './parks.ts';
 import { type Park, parkAt, type ParksData } from './parks-layout.ts';
-import { along, makePath, type Path } from './net.ts';
-import { nearestOn } from './traffic.ts';
+import { makePath } from './net.ts';
+import { type Deck, footing } from './traffic.ts';
 import { sunVector } from './sun.ts';
 import * as textures from './textures.ts';
 import { type Building, CELL, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Site, type SiteCard, type Transport } from './types.ts';
@@ -25,6 +26,8 @@ import { freeSpot, type Obstacles, obstacles, openHeading } from './walk.ts';
 export interface Spot { x: number; y: number; z: number }
 /** The game with the way to the target: metres, and degrees to the right of where the car is heading. */
 export type TaxiView = TaxiState & { distance: number; turn: number };
+/** A metro station as transport.json gives it. */
+export interface MetroStop { name: string; line: string; colour: string; x: number; z: number }
 /** A building that does not exist yet. */
 export interface Plan { x: number; z: number; floors: number; length: number; width: number; angle: number }
 
@@ -39,6 +42,8 @@ export interface SceneEvents {
   /** An answer to `ask`: where the visitor clicked, and height above the ground. */
   onPoint(point: Spot): void;
   onTaxi(state: TaxiView | null): void;
+  /** The station one can go into from here: its entrance is at hand, or the metro map shows it. */
+  onMetro(stop: MetroStop | null): void;
   onError(): void;
 }
 /** Vertex shader values shared by every wall in the city. */
@@ -253,7 +258,7 @@ export class CityScene {
   private pins: THREE.InstancedMesh | null = null;
   private series: Partial<Record<Stand['model'], Model>> = {};
   private dark = false;
-  private bridges: { key: string; id: number; path: Path }[] = [];
+  private bridges: (Deck & { key: string; id: number })[] = [];
   private highlight: THREE.Mesh | null = null;
   private flight: { from: THREE.Vector3[]; to: THREE.Vector3[]; start: number; length: number } | null = null;
   private dirty = true;
@@ -262,6 +267,8 @@ export class CityScene {
   private beat = 0;
   private valetAt = 0;
   private loading = true;
+  /** The outline of the whole city is built. */
+  private standing = false;
   private failedUntil = 0;
   private last = 0;
   /** Average frame time in ms, and when the sharpness was last changed. */
@@ -297,6 +304,7 @@ export class CityScene {
   private net = new THREE.MeshStandardMaterial({ map: textures.netting(), transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.6 });
   private goal = new THREE.MeshStandardMaterial({ color: '#f5f6f6', roughness: 0.5 });
   private landmarks = new THREE.Group();
+  private unbuilt = [...LANDMARKS];
   private fountains: Fountains | null = null;
   private parks: Parks | null = null;
   private plaza = this.flat('#e6e0d4', { map: photo('pavers.jpg') });
@@ -317,9 +325,10 @@ export class CityScene {
   private dashes = this.flat('#eeece4', { map: textures.dashes(), transparent: true });
   private path = this.flat('#cdbfa8');
   private street = this.flat('#ffffff', { map: photo('street.jpg'), emissive: '#ffb765', emissiveIntensity: 0 });
-  private avenue = this.flat('#8f9092', { map: photo('street.jpg'), emissive: '#ffa64d', emissiveIntensity: 0 });
+  private avenue = worn(this.flat('#8f9092', { map: photo('street.jpg'), emissive: '#ffa64d', emissiveIntensity: 0 }));
+  private stains = this.flat('#ffffff', { map: textures.stains(), transparent: true });
   private runway = this.flat('#4a4c4f');
-  private deck = new THREE.MeshStandardMaterial({ color: '#8f9092', map: this.avenue.map, roughness: 0.95 });
+  private deck = worn(new THREE.MeshStandardMaterial({ color: '#8f9092', map: this.avenue.map, roughness: 0.95 }));
   private gravel = new THREE.MeshStandardMaterial({ color: '#8f877b', roughness: 1 });
   private deckPath = new THREE.MeshStandardMaterial({ color: '#cdbfa8', roughness: 0.95 });
   private chevrons = this.flat('#ffffff', { map: textures.chevrons(), transparent: true });
@@ -365,6 +374,8 @@ export class CityScene {
     this.ground.map!.repeat.set(120_000 / 16, 120_000 / 16);
     this.bank.map!.repeat.set(1 / 8, 1 / 8);
     this.plaza.map!.repeat.set(4, 4);
+    // The photographed pavers are brown; the squares of the city are light granite.
+    this.plaza.color.setRGB(2.9, 3.6, 4.3);
     for (const m of [this.avenue, this.street]) m.map!.repeat.set(1 / 8, 1 / 8); // a cell is a whole number of repeats
     this.dashes.map!.repeat.set(1, 1 / 9);
     this.ballast.map!.repeat.set(1, 1 / 2.4);
@@ -420,7 +431,8 @@ export class CityScene {
     this.reflected.add(new THREE.Mesh(this.dome.geometry, this.dome.material));
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.setScalar(this.light ? 2048 : 4096);
-    this.sun.shadow.bias = -0.0003;
+    // A share of the 9 km depth: 18 cm. Ten times more and nobody shorter than a bus had a shadow.
+    this.sun.shadow.bias = -0.00002;
     // Darkens the city behind the metro map.
     this.dim = new THREE.Mesh(
       new THREE.PlaneGeometry(2, 2),
@@ -495,17 +507,32 @@ export class CityScene {
   private async start() {
     const { signal } = this.abort;
     try {
-      const [index, overview, transport, cards] = await Promise.all([
-        json<CityIndex>('index.json', signal),
-        json<Record<string, Cell>>('overview.json', signal),
-        json<Transport>('transport.json', signal),
-        json<SiteCard[]>('sites.json', signal),
-      ]);
-      for (const [key, cell] of Object.entries(overview)) {
+      const later = Promise.all([json<Transport>('transport.json', signal), json<SiteCard[]>('sites.json', signal)]);
+      later.catch(() => {}); // reported below, unless the overview has failed first
+      const whole = json<Record<string, Cell>>('overview.json', signal);
+      whole.catch(() => {});
+      this.index = await json<CityIndex>('index.json', signal);
+      // The city appears from the middle outwards instead of a blank screen until all of it is ready.
+      const { x, z } = this.controls.target;
+      const away = ([key]: [string, Cell]) => { const [a, b] = cellOrigin(key); return Math.hypot(a + 500 - x, b + 500 - z); };
+      let until = performance.now() + 30;
+      for (const [key, cell] of Object.entries(await whole).sort((a, b) => away(a) - away(b))) {
         this.scene.add(this.build(key, cell));
         this.actors.addRoads(key, cell);
+        if (performance.now() < until) continue;
+        this.redraw();
+        await new Promise(resolve => setTimeout(resolve));
+        if (signal.aborted) return;
+        until = performance.now() + 30;
       }
+      this.standing = true;
+      this.redraw();
+      const [transport, cards] = await later;
+      if (signal.aborted) return;
+      clearThings(transport);
       this.actors.setTransport(transport, cards);
+      this.metro = transport.metro.flatMap(line => line.stops.map(([name, x, z]) => ({ name, line: line.name, colour: line.colour, x, z })));
+      this.metroDoors = transport.entrances;
       this.fountains = new Fountains(transport.fountains);
       this.scene.add(this.fountains.group);
       this.placePins(cards);
@@ -515,10 +542,9 @@ export class CityScene {
         this.relight();
       }).catch(error => signal.aborted || console.error('No rides in the parks', error));
       this.fence(transport);
-      this.landmarks.add(humoArena(), nestOne(), mdis(), ...transport.stadiums.map(stadium));
+      this.unbuilt.push(...transport.stadiums.map(arena));
       this.scene.add(this.landmarks);
       this.relight();
-      this.index = index;
       this.redraw();
     } catch (error) {
       this.fail(error);
@@ -538,6 +564,7 @@ export class CityScene {
   private fail(error: unknown) {
     if (this.abort.signal.aborted) return;
     console.error(error);
+    loadModels();
     this.events.onError();
   }
 
@@ -566,7 +593,7 @@ export class CityScene {
     const roads = (c: number, material: THREE.Material, order: number) => {
       const list = cell.roads.filter(r => r.c === c && !r.y);
       if (!list.length) return;
-      add(mergeGeometries([ribbonGeometry(list), capGeometry(list)]), material, order);
+      add(c < 2 ? roadGeometry(list) : mergeGeometries([ribbonGeometry(list), capGeometry(list)]), material, order);
     };
     areas('green', this.green, -19);
     // Fields of odd shape keep a plain patch of grass; the others are laid over it.
@@ -619,8 +646,9 @@ export class CityScene {
       add(top, this.pavement, 0);
       add(stone, this.kerb, 0);
     }
+    const ordinary = plain(key, cell);
     for (const tower of [false, true]) {
-      const list = cell.buildings.filter(b => (b.k === Kind.tower) === tower);
+      const list = ordinary.filter(b => (b.k === Kind.tower) === tower);
       if (!list.length) continue;
       const { geometry, starts } = buildingGeometry(list);
       const mesh = add(geometry, tower ? this.glass : this.walls, 0);
@@ -643,12 +671,13 @@ export class CityScene {
       group.add((group.userData.parked = cars));
       cars.userData = { places: cell.parked, away: new Map<number, THREE.Matrix4>() };
     }
-    if (cell.trees.length) group.add((group.userData.trees = this.plant(cell.trees)));
+    const trees = openTrees(key, cell);
+    if (trees.length) group.add((group.userData.trees = this.plant(trees)));
     if (cell.lamps.length) group.add(...this.lamps(cell.lamps));
     group.userData.key = key;
     const solid = obstacles(x, z, cell.buildings);
     group.userData.obstacles = solid;
-    for (const road of cell.roads) if (road.y) this.bridges.push({ key, id: group.id, path: makePath(road.p, [x, z], road.w / 10, false, false, road.y) });
+    for (const road of cell.roads) if (road.y) this.bridges.push({ key, id: group.id, path: makePath(road.p, [x, z], road.w / 10, false, false, road.y), cover: road.cover });
     this.walls3x3.set(key, [...(this.walls3x3.get(key) ?? []), solid]);
     return group;
   }
@@ -662,6 +691,9 @@ export class CityScene {
     if (dashed.index!.count) add(dashed, this.dashes, -9);
     if (cell.tapers) add(tapers.surface, this.avenue, -10);
     if (cell.corners) add(cornerGeometry(cell.corners).surface, this.avenue, -11);
+    if (cell.middles) add(middleGeometry(cell.middles), this.avenue, -10.5);
+    const stains = stainGeometry(cell.stops ?? []);
+    if (stains.index!.count) add(stains, this.stains, -9.5);
     if (cell.arrows) add(arrowGeometry(cell.arrows), this.arrows, -8);
     const gores = cell.gores?.filter(g => !g.y);
     if (!gores?.length) return;
@@ -679,8 +711,7 @@ export class CityScene {
     if (!up.length) return;
     for (const [list, look] of [[up.filter(r => r.c < 2), this.deck], [up.filter(r => r.c === 2), this.gravel], [up.filter(r => r.c === 3), this.deckPath]] as const) {
       if (!list.length) continue;
-      add(deckGeometry(list), look, 0).castShadow = true;
-      add(capGeometry(list), look, 0);
+      add(look === this.deck ? roadGeometry(list) : mergeGeometries([deckGeometry(list), capGeometry(list)]), look, 0).castShadow = true;
     }
     const pits = pitGeometry(up);
     if (pits.index!.count) add(pits, models.PIT, -2);
@@ -803,7 +834,8 @@ export class CityScene {
       }
     }
     // Once the blocks around the viewer stand, the rest arrives without a word.
-    const waiting = this.index.cells.some(key => distance(key) < 1100 && !this.cells.get(key));
+    const waiting = !this.standing || this.index.cells.some(key => distance(key) < 1100 && !this.cells.get(key));
+    if (!waiting) loadModels();
     if (waiting !== this.loading) this.events.onLoading((this.loading = waiting));
   }
 
@@ -937,6 +969,31 @@ export class CityScene {
     }
   }
 
+  /** Builds the famous places one a frame, nearest first, and hides those too far or not yet standing. */
+  private erect() {
+    if (!this.index) return;
+    const from = this.camera.position;
+    const away = ({ clear: [[x, z]] }: Landmark) => Math.hypot(x - from.x, z - from.z);
+    if (this.unbuilt.length) {
+      const next = this.unbuilt.reduce((a, b) => (away(b) < away(a) ? b : a));
+      this.unbuilt.splice(this.unbuilt.indexOf(next), 1);
+      const group = next.build();
+      const building = card(next, group);
+      group.userData = { landmark: next, building };
+      for (const mesh of group.children as THREE.Mesh[]) {
+        mesh.userData = { list: [building], starts: [0] };
+        this.pickable.push(mesh);
+      }
+      this.landmarks.add(group);
+      this.glow();
+      this.redraw();
+    }
+    for (const group of this.landmarks.children) {
+      const { landmark, building } = group.userData as { landmark?: Landmark; building: Building };
+      if (landmark) group.visible = away(landmark) < 2500 + building.h * 8 && (building.y ?? YEAR_ZERO) - YEAR_ZERO <= shared.upTo.value;
+    }
+  }
+
   // ---------- every frame ----------
 
   private frame(now: number) {
@@ -976,6 +1033,7 @@ export class CityScene {
       this.controls.update();
     }
     this.stream(now);
+    this.erect();
     this.time.value = now / 1000;
 
     const distance = this.mode === 'fly' ? this.camera.position.distanceTo(target) : 90;
@@ -985,6 +1043,7 @@ export class CityScene {
     if (now - this.valetAt > 400) {
       this.valetAt = now;
       this.valet(target.x, target.z, distance < 260);
+      this.findMetro(target.x, target.z);
     }
     if (this.actors.update(dt, now, view, visitor)) this.dirty = true;
     if (this.fountains?.update(now, view, this.breeze.value)) this.dirty = true;
@@ -1051,28 +1110,19 @@ export class CityScene {
     return result;
   }
 
-  /** Height of the road surface under somebody who is at height `now`: the street, or the bridge they are on. */
-  private surface(x: number, z: number, now: number) {
-    const [cx, cz] = cellKey(x, z).split('_').map(Number);
-    let best = { y: 0, climb: 0 };
-    for (const { key, path } of this.bridges) {
-      const [kx, kz] = key.split('_').map(Number);
-      if (Math.abs(kx - cx) > 1 || Math.abs(kz - cz) > 1) continue;
-      const near = nearestOn(path, x, z);
-      if (near.distance > path.width / 2 + 0.3) continue;
-      const at = along(path, near.s);
-      const y = at.y + DECK;
-      if (Math.abs(y - now) < 1.2 && y > best.y) best = { y, climb: at.climb * (at.dx * Math.cos(this.player.body.heading) + at.dz * Math.sin(this.player.body.heading) > 0 ? 1 : -1) };
-    }
-    return best;
-  }
-
   private move(dt: number) {
     const { player, camera } = this;
     const { body } = player;
-    player.step(this.mode as 'walk' | 'drive', dt, this.nearby(body.x, body.z), this.actors.cars.agents);
-    const { y, climb } = this.surface(body.x, body.z, body.y ?? 0);
-    Object.assign(body, { y, climb });
+    const { x, z } = body;
+    // Houses do not reach down into an underpass.
+    player.step(this.mode as 'walk' | 'drive', dt, (body.y ?? 0) < -2.5 ? [] : this.nearby(x, z), this.actors.cars.agents);
+    const [cx, cz] = cellKey(x, z).split('_').map(Number);
+    const decks = this.bridges.filter(({ key }) => key.split('_').map(Number).every((n, i) => Math.abs(n - [cx, cz][i]) < 2));
+    const under = footing(decks, body.x, body.z, body.y ?? 0);
+    if (under) Object.assign(body, { y: under.y + (under.y ? DECK : 0), climb: under.climb * (under.dx * Math.cos(body.heading) + under.dz * Math.sin(body.heading) > 0 ? 1 : -1) });
+    else if (footing(decks, x, z, body.y ?? 0)) Object.assign(body, { x, z, speed: 0 }); // held back by the parapet
+    else body.y = (body.y ?? 0) - 1; // set down over a cutting: falls to its floor
+    const y = body.y ?? 0;
     this.controls.target.set(body.x, 0, body.z);
     if (this.mode === 'walk') {
       camera.position.set(body.x, y + 1.7, body.z);
@@ -1174,6 +1224,23 @@ export class CityScene {
     this.events.onMode(mode);
   }
 
+  private metro: MetroStop[] = [];
+  private metroDoors: number[] = [];
+  private metroSaid: MetroStop | null = null;
+  private nearestStop(x: number, z: number) {
+    return this.metro.reduce<MetroStop | null>((best, s) => (best && Math.hypot(best.x - x, best.z - z) <= Math.hypot(s.x - x, s.z - z) ? best : s), null);
+  }
+  private findMetro(x: number, z: number) {
+    let stop: MetroStop | null = null;
+    if (this.mode === 'fly') stop = this.actors.metro.visible ? this.nearestStop(x, z) : null;
+    else if (this.mode === 'walk') {
+      const { body } = this.player;
+      const doors = this.metroDoors;
+      for (let i = 0; i < doors.length; i += 3) if (Math.hypot(doors[i] - body.x, doors[i + 1] - body.z) < 14) stop = this.nearestStop(doors[i], doors[i + 1]);
+    }
+    if (stop !== this.metroSaid) this.events.onMetro((this.metroSaid = stop));
+  }
+
   showMetro(on: boolean) {
     this.actors.metro.visible = this.dim.visible = on;
     this.dirty = true;
@@ -1203,6 +1270,16 @@ export class CityScene {
   pause(on: boolean) {
     this.player.held.clear();
     this.renderer.setAnimationLoop(on ? null : now => this.frame(now));
+  }
+  private night = 0;
+  /** Lamps, windows and floodlights of the famous places. */
+  private glow() {
+    this.landmarks.traverse(o => {
+      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+      if (m?.name === 'lit') m.emissiveIntensity = this.night * 0.9;
+      if (m?.name === 'crown') m.emissiveIntensity = 0.15 + this.night * 1.6;
+      if (m?.name === 'flood') m.emissiveIntensity = this.night * 0.85;
+    });
   }
   private relight() {
     const [x, height, z] = sunVector(this.date, this.hour);
@@ -1240,11 +1317,8 @@ export class CityScene {
     this.scene.environment = this.environment.texture;
     this.scene.environmentIntensity = lerp(0.42, 0.8, night);
 
-    this.landmarks.traverse(o => {
-      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
-      if (m?.name === 'lit') m.emissiveIntensity = night * 0.9;
-      if (m?.name === 'crown') m.emissiveIntensity = 0.15 + night * 1.6;
-    });
+    this.night = night;
+    this.glow();
     this.walls.emissiveIntensity = night * 0.75;
     this.glass.emissiveIntensity = night * 0.85;
     this.street.emissiveIntensity = night * 0.012;
@@ -1283,8 +1357,10 @@ export class CityScene {
   flyTo(x: number, z: number, distance = 700) {
     if (this.mode !== 'fly') this.setMode('fly');
     const target = new THREE.Vector3(x, 0, z);
-    const offset = this.camera.position.clone().sub(this.controls.target).setY(0).normalize().multiplyScalar(distance * 0.82);
-    const to = [target, target.clone().add(offset).setY(distance * 0.5)];
+    // Famous places are shown from the front, everything else from where one looks now.
+    const place = distance < 1000 ? LANDMARKS.find(l => l.clear.some(([cx, cz, r]) => Math.hypot(cx - x, cz - z) < r)) : undefined;
+    const offset = (place ? new THREE.Vector3(place.face[0], 0, place.face[1]) : this.camera.position.clone().sub(this.controls.target).setY(0)).normalize().multiplyScalar(distance * (place ? 0.66 : 0.82));
+    const to = [target, target.clone().add(offset).setY(distance * (place ? 0.24 : 0.5))];
     const instant = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.flight = { from: [this.controls.target.clone(), this.camera.position.clone()], to, start: instant ? -Infinity : performance.now(), length: 2200 };
   }
@@ -1463,6 +1539,12 @@ export class CityScene {
       } else if (ground) this.events.onPoint({ x: ground.x, y: 0, z: ground.z });
       return;
     }
+    if (this.actors.metro.visible) {
+      // On the map of the metro a click means a station, not the house under it.
+      const ground = this.ray(e).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0)), new THREE.Vector3());
+      const stop = ground && this.nearestStop(ground.x, ground.z);
+      if (stop && Math.hypot(stop.x - ground.x, stop.z - ground.z) < Math.max(60, this.camera.position.distanceTo(ground) * 0.03)) return this.flyTo(stop.x, stop.z, 700);
+    }
     const site = this.pickSite(this.ray(e));
     for (const hit of this.ray(e).intersectObjects(this.pickable, false)) {
       if (site && site.distance < hit.distance) break;
@@ -1485,7 +1567,7 @@ export class CityScene {
       (this.highlight.material as THREE.Material).dispose();
       this.highlight = null;
     }
-    if (building && origin) {
+    if (building && origin && !building.about) {
       this.highlight = new THREE.Mesh(
         buildingGeometry([building]).geometry,
         new THREE.MeshBasicMaterial({ color: '#ff8a1f', transparent: true, opacity: 0.55 }),

@@ -492,15 +492,17 @@ if (process.argv[1]?.endsWith('parks.ts')) {
     if (r) for (let i = 0; i < list.length; i += 4) spots.push([list[i] / 10, list[i + 1] / 10, r(list[i + 3] / 10) + 2]);
   }
   for (const line of [...data.coasters, ...data.slides.map(s => s.p)]) for (let i = 0; i < line.length; i += 3) spots.push([line[i] / 10, line[i + 2] / 10, 4]);
-  for (const { p } of data.pools) for (const [x, z] of resample([...unpack(p), unpack(p)[0]], 60)) spots.push([x, z, 5]);
+  const pools = data.pools.map(p => unpack(p.p));
+  for (const r of pools) for (const [x, z] of resample([...r, r[0]], 60)) spots.push([x, z, 5]);
   let cut = 0;
   for (const file of readdirSync(OUT).filter(f => /^-?\d+_-?\d+\.json$/.test(f))) {
     const [ox, oz] = file.slice(0, -5).split('_').map(v => Number(v) * 1000);
     const near = spots.filter(([x, z, r]) => x > ox - r && x < ox + 1000 + r && z > oz - r && z < oz + 1000 + r);
+    const wet = pools.filter(r => r.some(([x, z]) => x > ox - 200 && x < ox + 1200 && z > oz - 200 && z < oz + 1200));
     if (!near.length) continue;
     const cell = JSON.parse(readFileSync(new URL(file, OUT), 'utf8'));
     const before = cell.trees.length;
-    cell.trees = unpack(cell.trees).filter(([x, z]) => !near.some(([sx, sz, r]) => Math.hypot(sx - ox - x, sz - oz - z) < r)).flatMap(p => p.map(v => Math.round(v * 10)));
+    cell.trees = unpack(cell.trees).filter(([x, z]) => !near.some(([sx, sz, r]) => Math.hypot(sx - ox - x, sz - oz - z) < r) && !wet.some(r => inside([x + ox, z + oz], r))).flatMap(p => p.map(v => Math.round(v * 10)));
     if (cell.trees.length === before) continue;
     cut += (before - cell.trees.length) / 2;
     writeFileSync(new URL(file, OUT), JSON.stringify(cell));

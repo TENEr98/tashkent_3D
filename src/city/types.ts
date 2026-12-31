@@ -33,6 +33,8 @@ export interface Building {
   /** Height of the dome or cone inside h, decimetres. */
   r?: number;
   rs?: 'dome' | 'cone';
+  /** Set for hand-made landmarks: facts for the card. */
+  about?: string;
   /** A university or college: gets a front entrance with columns. */
   u?: 1;
   /** Gets domes and minarets, or cupolas with crosses. */
@@ -47,8 +49,8 @@ export interface Road {
   open?: (0 | 1)[];
   /** Where a raised or sunk road has no parapet, because others join it: 0 left or 1 right, from, to, decimetres along the road. */
   rim?: number[];
-  /** Part of an underpass that has a ceiling: from, to, decimetres along the road. */
-  cover?: [from: number, to: number];
+  /** Parts of an underpass that have a ceiling: from, to, from, to, ... decimetres along the road. */
+  cover?: number[];
   /** Width, decimetres. */
   w: number;
   /** 0 street, 1 avenue (has a centre line), 2 railway, 3 footpath, 4 runway or taxiway. */
@@ -78,7 +80,7 @@ export interface Cell {
   /** Main roads, where lane lines are painted. */
   marks: Mark[];
   /** Painted wedges where a slip road parts from a road: points on the edge of one and of the other by turns. */
-  gores?: { p: Points; y?: number[] }[];
+  gores?: { p: Points; y?: number[]; /** Wide enough for hatching. */ h?: 1 }[];
   /** Arrows on the lanes: x, z, direction in degrees, number of the picture. */
   arrows?: number[];
   /** Lines to stop at: x, z of the middle, direction of the traffic in degrees, length in decimetres, negative where one only gives way. */
@@ -92,7 +94,9 @@ export interface Cell {
   tapers?: Points;
   /** Guard rails of fast roads. */
   guards?: Points[];
-  /** Kerbs around the islands of roundabouts. */
+  /** Asphalt in the middle of crossings of two avenues. */
+  middles?: Points[];
+  /** Kerbs around islands, medians and verges. */
   kerbs?: Points[];
   /** Parapets of level bridges over water. */
   spans?: Points[];
@@ -201,8 +205,12 @@ export interface Transport {
   scans: { model: 'timur'; x: number; z: number; angle: number }[];
   /** Queues at filling stations: x, z of the pump, direction the cars face in degrees, number of places. */
   queues: number[];
+  /** Where streets cross the railway on their level: x, z. */
+  levels: number[];
   /** Traffic lights: x, z, direction of the road in degrees, width in decimetres, 1 when it is the crossing itself. */
   signals: number[];
+  /** Their posts: x, z, direction in degrees of the traffic they are for. */
+  posts: number[];
 }
 
 /** walk.json: pieces of path between junctions, decimetres from the city centre, with flags of WALK. */

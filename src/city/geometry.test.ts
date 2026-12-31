@@ -88,7 +88,7 @@ test('a bridge leaves out the parapet where a ramp joins, and the column over a 
 });
 
 test('an underpass has walls down to the road, and the ground opens over its ramp but not over its ceiling', () => {
-  const road = { p: [0, 0, 1000, 0, 2000, 0], y: [0, -58, -58], w: 80, c: 1 as const, cover: [1000, 2000] as [number, number] };
+  const road = { p: [0, 0, 1000, 0, 2000, 0], y: [0, -58, -58], w: 80, c: 1 as const, cover: [1000, 2000] };
   const p = bridgeGeometry([road]).getAttribute('position');
   const heights = Array.from({ length: p.count }, (_, i) => p.getY(i));
   assert.ok(Math.min(...heights) < -5.5 && Math.max(...heights) <= 1);

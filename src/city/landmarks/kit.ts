@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { type Look, looks } from './looks.ts';
+import { letters, type Look, looks } from './looks.ts';
 
 export type XZ = [x: number, z: number];
 
@@ -37,6 +37,7 @@ function metric(g: THREE.BufferGeometry) {
 export class Model {
   private parts = new Map<Look, THREE.BufferGeometry[]>();
   private origin: THREE.Matrix4;
+  private signs: THREE.Mesh[] = [];
   private at = new THREE.Matrix4();
   constructor(x: number, z: number, degrees = 0) {
     this.origin = new THREE.Matrix4().makeRotationY((-degrees * Math.PI) / 180).setPosition(x, 0, z);
@@ -68,10 +69,12 @@ export class Model {
     this.add(look, new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z));
   }
   cylinder(look: Look, top: number, bottom: number, h: number, x = 0, y = 0, z = 0, sides = 24) {
-    const g = new THREE.CylinderGeometry(top, bottom, h, sides).translate(x, y + h / 2, z);
+    let g: THREE.BufferGeometry = new THREE.CylinderGeometry(top, bottom, h, sides).translate(x, y + h / 2, z);
     const uv = g.getAttribute('uv');
     const round = Math.max(top, bottom) * Math.PI * 2;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * round, uv.getY(i) * h);
+    // Few sides are facets, many are a round surface.
+    if (sides <= 12 && Math.max(top, bottom) > 1) (g = g.toNonIndexed()).computeVertexNormals();
     this.add(look, g, true);
   }
   /** Turned on a lathe: pairs of radius and height. `ribs` swell the surface like a melon. */
@@ -110,6 +113,14 @@ export class Model {
     this.add(look, new THREE.CylinderGeometry(end, thick, p.distanceTo(q), sides).applyQuaternion(turn).translate(...p.add(q).multiplyScalar(0.5).toArray()));
   }
 
+  /** Raised letters on a wall that looks at +z. */
+  sign(text: string, w: number, h: number, x: number, y: number, z: number, color = '#ffffff') {
+    const map = letters(text, w / h);
+    const material = new THREE.MeshStandardMaterial({ map, color, emissive: color, emissiveMap: map, emissiveIntensity: 0, transparent: true, roughness: 0.6 });
+    material.name = 'lit';
+    this.signs.push(new THREE.Mesh(new THREE.PlaneGeometry(w, h).translate(x, y, z).applyMatrix4(this.at).applyMatrix4(this.origin), material));
+  }
+
   /** The city around needs one group, a mesh for each material. */
   build() {
     const group = new THREE.Group();
@@ -119,6 +130,7 @@ export class Model {
       group.add(mesh);
       for (const g of list) g.dispose();
     }
+    if (this.signs.length) group.add(...this.signs);
     return group;
   }
 }
@@ -144,7 +156,7 @@ export function dome(m: Model, look: Look, r: number, x: number, z: number, y: n
  * Pishtaq: a tall frame round a deep pointed niche with a door at the back. Faces +z, its face at z.
  * `d` is how deep the whole block is.
  */
-export function pishtaq(m: Model, w: number, h: number, d: number, x: number, z: number, { wall = 'brick' as Look, y = 0, open = false, door = true } = {}) {
+export function pishtaq(m: Model, w: number, h: number, d: number, x: number, z: number, { wall = 'brick' as Look, y = 0, open = false, door = true, glazed = true } = {}) {
   const span = w * 0.56;
   const tip = h * 0.74;
   const deep = open ? d : d * 0.62;
@@ -153,10 +165,10 @@ export function pishtaq(m: Model, w: number, h: number, d: number, x: number, z:
   if (!open) m.box(wall, w, h, d - deep, x, y, z - d + (d - deep) / 2);
   // Glazed frame: two strips up the sides, spandrels over the arch, an inscription at the top.
   const strip = w * 0.085;
-  for (const s of [-1, 1]) m.box('tile', strip, h * 0.88, 0.12, x + s * (w / 2 - strip * 1.25), y + h * 0.03, z + 0.05);
+  for (const s of glazed ? [-1, 1] : []) m.box('tile', strip, h * 0.88, 0.12, x + s * (w / 2 - strip * 1.25), y + h * 0.03, z + 0.05);
   const spandrel: XZ[] = [[-span * 0.56, tip * 0.6], [span * 0.56, tip * 0.6], [span * 0.56, tip + w * 0.035], [-span * 0.56, tip + w * 0.035]];
-  m.panel('tile', spandrel, 0.12, x, y, z, [arch(span * 1.001, tip).map(([a, b]): XZ => [a, Math.max(b, tip * 0.6 + 0.01)])]);
-  m.box('frieze', w * 0.66, h * 0.09, 0.16, x, y + tip + (h - tip) * 0.36, z + 0.05);
+  if (glazed) m.panel('tile', spandrel, 0.12, x, y, z, [arch(span * 1.001, tip).map(([a, b]): XZ => [a, Math.max(b, tip * 0.6 + 0.01)])]);
+  if (glazed) m.box('frieze', w * 0.66, h * 0.09, 0.16, x, y + tip + (h - tip) * 0.36, z + 0.05);
   m.box(wall, w * 1.03, h * 0.025, d * 1.03, x, y + h, z - d / 2);
   if (open || !door) return;
   const [dw, dh] = [Math.min(2.6, span * 0.5), Math.min(4.2, tip * 0.45)];
@@ -171,7 +183,16 @@ export function arcade(m: Model, x0: number, x1: number, y: number, h: number, z
   const step = (x1 - x0) / n;
   const holes = Array.from({ length: n }, (_, i) => arch(step * share, h * 0.84, undefined, round).map(([a, b]): XZ => [x0 + (i + 0.5) * step + a, b + h * 0.02]));
   m.panel(wall, [[x0, 0], [x1, 0], [x1, h], [x0, h]], deep, 0, y, z - deep, holes);
-  m.box(back, x1 - x0, h, 0.1, (x0 + x1) / 2, y, z - deep);
+  // A lattice needs darkness behind it, a blind niche a window of its own under a glazed tympanum.
+  m.box(back === 'lattice' ? 'dark' : back, x1 - x0, h, 0.1, (x0 + x1) / 2, y, z - deep);
+  if (back === 'lattice') m.box('lattice', x1 - x0, h * 0.86, 0.02, (x0 + x1) / 2, y, z - deep + 0.12);
+  if (back !== 'brick' || step < 3 || h < 5) return;
+  for (let i = 0; i < n; i++) {
+    const [x, w] = [x0 + (i + 0.5) * step, step * share];
+    m.panel('tile', arch(w * 0.98, h * 0.84).map(([a, b]): XZ => [a, Math.max(b, h * 0.6)]), 0.08, x, y + h * 0.02, z - deep + 0.05);
+    m.panel('dark', arch(w * 0.5, h * 0.42), 0.06, x, y + h * 0.14, z - deep + 0.05);
+    m.panel('lattice', arch(w * 0.5, h * 0.42), 0.02, x, y + h * 0.14, z - deep + 0.14);
+  }
 }
 
 export function minaret(m: Model, x: number, z: number, h: number, r: number, { wall = 'glazed' as Look, cap = 'turquoise' as Look, y = 0 } = {}) {

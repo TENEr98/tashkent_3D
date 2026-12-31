@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, Color, ShapeUtils, Vector2 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { laneLines } from './lanes.ts';
-import { type Area, type Building, Kind, type Mark, type Points, type Road } from './types.ts';
+import { laneCount, laneLines } from './lanes.ts';
+import { type Area, type Building, type Cell, Kind, type Mark, type Points, type Road } from './types.ts';
 
 /** Windows per side of the facade texture. */
 export const TEXTURE_WINDOWS = 8;
@@ -491,14 +491,14 @@ export const bend = (a: Points, c: Points, b: Points): Points =>
     return [0, 1].map(i => a[i] * (1 - t) ** 2 + 2 * c[i] * t * (1 - t) + b[i] * t * t);
   });
 
-interface Strip { p: Points; from: number; to: number; y?: number | number[]; /** Metres already gone, for the pattern along the strip. */ start?: number }
+interface Strip { p: Points; from: number; to: number; y?: number | number[]; /** Metres already gone, for the pattern along the strip. */ start?: number; /** Texture coordinate at `from` and at `to`. */ across?: [number, number] }
 
 /** Flat strips with mitred corners, `from` and `to` metres to the right of the line. v runs along it in metres, u from 0 to 1 across. */
 function stripGeometry(strips: Strip[]) {
   const position: number[] = [];
   const uv: number[] = [];
   const index: number[] = [];
-  for (const { p, from, to, y = 0, start = 0 } of strips) {
+  for (const { p, from, to, y = 0, start = 0, across = [0, 1] } of strips) {
     const line: Vector2[] = [];
     const heights: number[] = [];
     for (let i = 0; i < p.length; i += 2) {
@@ -519,7 +519,7 @@ function stripGeometry(strips: Strip[]) {
       const base = position.length / 3;
       if (i) along += point.distanceTo(line[i - 1]);
       for (const side of [to * miter, from * miter]) position.push(point.x - tangent.y * side, heights[i], point.y + tangent.x * side);
-      uv.push(1, along, 0, along);
+      uv.push(across[1], along, across[0], along);
       if (i) index.push(base - 2, base, base - 1, base - 1, base, base + 1);
     });
   }
@@ -587,6 +587,37 @@ function grounded(g: BufferGeometry) {
   return g;
 }
 
+/** Surface of the roads. The attribute `lane` tells the asphalt shader where the wheels run. */
+export function roadGeometry(roads: Road[]) {
+  const ribbon = stripGeometry(roads.map(({ p, w, o, y }) => {
+    const lanes = laneCount(w / 10, o);
+    return { p, from: -w / 20, to: w / 20, across: [o ? 0 : -lanes, lanes], y: y?.map(h => h / 10 + DECK) };
+  }));
+  const uv = ribbon.getAttribute('uv');
+  const lane = Array.from({ length: uv.count }, (_, i) => [uv.getX(i), uv.getY(i), 1]).flat();
+  ribbon.setAttribute('lane', new BufferAttribute(new Float32Array(lane), 3));
+  const caps = capGeometry(roads);
+  caps.setAttribute('lane', new BufferAttribute(new Float32Array(caps.getAttribute('position').count * 3), 3));
+  return mergeGeometries([grounded(ribbon), caps]);
+}
+/** Dark stains where cars wait, on the last metres before the lines to stop at. */
+export function stainGeometry(stops: number[]) {
+  const strips: Strip[] = [];
+  for (let i = 0; i < stops.length; i += 4) {
+    const [x, z, angle, size] = stops.slice(i, i + 4);
+    if (Math.abs(size) < 28) continue;
+    const [dx, dz] = [Math.cos((angle * Math.PI) / 180), Math.sin((angle * Math.PI) / 180)];
+    const lanes = Math.max(1, Math.round(Math.abs(size) / 34));
+    strips.push({ p: [x - dx * 220, z - dz * 220, x - dx * 3, z - dz * 3], from: -Math.abs(size) / 20, to: Math.abs(size) / 20, across: [0, lanes] });
+  }
+  const g = stripGeometry(strips);
+  const uv = g.getAttribute('uv');
+  for (let i = 0; i < uv.count; i++) uv.setY(i, i % 4 < 2 ? 0.01 : 0.99);
+  return g;
+}
+/** Polygons of asphalt. */
+export const middleGeometry = (list: Points[]) => grounded(areaGeometry(list.map(p => ({ p, k: 'plaza' }))));
+
 /** Round ends, so that roads flow into each other at every bend and junction. */
 export function capGeometry(roads: Road[]) {
   const position: number[] = [];
@@ -644,7 +675,7 @@ function tidy(p: Points, y: number[]) {
 const CEILING = -0.75;
 
 /** Everything of a raised or sunk road but its surface: sides, underside, parapets, columns; walls, ceilings and portals of underpasses. */
-export function bridgeGeometry(roads: { p: Points; y?: number[]; w: number; open?: (0 | 1)[]; rim?: number[]; cover?: [number, number] }[]) {
+export function bridgeGeometry(roads: { p: Points; y?: number[]; w: number; c?: Road['c']; open?: (0 | 1)[]; rim?: number[]; cover?: number[] }[]) {
   const mesh = new Mesher();
   const quad = (a: V3, b: V3, c: V3, d: V3, tint: Color) => {
     mesh.triangle(a, b, c, tint);
@@ -662,9 +693,39 @@ export function bridgeGeometry(roads: { p: Points; y?: number[]; w: number; open
   const under = (h: number) => (h < 2.5 ? 0 : h - 1.1);
   const above = (up: number) => (h: number) => h + up;
   const at = (up: number) => () => up;
-  for (const { p, y, w, open, rim, cover } of roads) {
+  for (const { p, y, w, c, open, rim, cover } of roads) {
     if (!y) continue;
     const half = w / 20;
+    if (c === 3) {
+      // A footbridge is light: a thin slab, railings one can look through, single round columns.
+      const { line, h } = tidy(p, y);
+      if (h.length < 2) continue;
+      const up = (v: number) => v >= 0.3;
+      const slab = (v: number) => Math.max(0, v - 0.35);
+      const gaps = cutsOf(rim, 0);
+      const free = pieces(p, y, gaps).map(piece => tidy(piece.p, piece.y!)).filter(piece => piece.h.length > 1);
+      for (const s of [-1, 1]) for (const { line, h } of free) {
+        band(line, h, [s * half, slab], [s * half, above(0.08)], CONCRETE, up);
+        for (const r of [0.55, 1.05]) band(line, h, [s * (half - 0.08), above(r)], [s * (half - 0.08), above(r + 0.06)], RAIL, up);
+      }
+      band(line, h, [-half, slab], [half, slab], CONCRETE, v => v >= 0.6);
+      let next = 4;
+      let gone = 0;
+      for (let i = 1; i < h.length; i++) {
+        const [ax, az, bx, bz] = line.slice(i * 2 - 2, i * 2 + 2).map(v => v / 10);
+        const length = Math.hypot(bx - ax, bz - az);
+        const d = new Vector2((bx - ax) / length, (bz - az) / length);
+        for (; next < gone + length; next += 2.5) {
+          const t = (next - gone) / length;
+          const top = h[i - 1] + (h[i] - h[i - 1]) * t;
+          if (top < 0.3 || gaps.some((from, k) => k % 2 === 0 && next > from && next < gaps[k + 1])) continue;
+          for (const s of [-1, 1]) post(mesh, ax + d.x * length * t - d.y * s * (half - 0.08), az + d.y * length * t + d.x * s * (half - 0.08), top, 0.05, 1.05, 0.05, RAIL, d);
+          if (top > 2.6 && Math.round(next / 2.5) % 6 === 2 && !open?.[i - 1]) post(mesh, ax + d.x * length * t, az + d.y * length * t, 0, 0.45, top - 0.35, 0.45, CONCRETE, d);
+        }
+        gone += length;
+      }
+      continue;
+    }
     const raised = (h: number) => h >= 0.3;
     const sunk = (h: number) => h <= -0.2;
     for (const s of [-1, 1]) {
@@ -689,8 +750,8 @@ export function bridgeGeometry(roads: { p: Points; y?: number[]; w: number; open
     }
     const whole = tidy(p, y);
     band(whole.line, whole.h, [-half, under], [half, under], CONCRETE, h => h >= 2.5);
-    if (cover) {
-      const [inside] = pieces(p, y, [0, cover[0] / 10, cover[1] / 10, Infinity]);
+    for (let part = 0; part < (cover?.length ?? 0); part += 2) {
+      const [inside] = pieces(p, y, [0, cover![part] / 10, cover![part + 1] / 10, Infinity]);
       if (inside) {
         const { line, h } = tidy(inside.p, inside.y!);
         band(line, h, [-half, at(CEILING)], [half, at(CEILING)], WALL, sunk);
@@ -753,11 +814,11 @@ export function pitGeometry(roads: Road[]) {
 }
 
 /** Wedges between roads that part: the asphalt, and the hatching painted on it. */
-export function goreGeometry(gores: { p: Points; y?: number[] }[]) {
+export function goreGeometry(gores: NonNullable<Cell['gores']>) {
   const position: number[] = [];
   const paint: number[] = [];
   const uv: number[] = [];
-  for (const { p, y } of gores) {
+  for (const { p, y, h } of gores) {
     const n = p.length / 2;
     const v = (i: number, up: number): V3 => [p[i * 2] / 10, y ? y[i] / 10 + up : 0, p[i * 2 + 1] / 10];
     let along = 0;
@@ -768,6 +829,7 @@ export function goreGeometry(gores: { p: Points; y?: number[] }[]) {
       const corners = flip ? [i - 2, i, i - 1, i - 1, i, i + 1] : [i - 2, i - 1, i, i - 1, i + 1, i];
       for (const c of corners) {
         position.push(...v(c, DECK));
+        if (!h) continue;
         paint.push(...v(c, PAINT));
         uv.push(c % 2, (along + (c >= i ? step : 0)) / 3);
       }

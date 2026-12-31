@@ -65,7 +65,7 @@ function blocks(c: C, w: number, h: number, colours: string[], bw = 0.8, bh = 0.
         c.fillRect(x, j * bh, bw, bh);
         c.fillStyle = shade > 0 ? `rgba(255,255,255,${shade})` : `rgba(0,0,0,${-shade})`;
         c.fillRect(x, j * bh, bw, bh);
-        c.strokeStyle = 'rgba(90,70,50,.16)';
+        c.strokeStyle = 'rgba(90,70,50,.11)';
         c.lineWidth = 0.012 + vein[3] * 0.03;
         c.beginPath();
         c.moveTo(x, (j + vein[0]) * bh);
@@ -81,7 +81,7 @@ function blocks(c: C, w: number, h: number, colours: string[], bw = 0.8, bh = 0.
 }
 
 /** Fine marble for columns, multiplied by their own colour. One tile is 2 m. */
-export const marble = () => paint(2, 2, c => blocks(c, 2, 2, ['#ffffff', '#f1efec', '#f8f7f5', '#e6e3df'], 1, 0.5), 160);
+export const marble = () => paint(2, 2, c => blocks(c, 2, 2, ['#ffffff', '#f4f2ef', '#faf9f7', '#eeebe7'], 1, 0.5), 160);
 
 const MOTIFS: Record<NonNullable<Design['wall']['motif']>, (c: C, w: number, h: number, stone: string[]) => void> = {
   // Glazed ribs from white below to the black of space above, with a pale belt for the name.
@@ -185,9 +185,8 @@ const MOTIFS: Record<NonNullable<Design['wall']['motif']>, (c: C, w: number, h: 
   band(c, w, h, stone) {
     c.fillStyle = 'rgba(94,52,40,.9)';
     c.fillRect(0, h * 0.15, w, h * 0.13);
-    c.strokeStyle = stone[0];
-    c.lineWidth = 0.025;
-    for (let x = 0; x < w; x += w / 32) poly(c, [[x, h * 0.215], [x + w / 64, h * 0.17], [x + w / 32, h * 0.215], [x + w / 64, h * 0.26]], undefined, stone[0]);
+    c.fillStyle = stone[0];
+    for (const y of [0.16, 0.265]) c.fillRect(0, h * y, w, 0.03);
   },
   // White plaster over a stone base.
   dado(c, w, h) {
@@ -221,7 +220,7 @@ export const wallArt = (w: number, h: number, wall: Design['wall']) =>
 /** One bay of the floor, `w` along the platform. The strip by the edge stays plain. */
 export const floorArt = (w: number, h: number, { pattern, colours: [stone, dark, accent] }: Design['floor']) =>
   paint(w, h, c => {
-    blocks(c, w, h, [stone, stone, accent], 0.8, 0.8);
+    blocks(c, w, h, [stone], 0.8, 0.8);
     const [mx, my] = [w / 2, h / 2];
     const draw = {
       plain() {
