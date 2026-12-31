@@ -22,6 +22,7 @@ const COBALT = ['#f4f4f2', '#b9bec2', '#f4f4f2', '#f4f4f2', '#5b6065', '#f4f4f2'
 const GENTRA = ['#f4f4f2', '#15181d', '#f4f4f2', '#aeb3b8', '#f4f4f2', '#1c2740', '#f4f4f2', '#f4f4f2', '#15181d', '#f4f4f2', '#5a4a3f', '#f4f4f2', '#1c2740'];
 const ONIX = ['#f4f4f2', '#b9bec2', '#f4f4f2', '#f4f4f2', '#17181b', '#f4f4f2', '#f4f4f2', '#5b6065', '#f4f4f2', '#1f4f7d', '#f4f4f2', '#8e1424', '#f4f4f2'];
 const SPARK = ['#f4f4f2', '#f4f4f2', '#3f4348', '#f4f4f2', '#f4f4f2', '#8a949c', '#f4f4f2', '#f4f4f2', '#a3121f', '#f4f4f2', '#f4f4f2', '#c3c7ca', '#f4f4f2', '#f4f4f2', '#23508f', '#f4f4f2', '#f4f4f2'];
+const TRACKER = ['#f4f4f2', '#5b6065', '#f4f4f2', '#11596c', '#f4f4f2', '#1b1d1f', '#f4f4f2', '#7a1f24', '#b4b8bc', '#f4f4f2', '#5b6065', '#f4f4f2', '#27364a'];
 /** Lighter and gayer than its big sister. The sandy sills of the Best go with pale colours only. */
 const MATIZ = ['#f4f4f2', '#b9bcbd', '#f4f4f2', '#8fa6bd', '#f4f4f2', '#cdc3a8', '#f4f4f2', '#b9bcbd', '#f4f4f2', '#2f4f9a', '#f4f4f2', '#1f8068', '#b9bcbd', '#f4f4f2', '#5d6266', '#f4f4f2', '#8e2a2f'];
 /** What drives in Tashkent, the commonest first. Cobalt, Gentra and Matiz as in the register of January 2022
@@ -38,6 +39,7 @@ export const CARS: Car[] = [
   { model: 'matiz', often: 10, size: [3.49, 1.48, 1.5], far: 'matiz-far', own: 'matiz', colours: MATIZ },
   { model: 'tico', often: 8, size: [3.34, 1.25, 1.54] },
   { model: 'spark-ltz', often: 8, size: [3.64, 1.51, 1.6], far: 'spark-far', own: 'spark', colours: SPARK },
+  { model: 'tracker', often: 7, size: [4.27, 1.63, 1.79], far: 'tracker-far', own: 'tracker', colours: TRACKER },
   { model: 'k5', often: 7, size: [4.91, 1.48, 1.97] },
   { model: 'matiz-old', often: 6, size: [3.49, 1.48, 1.5], far: 'matiz-far', own: 'matiz', colours: MATIZ },
   { model: 'tucson', often: 6, size: [4.47, 1.64, 1.85] },
@@ -48,6 +50,7 @@ export const CARS: Car[] = [
   { model: 'v2107', often: 4, size: [4.13, 1.47, 1.57], colour: '#6e392f' },
   { model: 'eclass', often: 4, size: [4.87, 1.45, 1.95] },
   { model: 'gentra-taxi', often: 4, size: [4.51, 1.44, 1.73], far: 'gentra-taxi-far', own: 'gentra', colour: '#f5b800' },
+  { model: 'tracker-premier', often: 4, size: [4.27, 1.63, 1.79], far: 'tracker-far', own: 'tracker', colours: TRACKER },
   { model: 'matiz-best', often: 3, size: [3.49, 1.48, 1.5], far: 'matiz-far', own: 'matizBest', colours: ['#f4f4f2', '#b9bcbd', '#cdc3a8'] },
   { model: 'x5', often: 3, size: [4.94, 1.78, 2.11] },
   { model: 'sprinter', often: 3, size: [6.6, 2.81, 2.39], colour: '#e4e6e6' },
@@ -72,6 +75,7 @@ export const CARS: Car[] = [
   { model: 'lancer', often: 2, size: [4.57, 1.6, 1.88] },
   { model: 'uaz452', often: 2, size: [4.36, 2.06, 2.05], colour: '#49553d' },
   { model: 'v2104', often: 2, size: [4.12, 1.45, 1.56], colour: '#4d5590' },
+  { model: 'tracker-redline', often: 1, size: [4.27, 1.63, 1.79], far: 'tracker-redline-far', own: 'tracker', colours: TRACKER },
   { model: 'teslas', often: 1, size: [4.97, 1.44, 1.97] },
   { model: 'taycan', often: 1, size: [4.96, 1.41, 1.94] },
   { model: 'bmw7', often: 1, size: [5.07, 1.43, 1.88] },
