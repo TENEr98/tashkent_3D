@@ -5,7 +5,7 @@ import { planeAt } from './flights.ts';
 import { bridgeGeometry, deckGeometry, KERB, ribbonGeometry, siteGeometry } from './geometry.ts';
 import * as models from './models.ts';
 import { along, makePath, Network, type Path } from './net.ts';
-import { BUILDERS, People, TOWNSFOLK, waiting } from './people.ts';
+import { BUILDERS, dressed, People, waiting } from './people.ts';
 import * as textures from './textures.ts';
 import { type Body, Crowd, nearestOn, Neighbours, Service, Signals, signalState } from './traffic.ts';
 import { type Cell, cellOrigin, type SiteCard, STOCK, type Stock, type Thing, type Transport } from './types.ts';
@@ -263,6 +263,7 @@ export class Actors {
   private runways: Transport['runways'] = [];
   private solid = models.actorMaterial();
   private folk: People;
+  private month = 0;
   private busStops: number[] = [];
   private glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   private fleet;
@@ -303,7 +304,7 @@ export class Actors {
     this.cars = new Crowd(this.roads, 'car', 1100 * scale);
     this.cars.agents.forEach((a, i) => isLorry(i) && (a.long = 1.3));
     this.people = new Crowd(this.walks, 'foot', 220 * scale);
-    this.folk = new People(light ? TOWNSFOLK.filter((_, i) => i % 3 === 0) : TOWNSFOLK, 60);
+    this.folk = new People([], 60);
     this.workers = new People(BUILDERS, 140);
     const { material } = this.solid;
     this.real = { bus: new Closeup('bus', 60), metro: new Closeup('metro', light ? 16 : 90), engine: new Closeup('engine', 160), ...(Object.fromEntries([...new Set(LORRIES)].map(k => [k, new Closeup(k, 60)])) as Record<(typeof LORRIES)[number], Closeup>) };
@@ -873,6 +874,10 @@ flying.put(x, y, z, Math.atan2(Math.cos(t * 1.3) * 1.3, -Math.sin(t)), 0);
         const crowd = new Neighbours(2);
         this.people.agents.forEach((a, i) => a.path && i < this.people.active && crowd.add(a));
         this.people.update(dt, view.x, view.z, THREE.MathUtils.clamp(view.distance, 160, 420), crowd);
+        if (view.month !== this.month) {
+          this.month = view.month;
+          this.folk.names = dressed(view.month).filter((_, i) => !this.light || i % 3 === 0);
+        }
         this.folk.begin(now);
         this.people.agents.forEach((a, i) => a.path && i < this.people.active && this.folk.put(a.rank, a.x, a.path.pavement ? KERB : (a.y ?? 0), a.z, a.heading));
         for (let i = 0; running && i < this.busStops.length; i += 3) {
