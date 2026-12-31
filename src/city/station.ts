@@ -110,7 +110,7 @@ export function buildStation(design: Design, colour: string) {
     const [width, z] = design.side ? [to - from, (s * (to + from)) / 2] : [to * 2, 0];
     const map = floorArt(bay * 2, width, floor);
     map.repeat.set((HALF * 2) / (bay * 2), 1);
-    show(new THREE.PlaneGeometry(HALF * 2, width).rotateX(-Math.PI / 2).translate(0, 0, z), map, { roughness: 0.2 });
+    show(new THREE.PlaneGeometry(HALF * 2, width).rotateX(-Math.PI / 2).translate(0, 0, z), map, { roughness: 0.2, color: '#b4b4b4' });
   }
   for (const s of [1, -1]) {
     const edge = s * (design.side ? from : to);
