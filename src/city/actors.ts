@@ -770,8 +770,8 @@ flying.put(x, y, z, Math.atan2(Math.cos(t * 1.3) * 1.3, -Math.sin(t)), 0);
       bus.end();
 
       const reach = THREE.MathUtils.clamp(view.distance * 1.6, 500, 2600);
-      // The same traffic density however far the viewer sees.
-      this.cars.active = this.cars.agents.length * day * Math.min(1, (reach / 2000) ** 1.4);
+      // Streets nearby are the fullest: from afar nobody counts the cars.
+      this.cars.active = this.cars.agents.length * day * Math.min(1, (reach / 2000) ** 0.85);
       this.cars.agents.forEach((a, i) => a.path && i < this.cars.active && neighbours.add(a));
       if (view.distance < 900) for (const a of this.people.agents) if (a.path) neighbours.add(a);
       this.cars.update(dt, view.x, view.z, reach, neighbours, a => this.signals?.ahead(a, view.clock) ?? Infinity);

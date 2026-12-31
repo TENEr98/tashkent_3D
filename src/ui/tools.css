@@ -1,4 +1,4 @@
-.history.tool { right: 194px; width: 330px; max-height: calc(100vh - 130px); overflow-y: auto; }
+.history.tool { right: 66px; width: 330px; max-height: calc(100vh - 130px); overflow-y: auto; }
 .history.tool h2 { margin-right: 32px; font-size: 18px; line-height: 1.25; }
 .tool [role='status'] { display: grid; gap: 8px; }
 .tool .row { flex-wrap: wrap; }
@@ -8,7 +8,7 @@
 .tool a { color: var(--accent); }
 .tool .ask { padding-left: 8px; border-left: 4px solid #ff8a1f; }
 
-.taxi { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(420px, calc(100vw - 388px)); padding: 10px 14px; display: grid; gap: 4px; background: #fff; border-radius: 10px; box-shadow: 0 6px 24px #0004; pointer-events: none; }
+.taxi { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(420px, calc(100vw - 132px)); padding: 10px 14px; display: grid; gap: 4px; background: #fff; border-radius: 10px; box-shadow: 0 6px 24px #0004; pointer-events: none; }
 .taxi p { margin: 0; }
 .taxi .sums { display: flex; flex-wrap: wrap; gap: 2px 16px; font-variant-numeric: tabular-nums; }
 .taxi .sums b { font-size: 18px; }

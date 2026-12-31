@@ -2,7 +2,10 @@ import { useMemo, useRef, useState } from 'react';
 import type { Addresses, SearchEntry } from '../city/types.ts';
 import { find, findAddress, prepare, prepareStreets } from './find.ts';
 
-export function Search({ onSelect }: { onSelect(name: string, x: number, z: number): void }) {
+type Place = [name: string, x: number, z: number, distance: number];
+
+/** `places` are offered before anything is typed. */
+export function Search({ places: known, onSelect }: { places: Place[]; onSelect(name: string, x: number, z: number, distance?: number): void }) {
   const [entries, setEntries] = useState<SearchEntry[] | null>(null);
   const [addresses, setAddresses] = useState<Addresses>({});
   const asked = useRef(false);
@@ -53,11 +56,19 @@ export function Search({ onSelect }: { onSelect(name: string, x: number, z: numb
       <input
         type="search" value={query} placeholder="Адрес, улица, метро, место" aria-label="Поиск по городу" autoComplete="off"
         onFocus={load}
+        onClick={() => setOpen(true)}
         onChange={e => {
           setQuery(e.target.value);
           void load();
         }}
       />
+      {open && !query.trim() && (
+        <ul aria-label="Известные места">
+          {known.map(([name, x, z, distance]) => (
+            <li key={name}><button type="button" onClick={() => { setOpen(false); onSelect(name, x, z, distance); }}>{name}</button></li>
+          ))}
+        </ul>
+      )}
       {open && query.trim() && (
         <ul>
           {found.map(entry => (

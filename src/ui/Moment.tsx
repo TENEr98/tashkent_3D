@@ -14,7 +14,7 @@ export function Moment({ asked, onChange, onHaze }: { asked: Asked | null; onCha
   const [day, setDay] = useState<{ date: string; hours: (Weather | null)[] } | null>(null);
   const [failed, setFailed] = useState(false);
   const [haze, setHaze] = useState(true);
-  const [open, setOpen] = useState(() => innerWidth > 700);
+  const [open, setOpen] = useState(false);
 
   const [borrowed, setBorrowed] = useState(false);
   useEffect(() => {

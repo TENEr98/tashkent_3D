@@ -1,5 +1,6 @@
 import { along, type Network, type Path } from './net.ts';
 import { PAVEMENT } from './geometry.ts';
+import { laneCount } from './lanes.ts';
 
 export interface Body {
   x: number;
@@ -26,6 +27,8 @@ export interface Agent extends Body {
   /** Metres to the right of the path, seen in the direction of travel. */
   offset: number;
   rank: number;
+  /** How sharply it is turning towards its lane, radians. */
+  bend: number;
   /** Seconds spent standing. */
   waited: number;
 }
@@ -86,11 +89,11 @@ export class Neighbours {
   }
 }
 
-function laneOffset(path: Path, taste: number) {
-  const lane = Math.floor(taste * 97);
+/** Middles of the lanes of one direction, metres to the right of the path, from left to right. */
+function laneOffsets(path: Path) {
   const usable = path.oneway ? path.width : path.width / 2;
-  const lanes = Math.max(1, Math.floor(usable / 3.2));
-  return ((lane % lanes) + 0.5) * (usable / lanes) - (path.oneway ? usable / 2 : 0);
+  const lanes = laneCount(path.width, path.oneway);
+  return Array.from({ length: lanes }, (_, i) => (i + 0.5) * (usable / lanes) - (path.oneway ? usable / 2 : 0));
 }
 function footOffset(path: Path, dir: 1 | -1, taste: number) {
   if (!path.pavement) return (taste - 0.5) * path.width * 0.7;
@@ -113,7 +116,7 @@ export class Crowd {
     this.net = net;
     this.kind = kind;
     this.random = random;
-    this.agents = Array.from({ length: count }, (_, rank) => ({ rank, waited: 0, slim: kind === 'foot', path: null, dir: 1, s: 0, taste: random(), offset: 0, x: 0, z: 0, heading: 0, speed: 0 }));
+    this.agents = Array.from({ length: count }, (_, rank) => ({ rank, waited: 0, bend: 0, slim: kind === 'foot', path: null, dir: 1, s: 0, taste: random(), offset: 0, x: 0, z: 0, heading: 0, speed: 0 }));
   }
 
   /** Ambulances, police and fire engines hurry, and do not wait at red lights. */
@@ -124,11 +127,23 @@ export class Crowd {
     this.nearAt = [Infinity, Infinity, 0];
   }
 
-  private enter(a: Agent, path: Path, dir: 1 | -1, s: number) {
+  private enter(a: Agent, path: Path, dir: 1 | -1, s: number, going = false) {
     a.path = path;
     a.dir = dir;
     a.s = s;
-    a.offset = this.kind === 'car' ? laneOffset(path, a.taste) : footOffset(path, dir, a.taste);
+    if (this.kind === 'foot') {
+      a.offset = footOffset(path, dir, a.taste);
+      return;
+    }
+    const lanes = laneOffsets(path);
+    a.offset = lanes[Math.floor(a.taste * 97) % lanes.length];
+    if (!going) return;
+    // Straight on it keeps to its lane, a turn to the left ends in the left one and to the right in the right one.
+    const at = along(path, s);
+    const [dx, dz] = [at.dx * dir, at.dz * dir];
+    const turn = Math.cos(a.heading) * dz - Math.sin(a.heading) * dx;
+    const lateral = (a.z - at.z) * dx - (a.x - at.x) * dz;
+    a.offset = turn > 0.6 ? lanes.at(-1)! : turn < -0.6 ? lanes[0] : lanes.reduce((best, l) => (Math.abs(l - lateral) < Math.abs(best - lateral) ? l : best));
   }
 
   private place(a: Agent, blend: number) {
@@ -140,6 +155,34 @@ export class Crowd {
     a.climb = at.climb * a.dir;
     const turn = Math.atan2(dz, dx) - a.heading;
     a.heading += Math.atan2(Math.sin(turn), Math.cos(turn)) * blend;
+  }
+
+  /** Steers after a point on the lane that keeps a few metres ahead, as a real car does: it never slides sideways. False at the end of the road. */
+  private drive(a: Agent, dt: number) {
+    const reach = 3.5 + a.speed * 0.3;
+    let [x, z, away] = [0, 0, 0];
+    for (let tries = 0; tries < 12; tries++) {
+      const at = along(a.path!, a.s);
+      const [dx, dz] = [at.dx * a.dir, at.dz * a.dir];
+      [x, z] = [at.x - dz * a.offset - a.x, at.z + dx * a.offset - a.z];
+      away = Math.hypot(x, z);
+      a.climb = at.climb * a.dir;
+      a.y = at.y - a.climb * Math.min(away, reach);
+      if (away >= reach) break;
+      a.s += a.dir * Math.max(0.3, reach - away);
+      if (a.s >= 0 && a.s <= a.path!.length) continue;
+      const next = this.net.next(a.path!, a.dir, this.random);
+      if (!next) return false;
+      this.enter(a, next.path, next.dir, next.s, true);
+    }
+    const turn = Math.atan2(z, x) - a.heading;
+    const left = Math.atan2(Math.sin(turn), Math.cos(turn));
+    a.bend = Math.abs(left);
+    const most = (a.speed * dt) / 4.5; // the tightest circle it can drive
+    a.heading += Math.max(-most, Math.min(most, left));
+    a.x += Math.cos(a.heading) * a.speed * dt;
+    a.z += Math.sin(a.heading) * a.speed * dt;
+    return true;
   }
 
   update(dt: number, x: number, z: number, radius: number, around?: Neighbours, stop?: (a: Agent) => number) {
@@ -179,7 +222,7 @@ export class Crowd {
       if (this.kind === 'car') {
         const limit = (a.path!.width > 12 ? 15 : 10) * (this.urgent(a) ? 1.5 : 0.85 + a.taste * 0.3);
         const gap = Math.min(around?.gap(a) ?? Infinity, this.urgent(a) ? Infinity : (stop?.(a) ?? Infinity));
-        const wanted = Math.min(limit, Math.max(0, (gap - 6.5) * 0.9));
+        const wanted = Math.min(a.bend > 0.3 ? 5 : limit, Math.max(0, (gap - 6.5) * 0.9));
         a.speed += Math.max(-14 * dt, Math.min(3.5 * dt, wanted - a.speed));
         if (gap < 5) a.speed = 0;
         a.waited = a.speed < 0.3 ? a.waited + dt : 0;
@@ -189,7 +232,15 @@ export class Crowd {
           continue;
         }
       } else a.speed = 1.1 + a.taste * 0.6;
-      const before = { path: a.path, dir: a.dir, s: a.s, offset: a.offset, x: a.x, z: a.z, heading: a.heading };
+      const before = { path: a.path, dir: a.dir, s: a.s, offset: a.offset, x: a.x, z: a.z, heading: a.heading, y: a.y, climb: a.climb };
+      if (this.kind === 'car') {
+        if (a.speed > 0 && !this.drive(a, dt)) {
+          a.path = null;
+          continue;
+        }
+        if (around?.collides(a, before)) Object.assign(a, before, { speed: 0 });
+        continue;
+      }
       a.s += a.dir * a.speed * dt;
       if (a.s < 0 || a.s > a.path!.length) {
         const next = this.net.next(a.path!, a.dir, this.random);
@@ -199,9 +250,8 @@ export class Crowd {
         }
         this.enter(a, next.path, next.dir, next.s);
       }
-      this.place(a, Math.min(1, dt * (this.kind === 'car' ? 5 : 2.5)));
-      if (this.kind === 'car' && around?.collides(a, before)) Object.assign(a, before, { speed: 0 });
-      if (this.kind === 'foot' && around) {
+      this.place(a, Math.min(1, dt * 2.5));
+      if (around) {
         // People step aside for one another.
         for (const other of around.around(a.x, a.z)) {
           if (other === a) continue;
@@ -262,11 +312,12 @@ export function signalState(clock: number, eastWest: boolean): 0 | 1 | 2 {
 
 /** Traffic lights by square, `list` as in Transport. */
 export class Signals {
-  private grid = new Map<string, [number, number][]>();
+  /** x, z and how far before the light itself the line to stop at is. */
+  private grid = new Map<string, [number, number, number][]>();
   constructor(list: number[]) {
     for (let i = 0; i < list.length; i += 5) {
       const k = `${Math.floor(list[i] / 30)}_${Math.floor(list[i + 1] / 30)}`;
-      this.grid.set(k, [...(this.grid.get(k) ?? []), [list[i], list[i + 1]]]);
+      this.grid.set(k, [...(this.grid.get(k) ?? []), [list[i], list[i + 1], list[i + 4] ? list[i + 3] / 20 + 2 : 0]]);
     }
   }
   /** Metres to a red or yellow light ahead, for a car that can still stop. */
@@ -278,8 +329,8 @@ export class Signals {
     const [cx, cz] = [Math.floor(a.x / 30), Math.floor(a.z / 30)];
     for (let i = -1; i <= 1; i++) {
       for (let j = -1; j <= 1; j++) {
-        for (const [x, z] of this.grid.get(`${cx + i}_${cz + j}`) ?? []) {
-          const ahead = (x - a.x) * fx + (z - a.z) * fz;
+        for (const [x, z, line] of this.grid.get(`${cx + i}_${cz + j}`) ?? []) {
+          const ahead = (x - a.x) * fx + (z - a.z) * fz - line;
           if (ahead > 5 && ahead < best && Math.abs((z - a.z) * fx - (x - a.x) * fz) < 9) best = ahead;
         }
       }

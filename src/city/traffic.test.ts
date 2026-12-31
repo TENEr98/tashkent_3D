@@ -122,7 +122,7 @@ test('crossing directions never have green together, and cars wait at red', () =
   const lights = new Signals([100, 0, 0, 140, 1]);
   const car = { x: 80, z: 3, heading: 0, speed: 10 };
   assert.equal(lights.ahead(car, 10), Infinity); // green
-  assert.equal(lights.ahead(car, 40), 20);
+  assert.equal(lights.ahead(car, 40), 11, 'they stop before the crossing, not in the middle of it');
   assert.equal(lights.ahead({ ...car, heading: Math.PI }, 40), Infinity); // already behind it
 });
 
@@ -136,4 +136,26 @@ test('a car keeps a longer gap to a lorry than to another car', () => {
   };
   assert.equal(gap(), 9);
   assert.equal(gap(1.3), 7.7);
+});
+
+test('a car drives round a corner in an arc: it moves the way it points and never jumps', () => {
+  const net = new Network();
+  net.add(road([0, 0, 100, 0], true, 7));
+  net.add(road([100, 0, 100, 100], true, 7));
+  const cars = new Crowd(net, 'car', 1, seeded());
+  cars.update(0.03, 60, 0, 60);
+  let last = { ...cars.agents[0] };
+  let arrived = false;
+  for (let i = 0; i < 1500 && cars.agents[0].path; i++) {
+    cars.update(0.03, 60, 0, 300);
+    const a = cars.agents[0];
+    const moved = Math.hypot(a.x - last.x, a.z - last.z);
+    if (a.path && moved > 0.01 && moved < 5) {
+      const sideways = Math.abs((a.z - last.z) * Math.cos(a.heading) - (a.x - last.x) * Math.sin(a.heading));
+      assert.ok(sideways < 0.02, `slid ${sideways} m`);
+    }
+    arrived ||= a.z > 60 && Math.abs(a.x - 100) < 3.6;
+    last = { ...a };
+  }
+  assert.ok(arrived);
 });

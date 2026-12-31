@@ -766,6 +766,7 @@ for (const road of carriageways) {
 
 // ---------- railway crossings, signs ----------
 let trackCount = 0;
+const tracksOn = [...railAt.keys()].filter(k => roadAt.has(k)).map(k => k.split(',').map(v => Number(v) / 10) as Pt);
 for (const [k, rail] of railAt) {
   const at = roadAt.get(k);
   if (!at || at.road.up || heightAt.has(k)) continue;
@@ -773,10 +774,18 @@ for (const [k, rail] of railAt) {
   if (!inCity(p)) continue;
   const sharp = Math.max(0.35, Math.abs(Math.sin(((rail - at.angle) * Math.PI) / 180)));
   const { cell: target, local } = cell('detail', p);
-  (target.tracks ??= []).push(...local([p]), rail, round(at.width / sharp), at.angle);
+  const [cos, sin] = [Math.cos((at.angle * Math.PI) / 180), Math.sin((at.angle * Math.PI) / 180)];
+  // Several tracks share one pair of barriers: only the first one that a driver meets has it.
+  const first = (way: number) => !tracksOn.some(q => {
+    const [x, z] = [q[0] - p[0], q[1] - p[1]];
+    const ahead = -(x * cos + z * sin) * way;
+    return ahead > 0.5 && ahead < 35 && Math.abs(z * cos - x * sin) < at.width / 2;
+  });
+  const ways = (at.road.oneway ? [1] : [1, -1]).filter(first);
+  (target.tracks ??= []).push(...local([p]), rail, round(at.width / sharp), at.angle, (ways.includes(1) ? 1 : 0) + (ways.includes(-1) ? 2 : 0));
   trackCount++;
-  for (const way of at.road.oneway ? [1] : [1, -1]) {
-    const [dx, dz] = [Math.cos((at.angle * Math.PI) / 180) * way, Math.sin((at.angle * Math.PI) / 180) * way];
+  for (const way of ways) {
+    const [dx, dz] = [cos * way, sin * way];
     sign('railway', [p[0] - dx * 9, p[1] - dz * 9], dx, dz, at.width / 2);
   }
 }

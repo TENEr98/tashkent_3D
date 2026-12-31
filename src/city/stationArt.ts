@@ -411,4 +411,105 @@ export const signArt = (latin: string, colour: string) =>
     c.fillText('Chiqish · Выход · Exit', 72, 45, 220);
   }, 220);
 
-export { disc, poly, star };
+/** What stands out from the walls. Where the real ones show people, these show only ornament. */
+export const PANELS: Record<NonNullable<Design['wall']['panels']>, { w: number; h: number; round?: true; frame: string; draw(c: C, n: number): void }> = {
+  cosmos: { w: 1.9, h: 1.9, round: true, frame: '#2a2524', draw(c, n) {
+    const next = dice(n * 91 + 7);
+    const deep = c.createLinearGradient(0, 0, 0, 1.9);
+    deep.addColorStop(0, '#20242e');
+    deep.addColorStop(1, '#6a4c44');
+    c.fillStyle = deep;
+    c.fillRect(0, 0, 1.9, 1.9);
+    c.lineWidth = 0.015;
+    for (let i = 0; i < 9; i++) {
+      c.beginPath();
+      c.ellipse(0.95, 0.95, 0.25 + i * 0.075, 0.1 + next() * 0.6, next() * 3, 0, 4 + next() * 2);
+      c.strokeStyle = `rgba(214,206,190,${0.25 + next() * 0.4})`;
+      c.stroke();
+    }
+    for (let i = 0; i < 70; i++) disc(c, next() * 1.9, next() * 1.2, 0.004 + next() * 0.013, '#e6e2d4');
+    disc(c, 0.95 + next() * 0.3 - 0.15, 0.95, 0.24, '#8d8478', '#d6cebe');
+  } },
+  friendship: { w: 1.5, h: 1.5, round: true, frame: '#b98f3a', draw(c, n) {
+    c.fillStyle = '#4c5638';
+    c.fillRect(0, 0, 1.5, 1.5);
+    c.translate(0.75, 0.75);
+    c.lineWidth = 0.02;
+    for (let i = 0; i < 6; i++) {
+      c.save();
+      c.rotate((i * Math.PI) / 3 + n);
+      poly(c, star(0.42, 0, 0.17, 5 + (n % 4), 0.55), '#b08d4c', '#2a2c1c');
+      disc(c, 0.42, 0, 0.06, '#5d6d49');
+      poly(c, [[0.14, -0.05], [0.3, 0], [0.14, 0.05]], '#d0b070');
+      c.restore();
+    }
+    poly(c, star(0, 0, 0.17, 8, 0.6), '#c9a24e', '#2a2c1c');
+  } },
+  poems: { w: 1.9, h: 3.2, frame: '#4fa596', draw(c, n) {
+    blocks(c, 1.9, 3.2, ['#9a8f86', '#8a8078', '#a79c92']);
+    c.lineWidth = 0.11;
+    disc(c, 0.95, 1.05, 0.7, '#cfdcd4', '#4fa596');
+    c.lineWidth = 0.02;
+    disc(c, 0.95, 1.05, 0.7, undefined, '#c9a95a');
+    for (let i = 0; i < 12; i++) {
+      c.save();
+      c.translate(0.95, 1.05);
+      c.rotate((i * Math.PI) / 6 + n);
+      poly(c, [[0.1, 0], [0.32, -0.09], [0.58, 0], [0.32, 0.09]], i % 2 ? '#7fb3b0' : '#b79a6a', '#3a5a60');
+      c.restore();
+    }
+    poly(c, [[0.3, 2.45], [0.45, 2.28], [0.95, 2.2], [1.45, 2.28], [1.6, 2.45], [1.45, 2.62], [0.95, 2.7], [0.45, 2.62]], '#4fa596', '#dfeae2');
+    c.fillStyle = '#26449a';
+    for (let x = 0; x < 1.9; x += 0.19) poly(c, star(x + 0.095, 0.09, 0.08, 4, 0.5), '#26449a', '#bfe0d6');
+  } },
+  blue: { w: 2.4, h: 2.8, frame: '#27457a', draw(c, n) {
+    c.fillStyle = '#5f86ad';
+    c.fillRect(0, 0, 2.4, 2.8);
+    const next = dice(n * 13 + 3);
+    c.lineWidth = 0.02;
+    for (let i = 0; i < 40; i++) {
+      const [x, y, s] = [Math.floor(next() * 8) * 0.3, Math.floor(next() * 9) * 0.31, 0.14 + next() * 0.2];
+      poly(c, [[x, y], [x + s, y - 0.06], [x + s, y + s], [x, y + s + 0.06]], ['#c3d5df', '#27457a', '#8fb0c8', '#dfe7ea'][i % 4], '#1c2f56');
+    }
+    c.lineWidth = 0.12;
+    c.strokeStyle = '#dfe7ea';
+    c.beginPath();
+    c.moveTo(0.7, 2.8);
+    c.lineTo(0.7, 1.1);
+    c.arc(1.2, 1.1, 0.5, Math.PI, 0);
+    c.lineTo(1.7, 2.8);
+    c.fillStyle = '#3d659a';
+    c.fill();
+    c.stroke();
+    poly(c, star(1.2, 1.35, 0.3, 8, 0.5), '#f3efe2', '#27457a');
+    for (let i = 0; i < 5; i++) poly(c, star(0.85 + (i % 2) * 0.7, 1.9 + i * 0.16, 0.09, 5, 0.5), '#dfe7ea');
+  } },
+  gold: { w: 1.9, h: 2.3, frame: '#2b3a6a', draw(c, n) {
+    c.fillStyle = '#e8e4da';
+    c.fillRect(0, 0, 1.9, 2.3);
+    c.fillStyle = '#a87a3c';
+    c.fillRect(0.1, 0.1, 1.7, 2.1);
+    const next = dice(n * 17 + 5);
+    c.lineWidth = 0.03;
+    for (let i = 0; i < 7; i++) {
+      const [x, r] = [0.35 + i * 0.2, 0.3 + next() * 0.9];
+      poly(c, [[x - 0.09, 2.1], [x - 0.09, 2 - r], [x, 1.85 - r], [x + 0.09, 2 - r], [x + 0.09, 2.1]], i % 2 ? '#c2975a' : '#8f642e', '#6a4720');
+    }
+  } },
+  majolica: { w: 1.5, h: 2.3, frame: '#8f2f22', draw(c) {
+    c.fillStyle = '#c94a2c';
+    c.fillRect(0, 0, 1.5, 2.3);
+    c.lineWidth = 0.02;
+    for (const [y, css] of [[0, '#e0b62e'], [1.95, '#e0b62e']] as const) {
+      c.fillStyle = css;
+      c.fillRect(0, y, 1.5, 0.35);
+      for (let x = 0.09; x < 1.5; x += 0.17) for (const v of [0.09, 0.26]) poly(c, star(x, y + v, 0.06, 4, 0.6), '#5a3a1a');
+    }
+    c.fillStyle = '#2f6a4c';
+    for (const x of [0, 1.35]) c.fillRect(x, 0, 0.15, 2.3);
+    c.fillStyle = '#6a3a22';
+    c.fillRect(0.7, 1.1, 0.1, 0.85);
+    for (const [x, y] of [[0.5, 0.75], [0.98, 0.78], [0.74, 0.62], [0.6, 1], [0.92, 1.02]]) { disc(c, x, y, 0.22, '#3d6b3a', '#24452a'); disc(c, x + 0.05, y, 0.06, '#e0b62e'); }
+  } },
+};
+export const panelArt = (kind: keyof typeof PANELS, n: number) => paint(PANELS[kind].w, PANELS[kind].h, c => PANELS[kind].draw(c, n), 150);

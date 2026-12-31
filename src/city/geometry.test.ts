@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { BufferGeometry } from 'three';
-import { areaGeometry, arrowGeometry, bridgeGeometry, buildingGeometry, detailGeometry, frontOf, KERB, markingGeometry, pavementGeometry, ribbonGeometry } from './geometry.ts';
+import { areaGeometry, arrowGeometry, bridgeGeometry, buildingGeometry, detailGeometry, frontOf, KERB, markingGeometry, pavementGeometry, pieces, pitGeometry, ribbonGeometry, stopGeometry } from './geometry.ts';
 import { type Building, Kind } from './types.ts';
 
 /** Volume enclosed by outward-facing triangles; the open bottom lies at y = 0 and adds nothing. */
@@ -64,7 +64,8 @@ test('balconies and cornices are closed boxes outside the walls, and stay off br
 
 test('pavements are raised, face up, and show their kerb to the road on the left', () => {
   const { top, sides } = pavementGeometry([[0, 0, 500, 0]]); // heading east, so the road is to the north
-  assert.ok(Math.abs(top.getAttribute('position').getY(0) - KERB) < 1e-6);
+  const ys = Array.from({ length: top.getAttribute('position').count }, (_, i) => top.getAttribute('position').getY(i));
+  assert.ok(Math.abs(Math.max(...ys) - KERB) < 1e-6 && ys[0] < 0.05 && ys.at(-1)! < 0.05, 'the kerb is dropped at both ends');
   assert.ok(sides[0].getAttribute('normal').getZ(0) < -0.9 && sides[1].getAttribute('normal').getZ(0) > 0.9);
 });
 
@@ -80,18 +81,34 @@ test('roads that overlap show the same piece of asphalt', () => {
   for (let i = 0; i < p.count; i++) assert.ok(uv.getX(i) === p.getX(i) && uv.getY(i) === p.getZ(i));
 });
 
-test('a bridge leaves out the parapet where a ramp joins', () => {
-  const road = { p: [0, 0, 200, 0], y: [62, 62], w: 80 };
-  const count = (open: number[]) => bridgeGeometry([{ ...road, open }]).getAttribute('position').count;
-  assert.ok(count([2]) < count([0]) && count([3]) < count([2]));
-  assert.ok(count([4]) < count([0]), 'and the column');
+test('a bridge leaves out the parapet where a ramp joins, and the column over a road', () => {
+  const count = (more: object) => bridgeGeometry([{ p: [0, 0, 200, 0], y: [62, 62], w: 80, ...more }]).getAttribute('position').count;
+  assert.ok(count({ rim: [1, 0, 200] }) < count({}) && count({ rim: [0, 0, 200, 1, 0, 200] }) < count({ rim: [1, 0, 200] }));
+  assert.ok(count({ open: [1] }) < count({}));
 });
 
-test('a three-lane one-way road gets an arrow per lane before its end', () => {
-  const { arrows, stops } = arrowGeometry([{ p: [0, 0, 1000, 0], w: 100, o: 1 }]);
-  assert.equal(arrows.getAttribute('position').count, 3 * 6);
-  assert.equal(stops.getAttribute('position').count, 4);
-  for (let i = 0; i < 18; i++) assert.ok(arrows.getAttribute('position').getX(i) > 80 && arrows.getAttribute('position').getX(i) < 100);
+test('an underpass has walls down to the road, and the ground opens over its ramp but not over its ceiling', () => {
+  const road = { p: [0, 0, 1000, 0, 2000, 0], y: [0, -58, -58], w: 80, c: 1 as const, cover: [1000, 2000] as [number, number] };
+  const p = bridgeGeometry([road]).getAttribute('position');
+  const heights = Array.from({ length: p.count }, (_, i) => p.getY(i));
+  assert.ok(Math.min(...heights) < -5.5 && Math.max(...heights) <= 1);
+  const pit = pitGeometry([road]).getAttribute('position');
+  for (let i = 0; i < pit.count; i++) assert.ok(pit.getX(i) <= 100.1 && pit.getY(i) === 0);
+});
+
+test('cuts leave the rest of a line, with its heights', () => {
+  const rest = pieces([0, 0, 100, 0], [0, 100], [2, 4]);
+  assert.deepEqual(rest.map(r => r.p.map(Math.round)), [[0, 0, 20, 0], [40, 0, 100, 0]]);
+  assert.deepEqual(rest[1].y!.map(Math.round), [40, 100]);
+});
+
+test('arrows lie along the lane; one gives way at dashes and stops at a whole line', () => {
+  const g = arrowGeometry([500, 0, 0, 1]);
+  const p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) assert.ok(Math.abs(p.getZ(i)) <= 1.01 && Math.abs(p.getX(i) - 50) < 2.8);
+  const lines = (size: number) => stopGeometry([0, 0, 0, size]).getAttribute('position').count / 4;
+  assert.equal(lines(60), 1);
+  assert.ok(lines(-60) > 4);
 });
 
 test('the front of a building looks outwards', () => {

@@ -678,8 +678,8 @@ export function bridgeGeometry(roads: { p: Points; y?: number[]; w: number; open
         band(line, h, [o - s * 0.15, above(1.05)], [o - s * 0.15, above(1.15)], RAIL, raised);
         band(line, h, [o, above(0)], [o, at(0)], WALL, sunk);
       }
-      if (!cover) continue;
-      for (const piece of pieces(p, y, [...cutsOf(rim, s < 0 ? 0 : 1), cover[0] / 10, cover[1] / 10])) {
+      if (!y.some(h => h < -2)) continue;
+      for (const piece of pieces(p, y, [...cutsOf(rim, s < 0 ? 0 : 1), ...(cover ?? []).map(v => v / 10)])) {
         const { line, h } = tidy(piece.p, piece.y!);
         if (h.length < 2) continue;
         band(line, h, [o, at(0)], [o, at(0.8)], CONCRETE, sunk);
@@ -965,11 +965,12 @@ export function spanGeometry(lines: Points[]) {
 /** Where a railway crosses a street: slabs level with the rails, and barriers standing open on the right of both approaches. */
 export function trackGeometry(tracks: number[]) {
   const mesh = new Mesher();
-  for (let i = 0; i < tracks.length; i += 5) {
-    const [x, z, rail, width, road] = tracks.slice(i, i + 5);
+  for (let i = 0; i < tracks.length; i += 6) {
+    const [x, z, rail, width, road, barriers] = tracks.slice(i, i + 6);
     const along = new Vector2(Math.cos((rail * Math.PI) / 180), Math.sin((rail * Math.PI) / 180));
     for (const [out, w] of [[0, 1.36], [-1.4, 1], [1.4, 1]]) post(mesh, x / 10 - along.y * out, z / 10 + along.x * out, 0, width / 10 + 1, 0.2, w, SLAB, along);
     for (const turn of [0, 180]) {
+      if (!(barriers & (turn ? 2 : 1))) continue;
       const a = ((road + turn) * Math.PI) / 180;
       const d = new Vector2(Math.cos(a), Math.sin(a));
       const cross = Math.max(0.35, Math.abs(d.x * along.y - d.y * along.x));

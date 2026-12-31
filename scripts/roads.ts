@@ -63,8 +63,9 @@ export class Roads {
   }
 }
 
+type Step = { p: Pt; dx: number; dz: number; h: number; s: number };
 /** Every STEP metres of a road: the point, the direction, the height, and the distance from its start. */
-export function* walk(road: Carriageway, step = STEP) {
+export function* walk(road: Carriageway, step = STEP): Generator<Step> {
   let s = 0;
   for (let i = 1; i < road.line.length; i++) {
     const [a, b] = [road.line[i - 1], road.line[i]];
@@ -149,12 +150,13 @@ export function clip(road: Carriageway, roads: Roads): Clipped {
       for (const [k, way] of [[i, -1], [j, 1]] as const) if (beside[k]) gores.push(...gore(road, roads, steps, k, way, n ? 1 : -1));
     });
   });
+  if (road.oneway && road.main && !road.ring) gores.push(...median(road, roads, steps));
   return { cut, crossings, gores, length };
 }
 
 /** The wedge between two roads from the point where they part, up to `WIDE` metres across. */
 const WIDE = 3.2;
-function gore(road: Carriageway, roads: Roads, steps: ReturnType<typeof walk> extends Generator<infer T> ? T[] : never, from: number, way: 1 | -1, side: 1 | -1): Gore[] {
+function gore(road: Carriageway, roads: Roads, steps: Step[], from: number, way: 1 | -1, side: 1 | -1): Gore[] {
   const [p, y]: [Pt[], number[]] = [[], []];
   let last = 0;
   for (let i = from + way; steps[i] && Math.abs(steps[i].s - steps[from].s) < 45; i += way) {
@@ -162,12 +164,12 @@ function gore(road: Carriageway, roads: Roads, steps: ReturnType<typeof walk> ex
     const mine: Pt = [middle[0] - dz * road.half * side, middle[1] + dx * road.half * side];
     let best: { gap: number; edge: Pt; h: number; rank: number } | undefined;
     for (const o of roads.near(mine, road)) {
-      if (!o.road.main || Math.abs(o.dx * dx + o.dz * dz) < 0.7 || Math.abs(o.h - h) > 0.8) continue;
+      if (!o.road.main || Math.abs(o.dx * dx + o.dz * dz) < 0.7 || (road.oneway && o.road.oneway && o.dx * dx + o.dz * dz < 0) || Math.abs(o.h - h) > 0.8) continue;
       const gap = Math.abs(o.side) - o.road.half;
       const turn = Math.sign(o.side) * o.road.half;
       // Its near edge must lie on the outer side of this road.
       const edge: Pt = [o.foot[0] - o.dz * turn, o.foot[1] + o.dx * turn];
-      if (((edge[1] - mine[1]) * dx - (edge[0] - mine[0]) * dz) * side < -0.3) continue;
+      if (((edge[1] - mine[1]) * dx - (edge[0] - mine[0]) * dz) * side < -1.5) continue;
       if (!best || gap < best.gap) best = { gap, edge, h: o.h, rank: o.road.rank };
     }
     if (!best || best.gap > WIDE || best.rank < road.rank || best.gap < last - 0.4) break;
@@ -176,6 +178,44 @@ function gore(road: Carriageway, roads: Roads, steps: ReturnType<typeof walk> ex
     y.push(h, best.h);
   }
   return last > 0.8 && p.length > 5 ? [{ p, y, width: last }] : [];
+}
+
+/** The strip between the two directions of an avenue where it is too narrow for a fence: hatched as well. */
+function median(road: Carriageway, roads: Roads, steps: Step[]): Gore[] {
+  const found: Gore[] = [];
+  let run: Gore = { p: [], y: [], width: 0 };
+  const finish = () => {
+    if (run.p.length > 9) found.push(run);
+    run = { p: [], y: [], width: 0 };
+  };
+  for (const { p, dx, dz, h } of steps) {
+    const mine: Pt = [p[0] + dz * road.half, p[1] - dx * road.half];
+    let best: { gap: number; edge: Pt; h: number } | undefined;
+    let blocked = false;
+    for (const o of roads.near(mine, road)) {
+      const cos = o.dx * dx + o.dz * dz;
+      if (Math.abs(o.h - h) > 0.8 || !o.road.main) continue;
+      const gap = Math.abs(o.side) - o.road.half;
+      if (cos > -0.95 || !o.road.oneway) {
+        blocked ||= gap < 1;
+        continue;
+      }
+      // Both directions see the same strip: the one that starts further west draws it.
+      if (gap < 0.2 || gap > 2.2 || road.line[0][0] > o.road.line[0][0] || (best && gap > best.gap)) continue;
+      const turn = Math.sign(o.side) * o.road.half;
+      const edge: Pt = [o.foot[0] - o.dz * turn, o.foot[1] + o.dx * turn];
+      if ((edge[1] - mine[1]) * dx - (edge[0] - mine[0]) * dz < 0) best = { gap, edge, h: o.h };
+    }
+    if (!best || blocked) {
+      finish();
+      continue;
+    }
+    run.p.push(mine, best.edge);
+    run.y.push(h, best.h);
+    run.width = Math.max(run.width, best.gap);
+  }
+  finish();
+  return found;
 }
 
 export interface Approach {

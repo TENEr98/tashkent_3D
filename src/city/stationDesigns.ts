@@ -37,7 +37,7 @@ export interface Design {
     letters: string;
     motif?: 'cosmos' | 'cotton' | 'relief' | 'waves' | 'mosaic' | 'pilasters' | 'band' | 'dado' | 'frieze';
     /** Things that stand out from the wall between the names. */
-    panels?: 'cosmos' | 'friendship' | 'poems' | 'blue' | 'gold' | 'majolica' | 'fruit';
+    panels?: 'cosmos' | 'friendship' | 'poems' | 'blue' | 'gold' | 'majolica';
   };
   floor: { pattern: 'plain' | 'diamonds' | 'stars' | 'zigzag' | 'frames' | 'stripes' | 'cross'; colours: [stone: string, dark: string, accent: string] };
   lamps?: Lamp;

@@ -5,6 +5,7 @@ import type { Building, SiteCard } from './city/types.ts';
 import type { Stop } from './content/tours.ts';
 import { Access } from './ui/Access.tsx';
 import { BuildingCard } from './ui/BuildingCard.tsx';
+import { Icon } from './ui/Icon.tsx';
 import { Interior } from './ui/Interior.tsx';
 import { Guide } from './ui/Guide.tsx';
 import { History } from './ui/History.tsx';
@@ -25,6 +26,7 @@ const PLACES: [name: string, x: number, z: number, distance: number][] = [
   ['Хазрати Имам', -3313, -2880, 500],
   ['Аэропорт', 100, 5900, 2600],
 ];
+const TOOLS = [['tour', 'Экскурсии'], ['lesson', 'Уроки'], ['history', 'Как рос город'], ['house', 'Новый дом и солнце'], ['access', 'Маршрут без ступенек']] as const;
 const PAINTS: [name: string, css: string][] = [['Белая', '#f7f7f5'], ['Красная', '#d0241c'], ['Синяя', '#1d5fd0'], ['Жёлтая', '#f5b800'], ['Чёрная', '#1b1c1e']];
 const PAD: [Command, string, string][] = [['up', '▲', 'Вперёд'], ['left', '◀', 'Влево'], ['down', '▼', 'Назад'], ['right', '▶', 'Вправо']];
 
@@ -139,39 +141,32 @@ export function App() {
         <h1>Живой Ташкент</h1>
         {mode === 'fly' && (
           <>
-            <Search onSelect={(name, x, z) => { scene.current?.flyTo(x, z, 450); lookAround({ name, x, z }); }} />
-            <nav className="places" aria-label="Известные места">
-              {PLACES.map(([name, x, z, distance]) => (
-                <button key={name} onClick={() => scene.current?.flyTo(x, z, distance)}>{name}</button>
-              ))}
-            </nav>
+            <Search places={PLACES} onSelect={(name, x, z, distance) => { scene.current?.flyTo(x, z, distance ?? 450); if (!distance) lookAround({ name, x, z }); }} />
           </>
         )}
       </header>
 
       {mode === 'fly' ? (
         <div className="modes">
-          <button onClick={() => enter('walk')}>Пройтись пешком</button>
-          <button aria-expanded={garage} onClick={() => setGarage(!garage)}>Сесть за руль</button>
+          <div className="tools">
+            <button aria-label="Пройтись пешком" onClick={() => enter('walk')}><Icon name="walk" /></button>
+            <button aria-label="Сесть за руль" aria-expanded={garage} onClick={() => { setMore(false); setGarage(!garage); }}><Icon name="car" /></button>
+            <button aria-label="Метро" aria-pressed={metro} onClick={() => toggleMetro(!metro)}><Icon name="metro" /></button>
+            <button aria-label="Стройки" aria-pressed={tool === 'sites'} onClick={() => toggle('sites')}><Icon name="site" /></button>
+            <button aria-label="Ещё" aria-expanded={more} onClick={() => { setGarage(false); setMore(!more); }}><Icon name="menu" /></button>
+          </div>
           {garage && (
             <div className="garage" role="group" aria-label="Цвет машины">
               {PAINTS.map(([name, css]) => <button key={css} aria-label={name} title={name} style={{ background: css }} onClick={() => drive(css)} />)}
             </div>
           )}
-          <button aria-pressed={metro} onClick={() => toggleMetro(!metro)}>Метро</button>
-          <button aria-pressed={tool === 'sites'} onClick={() => toggle('sites')}>Стройки</button>
-          <button aria-expanded={more} onClick={() => setMore(!more)}>Ещё</button>
           {more && (
             <div className="more">
-              <button aria-pressed={tool === 'tour'} onClick={() => toggle('tour')}>Экскурсии</button>
-              <button aria-pressed={tool === 'lesson'} onClick={() => toggle('lesson')}>Уроки</button>
-              <button aria-pressed={tool === 'history'} onClick={() => toggle('history')}>Как рос город</button>
-              <button aria-pressed={tool === 'house'} onClick={() => toggle('house')}>Новый дом и солнце</button>
-              <button aria-pressed={tool === 'access'} onClick={() => toggle('access')}>Маршрут без ступенек</button>
-              <button onClick={startTaxi}>Игра «Такси»</button>
+              {TOOLS.map(([name, label]) => <button key={name} aria-pressed={tool === name} onClick={() => { setMore(false); toggle(name); }}>{label}</button>)}
+              <button onClick={() => { setMore(false); startTaxi(); }}>Игра «Такси»</button>
+              <button onClick={share}>{copied ? 'Ссылка скопирована' : 'Поделиться видом'}</button>
             </div>
           )}
-          <button onClick={share}>{copied ? 'Ссылка скопирована' : 'Поделиться видом'}</button>
           <div className="zoom" role="group" aria-label="Камера">
             <button aria-label="Приблизить" title="Приблизить" onClick={() => scene.current?.zoom(0.6)}>+</button>
             <button aria-label="Отдалить" title="Отдалить" onClick={() => scene.current?.zoom(1.6)}>−</button>
@@ -180,7 +175,7 @@ export function App() {
         </div>
       ) : (
         <>
-          <div className="modes">
+          <div className="modes out">
             <button onClick={() => scene.current?.leave()}>Вернуться наверх</button>
             {mode === 'drive' && <output className="speed">{speed} км/ч</output>}
           </div>

@@ -41,6 +41,14 @@ export function along({ p, at, length, y }: Path, s: number) {
   return { x: ax + (bx - ax) * t, z: az + (bz - az) * t, dx: (bx - ax) / span, dz: (bz - az) / span, y: y ? y[low] + (y[high] - y[low]) * t : 0, climb: y ? (y[high] - y[low]) / span : 0 };
 }
 
+/** Unit direction of travel on the piece of path that ends at point i, or starts there. */
+function heading({ p, at }: Path, i: number, dir: 1 | -1, starts = false) {
+  const j = Math.max(0, Math.min(at.length - 1, starts ? i + dir : i - dir));
+  const [dx, dz] = starts ? [p[j * 2] - p[i * 2], p[j * 2 + 1] - p[i * 2 + 1]] : [p[i * 2] - p[j * 2], p[i * 2 + 1] - p[j * 2 + 1]];
+  const length = Math.hypot(dx, dz) || 1;
+  return [dx / length, dz / length];
+}
+
 const key = (x: number, z: number) => `${Math.round(x * 10)},${Math.round(z * 10)}`;
 
 /** Paths joined wherever they share a point, as roads do in OpenStreetMap. */
@@ -78,7 +86,16 @@ export class Network {
       if (n.i < n.path.at.length - 1) options.push({ path: n.path, dir: 1, s: n.path.at[n.i] });
       if (n.i > 0 && !n.path.oneway) options.push({ path: n.path, dir: -1, s: n.path.at[n.i] });
     }
-    if (options.length) return options[Math.floor(random() * options.length)];
+    if (options.length) {
+      // Nobody turns back on the spot where there is another way on.
+      const from = heading(path, end, dir);
+      const onward = options.filter(o => {
+        const to = heading(o.path, o.path.at.indexOf(o.s), o.dir, true);
+        return from[0] * to[0] + from[1] * to[1] > -0.75;
+      });
+      const list = onward.length ? onward : options;
+      return list[Math.floor(random() * list.length)];
+    }
     return path.oneway ? null : { path, dir: -dir as 1 | -1, s: path.at[end] };
   }
 }

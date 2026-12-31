@@ -58,7 +58,7 @@ const around = (n: number, r: number, each: (x: number, z: number, i: number) =>
 };
 const bowl = (r: number, x: number, y: number, z: number, up = false) => new THREE.SphereGeometry(r, 12, 6, 0, Math.PI * 2, up ? 0 : Math.PI / 2, Math.PI / 2).translate(x, y, z);
 
-/** Every lamp hangs from `top` in the middle of the hall; those marked `beside` go to the columns or walls at `side`. */
+/** A lamp hangs from `top` in the middle of the hall, or sits by the columns at `side`. */
 export const LAMPS: Record<Lamp, { step: number; build(kit: Kit, x: number, top: number, side: number): void }> = {
   // Chilonzor: a wide bronze hoop with candles on both edges.
   ring: { step: 12.5, build(kit, x, top) {
@@ -74,11 +74,7 @@ export const LAMPS: Record<Lamp, { step: number; build(kit: Kit, x: number, top:
   // Buyuk Ipak Yo'li: a round window of milk glass with a silver shield inside.
   skylight: { step: 9, build(kit, x, top) {
     const y = top - 0.35;
-    around(28, 1, (dx, dz, i) => {
-      const a = (i * Math.PI * 2) / 28;
-      kit.add('glow', new THREE.RingGeometry(1.35, 2.15, 1, 1, a + 0.02, 0.185).rotateX(Math.PI / 2).translate(x, y, 0), '#fff6df');
-      void dx; void dz;
-    });
+    for (let i = 0; i < 28; i++) kit.add('glow', new THREE.RingGeometry(1.35, 2.15, 1, 1, (i * Math.PI) / 14 + 0.02, 0.185).rotateX(Math.PI / 2).translate(x, y, 0), '#fff6df');
     kit.add('metal', new THREE.TorusGeometry(2.2, 0.09, 6, 40).rotateX(Math.PI / 2).translate(x, y, 0), '#6b5a42');
     kit.add('metal', new THREE.TorusGeometry(1.32, 0.06, 6, 36).rotateX(Math.PI / 2).translate(x, y, 0), '#8c8c88');
     kit.add('metal', new THREE.SphereGeometry(2, 28, 6, 0, Math.PI * 2, 0, 0.72).scale(1, 0.55, 1).translate(x, y - 0.8, 0), '#b9bab4');

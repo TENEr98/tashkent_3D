@@ -288,13 +288,11 @@ export const arrows = () =>
     });
   });
 
-/** Hatching between two roads that part: chevrons with a line along each side. */
+/** Hatching between two roads that part. */
 export const chevrons = () =>
   canvas(c => {
     c.clearRect(0, 0, 256, 256);
     c.fillStyle = '#f1efe8';
-    c.fillRect(0, 0, 14, 256);
-    c.fillRect(242, 0, 14, 256);
     c.beginPath();
     for (const [x, y] of [[0, 90], [128, 190], [256, 90], [256, 0], [128, 100], [0, 0]]) c.lineTo(x, y);
     c.fill();

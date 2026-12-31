@@ -96,7 +96,7 @@ export interface Cell {
   kerbs?: Points[];
   /** Parapets of level bridges over water. */
   spans?: Points[];
-  /** Railway crossings: x, z, direction of the track in degrees, width of the road measured along the track, decimetres; direction of the road. */
+  /** Railway crossings: x, z, direction of the track in degrees, width of the road measured along the track, decimetres; direction of the road; barriers: 1 for those who drive that way, 2 for the others. */
   tracks?: number[];
   /** Fenced off for repair: x, z, direction of the road in degrees. */
   works?: number[];
