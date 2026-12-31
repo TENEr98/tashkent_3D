@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color, ShapeUtils, Vector2 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { doorway } from './doorways.ts';
 import { laneCount, laneLines } from './lanes.ts';
 import { type Area, type Building, type Cell, Kind, type Mark, type Points, type Road } from './types.ts';
 
@@ -265,6 +266,42 @@ function portico(mesh: Mesher, b: Building) {
   }
 }
 
+/** Draws boxes on the wall that starts at `start` and runs along d: `at` metres along it, `y` up, sticking out by `depth` from `back`. */
+function wallBox(mesh: Mesher, start: Vector2, d: Vector2) {
+  return (at: number, y: number, w: number, h: number, depth: number, tint: Color, shines = 0, back = 0) => {
+    const uv = [shines, 0, shines, 0, shines, 0];
+    const p = (along: number, up: number, out: number): V3 => [start.x + d.x * along + d.y * out, up, start.y + d.y * along - d.x * out];
+    const quad = (a: V3, e: V3, f: V3, g: V3) => {
+      mesh.triangle(a, e, f, tint, uv);
+      mesh.triangle(a, f, g, tint, uv);
+    };
+    const [l, r, u, o] = [at - w / 2, at + w / 2, y + h, back + depth];
+    quad(p(l, y, o), p(l, u, o), p(r, u, o), p(r, y, o));
+    // Paint, plates and leaflets have no sides anybody could see.
+    if (depth <= 0.045) return;
+    quad(p(l, u, o), p(l, u, back), p(r, u, back), p(r, u, o));
+    if (y > 0) quad(p(l, y, back), p(l, y, o), p(r, y, o), p(r, y, back));
+    quad(p(l, y, back), p(l, u, back), p(l, u, o), p(l, y, o));
+    quad(p(r, y, o), p(r, u, o), p(r, u, back), p(r, y, back));
+  };
+}
+
+/** Where the staircase doors are, numbered as people do it: from the left for somebody who faces them. */
+export function doorsOf(ring: Vector2[]) {
+  const doors: { from: Vector2; d: Vector2; at: number }[] = [];
+  for (let i = ring.length - 1; i >= 0; i--) {
+    const from = ring[i];
+    const to = ring[(i + 1) % ring.length];
+    const length = from.distanceTo(to);
+    if (length <= 14) continue;
+    const d = to.clone().sub(from).divideScalar(length);
+    const windows = Math.max(1, Math.round(length / WINDOW));
+    // Along a wall seen from outside, metres grow to the left.
+    for (let w = windows - 1; w >= 0; w--) if (w % 7 === 3) doors.push({ from, d, at: ((w + 0.5) * length) / windows });
+  }
+  return doors;
+}
+
 /** Things that stick out of the walls: balconies, cornices, entrances, gates; u of the uv is 1 on shop windows, 0.5 on their signs and 0.3 on the lamps over doors. Built only for the blocks around the viewer. */
 export function detailGeometry(buildings: Building[]) {
   const mesh = new Mesher();
@@ -285,21 +322,7 @@ export function detailGeometry(buildings: Building[]) {
       const length = from.distanceTo(to);
       if (length < 3) return;
       const d = to.clone().sub(from).divideScalar(length);
-      /** Box on the wall: `at` metres along it, `y` up, sticking out by `depth`. */
-      const box = (at: number, y: number, w: number, h: number, depth: number, tint: Color, shines = 0) => {
-        const uv = [shines, 0, shines, 0, shines, 0];
-        const p = (along: number, up: number, out: number): V3 => [from.x + d.x * along + d.y * out, up, from.y + d.y * along - d.x * out];
-        const quad = (a: V3, e: V3, f: V3, g: V3) => {
-          mesh.triangle(a, e, f, tint, uv);
-          mesh.triangle(a, f, g, tint, uv);
-        };
-        const [l, r, u] = [at - w / 2, at + w / 2, y + h];
-        quad(p(l, y, depth), p(l, u, depth), p(r, u, depth), p(r, y, depth));
-        quad(p(l, u, depth), p(l, u, 0), p(r, u, 0), p(r, u, depth));
-        quad(p(l, y, 0), p(l, y, depth), p(r, y, depth), p(r, y, 0));
-        quad(p(l, y, 0), p(l, u, 0), p(l, u, depth), p(l, y, depth));
-        quad(p(r, y, depth), p(r, u, depth), p(r, u, 0), p(r, y, 0));
-      };
+      const box = wallBox(mesh, from, d);
       const windows = Math.max(1, Math.round(length / WINDOW));
       const step = length / windows;
       if (b.k === Kind.house) {
@@ -325,7 +348,7 @@ export function detailGeometry(buildings: Building[]) {
             box(at, y + 0.04, step * 0.84, 0.95, 1.12, RAILS[(hash + w + f * 3) % RAILS.length]);
             if (glazed) {
               box(at, y + 0.99, step * 0.82, floor - 1.35, 1.08, PANE);
-              for (const x of [-0.41, -0.14, 0.14, 0.41]) box(at + x * step, y + 0.99, 0.07, floor - 1.35, 1.11, TRIM);
+              for (const x of [-0.41, -0.14, 0.14, 0.41]) box(at + x * step, y + 0.99, 0.07, floor - 1.35, 0.03, TRIM, 0, 1.08);
             }
           }
         }
@@ -333,18 +356,19 @@ export function detailGeometry(buildings: Building[]) {
         if (hash % 3 === 0 && length > 14 && w % 7 !== 3 && floors > 1) {
           const shop = SHOPS[(hash + Math.floor(w / 2)) % SHOPS.length];
           box(at, 0.75, step * 0.9, 1.75, 0.06, SHOPGLASS, 1);
-          for (const x of [-0.45, 0, 0.45]) box(at + x * step, 0.75, 0.07, 1.75, 0.09, TRIM);
+          for (const x of [-0.45, 0, 0.45]) box(at + x * step, 0.75, 0.07, 1.75, 0.03, TRIM, 0, 0.06);
           box(at, 2.55, step * 0.98, 0.5, 0.2, shop, 0.5);
           if (w % 2) box(at, 2.46, step * 0.94, 0.07, 1.15, shop);
         }
-        if (length > 14 && w % 7 === 3) {
-          box(at, 0, 1.7, 2.3, 0.14, DARK);
-          box(at, 2.5, 2.8, 0.16, 1.6, TRIM);
-          box(at, 2.42, 0.5, 0.08, 0.9, TRIM, 0.3);
-          box(at, 0, 2.6, 0.16, 1.5, PLINTH);
-        }
       }
     });
+    if (b.k !== Kind.house) {
+      const house = { hash, floors, year: b.y };
+      doorsOf(ring).forEach(({ from, d, at }, n) => {
+        const box = wallBox(mesh, from, d);
+        for (const s of doorway(house, n + 1)) box(at + s.at, s.y, s.w, s.h, s.depth, colour(s.css), s.shines, s.from);
+      });
+    }
   }
   return dated(mesh, buildings, starts);
 }
@@ -357,17 +381,18 @@ export function frontLights(buildings: Building[]) {
     const ring = wind(b.p, false);
     const hash = hashOf(b);
     const shops = hash % 3 === 0 && Math.round(b.h / 10 / FLOOR) > 1;
+    for (const { from, d, at } of doorsOf(ring)) lights.push(from.x + d.x * at + d.y * 2, from.y + d.y * at - d.x * 2, 0);
+    if (!shops) continue;
     ring.forEach((from, i) => {
       const to = ring[(i + 1) % ring.length];
       const length = from.distanceTo(to);
       if (length <= 14) return;
       const [dx, dz] = [(to.x - from.x) / length, (to.y - from.y) / length];
       const windows = Math.max(1, Math.round(length / WINDOW));
-      for (let w = 0; w < windows; w++) {
-        const door = w % 7 === 3;
-        if (!door && !(shops && w % 2 === 0)) continue;
+      for (let w = 0; w < windows; w += 2) {
+        if (w % 7 === 3) continue;
         const at = ((w + 0.5) * length) / windows;
-        lights.push(from.x + dx * at + dz * 2, from.y + dz * at - dx * 2, door ? 0 : 1);
+        lights.push(from.x + dx * at + dz * 2, from.y + dz * at - dx * 2, 1);
       }
     });
   }

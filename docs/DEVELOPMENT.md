@@ -8,6 +8,7 @@ React, TypeScript, Three.js. Бэкенда нет: сервер раздаёт 
 ```bash
 npm run city:fetch   # сырые данные в data-cache/ (около 280 МБ, в git не попадают)
 npm run city:build   # public/city
+npm run city:names   # только старые названия улиц (public/city/old-names.json)
 ```
 
 Уже скачанные части не запрашиваются заново: чтобы взять свежую карту, удалите `data-cache`. Если основной
@@ -19,12 +20,17 @@ npm run city:build   # public/city
 | --- | --- |
 | `scripts/build-city.ts` | превращает карту в компактную модель по клеткам 1 км |
 | `scripts/heights.ts` | высота мостов, съездов и подземных проездов |
+| `scripts/districts.ts` | границы двенадцати районов в `public/city/districts.json` |
+| `scripts/quarters.ts` | махалли и массивы для подписи при входе, `public/city/quarters.json` |
+| `scripts/feeds.ts` | ленты RSS об изменениях строек, создаются при сборке |
 | `scripts/roads.ts` | где прерывается разметка, куда ведут полосы, островки у съездов |
 | `src/city/scene.ts` | сцена, камера, подгрузка кварталов, свет и погода |
 | `src/city/actors.ts` | всё, что движется, и городская мебель |
 | `src/city/traffic.ts` | поведение машин и людей, светофоры, рейсы |
 | `src/city/geometry.ts` | здания, крыши, дороги, мосты, стройки |
 | `src/city/models.ts` | машины, люди, памятники, знаки |
+| `scripts/stars.ts` | делает `public/sky/stars.json` из каталога Yale Bright Star |
+| `src/city/stars.ts` | звёзды, планеты и созвездия на выбранный момент |
 | `src/city/assets.ts` | скачанные модели из `public/models` и замена типовых домов ими |
 | `src/city/station*.ts` | станции метро изнутри: `stationDesigns.ts` описывает каждую, остальные строят |
 | `src/ui` | интерфейс |

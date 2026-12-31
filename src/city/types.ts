@@ -116,6 +116,8 @@ export interface Cell {
   crossings: number[];
   /** x, z, direction towards the road in degrees. */
   lamps: number[];
+  /** The same on bridges, and the height of the road there, decimetres. */
+  bridgeLamps?: number[];
 }
 
 export interface Mark {
@@ -161,6 +163,7 @@ export interface SiteCard {
   name: string;
   status: 'building' | 'frozen' | 'stopped' | 'finished';
   customer: string;
+  district?: string;
   contractor: string | null;
   designer: string | null;
   start: string | null;
@@ -235,3 +238,6 @@ export interface CityIndex {
 
 export const cellKey = (x: number, z: number) => `${Math.floor(x / CELL)}_${Math.floor(z / CELL)}`;
 export const cellOrigin = (key: string) => key.split('_').map(n => Number(n) * CELL) as [number, number];
+
+/** A street that used to be called something else; `id` is the OpenStreetMap way that says so, `source` the page that gives the year. */
+export type OldStreet = { n: string; x: number; z: number; old: [name: string, id: number, year?: number, source?: string][] };

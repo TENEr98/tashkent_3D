@@ -19,6 +19,9 @@ import { Parks } from './parks.ts';
 import { type Park, parkAt, type ParksData } from './parks-layout.ts';
 import { makePath } from './net.ts';
 import { type Deck, footing } from './traffic.ts';
+import { CLOUDS, Stars } from './stars.ts';
+import { Dressing } from './dressing.ts';
+import { dress } from './street.ts';
 import { moonVector, sunVector, tashkentNow } from './sun.ts';
 import * as textures from './textures.ts';
 import { type Building, CELL, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Mark, type Road, type Site, type SiteCard, type Transport } from './types.ts';
@@ -38,6 +41,8 @@ export interface SceneEvents {
   onPark(park: Park | null): void;
   /** True while the overview or nearby blocks are still loading. */
   onLoading(loading: boolean): void;
+  /** How much of the first view is built, from 0 to 1. */
+  onProgress(share: number): void;
   onMode(mode: Mode): void;
   onSpeed(kmh: number): void;
   /** An answer to `ask`: where the visitor clicked, and height above the ground. */
@@ -51,6 +56,18 @@ export interface SceneEvents {
 const shared = { upTo: { value: 254 }, history: { value: 0 }, snow: { value: 0 }, /** Lit share of windows, brightness of shops, and of whatever burns all night. */ lit: { value: 0 }, shops: { value: 0 }, dusk: { value: 0 }, now: { value: 0 } };
 
 const css = (value: string) => new THREE.Color(value);
+
+/** Markers hanging over places of the map. */
+function pinMesh(spots: { x: number; y: number; z: number; colour: string }[]) {
+  const shape = mergeGeometries([new THREE.ConeGeometry(5, 11, 12).rotateX(Math.PI).translate(0, 5.5, 0), new THREE.SphereGeometry(5.4, 14, 10).translate(0, 13, 0)]);
+  const pins = new THREE.InstancedMesh(shape, new THREE.MeshBasicMaterial({ toneMapped: false, fog: false }), spots.length);
+  const matrix = new THREE.Matrix4();
+  spots.forEach((s, i) => {
+    pins.setMatrixAt(i, matrix.makeTranslation(s.x, s.y, s.z));
+    pins.setColorAt(i, css(s.colour));
+  });
+  return pins;
+}
 const lerp = THREE.MathUtils.lerp;
 
 async function json<T>(file: string, signal: AbortSignal): Promise<T> {
@@ -273,8 +290,15 @@ export class CityScene {
   private walls3x3 = new Map<string, Obstacles[]>();
   private cards: SiteCard[] = [];
   private pins: THREE.InstancedMesh | null = null;
+  /** May be asked for before the pins have loaded, by a link to a site. */
+  private sitesShown = false;
   private series: Partial<Record<Stand['model'], Model>> = {};
   private dark = false;
+  private lifted = false;
+  private dressing = new Dressing();
+  /** Bus stops and entrances of the metro, x, z by turns: nothing may stand in their way. */
+  private stops: number[] = [];
+  private stairs: number[] = [];
   private lampCells = new Map<string, { spots: number[]; x: number; z: number }>();
   private lampVersion = 0;
   /** Main roads by square. */
@@ -316,6 +340,7 @@ export class CityScene {
   private shaded = ['', ''];
 
   private time = { value: 0 };
+  private stars = new Stars(this.time, () => (this.dirty = true));
   private flat = (color: string, extra: THREE.MeshStandardMaterialParameters = {}) =>
     new THREE.MeshStandardMaterial({ color, roughness: 0.95, depthWrite: false, ...extra });
   // Everything flat lies at height 0 and is painted in this order without writing depth, so nothing flickers.
@@ -424,17 +449,7 @@ export class CityScene {
         // Colours are mixed as they look on the screen, like the haze over the city, or there would be a seam at the horizon.
         fragmentShader: `varying vec3 dir; uniform vec3 zenith, sun; uniform vec4 moon; uniform float glow, night, cover, time;
           ${HAZE}
-          float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-          float noise(vec2 p) {
-            vec2 i = floor(p), f = fract(p);
-            f = f * f * (3.0 - 2.0 * f);
-            return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-          }
-          float clouds(vec2 p) {
-            float v = 0.0, a = 0.5;
-            for (int i = 0; i < 5; i++) { v += a * noise(p); p = p * 2.03 + 11.0; a *= 0.5; }
-            return v;
-          }
+          ${CLOUDS}
           void main() {
             vec3 d = normalize(dir), low = haze(d);
             float s = max(dot(d, airSun.xyz), 0.0), m = dot(d, moon.xyz);
@@ -442,17 +457,14 @@ export class CityScene {
             // Dust scatters light forward: a wide aureole, a bright one, and the disc.
             c = mix(c, airGlow, airSun.w * 0.55 * pow(s, 9.0));
             c += vec3(1.0, 0.9, 0.72) * (pow(s, 90.0) * 0.22 + pow(s, 2600.0) * 2.0) * glow;
-            // The lit side of the moon looks at the sun.
-            vec3 across = normalize(cross(moon.xyz, vec3(0.0, 1.0, 0.0)) + 0.0001);
-            float disc = smoothstep(0.99990, 0.99993, m), side = dot(d - moon.xyz, across) / 0.0122;
-            c = mix(c, vec3(0.96, 0.95, 0.88), disc * night * smoothstep(-0.1, 0.1, side + (moon.w * 2.0 - 1.0)));
-            c += vec3(0.35, 0.4, 0.55) * night * moon.w * 0.3 * pow(max(m, 0.0), 60.0);
+            // The lit side of the moon looks at the sun; the edge of the shadow is half an ellipse.
+            vec3 across = normalize(airSun.xyz - moon.xyz * dot(airSun.xyz, moon.xyz) + 0.0001), q = (d - moon.xyz) / 0.0122;
+            float disc = smoothstep(0.99990, 0.99993, m), side = dot(q, across), up = dot(q, q) - side * side;
+            c = mix(c, vec3(0.96, 0.95, 0.88), disc * night * (1.0 - cover * cover) * smoothstep(-0.1, 0.1, side + (moon.w * 2.0 - 1.0) * sqrt(max(1.0 - up, 0.0))));
+            c += vec3(0.35, 0.4, 0.55) * night * (1.0 - cover * cover) * moon.w * 0.3 * pow(max(m, 0.0), 60.0);
             if (d.y > 0.02) {
-              vec2 star = d.xz / (d.y + 0.35) * 190.0;
-              float shine = hash(floor(star));
-              c += night * smoothstep(0.05, 0.4, d.y) * smoothstep(0.35, 0.0, length(fract(star) - 0.5)) * step(0.9955, shine) * (shine - 0.9955) * 160.0;
-              vec2 p = d.xz / (d.y + 0.12) * 1.6 + time * vec2(0.006, 0.002);
-              float thick = smoothstep(0.72 - cover * 0.5, 0.95 - cover * 0.4, clouds(p) + 0.12);
+              vec2 p = cloudPlane(d, time);
+              float thick = cloudThickness(p, cover);
               // Clouds take the colour of the low sun from below, and at night are a little lighter than the sky.
               vec3 lit = mix(mix(low, vec3(1.0), 0.6 * (1.0 - night)), airGlow, airSun.w * (0.25 + 0.5 * s) * (1.0 - cover));
               lit *= 1.0 + night * 0.25;
@@ -489,7 +501,7 @@ export class CityScene {
     this.dim.frustumCulled = false;
     this.dim.renderOrder = 50;
     this.dim.visible = false;
-    this.scene.add(plane, this.dome, this.sun, this.sun.target, this.wide, this.wide.target, this.sky, this.actors.group, this.falling, this.dim);
+    this.scene.add(plane, this.dome, this.sun, this.sun.target, this.wide, this.wide.target, this.sky, this.actors.group, this.falling, this.dim, this.stars.group, this.dressing.group);
 
     this.camera.rotation.order = 'YXZ';
     this.controls = new MapControls(this.camera, canvas);
@@ -542,8 +554,7 @@ export class CityScene {
       if (!w || !h) return;
       this.renderer.setSize(w, h);
       this.camera.aspect = w / h;
-      this.camera.updateProjectionMatrix();
-      this.dirty = true;
+      this.frameView();
     });
     this.observer.observe(container);
     this.relight();
@@ -558,20 +569,23 @@ export class CityScene {
       const whole = json<Record<string, Cell>>('overview.json', signal);
       whole.catch(() => {});
       this.index = await json<CityIndex>('index.json', signal);
+      this.events.onProgress(0.15);
       // The city appears from the middle outwards instead of a blank screen until all of it is ready.
       const { x, z } = this.controls.target;
       const away = ([key]: [string, Cell]) => { const [a, b] = cellOrigin(key); return Math.hypot(a + 500 - x, b + 500 - z); };
       let until = performance.now() + 30;
-      await whole;
+      const cells = Object.entries(await whole).sort((a, b) => away(a) - away(b));
+      this.events.onProgress(0.4);
       // Only now, or it would hold up the city itself.
       const later = Promise.all([json<Transport>('transport.json', signal), json<SiteCard[]>('sites.json', signal)]);
       later.catch(() => {}); // reported below, unless the overview has failed first
-      for (const [key, cell] of Object.entries(await whole)) this.mains.set(key, cell.roads.filter(r => r.c < 2));
-      for (const [key, cell] of Object.entries(await whole).sort((a, b) => away(a) - away(b))) {
+      for (const [key, cell] of cells) this.mains.set(key, cell.roads.filter(r => r.c < 2));
+      for (const [i, [key, cell]] of cells.entries()) {
         this.scene.add(this.build(key, cell));
         this.actors.addRoads(key, cell);
         if (performance.now() < until) continue;
         this.redraw();
+        this.events.onProgress(0.4 + (0.45 * i) / cells.length);
         await new Promise(resolve => setTimeout(resolve));
         if (signal.aborted) return;
         until = performance.now() + 30;
@@ -588,6 +602,7 @@ export class CityScene {
       if (signal.aborted) return;
       clearThings(transport);
       this.actors.setTransport(transport, cards);
+      [this.stops, this.stairs] = [transport.busStops, transport.entrances].map(list => list.filter((_, i) => i % 3 < 2));
       this.metro = transport.metro.flatMap(line => line.stops.map(([name, x, z]) => ({ name, line: line.name, colour: line.colour, x, z })));
       this.metroDoors = transport.entrances;
       this.fountains = new Fountains(transport.fountains);
@@ -730,9 +745,10 @@ export class CityScene {
     }
     const trees = openTrees(key, cell);
     if (trees.length) group.add((group.userData.trees = this.plant(trees)));
-    if (cell.lamps.length) {
+    if (cell.lamps.length || cell.bridgeLamps) {
       group.userData.unlit = cell; // their kind depends on the main roads, which may come later
     }
+    if (cell.pavements.length) group.userData.bare = cell;
     group.userData.key = key;
     const solid = obstacles(x, z, cell.buildings);
     group.userData.obstacles = solid;
@@ -835,8 +851,25 @@ export class CityScene {
     return mesh;
   }
 
+  /** Main roads in and beside a square, measured from its corner: roads of the overview belong to the square they begin in. */
+  private mainsAround(ox: number, oz: number): Road[] {
+    return [...this.mains].flatMap(([k, list]) => {
+      const [x, z] = cellOrigin(k);
+      return Math.abs(x - ox) > 1000 || Math.abs(z - oz) > 1000 ? [] : list.map(r => ({ ...r, p: r.p.map((v, i) => v + (i % 2 ? z - oz : x - ox) * 10) }));
+    });
+  }
+
+  /** Bins, kiosks and the like along the pavements of a square. */
+  private dress(key: string, cell: Cell) {
+    const [ox, oz] = cellOrigin(key);
+    const doors = [...this.stairs];
+    const fronts = frontLights(cell.buildings);
+    for (let i = 0; i < fronts.length; i += 3) if (!fronts[i + 2]) doors.push(fronts[i] + ox, fronts[i + 1] + oz);
+    this.dressing.add(key, dress({ ...cell, roads: [...cell.roads, ...this.mainsAround(ox, oz)] }, key, this.stops, doors));
+  }
+
   /** Avenues have tall white lamps, side streets old yellow ones, and paths far from any road have lanterns. */
-  private lamps(key: string, { lamps, roads }: Cell) {
+  private lamps(key: string, { lamps, bridgeLamps = [], roads }: Cell) {
     const [ox, oz] = cellOrigin(key);
     const near = (list: Road[], x: number, z: number, wanted: (c: number) => boolean) => list.some(({ p, w, c }) => {
       if (!wanted(c)) return false;
@@ -849,24 +882,24 @@ export class CityScene {
       }
       return false;
     });
-    // Roads of the overview belong to the square they begin in.
-    const mains = [...this.mains].flatMap(([k, list]) => {
-      const [x, z] = cellOrigin(k);
-      return Math.abs(x - ox) > 1000 || Math.abs(z - oz) > 1000 ? [] : list.map(r => ({ ...r, p: r.p.map((v, i) => v + (i % 2 ? z - oz : x - ox) * 10) }));
-    });
+    const mains = this.mainsAround(ox, oz);
     const places: THREE.Matrix4[][] = [[], [], []];
     const well: boolean[][] = [[], [], []];
     const spots: number[] = [];
-    for (let i = 0; i < lamps.length; i += 3) {
-      const [x, z, angle] = [lamps[i], lamps[i + 1], (lamps[i + 2] * Math.PI) / 180];
-      const kind = near(mains, x, z, c => c < 2) ? 0 : near(roads, x, z, c => c < 2) ? 1 : near(roads, x, z, c => c === 3) ? 2 : 0;
+    const stand = (x: number, z: number, degrees: number, y: number, kind: number) => {
+      const angle = (degrees * Math.PI) / 180;
       // The light falls a little further out over the road than the lamp itself hangs.
       const out = [3, 1.5, 0][kind];
       const spot = [ox + x / 10 + Math.cos(angle) * out, oz + z / 10 + Math.sin(angle) * out];
       spots.push(...spot, kind);
       well[kind].push(health(spot[0], spot[1]) !== 'dead');
-      places[kind].push(new THREE.Matrix4().makeRotationY(-angle).setPosition(x / 10, 0, z / 10));
+      places[kind].push(new THREE.Matrix4().makeRotationY(-angle).setPosition(x / 10, y / 10, z / 10));
+    };
+    for (let i = 0; i < lamps.length; i += 3) {
+      const [x, z] = [lamps[i], lamps[i + 1]];
+      stand(x, z, lamps[i + 2], 0, near(mains, x, z, c => c < 2) ? 0 : near(roads, x, z, c => c < 2) ? 1 : near(roads, x, z, c => c === 3) ? 2 : 0);
     }
+    for (let i = 0; i < bridgeLamps.length; i += 4) stand(bridgeLamps[i], bridgeLamps[i + 1], bridgeLamps[i + 2], bridgeLamps[i + 3], 0);
     this.lampCells.set(key, { spots, x: ox, z: oz });
     this.lampVersion++;
     const group = new THREE.Group();
@@ -912,6 +945,7 @@ export class CityScene {
       }
       this.cells.delete(key);
       for (const name of [key, `${key} doors`]) if (this.lampCells.delete(name)) this.lampVersion++;
+      this.dressing.remove(key);
       this.redraw();
     }
     this.refine(distance);
@@ -943,6 +977,7 @@ export class CityScene {
     // Once the blocks around the viewer stand, the rest arrives without a word.
     const waiting = !this.standing || this.index.cells.some(key => distance(key) < 1100 && !this.cells.get(key));
     if (!waiting) loadModels();
+    if (!waiting && this.loading) this.events.onProgress(1);
     if (waiting !== this.loading) this.events.onLoading((this.loading = waiting));
   }
 
@@ -1028,6 +1063,7 @@ export class CityScene {
   /** Balconies, cornices and entrances for the blocks close to the viewer. */
   private refine(distance: (key: string) => number) {
     this.exchange(distance);
+    let dressed = 0;
     for (const [key, group] of this.cells) {
       const trees = group?.userData.trees as THREE.InstancedMesh | undefined;
       const parked = group?.userData.parked as THREE.InstancedMesh | undefined;
@@ -1035,6 +1071,11 @@ export class CityScene {
         group.add((group.userData.lamps = this.lamps(key, group.userData.unlit)));
         group.userData.unlit = undefined;
         this.redraw();
+      }
+      if (group?.userData.bare && !dressed && this.mains.size && this.stops.length && this.camera.position.y < 160 && distance(key) < 990) {
+        this.dress(key, group.userData.bare);
+        group.userData.bare = undefined;
+        dressed++;
       }
       if (group?.userData.lamps) (group.userData.lamps as THREE.Group).visible = distance(key) < (this.night > 0.3 ? 3000 : 1600);
       if (parked) {
@@ -1157,6 +1198,7 @@ export class CityScene {
     }
     this.stream(now);
     this.erect();
+    if (this.dressing.update(target.x, target.z, this.camera.position.y)) this.dirty = true;
     this.time.value = now / 1000;
     shared.now.value = (now / 1000) % 1000;
 
@@ -1185,6 +1227,7 @@ export class CityScene {
     this.camera.near = this.mode === 'fly' ? Math.max(1, distance * 0.02) : 0.25;
     this.camera.updateProjectionMatrix();
     this.dome.position.copy(this.camera.position);
+    this.stars.group.position.copy(this.camera.position);
     const smog = this.haze ? Math.min(1, (this.weather?.pm25 ?? 0) / 160) : 0;
     const wet = Math.min(1, ((this.weather?.rain ?? 0) + (this.weather?.snow ?? 0)) / 3);
     const murk = Math.max(smog, wet * 0.7);
@@ -1311,6 +1354,19 @@ export class CityScene {
     this.renderer.domElement.focus();
   }
 
+  /** On a phone a card covers the lower half: the picture moves up, so that what the card tells about stays in sight. */
+  lift(on: boolean) {
+    this.lifted = on;
+    this.frameView();
+  }
+  private frameView() {
+    const { clientWidth: w, clientHeight: h } = this.renderer.domElement;
+    if (this.lifted) this.camera.setViewOffset(w, h, 0, Math.round(h * 0.2), w, h);
+    else this.camera.clearViewOffset();
+    this.camera.updateProjectionMatrix();
+    this.dirty = true;
+  }
+
   leave() {
     if (this.mode === 'fly') return;
     const { x, z, heading } = this.player.body;
@@ -1322,6 +1378,12 @@ export class CityScene {
     this.setMode('fly');
     this.camera.position.set(x - Math.cos(heading) * 10, 6, z - Math.sin(heading) * 10);
     this.flyTo(x, z, 320);
+  }
+
+  /** The person on foot or behind the wheel, else the middle of the view; null from too high to be anywhere. */
+  whereAmI(): { x: number; z: number } | null {
+    if (this.mode !== 'fly') return this.player.body;
+    return this.camera.position.distanceTo(this.controls.target) < 1500 ? this.controls.target : null;
   }
 
   /** Where the building last clicked stands. */
@@ -1354,6 +1416,9 @@ export class CityScene {
   restore(view: string) {
     const n = view.split(',').map(Number);
     if (n.length !== 5 || !n.every(Number.isFinite)) return;
+    if (this.mode !== 'fly') this.setMode('fly');
+    // A flight still under way would carry the camera off again.
+    this.flight = null;
     this.controls.target.set(n[0], 0, n[1]);
     this.camera.position.set(n[2], Math.max(5, n[3]), n[4]);
     this.redraw();
@@ -1397,6 +1462,11 @@ export class CityScene {
     shared.history.value = year === null ? 0 : 1;
     this.select(null);
     this.redraw();
+  }
+
+  showConstellations(on: boolean) {
+    this.stars.figures.visible = on;
+    this.dirty = true;
   }
 
   setHaze(on: boolean) {
@@ -1450,7 +1520,8 @@ export class CityScene {
     Object.assign(air.airGlow.value, { r, g, b });
     Object.assign(air.airSun.value, { x, y: height, z, w: look.tint * (1 - overcast * 0.85) });
     uniforms.moon.value.set(...moon.to, moon.lit);
-    uniforms.night.value = night * (1 - overcast);
+    this.stars.setMoment(this.date, this.hour, height, cloud, smog, moon.to);
+    uniforms.night.value = night;
     uniforms.cover.value = cloud / 100;
     uniforms.glow.value = THREE.MathUtils.smoothstep(height, -0.03, 0.02) * (1 - overcast * 0.95);
 
@@ -1549,19 +1620,21 @@ export class CityScene {
   /** A marker over every site of the register, coloured by its state. */
   private placePins(cards: SiteCard[]) {
     this.cards = cards;
-    const shape = mergeGeometries([new THREE.ConeGeometry(5, 11, 12).rotateX(Math.PI).translate(0, 5.5, 0), new THREE.SphereGeometry(5.4, 14, 10).translate(0, 13, 0)]);
-    this.pins = new THREE.InstancedMesh(shape, new THREE.MeshBasicMaterial({ toneMapped: false, fog: false }), cards.length);
-    const matrix = new THREE.Matrix4();
-    cards.forEach((c, i) => {
-      this.pins!.setMatrixAt(i, matrix.makeTranslation(c.x, c.blocks[0] * 3.2 + 26, c.z));
-      this.pins!.setColorAt(i, css({ building: '#ff8a1f', stopped: '#e0352b', frozen: '#4aa3ff', finished: '#35b558' }[c.status]));
-    });
-    this.pins.visible = false;
+    this.pins = pinMesh(cards.map(c => ({ x: c.x, y: c.blocks[0] * 3.2 + 26, z: c.z, colour: { building: '#ff8a1f', stopped: '#e0352b', frozen: '#4aa3ff', finished: '#35b558' }[c.status] })));
+    this.pins.visible = this.sitesShown;
     this.scene.add(this.pins);
   }
   showSites(on: boolean) {
+    this.sitesShown = on;
     if (this.pins) this.pins.visible = on;
     this.dirty = true;
+  }
+
+  private personPicked?: (index: number) => void;
+  /** Pins over the places of famous people; null takes them away. */
+  showPeople(spots: { x: number; z: number }[] | null, onPick?: (index: number) => void) {
+    this.personPicked = onPick;
+    this.show('people', spots && pinMesh(spots.map(({ x, z }) => ({ x, y: 40, z, colour: '#7048e8' }))));
   }
 
   private pickSite(ray: THREE.Raycaster): { card: SiteCard; distance: number } | null {
@@ -1704,6 +1777,9 @@ export class CityScene {
       const stop = ground && this.nearestStop(ground.x, ground.z);
       if (stop && Math.hypot(stop.x - ground.x, stop.z - ground.z) < Math.max(60, this.camera.position.distanceTo(ground) * 0.03)) return this.flyTo(stop.x, stop.z, 700);
     }
+    const people = this.extras.get('people');
+    const person = people && this.ray(e).intersectObject(people, false)[0];
+    if (person) return this.personPicked?.(person.instanceId!);
     const site = this.pickSite(this.ray(e));
     for (const hit of this.ray(e).intersectObjects(this.pickable, false)) {
       if (site && site.distance < hit.distance) break;
@@ -1716,7 +1792,9 @@ export class CityScene {
     this.select(null);
     if (site) return this.events.onSite(site.card);
     const ground = this.ray(e).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0)), new THREE.Vector3());
-    if (ground && this.parks) this.events.onPark(parkAt(this.parks.data.parks, ground.x, ground.z));
+    if (!ground || !this.parks) return;
+    this.picked = { x: ground.x, z: ground.z };
+    this.events.onPark(parkAt(this.parks.data.parks, ground.x, ground.z));
   }
 
   select(building: Building | null, origin?: THREE.Vector3) {
@@ -1742,6 +1820,7 @@ export class CityScene {
 
   dispose() {
     this.abort.abort();
+    this.stars.dispose();
     this.renderer.setAnimationLoop(null);
     this.observer.disconnect();
     this.controls.dispose();

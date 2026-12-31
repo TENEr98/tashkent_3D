@@ -1,4 +1,4 @@
-import type { Addresses, SearchEntry } from '../city/types.ts';
+import type { Addresses, OldStreet, SearchEntry } from '../city/types.ts';
 
 const LATIN: Record<string, string> = {
   а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'j', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p',
@@ -47,4 +47,35 @@ export function findAddress(all: Addresses, streets: { street: string; text: str
     }
   }
   return found.sort((a, b) => Number(b.exact) - Number(a.exact) || a.entry[0].length - b.entry[0].length).slice(0, limit).map(f => f.entry);
+}
+
+export type OldPrepared = { street: OldStreet; names: { name: string; text: string }[] }[];
+export const prepareOld = (streets: OldStreet[]): OldPrepared => streets.map(street => ({ street, names: street.old.map(([name]) => ({ name, text: ` ${normalize(name)}` })) }));
+
+// People say "Пушкинская" and "Луначарского" where the map has "Пушкина" and "Луначарское".
+const stem = (word: string) => (word.length < 6 ? word : word.replace(/(skaya|skiy|skoe|skogo)$|(aya|oe|ogo|oy|iy)$/, ''));
+
+/** Streets that used to be called what was typed; renamings with a known year first. */
+export function findOld(streets: OldPrepared, query: string, limit = 6) {
+  const words = normalize(query).split(/\s+/).filter(Boolean).map(stem);
+  if (!words.length) return [];
+  const found: { street: OldStreet; was: string; year: number }[] = [];
+  for (const { street, names } of streets) {
+    const i = names.findIndex(n => words.every(w => n.text.includes(` ${w}`)));
+    if (i >= 0) found.push({ street, was: names[i].name, year: street.old[i][2] ?? 0 });
+  }
+  return found.sort((a, b) => Number(b.year > 0) - Number(a.year > 0) || a.street.n.length - b.street.n.length).slice(0, limit);
+}
+
+const BEFORE_THE_NAME = /^((улица|ул\.|проспект|проезд|тупик|переулок|малая|большая|\d+-?[^\s\d]{0,2})\s+)+/i;
+
+/** One line per old name and street, filed under the first letter of the name itself: "улица Энгельса" is under Э. */
+export function oldIndex(streets: OldStreet[]) {
+  const rows = streets.flatMap(street =>
+    street.old.map(([name]) => {
+      const sort = name.replace(BEFORE_THE_NAME, '').replace(/^["«]/, '');
+      return { name, street, sort, letter: /\d/.test(sort[0]) ? '0-9' : /[a-z]/i.test(sort[0]) ? 'A-Z' : sort[0].toUpperCase().replace('Ё', 'Е') };
+    }),
+  );
+  return rows.sort((a, b) => a.sort.localeCompare(b.sort, 'ru') || a.street.n.localeCompare(b.street.n, 'ru'));
 }
