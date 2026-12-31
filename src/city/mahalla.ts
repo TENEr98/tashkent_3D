@@ -306,8 +306,8 @@ export function tuck(parked: number[], list: Lot[]): number[] {
     const x = parked[i] / 10, z = parked[i + 1] / 10;
     let place: number[] | undefined = parked.slice(i, i + 3);
     for (const lot of list) {
+      if (Math.abs(x - lot.ax) > 28 || Math.abs(z - lot.az) > 28) continue;
       const { ax, az, bx, bz, gate, turn } = lot;
-      if (Math.abs(x - ax) > 28 || Math.abs(z - az) > 28) continue;
       const size = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / size, dz = (bz - az) / size;
       const along = (x - ax) * dx + (z - az) * dz, out = (x - ax) * dz - (z - az) * dx;
       const deep = turn?.[along < size / 2 ? 0 : 1] ?? 0;
@@ -790,7 +790,7 @@ export function wallsAfar(list: Lot[], material: Material): InstancedMesh {
       boxes.push([new Matrix4().set(ux * length, 0, -uz * thick, x + uz * out, 0, high, 0, 0, uz * length, 0, ux * thick, z - ux * out, 0, 0, 0, 1), colour]);
     };
     const [from, to] = gate.width ? opening(lot) : [size, size];
-    const plaster = paint(css, 0.94), top = h - 0.25;
+    const plaster = paint(css, 0.9), top = h - 0.25;
     stand(ax, az, dx, dz, from, top, wall, plaster);
     stand(ax + dx * to, az + dz * to, dx, dz, size - to, top, wall, plaster);
     if (gate.width) stand(ax + dx * from, az + dz * from, dx, dz, to - from, gate.height - 0.35, [0.03, 0.02], paint(GATE_PAINT[gate.look]));

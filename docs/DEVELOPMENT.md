@@ -30,7 +30,7 @@ npm run city:names   # только старые названия улиц (publ
 | `src/city/traffic.ts` | поведение машин и людей, светофоры, рейсы |
 | `src/city/geometry.ts` | здания, крыши, дороги, мосты, стройки |
 | `src/city/models.ts` | машины, люди, памятники, знаки |
-| `src/city/furnish.ts` | что рассчитывается рядом со зрителем, порциями по кадрам: дувалы и ворота (`mahalla.ts`), вещи улиц (`street.ts`) и дворов (`yard.ts`) |
+| `src/city/furnish.ts` | что рассчитывается рядом со зрителем, порциями по кадрам: дувалы и ворота (`mahalla.ts`), вещи улиц (`street.ts`) и дворов (`yard.ts`); рисуют их `dressing.ts` и `plots.ts` |
 | `scripts/stars.ts` | делает `public/sky/stars.json` из каталога Yale Bright Star |
 | `src/city/stars.ts` | звёзды, планеты и созвездия на выбранный момент |
 | `src/city/assets.ts` | скачанные модели из `public/models` и замена типовых домов ими |
