@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { arch, facing, Model, walls, type XZ } from './landmarks/kit.ts';
 import { card, clearThings, LANDMARKS, plain } from './landmarks/index.ts';
+import { spans } from './landmarks/soviet.ts';
 import type { Cell, Transport } from './types.ts';
 
 // Textures are painted on a canvas, which node does not have.
@@ -64,4 +65,11 @@ test('plain buildings and monuments give way to landmarks', () => {
   const transport = { things: { statue: [x, z, 0, 10, 5000, 5000, 0, 10], bench: [x, z, 0, 10] } } as unknown as Transport;
   clearThings(transport);
   assert.deepEqual(transport.things, { statue: [5000, 5000, 0, 10], bench: [x, z, 0, 10] });
+});
+
+test('a line is cut by an outline into the parts inside it', () => {
+  const horseshoe: XZ[] = [[0, 0], [10, 0], [10, 10], [7, 10], [7, 4], [3, 4], [3, 10], [0, 10]];
+  assert.deepEqual(spans(horseshoe, 2), [[0, 10]]);
+  assert.deepEqual(spans(horseshoe, 6), [[0, 3], [7, 10]]);
+  assert.deepEqual(spans(horseshoe, 20), []);
 });

@@ -205,7 +205,10 @@ const look = (name: '' | 'flood' | 'lit' | 'crown', p: Params) => {
   // Lamps stand at the foot of the wall: cones of light that fade with height. Glazed domes have lamps of their own.
   const fade = (p.roughness ?? 1) < 0.3 ? 'float wash = 0.4;' : `
     float cone = 0.5 + 0.5 * cos((place.x + place.z) * 1.3);
-    float wash = (0.55 + 0.6 * cone) * exp(-place.y / (4.0 + 5.0 * cone)) + 0.1 * exp(-place.y / 40.0);`;
+    float wash = (0.55 + 0.6 * cone) * exp(-place.y / (4.0 + 5.0 * cone)) + 0.1 * exp(-place.y / 40.0);
+    // Only walls: roofs and floors stay dark.
+    vec3 facing = normalize(cross(dFdx(place), dFdy(place)));
+    wash *= 1.0 - abs(facing.y);`;
   m.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 place;').replace('#include <begin_vertex>', '#include <begin_vertex>\nplace = (modelMatrix * vec4(position, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 place;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n{ ${fade} totalEmissiveRadiance *= wash; }`);
@@ -234,6 +237,7 @@ const make = () => {
     sand: look('flood', { color: '#c4a677' }),
     concrete: look('flood', { color: '#b9b5ac' }),
     paving: look('', { color: '#c9c2b4', roughness: 0.95 }),
+    turf: look('', { color: '#5d7a3c', roughness: 1 }),
     slabs: look('', { map: slabs(), roughness: 0.85 }),
     granite: look('', { color: '#4b3f3c', roughness: 0.35 }),
     redGranite: look('', { color: '#7a4438', roughness: 0.35 }),

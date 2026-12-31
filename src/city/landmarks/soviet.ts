@@ -315,3 +315,38 @@ export function chorsu() {
   m.turned('azure', [[top[0] + 0.6, 0], [top[0] * 0.8, 1.3], [top[0] * 0.4, 2.3], [0, 2.7]], 0, top[1] + 2.6, 0, 40);
   return m.build();
 }
+
+/** Shares of a straight line z = c that lie inside an outline, as pairs from and to. */
+export function spans(ring: XZ[], c: number) {
+  const cuts: number[] = [];
+  ring.forEach(([ax, az], i) => {
+    const [bx, bz] = ring[(i + 1) % ring.length];
+    if (az > c !== bz > c) cuts.push(ax + ((c - az) / (bz - az)) * (bx - ax));
+  });
+  cuts.sort((a, b) => a - b);
+  return Array.from({ length: cuts.length / 2 }, (_, i): [number, number] => [cuts[i * 2], cuts[i * 2 + 1]]);
+}
+
+/** Rows of ridged canopies on posts with counters under them, where the map has one flat roof. */
+export function chorsuRows() {
+  const m = new Model(-3687, -1700, 75);
+  const roof = ([[-3665, -1724], [-3658, -1695], [-3674, -1674], [-3691, -1652], [-3702, -1646], [-3730, -1633], [-3727, -1625], [-3739, -1608], [-3753, -1582], [-3752, -1574], [-3745, -1568], [-3737, -1570], [-3730, -1579], [-3720, -1577], [-3711, -1588], [-3693, -1598], [-3682, -1596], [-3675, -1605], [-3659, -1610], [-3645, -1631], [-3660, -1641], [-3646, -1661], [-3630, -1650], [-3613, -1674], [-3620, -1706], [-3642, -1788], [-3655, -1843], [-3669, -1833], [-3671, -1807], [-3669, -1795], [-3662, -1771], [-3677, -1767]] as XZ[]).map(p => m.local(p));
+  const row = 7.5;
+  const goods = ['redRoof', 'gold', 'turf', 'cream', 'timber', 'white'] as const;
+  m.slab('slabs', roof, 0, 0.05);
+  const [low, high] = [Math.min(...roof.map(p => p[1])), Math.max(...roof.map(p => p[1]))];
+  let k = 0;
+  for (let z = low + row / 2; z < high; z += row, k++) for (const [a, b] of spans(roof, z)) {
+    const length = b - a;
+    if (length < 6) continue;
+    m.gable(k % 3 ? 'turquoise' : 'blueRoof', length, 1.5, row - 0.5, (a + b) / 2, 3.9, z);
+    const n = Math.max(2, Math.round(length / 7));
+    for (let i = 0; i <= n; i++) for (const s of [-1, 1]) m.cylinder('white', 0.07, 0.07, 3.9, a + 0.4 + ((length - 0.8) * i) / n, 0, z + s * (row / 2 - 0.5), 6);
+    for (let i = 0; i < n; i++) {
+      const x = a + ((i + 0.5) * length) / n;
+      m.box('white', length / n - 1.4, 0.85, 1.6, x, 0, z);
+      for (let g = 0; g < 4; g++) m.box(goods[(i * 5 + g + k * 3) % goods.length], (length / n - 1.8) / 4 - 0.1, 0.24, 1.3, x + (g - 1.5) * ((length / n - 1.8) / 4), 0.85, z);
+    }
+  }
+  return m.build();
+}
