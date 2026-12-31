@@ -5,6 +5,7 @@ import { planeAt } from './flights.ts';
 import { bridgeGeometry, deckGeometry, KERB, ribbonGeometry, siteGeometry } from './geometry.ts';
 import * as models from './models.ts';
 import { entrance, ENTRANCES, entranceKind, PITS } from './stationEntrances.ts';
+import type { Table } from './seat.ts';
 import { along, makePath, Network, type Path } from './net.ts';
 import { BUILDERS, dressed, People, waiting } from './people.ts';
 import * as textures from './textures.ts';
@@ -268,6 +269,12 @@ export class Actors {
   private folk: People;
   private month = 0;
   private busStops: number[] = [];
+  /** Topchans of the teahouses around the viewer. */
+  tables: Table[] = [];
+  /** The nearest teahouse. */
+  teahouse(_x: number, _z: number): { x: number; z: number } | null {
+    return null;
+  }
   private glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   private fleet;
   /** Models of cars, each downloaded when the first such car comes near. */

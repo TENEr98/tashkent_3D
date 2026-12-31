@@ -21,6 +21,7 @@ import { makePath } from './net.ts';
 import { type Deck, footing } from './traffic.ts';
 import { CLOUDS, Stars } from './stars.ts';
 import { Dressing } from './dressing.ts';
+import { beside, eyes, look, outside, type Table, TeaSet } from './seat.ts';
 import { dress } from './street.ts';
 import { moonVector, sunVector, tashkentNow } from './sun.ts';
 import * as textures from './textures.ts';
@@ -50,6 +51,12 @@ export interface SceneEvents {
   onTaxi(state: TaxiView | null): void;
   /** The station one can go into from here: its entrance is at hand, or the metro map shows it. */
   onMetro(stop: MetroStop | null): void;
+  /** A topchan at hand where one can sit down. */
+  onTable(table: Table | null): void;
+  /** The visitor has sat down for tea, or got up. */
+  onSeat(table: Table | null): void;
+  /** There was no topchan where the visitor wanted to have tea. */
+  onNoTea(): void;
   onError(): void;
 }
 /** Vertex shader values shared by every wall in the city. */
@@ -295,6 +302,11 @@ export class CityScene {
   private series: Partial<Record<Stand['model'], Model>> = {};
   private dark = false;
   private dressing = new Dressing();
+  private teaSet = new TeaSet();
+  private seat: { table: Table; from: THREE.Vector3; since: number } | null = null;
+  private offered: Table | null = null;
+  /** On the way to a teahouse: its topchans are not there before the square has loaded. */
+  private thirst: { x: number; z: number; since: number } | null = null;
   /** Bus stops and entrances of the metro, x, z by turns: nothing may stand in their way. */
   private stops: number[] = [];
   private stairs: number[] = [];
@@ -500,7 +512,7 @@ export class CityScene {
     this.dim.frustumCulled = false;
     this.dim.renderOrder = 50;
     this.dim.visible = false;
-    this.scene.add(plane, this.dome, this.sun, this.sun.target, this.wide, this.wide.target, this.sky, this.actors.group, this.falling, this.dim, this.stars.group, this.dressing.group);
+    this.scene.add(plane, this.dome, this.sun, this.sun.target, this.wide, this.wide.target, this.sky, this.actors.group, this.falling, this.dim, this.stars.group, this.dressing.group, this.teaSet.group);
 
     this.camera.rotation.order = 'YXZ';
     this.controls = new MapControls(this.camera, canvas);
@@ -540,7 +552,7 @@ export class CityScene {
       if (command) {
         this.hold(command, true);
         e.preventDefault();
-      } else if (e.code === 'Escape') this.leave();
+      } else if (e.code === 'Escape') this.seat ? this.rise() : this.leave();
     }, { signal });
     addEventListener('keyup', e => {
       const command = commandFor(e.code);
@@ -1197,6 +1209,7 @@ export class CityScene {
     this.stream(now);
     this.erect();
     if (this.dressing.update(target.x, target.z, this.camera.position.y)) this.dirty = true;
+    this.host(now);
     this.time.value = now / 1000;
     shared.now.value = (now / 1000) % 1000;
 
@@ -1222,7 +1235,7 @@ export class CityScene {
     if (!this.dirty) return;
     this.dirty = false;
 
-    this.camera.near = this.mode === 'fly' ? Math.max(1, distance * 0.02) : 0.25;
+    this.camera.near = this.mode === 'fly' ? Math.max(1, distance * 0.02) : this.seat ? 0.05 : 0.25;
     this.camera.updateProjectionMatrix();
     this.dome.position.copy(this.camera.position);
     this.stars.group.position.copy(this.camera.position);
@@ -1299,6 +1312,7 @@ export class CityScene {
   private move(dt: number) {
     const { player, camera } = this;
     const { body } = player;
+    if (this.seat) return this.rest(performance.now());
     const { x, z } = body;
     // Houses do not reach down into an underpass.
     player.step(this.mode as 'walk' | 'drive', dt, (body.y ?? 0) < -2.5 ? [] : this.nearby(x, z), this.actors.cars.agents.filter(c => c.path)); // the others are not on the road now
@@ -1320,6 +1334,79 @@ export class CityScene {
       const kmh = Math.round(Math.abs(body.speed) * 3.6);
       if (kmh !== this.spoken) this.events.onSpeed((this.spoken = kmh));
     }
+    this.dirty = true;
+  }
+
+  // ---------- tea ----------
+
+  /** Asks to sit down whoever stands beside a topchan, and seats those who came for tea. */
+  private host(now: number) {
+    if (this.thirst && !this.flight) {
+      const table = beside(this.actors.tables, this.thirst.x, this.thirst.z, 90);
+      if (table) this.sit(table);
+      else if (now - this.thirst.since > 20_000) this.events.onNoTea();
+      if (table || now - this.thirst.since > 20_000) this.thirst = null;
+    }
+    const near = this.mode === 'walk' && !this.seat ? beside(this.actors.tables, this.player.body.x, this.player.body.z) : null;
+    if (near?.x !== this.offered?.x || near?.z !== this.offered?.z) this.events.onTable((this.offered = near));
+  }
+
+  /** Flies to a teahouse, the nearest one if none is named; the visitor sits down there as soon as its topchans are built. */
+  goForTea(x?: number, z?: number) {
+    const { target } = this.controls;
+    const at = x === undefined || z === undefined ? this.actors.teahouse(target.x, target.z) : { x, z };
+    if (!at) return this.events.onNoTea();
+    this.thirst = { ...at, since: performance.now() };
+    this.flyTo(at.x, at.z, 90);
+  }
+
+  sit(table = this.offered) {
+    if (!table) return;
+    this.flight = null;
+    this.select(null);
+    const from = this.mode === 'fly' ? new THREE.Vector3(...eyes(table)) : this.camera.position.clone();
+    if (this.mode !== 'walk') this.setMode('walk');
+    this.seat = { table, from, since: performance.now() };
+    Object.assign(this.player.body, { heading: table.angle, speed: 0, y: 0 });
+    this.player.pitch = -0.16;
+    this.teaSet.lay(table);
+    this.events.onTable((this.offered = null));
+    this.events.onSeat(table);
+    this.renderer.domElement.focus();
+  }
+
+  rise() {
+    if (!this.seat) return;
+    const [x, z] = outside(this.seat.table);
+    Object.assign(this.player.body, { x, z, heading: this.seat.table.angle });
+    this.player.pitch = 0.05;
+    this.player.held.clear();
+    this.seat = null;
+    this.teaSet.lay(null);
+    this.redraw();
+    this.events.onSeat(null);
+  }
+
+  /** Drinks some tea; an empty bowl is filled again. */
+  sip() {
+    this.teaSet.sip(performance.now() / 1000);
+  }
+
+  /** The view of somebody who sits: the head turns, the city goes on. */
+  private rest(now: number) {
+    const { player, camera } = this;
+    const { table, from, since } = this.seat!;
+    // Whoever starts to walk gets up first.
+    if ((['up', 'down', 'left', 'right'] as const).some(c => player.held.has(c))) return this.rise();
+    const [x, y, z] = eyes(table);
+    const { heading, pitch } = look(table, player.body.heading, player.pitch);
+    Object.assign(player.body, { x, z, heading });
+    player.pitch = pitch;
+    this.controls.target.set(x, 0, z);
+    camera.position.lerpVectors(from, new THREE.Vector3(x, y + Math.sin(now / 900) * 0.004, z), THREE.MathUtils.smoothstep((now - since) / 1200, 0, 1));
+    camera.rotation.set(pitch, -heading - Math.PI / 2, 0);
+    camera.updateMatrixWorld();
+    this.teaSet.update(now / 1000, camera, this.renderer.domElement.height, THREE.MathUtils.clamp((18 - (this.weather?.temperature ?? 18)) / 25, 0, 1));
     this.dirty = true;
   }
 
@@ -1354,6 +1441,7 @@ export class CityScene {
 
   leave() {
     if (this.mode === 'fly') return;
+    this.rise();
     const { x, z, heading } = this.player.body;
     if (this.taxi) {
       this.taxi = null;
