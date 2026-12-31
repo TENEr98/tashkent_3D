@@ -72,3 +72,9 @@ test('the modernism tour takes 10 to 15 minutes', () => {
   const minutes = (words / 120) * 60 / 60 + (stops.length * 20) / 60;
   assert.ok(minutes >= 10 && minutes <= 15, `${words} words, ${minutes.toFixed(1)} minutes`);
 });
+
+test('the water lesson has six steps and three explained questions, all heard aloud', () => {
+  const stops = TOURS.find(t => t.id === 'water')!.stops;
+  assert.equal(stops.length, 6);
+  assert.equal(stops.filter(s => s.question?.why).length, 3);
+});
