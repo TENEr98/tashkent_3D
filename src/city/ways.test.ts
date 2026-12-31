@@ -68,9 +68,12 @@ test('no way is longer than the shortest one by more than a quarter', () => {
   }
 });
 
-test('pupils leave their homes, wait for a gap between cars, and go in at the school', () => {
+test('pupils leave their homes, walk round a kiosk, and go in at the school', () => {
   const people = new Walkers(60);
   people.set('0_0', quarter);
+  // A kiosk takes most of the pavement they walk along.
+  const kiosk = { kind: 'kiosk', x: 170, z: 208.6, angle: -90 } as const;
+  people.dress('0_0', [kiosk]);
   const eye: Eye = { x: 200, z: 200, clock: 7.6 * 3600, month: 10, rest: false };
   let [pupils, came] = [0, 0];
   let before = new Map<number, { x: number; z: number }>();
@@ -86,6 +89,7 @@ test('pupils leave their homes, wait for a gap between cars, and go in at the sc
       if (w.who === 'schoolchild' && w.errand.to === 'school') pupils++;
       const deep = Math.abs(w.z - 200) < 6.7;
       assert.ok(!deep || Math.abs(w.x - 200) < 3.2, `on the avenue at ${w.x}, ${w.z}`);
+      assert.ok(Math.abs(w.x - kiosk.x) > 1.3 || Math.abs(w.z - kiosk.z) > 0.95, `through the kiosk at ${w.x}, ${w.z}`);
     }
     before = new Map([...now].map(([id, w]) => [id, { x: w.x, z: w.z }]));
   }

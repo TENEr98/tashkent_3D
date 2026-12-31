@@ -291,11 +291,14 @@ export class Walkers {
       const child = e.who === 'parent' && i > 0;
       const slot = this.free.pop()!;
       const start = along(path, Math.max(0, s - i * 0.5));
+      // Those met on the way are beside whatever stands there, not in it.
+      const metre = Math.floor(s);
+      const aside = s ? ([...SIDES].sort((p, q) => Math.abs(p) - Math.abs(q)).find(side => [0, 1, 2, 3].every(m => (way.free[metre + m] ?? 1 << 5) & (1 << (Math.round(side * 5) + 5)))) ?? 0) : 0;
       const w: Walker = {
-        x: start.x, z: start.z, y: start.y, heading: Math.atan2(start.dz, start.dx), speed: pace, slim: true,
+        x: start.x - start.dz * aside, z: start.z + start.dx * aside, y: start.y, heading: Math.atan2(start.dz, start.dx), speed: pace, slim: true,
         // The number of the place and a number of their own: nobody inherits a face.
         id: slot + this.count * ((seed >>> 3) % 499), who: e.who, child, look: child ? LOOKS.schoolchild : mine.to === 'teahouse' || mine.from === 'teahouse' ? TEA_LOOKS : LOOKS[e.who], errand: mine, end, spot: b, way,
-        s: Math.min(path.length, Math.max(0, s - i * 0.5) + LEAD), aside: 0, side: e.party > 1 ? 0 : 0.1 + chance(seed, 13) * 0.5, pace, next: 0, doing: 'walk', motion: 'stand', until: 0, post: { x: 0, z: 0, turn: 0 }, steps: [], seat: null, lead, nth: i, waited: 0, met: e.party > 1 || chance(seed, 14) > 0.3, trip: seed, seed: seed + i,
+        s: Math.min(path.length, Math.max(0, s - i * 0.5) + LEAD), aside, side: e.party > 1 ? 0 : 0.1 + chance(seed, 13) * 0.5, pace, next: 0, doing: 'walk', motion: 'stand', until: 0, post: { x: 0, z: 0, turn: 0 }, steps: [], seat: null, lead, nth: i, waited: 0, met: e.party > 1 || chance(seed, 14) > 0.3, trip: seed, seed: seed + i,
       };
       while (way.crossings[w.next] && way.crossings[w.next].from < s) w.next++;
       if (bus) {
@@ -443,7 +446,9 @@ export class Walkers {
     SIDES.forEach((side, k) => {
       let cost = Math.abs(side - like) + Math.abs(side - w.aside) * 0.3;
       AHEAD.forEach((matters, m) => !((free[metre + m] ?? 1 << 5) & (1 << k)) && (cost += matters));
-      for (const o of others) cost += (Math.max(0, 0.6 - Math.abs(side - o.at)) * 6) / (0.6 + Math.max(0, o.ahead));
+      let crowded = 0;
+      for (const o of others) crowded += (Math.max(0, 0.6 - Math.abs(side - o.at)) * 6) / (0.6 + Math.max(0, o.ahead));
+      cost += Math.min(3, crowded); // better to be jostled than to walk into a wall
       if (cost < least) [best, least] = [side, cost];
     });
     const shift = dt * Math.min(1, w.speed + 0.15);

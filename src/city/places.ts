@@ -245,7 +245,7 @@ export class Neighbourhood {
     for (const { name, clear: [[x, z, r]], face: [fx, fz] } of atlas.sights) {
       if (!near(x, z)) continue;
       yield;
-      // One arrives from the side of the front and comes up to its wall, or to the columns before it.
+      // One arrives from the side of the front and comes up to its wall.
       let wall = 0;
       for (let d = 0; d < r + 70 && !(d > r && d - wall > 3); d += 0.5) if (ways.ground.at(x + fx * d, z + fz * d) === WALL) wall = d;
       const kind = placeOf(name);

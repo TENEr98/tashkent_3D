@@ -32,6 +32,8 @@ export class Ground {
   }
   /** Puts down a thing that people walk round: exactly in the list, roughly on the plan. */
   stand(x: number, z: number, angle: number, edges: readonly [back: number, front: number, left: number, right: number]) {
+    const size = this.n * STEP;
+    if (x < this.x0 || z < this.z0 || x > this.x0 + size || z > this.z0 + size) return;
     const k = square(x, z);
     const list = this.things.get(k);
     if (list) list.push(x, z, angle, ...edges);
@@ -130,7 +132,7 @@ export class Ground {
     if (first < 0) return 0;
     if (last - first < 2) return 1; // a corner, or the very end of a lane
     const street = this.axis(ax + (ux * (first + last)) / 2, az + (uz * (first + last)) / 2);
-    return last - first < 9.5 && Math.abs(ux * Math.sin(street) - uz * Math.cos(street)) > 0.75 ? 1 : Infinity;
+    return last - first < 8 && Math.abs(ux * Math.sin(street) - uz * Math.cos(street)) > 0.75 ? 1 : Infinity;
   }
 }
 
@@ -471,11 +473,12 @@ export class Ways {
         open = null;
       }
       // Bits as in Way.free: where a wall is, a road, a thing.
-      let [walls, roads, things] = [0, 0, 0];
+      let [walls, models, roads, things] = [0, 0, 0, 0];
       if (!high) {
         SIDES.forEach((side, k) => {
           const what = ground.at(x - uz * side, z + ux * side);
-          if (what >= WALL || what === WATER) walls |= 1 << k;
+          if (what === MODEL) models |= 1 << k;
+          else if (what === WALL || what === WATER) walls |= 1 << k;
           // A zebra is wide, a quiet street is crossed behind one another.
           else if ((what === ROAD && !crosses) || (what === LANE && !(crosses && Math.abs(side) < 0.5))) roads |= 1 << k;
         });
@@ -489,6 +492,8 @@ export class Ways {
           });
         }
       }
+      // Of a model only points are known, so more room is kept from them than from a wall.
+      walls |= models | (models << 1) | (models >> 1);
       const shut = walls | (walls << 1) | (walls >> 1) | things;
       // Between a car and the kerb the very edge of the street will do; where there is no room at all one keeps to the line.
       const bits = EVERY & ~(shut | roads) || EVERY & roads & ~shut & ~((roads << 1) & (roads >> 1)) || 1 << 5;
