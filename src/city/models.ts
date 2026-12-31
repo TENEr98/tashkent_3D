@@ -112,18 +112,6 @@ const figure = (scale: number, y: number, x = 0) => [
 const serviceSign = (css: string) => mergeGeometries([...[-0.13, 0.13].map(z => part(box(0.012, 0.36, 0.012, 0, 0.18, z), '#7f878a')), part(box(0.02, 0.13, 0.36, 0, 0.3), css)]);
 export const serviceBoard = () => new THREE.PlaneGeometry(0.34, 0.11).rotateY(Math.PI / 2).translate(0.011, 0.3, 0);
 
-const stripe = (css: string, y: number, h: number, length: number, half: number, x = 0) => [-half, half].map(z => part(box(length, h, 0.02, x, y, z), css));
-/** Police sedan: the ordinary car in livery, with a light bar. */
-export const policeCar = () => mergeGeometries([car(), ...stripe('#1b57b5', 0.7, 0.2, 3.1, 0.885), ...stripe('#2f9a4a', 0.55, 0.07, 3.1, 0.89), part(box(0.3, 0.08, 1.1, -0.3, 1.5), '#2a2f33')]);
-export const ambulance = () =>
-  mergeGeometries([
-    part(loft([[-2.6, 0.9, 0.4, 2.2, 0.06], [-2.5, 0.97, 0.3, 2.35, 0.08], [0.6, 0.98, 0.28, 2.38, 0.08], [1.25, 0.96, 0.28, 2.15, 0.12], [1.9, 0.94, 0.3, 1.3, 0.08], [2.5, 0.88, 0.32, 1.1, 0.08], [2.62, 0.78, 0.4, 0.95, 0.05]]), '#f6f7f7'),
-    part(loft([[1.02, 0.84, 1.3, 2.1, 0.1], [1.35, 0.86, 1.28, 2.03, 0.14], [1.88, 0.84, 1.2, 1.36, 0.05]]), '#17212a'),
-    ...stripe('#d3202a', 1.05, 0.22, 4.3, 0.985, -0.3),
-    ...[-0.99, 0.99].flatMap(z => [part(box(0.5, 0.15, 0.02, -1.2, 1.65, z), '#d3202a'), part(box(0.15, 0.5, 0.02, -1.2, 1.65, z), '#d3202a')]),
-    ...[-1.6, 1.7].flatMap(x => [-0.88, 0.88].map(z => part(wheel(0.36, x, z), '#141516'))),
-    part(box(0.3, 0.1, 1.2, 0.4, 2.42), '#2a2f33'),
-  ]);
 /** One half of a light bar at height y. */
 export const beacon = (x: number, y: number, half: number, side: 1 | -1) => new THREE.BoxGeometry(0.24, 0.13, half * 0.9).translate(x, y, (side * half) / 2);
 
