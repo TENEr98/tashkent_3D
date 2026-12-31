@@ -4,15 +4,22 @@ import { Queue } from '../traffic/route.ts';
 import type { Cell, Points } from '../types.ts';
 
 /** What lies at a spot. The later ones are painted over the earlier; one walks on the first three. */
-export const [FREE, /** A footpath level with the ground. */ PATH, /** Raised by the height of a kerb. */ PAVED, WATER, /** A quiet street, crossed anywhere. */ LANE, /** Crossed on a zebra only. */ ROAD, /** A tree, a post, a parked car. */ THING, WALL] = [0, 1, 2, 3, 4, 5, 6, 7];
+export const [FREE, /** A footpath level with the ground. */ PATH, /** Raised by the height of a kerb. */ PAVED, WATER, /** A quiet street, crossed anywhere. */ LANE, /** Crossed on a zebra only. */ ROAD, /** A tree, a post, a parked car: roughly, see Ground.stand. */ THING, WALL, /** Part of the model of a famous place. */ MODEL] = [0, 1, 2, 3, 4, 5, 6, 7, 8];
 
 const STEP = 0.5;
+const square = (x: number, z: number) => Math.floor(x / 8) * 100_003 + Math.floor(z / 8);
+/** A trunk, a lamp, a post of the lights. */
+export const TRUNK = [-0.15, 0.15, -0.15, 0.15] as const;
+/** From the middle of somebody who squeezes past a thing to its edge. */
+const SHOULDER = 0.18;
 /** Plan of a square of the city in cells of half a metre: what one may walk on. */
 export class Ground {
   readonly n: number;
   private x0: number;
   private z0: number;
   private cells: Uint8Array;
+  /** What stands about, by squares of eight metres: x, z, direction, back, front, left and right edge by turns. */
+  private things = new Map<number, number[]>();
   constructor(x: number, z: number, half: number) {
     this.n = Math.ceil((half * 2) / STEP);
     // On a grid of its own, or the same tree would fall into another cell every time.
@@ -23,11 +30,28 @@ export class Ground {
     const [i, j] = [Math.floor((x - this.x0) / STEP), Math.floor((z - this.z0) / STEP)];
     return i < 0 || j < 0 || i >= this.n || j >= this.n ? WALL : this.cells[j * this.n + i];
   }
-  /** A trunk or a post: the four cells around it, so that a shoulder's width is kept on every side. */
-  post(x: number, z: number) {
+  /** Puts down a thing that people walk round: exactly in the list, roughly on the plan. */
+  stand(x: number, z: number, angle: number, edges: readonly [back: number, front: number, left: number, right: number]) {
+    const size = this.n * STEP;
+    if (x < this.x0 || z < this.z0 || x > this.x0 + size || z > this.z0 + size) return;
+    const k = square(x, z);
+    const list = this.things.get(k);
+    if (list) list.push(x, z, angle, ...edges);
+    else this.things.set(k, [x, z, angle, ...edges]);
+    if (edges[1] - edges[0] > 0.5) return this.box(x, z, angle, [edges[0], edges[1], edges[2] + 0.15, edges[3] - 0.15], THING);
+    // A trunk or a post: the four cells around it.
     const [i, j] = [Math.round((x - this.x0) / STEP), Math.round((z - this.z0) / STEP)];
     if (i < 1 || j < 1 || i >= this.n || j >= this.n) return;
-    for (const k of [j * this.n + i, (j - 1) * this.n + i]) this.cells[k] = this.cells[k - 1] = THING;
+    for (const c of [j * this.n + i, (j - 1) * this.n + i]) this.cells[c] = this.cells[c - 1] = THING;
+  }
+  /** Things within a few metres of a place, each as in stand(). */
+  about(x: number, z: number) {
+    const found: number[][] = [];
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const list = this.things.get(square(x + i * 8, z + j * 8)) ?? [];
+      for (let k = 0; k < list.length; k += 7) if (Math.abs(list[k] - x) < 7 && Math.abs(list[k + 1] - z) < 7) found.push(list.slice(k, k + 7));
+    }
+    return found;
   }
   /** Rings in metres, a flat list each; the inner ones are holes. */
   fill(rings: number[][], value: number) {
@@ -72,6 +96,15 @@ export class Ground {
     const [c, s] = [Math.cos(angle), Math.sin(angle)];
     this.fill([[[back, left], [front, left], [front, right], [back, right]].flatMap(([u, v]) => [x + c * u - s * v, z + s * u + c * v])], value);
   }
+  /** How much longer a straight line feels than a path: up to a quarter where it leads over grass and streets. */
+  rough(ax: number, az: number, bx: number, bz: number) {
+    let off = 0;
+    for (let k = 0; k < 8; k++) {
+      const what = this.at(ax + ((bx - ax) * (k + 0.5)) / 8, az + ((bz - az) * (k + 0.5)) / 8);
+      if (what !== PATH && what !== PAVED) off++;
+    }
+    return 1 + off / 32;
+  }
   /** Which way a quiet street runs at a point, radians: where one sees most of it. */
   private axis(x: number, z: number) {
     let [best, most] = [0, -1];
@@ -91,14 +124,15 @@ export class Ground {
     let [first, last] = [-1, 0];
     for (let d = 0; d <= length; d += 0.4) for (const side of [0, -0.4, 0.4]) {
       const what = this.at(ax + ux * d - uz * side, az + uz * d + ux * side);
-      if (what === WALL || what === WATER || what === ROAD || (what === THING && d > 0.6 && d < length - 0.6)) return Infinity;
+      if (what >= WALL || what === WATER || what === ROAD || (what === THING && d > 0.35 && d < length - 0.35)) return Infinity;
       if (side || what !== LANE) continue;
       if (first < 0) first = d;
       last = d;
     }
     if (first < 0) return 0;
+    if (last - first < 2) return 1; // a corner, or the very end of a lane
     const street = this.axis(ax + (ux * (first + last)) / 2, az + (uz * (first + last)) / 2);
-    return last - first < 9.5 && Math.abs(ux * Math.sin(street) - uz * Math.cos(street)) > 0.75 ? 1 : Infinity;
+    return last - first < 8 && Math.abs(ux * Math.sin(street) - uz * Math.cos(street)) > 0.75 ? 1 : Infinity;
   }
 }
 
@@ -122,6 +156,7 @@ export class Ways {
   readonly links: number[][] = [];
   private grid = new Map<number, number[]>();
   private islands = new Int32Array(0);
+  private sizes = new Map<number, number>();
   private cost = new Float64Array(0);
   private came = new Int32Array(0);
 
@@ -132,13 +167,12 @@ export class Ways {
     this.ground = new Ground(x, z, half);
   }
 
-  private square = (x: number, z: number) => Math.floor(x / 8) * 100_003 + Math.floor(z / 8);
   add(x: number, z: number, y = 0) {
     const i = this.xs.push(x) - 1;
     this.zs.push(z);
     this.ys.push(y);
     this.links.push([]);
-    const k = this.square(x, z);
+    const k = square(x, z);
     const list = this.grid.get(k);
     if (list) list.push(i);
     else this.grid.set(k, [i]);
@@ -154,7 +188,7 @@ export class Ways {
     const found: [number, number][] = [];
     const n = Math.ceil(reach / 8);
     for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
-      for (const k of this.grid.get(this.square(x + i * 8, z + j * 8)) ?? []) {
+      for (const k of this.grid.get(square(x + i * 8, z + j * 8)) ?? []) {
         const d = Math.hypot(this.xs[k] - x, this.zs[k] - z);
         if (d <= reach) found.push([d, k]);
       }
@@ -173,7 +207,7 @@ export class Ways {
       const across = this.ground.straight(x, z, this.xs[k], this.zs[k]);
       if (across === Infinity) continue;
       sides.add(side);
-      if (!this.links[i].some((v, n) => n % 2 === 0 && v === k)) this.join(i, k, across ? 1.2 : 1.1);
+      if (!this.links[i].some((v, n) => n % 2 === 0 && v === k)) this.join(i, k, this.ground.rough(x, z, this.xs[k], this.zs[k]));
       if (++made >= most) break;
     }
     return made;
@@ -194,13 +228,18 @@ export class Ways {
         node = this.add(x, z, h);
         if (key) known!.set(key, node);
       }
+      let feels = 1;
       if (last !== null) {
         const [fx, fz] = [this.xs[last], this.zs[last]];
         const parts = Math.ceil(Math.hypot(x - fx, z - fz) / 0.5);
-        // Something may stand between two nodes as well.
-        for (let k = 1; k < parts && last !== null; k++) if (!ok(fx + ((x - fx) * k) / parts, fz + ((z - fz) * k) / parts, h)) nodes.push((last = null));
+        for (let k = 1; k < parts && last !== null; k++) {
+          const [px, pz] = [fx + ((x - fx) * k) / parts, fz + ((z - fz) * k) / parts];
+          // Something may stand between two nodes as well: a wall ends the line, a car on the pavement makes another way welcome.
+          if (!ok(px, pz, h)) nodes.push((last = null));
+          else if (this.ground.at(px, pz) === THING) feels = 1.25;
+        }
       }
-      if (last !== null) this.join(last, node);
+      if (last !== null) this.join(last, node, feels);
       nodes.push((last = node));
     };
     put(line[0], line[1], y(1, 0), true);
@@ -255,10 +294,10 @@ export class Ways {
       }
     }
     for (const { ox, oz, cell } of quarters) {
-      for (let i = 0; i < cell.trees.length; i += 2) ground.post(ox + cell.trees[i] / 10, oz + cell.trees[i + 1] / 10);
-      for (let i = 0; i < cell.lamps.length; i += 3) ground.post(ox + cell.lamps[i] / 10, oz + cell.lamps[i + 1] / 10);
+      for (let i = 0; i < cell.trees.length; i += 2) ground.stand(ox + cell.trees[i] / 10, oz + cell.trees[i + 1] / 10, 0, TRUNK);
+      for (let i = 0; i < cell.lamps.length; i += 3) ground.stand(ox + cell.lamps[i] / 10, oz + cell.lamps[i + 1] / 10, 0, TRUNK);
       yield;
-      for (let i = 0; i < cell.parked.length; i += 3) ground.box(ox + cell.parked[i] / 10, oz + cell.parked[i + 1] / 10, (cell.parked[i + 2] * Math.PI) / 180, [-2.4, 2.4, -0.75, 0.75], THING);
+      for (let i = 0; i < cell.parked.length; i += 3) ground.stand(ox + cell.parked[i] / 10, oz + cell.parked[i + 1] / 10, (cell.parked[i + 2] * Math.PI) / 180, [-2.3, 2.3, -0.9, 0.9]);
       yield;
       for (const p of cell.fences) for (const [ax, az, bx, bz] of segments(p, ox, oz)) ground.strip(ax, az, bx, bz, 0.4, WALL);
       let count = 0;
@@ -336,13 +375,16 @@ export class Ways {
   settle() {
     const n = this.xs.length;
     this.islands = new Int32Array(n).fill(-1);
+    this.sizes.clear();
     this.cost = new Float64Array(n).fill(Infinity);
     this.came = new Int32Array(n);
     for (let start = 0; start < n; start++) {
       if (this.islands[start] >= 0) continue;
       const stack = [start];
+      let size = 0;
       this.islands[start] = start;
       while (stack.length) {
+        this.sizes.set(start, ++size);
         const links = this.links[stack.pop()!];
         for (let i = 0; i < links.length; i += 2) if (this.islands[links[i]] < 0) {
           this.islands[links[i]] = start;
@@ -351,7 +393,30 @@ export class Ways {
       }
     }
   }
+  /** Yards and squares that were left apart are tied to the rest by the shortest straight line there is. */
+  *bridge(): Generator<void> {
+    this.settle();
+    const apart = new Map<number, number[]>();
+    for (let i = 0; i < this.xs.length; i++) {
+      const { id, size } = this.island(i);
+      if (size > 1 && size < 150) apart.set(id, [...(apart.get(id) ?? []), i]);
+    }
+    for (const nodes of apart.values()) {
+      let [from, to, least] = [-1, -1, 45];
+      for (let n = 0; n < nodes.length; n += Math.ceil(nodes.length / 12)) {
+        const i = nodes[n];
+        const [x, z] = [this.xs[i], this.zs[i]];
+        const k = this.around(x, z, least).find(k => !this.connected(i, k) && this.links[k].length && this.ground.straight(x, z, this.xs[k], this.zs[k]) < Infinity);
+        if (k !== undefined) [from, to, least] = [i, k, Math.hypot(this.xs[k] - x, this.zs[k] - z)];
+        yield;
+      }
+      if (to >= 0) this.join(from, to, this.ground.rough(this.xs[from], this.zs[from], this.xs[to], this.zs[to]));
+    }
+    this.settle();
+  }
   connected = (a: number, b: number) => this.islands[a] === this.islands[b];
+  /** Which connected part of the city a node is in, and how many nodes that has. */
+  island = (node: number) => ({ id: this.islands[node], size: this.sizes.get(this.islands[node]) ?? 0 });
 
   /** Nodes on the way from a to b. No metre feels longer than 1.25, so the way is never longer than the shortest one by more than a quarter. */
   find(a: number, b: number): number[] | null {
@@ -381,6 +446,66 @@ export class Ways {
     while (nodes.at(-1) !== a) nodes.push(came[nodes.at(-1)!]);
     for (const i of touched) cost[i] = Infinity;
     return nodes.reverse();
+  }
+  /** A line to walk along, x, z, y by turns, with what lies beside it. */
+  way(points: number[]): Way {
+    const { ground } = this;
+    const n = points.length / 3;
+    const [p, at, y] = [new Float64Array(n * 2), new Float64Array(n), new Array<number>(n)];
+    for (let i = 0; i < n; i++) {
+      [p[i * 2], p[i * 2 + 1], y[i]] = [points[i * 3], points[i * 3 + 1], points[i * 3 + 2]];
+      if (i) at[i] = at[i - 1] + Math.hypot(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1]);
+    }
+    const path: Path = { p, at, length: at[n - 1], y, width: PAVEMENT, oneway: false, pavement: false };
+    const free = new Uint16Array(Math.ceil(path.length) + 1);
+    const crossings: Crossing[] = [];
+    let open: Crossing | null = null;
+    let near: number[][] = [];
+    for (let s = 0, i = 1; s <= path.length; s += 0.5) {
+      while (i < n - 1 && at[i] < s) i++;
+      const span = at[i] - at[i - 1] || 1;
+      const [ux, uz] = [(p[i * 2] - p[i * 2 - 2]) / span, (p[i * 2 + 1] - p[i * 2 - 1]) / span];
+      const [x, z] = [p[i * 2 - 2] + ux * (s - at[i - 1]), p[i * 2 - 1] + uz * (s - at[i - 1])];
+      const high = Math.abs(y[i - 1] + ((y[i] - y[i - 1]) * (s - at[i - 1])) / span) > 1;
+      const here = high ? PATH : ground.at(x, z);
+      const crosses = here === LANE || here === ROAD;
+      if (crosses) {
+        open ??= { from: s, to: s, main: false };
+        open.to = s;
+        open.main ||= here === ROAD;
+      } else if (open && s - open.to > 1) {
+        crossings.push(open);
+        open = null;
+      }
+      // Bits as in Way.free: where a wall is, a road, a thing.
+      let [walls, models, roads, things] = [0, 0, 0, 0];
+      if (!high) {
+        SIDES.forEach((side, k) => {
+          const what = ground.at(x - uz * side, z + ux * side);
+          if (what === MODEL) models |= 1 << k;
+          else if (what === WALL || what === WATER) walls |= 1 << k;
+          // A zebra is wide, a quiet street is crossed behind one another.
+          else if ((what === ROAD && !crosses) || (what === LANE && !(crosses && Math.abs(side) < 0.5))) roads |= 1 << k;
+        });
+        if (s % 4 === 0) near = ground.about(x, z);
+        for (const [tx, tz, angle, back, front, left, right] of near) {
+          const [c, d] = [Math.cos(angle), Math.sin(angle)];
+          SIDES.forEach((side, k) => {
+            const [px, pz] = [x - uz * side - tx, z + ux * side - tz];
+            const [u, v] = [px * c + pz * d, pz * c - px * d];
+            if (u > back - 0.3 && u < front + 0.3 && v > left - SHOULDER && v < right + SHOULDER) things |= 1 << k;
+          });
+        }
+      }
+      // Of a model only points are known, so more room is kept from them than from a wall.
+      walls |= models | (models << 1) | (models >> 1);
+      const shut = walls | (walls << 1) | (walls >> 1) | things;
+      // Between a car and the kerb the very edge of the street will do; where there is no room at all one keeps to the line.
+      const bits = EVERY & ~(shut | roads) || EVERY & roads & ~shut & ~((roads << 1) & (roads >> 1)) || 1 << 5;
+      free[Math.floor(s)] = s % 1 ? free[Math.floor(s)] & bits || bits : bits;
+    }
+    if (open) crossings.push(open);
+    return { path, free, crossings };
   }
   /** Without the hooks a way gets where one line passes into another. */
   straighten(nodes: number[]) {
@@ -417,6 +542,7 @@ function beside(p: number[], by: number) {
 
 /** Room to step aside, by fifths of a metre: from a metre to the left to a metre to the right. */
 export const SIDES = Array.from({ length: 11 }, (_, i) => (i - 5) / 5);
+const EVERY = 0x7ff;
 
 export interface Crossing { from: number; to: number; /** Needs a zebra. */ main: boolean }
 export interface Way {
@@ -424,45 +550,4 @@ export interface Way {
   /** For every metre: bit i is set when one may walk SIDES[i] beside the line. At least one always is. */
   free: Uint16Array;
   crossings: Crossing[];
-}
-/** A line to walk along, x, z, y by turns, with what lies beside it. */
-export function wayAlong(ground: Ground, points: number[]): Way {
-  const n = points.length / 3;
-  const [p, at, y] = [new Float64Array(n * 2), new Float64Array(n), new Array<number>(n)];
-  for (let i = 0; i < n; i++) {
-    [p[i * 2], p[i * 2 + 1], y[i]] = [points[i * 3], points[i * 3 + 1], points[i * 3 + 2]];
-    if (i) at[i] = at[i - 1] + Math.hypot(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1]);
-  }
-  const path: Path = { p, at, length: at[n - 1], y, width: PAVEMENT, oneway: false, pavement: false };
-  const free = new Uint16Array(Math.ceil(path.length) + 1);
-  const crossings: Crossing[] = [];
-  let open: Crossing | null = null;
-  for (let s = 0, i = 1; s <= path.length; s += 0.5) {
-    while (i < n - 1 && at[i] < s) i++;
-    const span = at[i] - at[i - 1] || 1;
-    const [ux, uz] = [(p[i * 2] - p[i * 2 - 2]) / span, (p[i * 2 + 1] - p[i * 2 - 1]) / span];
-    const [x, z] = [p[i * 2 - 2] + ux * (s - at[i - 1]), p[i * 2 - 1] + uz * (s - at[i - 1])];
-    const high = Math.abs(y[i - 1] + ((y[i] - y[i - 1]) * (s - at[i - 1])) / span) > 1;
-    const here = high ? PATH : ground.at(x, z);
-    const crosses = here === LANE || here === ROAD;
-    if (crosses) {
-      open ??= { from: s, to: s, main: false };
-      open.to = s;
-      open.main ||= here === ROAD;
-    } else if (open && s - open.to > 1) {
-      crossings.push(open);
-      open = null;
-    }
-    let bits = 0;
-    if (high) bits = 1 << 5;
-    else SIDES.forEach((side, k) => {
-      const what = ground.at(x - uz * side, z + ux * side);
-      if (what <= PAVED || (crosses && (what === LANE || what === ROAD))) bits |= 1 << k;
-    });
-    // Shoulders need room as well; where there is none at all one keeps to the line.
-    bits = (bits & ((bits << 1) | 1) & ((bits >> 1) | (1 << (SIDES.length - 1)))) || bits || 1 << 5;
-    free[Math.floor(s)] = s % 1 ? free[Math.floor(s)] & bits || bits : bits;
-  }
-  if (open) crossings.push(open);
-  return { path, free, crossings };
 }

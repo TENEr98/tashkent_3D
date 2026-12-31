@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { Building, Cell } from '../types.ts';
 import { Kind } from '../types.ts';
 import { type Eye, Walkers } from './walkers.ts';
-import { LANE, PAVED, ROAD, WALL, wayAlong, Ways } from './ways.ts';
+import { LANE, PAVED, ROAD, WALL, Ways } from './ways.ts';
 
 const block = (x: number, z: number, more: Partial<Building> = {}): Building => ({ p: [x, z, x + 300, z, x + 300, z + 120, x, z + 120], h: 150, k: Kind.block, ...more });
 /**
@@ -30,7 +30,7 @@ test('the plan knows what is street, pavement and wall', () => {
 });
 
 test('an avenue is crossed on the zebra, however far it is', () => {
-  const way = wayAlong(ways.ground, line(ways.find(nearest(130, 191.8), nearest(130, 208.2))!));
+  const way = ways.way(line(ways.find(nearest(130, 191.8), nearest(130, 208.2))!));
   assert.deepEqual(way.crossings.map(c => c.main), [true]);
   const { p } = way.path;
   for (let i = 2; i < p.length; i += 2) if ((p[i - 1] - 200) * (p[i + 1] - 200) <= 0) assert.ok(Math.abs(p[i] - 200) < 3 && Math.abs(p[i - 2] - 200) < 3);
@@ -38,7 +38,7 @@ test('an avenue is crossed on the zebra, however far it is', () => {
 
 test('a lane is crossed straight and people keep to its edge', () => {
   const nodes = ways.find(nearest(98, 330), nearest(102, 330))!;
-  const way = wayAlong(ways.ground, line(nodes));
+  const way = ways.way(line(nodes));
   assert.ok(way.path.length < 40 && way.crossings.length === 1 && !way.crossings[0].main);
   assert.ok(way.crossings[0].to - way.crossings[0].from < 5.5);
 });
@@ -68,26 +68,51 @@ test('no way is longer than the shortest one by more than a quarter', () => {
   }
 });
 
-test('pupils leave their homes, wait for a gap between cars, and go in at the school', () => {
+test('pupils leave their homes, walk round a kiosk, pass a car that waits for them, and go in at the school', () => {
   const people = new Walkers(60);
   people.set('0_0', quarter);
+  // A kiosk takes most of the pavement they walk along.
+  const kiosk = { kind: 'kiosk', x: 170, z: 208.6, angle: -90 } as const;
+  people.dress('0_0', [kiosk]);
+  // It has turned halfway over the zebra and stands.
+  const car = { x: 202, z: 205, heading: (-3 * Math.PI) / 4, speed: 0 };
   const eye: Eye = { x: 200, z: 200, clock: 7.6 * 3600, month: 10, rest: false };
-  let [pupils, came] = [0, 0];
+  let [pupils, came, crossed] = [0, 0, 0];
   let before = new Map<number, { x: number; z: number }>();
   for (let t = 0; t < 420; t += 0.1) {
     eye.clock += 0.1;
-    people.update(0.1, eye, 160, { signals: null, cars: [], buses: [] }, 20);
+    people.update(0.1, eye, 160, { signals: null, cars: [car], buses: [] }, 20);
     const now = new Map(people.agents.map(w => [w.id, w]));
+    if (!before.size) for (const w of now.values()) assert.ok(Math.abs(w.z - 200) > 6.7, 'met in the middle of the road');
     if (t > 5) {
       for (const [id, w] of now) if (!before.has(id)) assert.ok(people.area!.ways.ground.at(w.x, w.z) === WALL || Math.hypot(w.x - 200, w.z - 200) > 160, 'out of nowhere');
       for (const [id, p] of before) if (!now.has(id) && p.x > 258 && p.x < 292 && p.z < 175) came++;
     }
     for (const w of now.values()) {
       if (w.who === 'schoolchild' && w.errand.to === 'school') pupils++;
+      if (before.get(w.id)?.z! > 200 && w.z <= 200) crossed++;
       const deep = Math.abs(w.z - 200) < 6.7;
       assert.ok(!deep || Math.abs(w.x - 200) < 3.2, `on the avenue at ${w.x}, ${w.z}`);
+      assert.ok(Math.abs(w.x - kiosk.x) > 1.3 || Math.abs(w.z - kiosk.z) > 0.95, `through the kiosk at ${w.x}, ${w.z}`);
     }
     before = new Map([...now].map(([id, w]) => [id, { x: w.x, z: w.z }]));
   }
-  assert.ok(pupils > 0 && came > 3, `${came} came`);
+  assert.ok(pupils > 0 && came > 3 && crossed > 20, `${came} came, ${crossed} crossed`);
+});
+
+test('guests of an occasion come, stand around and are told of in its words', () => {
+  const people = new Walkers(60);
+  people.set('0_0', quarter);
+  people.learn({ occasions: [{ x: 150, z: 245, from: 18, to: 22, guests: 12, who: ['clerk', 'pensioner'], stand: 'crowd', walk: 'party', words: ['на свадьбу', 'на свадьбе', 'со свадьбы'] }] });
+  const eye: Eye = { x: 200, z: 200, clock: 17.45 * 3600, month: 10, rest: false };
+  let coming = false;
+  for (let t = 0; t < 2700; t += 0.1) {
+    eye.clock += 0.1;
+    people.update(0.1, eye, 160, { signals: null, cars: [], buses: [] }, 20);
+    coming ||= people.agents.some(w => /на свадьбу/.test(people.about(w).text));
+  }
+  const guests = people.agents.filter(w => w.end.event && w.doing === 'stay');
+  assert.ok(coming && guests.length >= 8, `${guests.length} came`);
+  assert.equal(people.about(guests[0]).text, 'На свадьбе');
+  guests.forEach((a, i) => guests.slice(i + 1).forEach(b => assert.ok(Math.hypot(a.post.x - b.post.x, a.post.z - b.post.z) > 0.4)));
 });

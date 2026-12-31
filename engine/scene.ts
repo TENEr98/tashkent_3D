@@ -918,7 +918,9 @@ export class CityScene {
     const doors = [...this.stairs];
     const fronts = frontLights(cell.buildings);
     for (let i = 0; i < fronts.length; i += 3) if (!fronts[i + 2]) doors.push(fronts[i] + ox, fronts[i + 1] + oz);
-    this.dressing.add(key, dress({ ...cell, roads: [...cell.roads, ...this.mainsAround(ox, oz)] }, key, this.stops, doors));
+    const things = dress({ ...cell, roads: [...cell.roads, ...this.mainsAround(ox, oz)] }, key, this.stops, doors);
+    this.dressing.add(key, things);
+    this.actors.people.dress(key, things);
   }
 
   /** Avenues have tall white lamps, side streets old yellow ones, and paths far from any road have lanterns. */
@@ -999,6 +1001,7 @@ export class CityScene {
       this.cells.delete(key);
       for (const name of [key, `${key} doors`]) if (this.lampCells.delete(name)) this.lampVersion++;
       this.dressing.remove(key);
+      this.actors.people.dress(key);
       this.redraw();
     }
     this.refine(distance);
