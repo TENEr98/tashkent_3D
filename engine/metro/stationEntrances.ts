@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { city } from '../city.ts';
 import { box, part } from '../models/models.ts';
 import type { Transport } from '../types.ts';
 
@@ -150,22 +151,12 @@ export const entrance: Record<Entrance, () => THREE.BufferGeometry> = {
   },
 };
 
-/** What the photographs show; `canopy` stations of Commons: Bodomzor, Shahriston, narod.ru: Yunusobod. */
-const SEEN: Record<string, Entrance> = {
-  Чиланзар: 'stairs', Пахтакор: 'stairs', Космонавтов: 'stairs', Узбекистан: 'stairs', Айбек: 'stairs', Дустлик: 'stairs', 'Сквер Амира Тимура': 'stairs', 'Мустакиллик майдони': 'stairs',
-  Бадамзар: 'canopy', Шахристан: 'canopy', Юнусабад: 'canopy',
-  Тузель: 'house', Алмас: 'house', Кипчак: 'house', Технопарк: 'house',
-  Янгихаёт: 'lift',
-};
-/** The rest look like the stations of the same line that were seen; the southern stretch stands on a viaduct. */
-const USUAL: Record<string, Entrance> = { Юнусабадская: 'canopy', Кольцевая: 'house' };
-const SOUTH = new Set(['Чинара', 'Сергели', 'Узгариш', 'Чаштепа']);
-
+/** Which of them stands here: that of the nearest station. */
 export function entranceKind(metro: Transport['metro'], x: number, z: number): Entrance {
   let best = { distance: Infinity, name: '', line: '' };
   for (const line of metro) for (const [name, sx, sz] of line.stops) {
     const distance = Math.hypot(sx - x, sz - z);
     if (distance < best.distance) best = { distance, name, line: line.name };
   }
-  return SEEN[best.name] ?? (SOUTH.has(best.name) ? 'lift' : USUAL[best.line] ?? 'stairs');
+  return city.metro?.entrance?.(best.name, best.line) ?? 'stairs';
 }

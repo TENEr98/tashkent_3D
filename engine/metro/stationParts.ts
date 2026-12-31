@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { Lamp, Rings } from '../../tashkent/stations.ts';
+import type { Lamp, Rings } from './design.ts';
 
 export type Finish = 'stone' | 'plaster' | 'metal' | 'glow' | 'glass';
 

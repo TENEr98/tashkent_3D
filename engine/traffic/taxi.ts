@@ -1,3 +1,5 @@
+import { city } from '../city.ts';
+
 export interface TaxiState {
   stage: 'pickup' | 'ride' | 'over';
   target: { x: number; z: number };
@@ -9,6 +11,8 @@ export interface TaxiState {
   word: string;
 }
 const NEAR = 11;
+const fare = () => city.fare ?? { money: '', start: 5000, metre: 4, crash: 1000, step: 500 };
+const sum = (money: number) => `${money.toLocaleString('ru')} ${fare().money}`.trim();
 
 /** Fetch a passenger, take them where they want before the time runs out, again and again. */
 export class Taxi {
@@ -36,8 +40,8 @@ export class Taxi {
     if (this.wordFor < 0) s.word = '';
     s.left -= dt;
     if (crashed && s.stage === 'ride') {
-      this.fare = Math.max(0, this.fare - 1000);
-      this.say('Осторожнее! Минус 1 000 сум');
+      this.fare = Math.max(0, this.fare - fare().crash);
+      this.say(`Осторожнее! Минус ${sum(fare().crash)}`);
     }
     if (s.left <= 0) {
       s.left = 0;
@@ -52,14 +56,15 @@ export class Taxi {
       const target = this.pick(car.x, car.z, 500, 1600);
       if (!target) return;
       const distance = Math.hypot(target.x - car.x, target.z - car.z);
-      this.fare = Math.round((5000 + distance * 4) / 500) * 500;
+      const { start, metre, step } = fare();
+      this.fare = Math.round((start + distance * metre) / step) * step;
       Object.assign(s, { stage: 'ride', target, left: s.left + distance / 9 + 15 });
       this.say('Поехали! Пассажир спешит');
       return;
     }
     s.money += this.fare;
     s.trips++;
-    this.say(`Спасибо! Плюс ${this.fare.toLocaleString('ru')} сум`);
+    this.say(`Спасибо! Плюс ${sum(this.fare)}`);
     Object.assign(s, { stage: 'pickup', target: this.pick(car.x, car.z, 150, 600) ?? this.from, left: s.left + 25 });
   }
 }

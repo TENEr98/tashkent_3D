@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { decorated, ELKA, elka, NewYear, saluting, SPARKS, strings } from './newyear.ts';
+import { decorated, elka, FENCE, NewYear, saluting, SPARKS, strings } from './newyear.ts';
 import { type Cell, cellOrigin } from '../types.ts';
+import { open } from '../../engine/city.ts';
+import { tashkent } from '../../tashkent/index.ts';
+
+open(tashkent);
 
 test('decorations from 20 December to 14 January, fireworks in the first quarter of an hour of the year', () => {
   for (const d of ['2026-12-20', '2026-12-31', '2027-01-01', '2027-01-14']) assert.ok(decorated(d), d);
@@ -35,17 +39,18 @@ function off(x: number, z: number, p: number[]) {
 }
 
 test('the tree stands clear of roads, paths, buildings and trees of the map', () => {
+  const { tree } = tashkent.newYear!;
   for (const key of ['-1_-1', '-1_0']) {
     const [ox, oz] = cellOrigin(key);
-    const [x, z] = [(ELKA.x - ox) * 10, (ELKA.z - oz) * 10];
+    const [x, z] = [(tree.x - ox) * 10, (tree.z - oz) * 10];
     const { trees } = cell(key);
     const roads = [...cell(key).roads, ...overview[key].roads];
     const buildings = [...cell(key).buildings, ...overview[key].buildings];
     // Footpaths cross the square itself; only the trunk must not stand on one.
-    for (const r of roads) assert.ok(off(x, z, r.p) - r.w / 20 > (r.c === 3 ? 0 : ELKA.fence), `road in ${key}`);
+    for (const r of roads) assert.ok(off(x, z, r.p) - r.w / 20 > (r.c === 3 ? 0 : FENCE), `road in ${key}`);
     // No wall within the fence; the tree is far too small to be inside a building without its walls coming that close.
-    for (const b of buildings) assert.ok(off(x, z, [...b.p, b.p[0], b.p[1]]) > ELKA.fence + 5, b.n);
-    for (let i = 0; i < trees.length; i += 2) assert.ok(Math.hypot(trees[i] - x, trees[i + 1] - z) / 10 > ELKA.fence);
+    for (const b of buildings) assert.ok(off(x, z, [...b.p, b.p[0], b.p[1]]) > FENCE + 5, b.n);
+    for (let i = 0; i < trees.length; i += 2) assert.ok(Math.hypot(trees[i] - x, trees[i + 1] - z) / 10 > FENCE);
   }
 });
 

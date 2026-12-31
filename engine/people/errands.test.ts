@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chance, dayOff, errand, flow, formation, guestsAt, homeward, isOpen, type Occasion, phrase, type Place, placeOf, type When } from './errands.ts';
+import { open } from '../../engine/city.ts';
+import { tashkent } from '../../tashkent/index.ts';
+
+open(tashkent);
 
 const at = (hour: number, more: Partial<When> = {}): When => ({ hour, rest: false, month: 10, ...more });
 const PLACES: Place[] = ['home', 'work', 'plant', 'site', 'school', 'university', 'shop', 'bazaar', 'clinic', 'mosque', 'teahouse', 'cafe', 'park', 'playground', 'stop', 'metro'];

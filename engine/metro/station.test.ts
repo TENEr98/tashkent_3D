@@ -5,6 +5,10 @@ import { CYCLE, groundAt, type Post, TRACKS, trainAt } from './station.ts';
 import { DESIGNS, OWN_DESIGN } from '../../tashkent/stations.ts';
 import { entrance, ENTRANCES, entranceKind, PITS } from './stationEntrances.ts';
 import type { Transport } from '../types.ts';
+import { open } from '../../engine/city.ts';
+import { tashkent } from '../../tashkent/index.ts';
+
+open(tashkent);
 
 const { metro } = JSON.parse(readFileSync(new URL('../../public/city/transport.json', import.meta.url), 'utf8')) as Transport;
 

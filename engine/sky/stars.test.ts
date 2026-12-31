@@ -4,6 +4,10 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { type Catalogue, equatorial, planets, skyMatrix, starlight } from './stars.ts';
 import { moonVector } from './sun.ts';
+import { open } from '../../engine/city.ts';
+import { tashkent } from '../../tashkent/index.ts';
+
+open(tashkent);
 
 const catalogue: Catalogue = JSON.parse(readFileSync(new URL('../../public/sky/stars.json', import.meta.url), 'utf8'));
 const towards = (azimuth: number, height: number) => {

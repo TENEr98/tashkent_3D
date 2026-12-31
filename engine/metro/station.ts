@@ -4,10 +4,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Model } from '../models/assets.ts';
 import { dressed, People } from '../people/people.ts';
 import { domeArt, floorArt, lettering, marble, PANELS, panelArt, ribArt, signArt, vaultArt, wallArt } from './stationArt.ts';
-import type { Ceiling, Design, Rings } from '../../tashkent/stations.ts';
+import type { Ceiling, Design, Rings } from './design.ts';
 import { type Finish, Kit, LAMPS } from './stationParts.ts';
 
-export { designOf, OWN_DESIGN } from '../../tashkent/stations.ts';
 
 // x runs along the platform, its floor is at y = 0; metres.
 const HALF = 50;

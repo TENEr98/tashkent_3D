@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { city } from '../city.ts';
 import { type Cell, cellOrigin } from '../types.ts';
 
 // New Year in the city: the main tree, strings of light over the avenues and the midnight fireworks.
@@ -9,17 +10,8 @@ export const decorated = (date: string) => date.slice(5) >= '12-20' || date.slic
 /** Fireworks from 00:00 to 00:15 of 1 January. */
 export const saluting = (date: string, hour: number) => date.slice(5) === '01-01' && hour >= 0 && hour < 0.25;
 
-/**
- * The main tree of 2027 stands on the square before the Alisher Navoi National Library (metres from Amir Temur Square):
- * https://uz.sputniknews.ru/20261201/v-tsentre-tashkenta-ustanavlivayut-glavnuyu-novogodnyuyu-elku-62421898.html
- * https://uz.kursiv.media/2026-12-01/glavnaya-novogodnyaya-elka-tashkenta/
- * The library itself is OpenStreetMap relation 14662350; the tree is on the open ground south of its front.
- * Both say the real one is 35 m; ours is 30 m.
- */
-export const ELKA = { x: -470, z: -524, fence: 11 };
-
-/** Where the rockets start: squares of the centre. */
-const LAUNCH: [number, number][] = [[0, 0], [-950, -150], [-690, 170], [-440, -490], [-2650, -345]];
+/** Radius of the fence round the tree, metres. */
+export const FENCE = 11;
 
 const SHELLS = 20;
 /** Sparks of a burst, how many points draw the streak behind each, and behind the rocket. */
@@ -112,10 +104,10 @@ export function elka() {
   const stars = mergeGeometries([star, star.clone().rotateY(Math.PI / 2)]);
 
   const fence = [painted(new THREE.CylinderGeometry(3.6, 3.9, 0.7, 8).translate(0, 0.35, 0), '#9c2a2a')];
-  for (const y of [0.45, 1]) fence.push(painted(new THREE.TorusGeometry(ELKA.fence, 0.06, 4, 72).rotateX(Math.PI / 2).translate(0, y, 0), '#e6c15c'));
+  for (const y of [0.45, 1]) fence.push(painted(new THREE.TorusGeometry(FENCE, 0.06, 4, 72).rotateX(Math.PI / 2).translate(0, y, 0), '#e6c15c'));
   for (let i = 0; i < 72; i++) {
     const a = (i / 72) * Math.PI * 2;
-    const [x, z] = [Math.cos(a) * ELKA.fence, Math.sin(a) * ELKA.fence];
+    const [x, z] = [Math.cos(a) * FENCE, Math.sin(a) * FENCE];
     fence.push(painted(new THREE.CylinderGeometry(0.06, 0.08, 1.15, 5).translate(x, 0.575, z), '#f2efe6'));
     fence.push(painted(new THREE.ConeGeometry(0.13, 0.26, 5).translate(x, 1.27, z), '#e6c15c'));
   }
@@ -203,8 +195,8 @@ function bulbs(at: number[], size: number, colours: string[], uniforms: Record<s
 }
 
 /** Which shell, how long it has flown and what it will be: the same for the sparks and for the flash. */
-const SHELL = `
-  uniform float time, calm; uniform vec3 launch[${LAUNCH.length}];
+const shell = (sites: number) => `
+  uniform float time, calm; uniform vec3 launch[${sites}];
   struct Shell { float u; vec3 from; vec3 top; float shape; vec3 colour; };
   float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
   Shell shellOf(float i) {
@@ -212,7 +204,7 @@ const SHELL = `
     float n = mod(floor(s / 7.5), 512.0) * 31.0 + i;
     Shell o;
     o.u = mod(s, 7.5);
-    vec3 site = launch[int(hash(n) * ${LAUNCH.length}.0)];
+    vec3 site = launch[int(hash(n) * ${sites}.0)];
     o.from = site + vec3(hash(n + 0.1) - 0.5, 0.0, hash(n + 0.2) - 0.5) * 50.0;
     o.top = o.from + vec3(hash(n + 0.3) - 0.5, 0.0, hash(n + 0.4) - 0.5) * 60.0;
     o.top.y = 120.0 + hash(n + 0.5) * 100.0;
@@ -223,10 +215,11 @@ const SHELL = `
     return o;
   }`;
 
-function fireworks() {
+function fireworks(from: [x: number, z: number][]) {
+  const SHELL = shell(from.length);
   const id = new Float32Array(SPARKS * 3);
   for (let i = 0; i < SPARKS; i++) id.set([Math.floor(i / PER_SHELL), i % PER_SHELL, 0], i * 3);
-  const uniforms = { time: { value: 0 }, calm: { value: 0 }, tall: { value: 900 }, launch: { value: LAUNCH.map(([x, z]) => new THREE.Vector3(x, 1, z)) } };
+  const uniforms = { time: { value: 0 }, calm: { value: 0 }, tall: { value: 900 }, launch: { value: from.map(([x, z]) => new THREE.Vector3(x, 1, z)) } };
   const blend = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
   const material = new THREE.ShaderMaterial({
     ...blend,
@@ -329,7 +322,7 @@ export class NewYear {
   }
 
   setMoment(date: string, hour: number, night: number) {
-    this.group.visible = decorated(date);
+    this.group.visible = !!city.newYear && decorated(date);
     this.fresh = true;
     if (!this.group.visible) return;
     this.night = night;
@@ -358,6 +351,7 @@ export class NewYear {
   }
 
   private build() {
+    const { tree: place, rockets } = city.newYear!;
     const uniforms = { time: { value: 0 }, calm: { value: 0 }, shine: { value: 1 } };
     const parts = elka();
     const green = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide, emissive: '#0c2a1a' });
@@ -368,7 +362,7 @@ export class NewYear {
       shader.fragmentShader = `uniform float glow;\n${shader.fragmentShader}`.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor.rgb * glow;');
     };
     const tree = new THREE.Group();
-    tree.position.set(ELKA.x, 0, ELKA.z);
+    tree.position.set(place.x, 0, place.z);
     tree.add(
       new THREE.Mesh(parts.green, green),
       new THREE.Mesh(parts.balls, shiny),
@@ -376,22 +370,18 @@ export class NewYear {
       bulbs(parts.lights, 0.17, ['#ffd98a', '#fff3d6', '#ffd98a', '#ff6a55', '#fff3d6', '#6fd6ff'], uniforms),
     );
     tree.children[0].castShadow = true;
-    const salute = fireworks();
+    const salute = fireworks(rockets);
     this.group.add(tree, salute.points, salute.flash);
     void this.hang(uniforms);
     return { uniforms, green, glow, salute };
   }
 
   private async hang(uniforms: Record<string, THREE.IUniform>) {
-    const load = async <T>(name: string) => {
-      const res = await fetch(`${import.meta.env.BASE_URL}city/${name}.json`);
-      if (!res.ok) throw new Error(`${name}: ${res.status}`);
-      return (await res.json()) as T;
-    };
     let at: number[];
     try {
+      // The four squares round the middle of the city.
       const keys = ['-1_-1', '-1_0', '0_-1', '0_0'];
-      const [overview, ...cells] = await Promise.all([load<Record<string, Cell>>('overview'), ...keys.map(load<Cell>)]);
+      const [overview, ...cells] = await Promise.all([city.load<Record<string, Cell>>('overview.json'), ...keys.map(key => city.load<Cell>(`${key}.json`))]);
       at = strings(cells.map((c, i): [string, Cell] => [keys[i], c]), overview as Record<string, Cell>);
     } catch {
       return; // no network: the tree and the fireworks do without the strings

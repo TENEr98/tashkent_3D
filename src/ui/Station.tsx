@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { type Command, commandFor } from '../../engine/traffic/player.ts';
-import { buildStation, designOf, TRACKS, trainAt } from '../../engine/metro/station.ts';
+import { buildStation, TRACKS, trainAt } from '../../engine/metro/station.ts';
+import { designOf } from '../../tashkent/stations.ts';
 import './station.css';
 
 const PAD: [Command, string, string][] = [['up', '▲', 'Вперёд'], ['left', '◀', 'Влево'], ['down', '▼', 'Назад'], ['right', '▶', 'Вправо']];

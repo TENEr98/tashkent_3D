@@ -1,4 +1,5 @@
-import { tashkentNow } from '../engine/sky/sun.ts';
+import { city } from '../city.ts';
+import { cityNow } from './sun.ts';
 
 export interface Weather {
   temperature: number;
@@ -22,15 +23,15 @@ const DAY = 86_400_000;
 export const addDays = (date: string, days: number) => new Date(Date.parse(date) + days * DAY).toISOString().slice(0, 10);
 
 async function hourly(host: string, path: string, variables: string, date: string, signal: AbortSignal): Promise<Hourly> {
-  const query = `latitude=41.31&longitude=69.28&timezone=Asia%2FTashkent&start_date=${date}&end_date=${date}&hourly=${variables}`;
+  const query = `latitude=${city.at.lat}&longitude=${city.at.lon}&timezone=auto&start_date=${date}&end_date=${date}&hourly=${variables}`;
   const res = await fetch(`https://${host}.open-meteo.com/v1/${path}?${query}`, { signal });
   if (!res.ok) throw new Error(`${host}: HTTP ${res.status}`);
   return (await res.json()).hourly;
 }
 
-/** Weather in Tashkent for all 24 hours of a day: measured, or forecast up to two weeks ahead. */
+/** Weather of the city for all 24 hours of a day: measured, or forecast up to two weeks ahead. */
 export async function loadDay(date: string, signal: AbortSignal): Promise<(Weather | null)[]> {
-  const today = tashkentNow().date;
+  const today = cityNow().date;
   const recent = date > addDays(today, -60);
   const [sky, air] = await Promise.all([
     hourly(recent ? 'api' : 'archive-api', recent ? 'forecast' : 'archive', 'temperature_2m,cloud_cover,rain,snowfall,snow_depth,wind_speed_10m,wind_direction_10m', date, signal),

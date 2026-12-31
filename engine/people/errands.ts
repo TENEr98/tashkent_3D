@@ -1,6 +1,7 @@
 // Who goes where and why. Rules only: no picture, no chance; the same hour and place give the same errands.
 // The times are assumed from the usual working day of the city, not taken from a timetable of any one place.
-import { normalize } from '../../src/ui/find.ts';
+import { city } from '../city.ts';
+import { normalize } from '../words.ts';
 import { BUILDERS, type Name } from './people.ts';
 import { type Building, Kind } from '../types.ts';
 
@@ -17,9 +18,7 @@ export function chance(seed: number, salt = 0) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-/** Public holidays that keep their date; those of the lunar calendar are announced every year and are not here. */
-const HOLIDAYS = ['01-01', '03-08', '03-21', '05-09', '09-01', '10-01', '12-08'];
-export const dayOff = (date: string) => HOLIDAYS.includes(date.slice(5)) || [0, 6].includes(new Date(`${date}T00:00:00Z`).getUTCDay());
+export const dayOff = (date: string) => (city.holidays ?? []).includes(date.slice(5)) || [0, 6].includes(new Date(`${date}T00:00:00Z`).getUTCDay());
 
 /** Assumed: open and close, o'clock. Whoever is not here is never shut. */
 const HOURS: Partial<Record<Place, [number, number]>> = {

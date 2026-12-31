@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import test from 'node:test';
-import { CARS, carOf, colourOf, driveIn } from './cars.ts';
+import { open } from '../engine/city.ts';
+import { carOf, colourOf, driveIn } from '../engine/traffic/cars.ts';
+import { CARS } from './cars.ts';
+import { tashkent } from './index.ts';
+
+open(tashkent);
 
 test('a number always means the same car, and all models are met as often as they should be', () => {
   assert.equal(carOf(41), carOf(41));

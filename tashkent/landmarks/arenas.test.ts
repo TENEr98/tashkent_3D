@@ -2,9 +2,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { arch, facing, Model, walls, type XZ } from './kit.ts';
-import { card, clearThings, LANDMARKS, plain } from './index.ts';
+import { card, clearThings, plain } from '../../engine/ground/landmark.ts';
+import { LANDMARKS } from './index.ts';
 import { spans } from './soviet.ts';
 import type { Cell, Transport } from '../../engine/types.ts';
+import { open } from '../../engine/city.ts';
+import { tashkent } from '../../tashkent/index.ts';
+
+open(tashkent);
 
 // Textures are painted on a canvas, which node does not have.
 const pen: unknown = new Proxy(() => pen, { get: () => pen, set: () => true });

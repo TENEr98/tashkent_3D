@@ -3,7 +3,7 @@ import { loadModel, type ModelName } from './models/assets.ts';
 import { type Car, carOf, colourOf, isLorry, sizeFor } from './traffic/cars.ts';
 import { planeAt } from './traffic/flights.ts';
 import { bridgeGeometry, deckGeometry, ribbonGeometry, siteGeometry } from './ground/geometry.ts';
-import { LANDMARKS } from '../tashkent/landmarks/index.ts';
+import { city } from './city.ts';
 import { placeOf, roleName } from './people/errands.ts';
 import * as models from './models/models.ts';
 import { entrance, ENTRANCES, entranceKind, PITS } from './metro/stationEntrances.ts';
@@ -31,8 +31,8 @@ const LAMPS: Record<Vehicle, [number, number, number]> = {
   bus: [4.68, 0.85, 0.75],
   isuzu: [3.22, 0.9, 0.8], kamaz: [3.68, 0.95, 0.85], tipper: [3.44, 0.9, 0.9], tanker: [3.68, 0.95, 0.85], zil: [2.8, 0.8, 1.1],
 };
-/** Seconds between trains in rush hours, from the operator's announcement of 28 December 2026. */
-const METRO_INTERVAL: Record<string, number> = { Чиланзарская: 180, Узбекистанская: 240, Юнусабадская: 420, Кольцевая: 540 };
+/** Seconds between the trains of a line. */
+const interval = (line: string) => city.metro?.intervals?.[line] ?? 300;
 /** Top of the rails. */
 const RAILHEAD = 0.24;
 
@@ -371,7 +371,7 @@ export class Actors {
       }
       return false;
     };
-    this.people = new Walkers(220 * scale, LANDMARKS);
+    this.people = new Walkers(220 * scale, city.landmarks ?? []);
     this.folk = new People([], 120);
     this.topchans = [new Closeup('topchan', light ? 2 : 6), new Closeup('topchan-mid', light ? 6 : 24)];
     loadModel('shoes').then(pairs => {
@@ -424,7 +424,7 @@ export class Actors {
     this.street.add(...this.beacons.map(b => b.lamps), ...Object.values(this.real).map(c => c.group));
     this.carriages = Object.fromEntries(STOCK.map(kind => [kind, new Fleet(models.stock[kind](), material, 260, ['#ffffff'])])) as Record<Stock, Fleet>;
     this.sparks = new Fleet(models.spark(), new THREE.MeshBasicMaterial({ color: '#d8ecff', toneMapped: false }), 60, ['#ffffff']);
-    this.birds = models.SPECIES.map(kind => ({ kind, flying: new Flock(kind.flying, 26, this.time), standing: kind.standing && new Flock(kind.standing, 14) }));
+    this.birds = (city.birds ?? []).map(kind => ({ kind, flying: new Flock(kind.flying, 26, this.time), standing: kind.standing && new Flock(kind.standing, 14) }));
     for (const { flying, standing } of this.birds) this.street.add(flying.group, ...(standing ? [standing.group] : []));
     this.elevated = new Fleet(models.train(), material, 160, ['#e9eef0']);
     trains.mesh.renderOrder = 52;
@@ -526,8 +526,7 @@ export class Actors {
       );
     }
     for (const line of t.metro) {
-      // The ring line runs above the streets.
-      if (line.name === 'Кольцевая') this.raise(line);
+      if (city.metro?.raised?.includes(line.name)) this.raise(line);
       // Drawn over the dimmed city: a glow, the line itself, and a white ring at every station.
       const look = (color: string, opacity = 1) => new THREE.MeshBasicMaterial({ color, depthTest: false, fog: false, toneMapped: false, transparent: true, opacity, side: THREE.DoubleSide });
       for (const [width, color, opacity, order] of [[1500, line.colour, 0.1, 50.2], [800, line.colour, 0.18, 50.4], [330, line.colour, 1, 51], [70, '#ffffff', 0.55, 51.2]] as const) {
@@ -547,11 +546,10 @@ export class Actors {
         sign.position.set(x, 10, z);
         this.metro.add(sign);
       }
-      const interval = METRO_INTERVAL[line.name] ?? 300;
       for (const points of [line.p, reversed(line.p)]) {
         const path = makePath(points, [0, 0], 0);
         const stops = line.stops.map(([, x, z]) => nearestOn(path, x, z).s).sort((a, b) => a - b);
-        this.lines.push(new Service(path, stops, 14, 25, interval));
+        this.lines.push(new Service(path, stops, 14, 25, interval(line.name)));
       }
     }
   }
@@ -676,7 +674,7 @@ export class Actors {
     for (const points of [line.p, reversed(line.p)]) {
       const path = makePath(points, [0, 0], 0);
       const stops = line.stops.map(([, x, z]) => nearestOn(path, x, z).s).sort((a, b) => a - b);
-      this.viaduct.push(new Service(path, stops, 14, 25, METRO_INTERVAL[line.name]));
+      this.viaduct.push(new Service(path, stops, 14, 25, interval(line.name)));
     }
     const path = makePath(line.p, [0, 0], 0);
     const shelter = models.station();

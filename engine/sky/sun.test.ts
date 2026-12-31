@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ALWAYS, awake, closing, health, sickly, skyAt, trading } from './air.ts';
 import { moonVector, sunVector } from './sun.ts';
+import { open } from '../../engine/city.ts';
+import { tashkent } from '../../tashkent/index.ts';
+
+open(tashkent);
 
 const degrees = (sin: number) => (Math.asin(sin) * 180) / Math.PI;
 test('noon height matches the solstices in Tashkent', () => {

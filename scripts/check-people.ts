@@ -1,6 +1,9 @@
 // Three minutes of people without a picture: who has no aim, who stands stuck, walks on the road, comes out of nowhere. Usage: node scripts/check-people.ts [minutes] [place]
 import { readFileSync } from 'node:fs';
-import { footprint, LANDMARKS } from '../tashkent/landmarks/index.ts';
+import { open } from '../engine/city.ts';
+import { footprint } from '../engine/ground/landmark.ts';
+import { tashkent } from '../tashkent/index.ts';
+import { LANDMARKS } from '../tashkent/landmarks/index.ts';
 import { along, makePath, Network } from '../engine/traffic/net.ts';
 import { entranceKind, PITS } from '../engine/metro/stationEntrances.ts';
 import { sizeFor } from '../engine/traffic/cars.ts';

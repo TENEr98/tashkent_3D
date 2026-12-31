@@ -1,21 +1,22 @@
 import * as THREE from 'three';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { Weather } from '../src/weather.ts';
+import type { Weather } from './sky/weather.ts';
 import { air, awake, HAZE, health, LAMPS, LampLight, relate, skyAt, TRADING } from './sky/air.ts';
 import { Actors } from './actors.ts';
 import { loadModel, loadModels, type Model, photo, type Stand, standIn } from './models/assets.ts';
 import { carOf, colourOf, driveIn } from './traffic/cars.ts';
 import { worn } from './ground/asphalt.ts';
 import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, fenceGeometry, footGeometry, frontLights, frontOf, goreGeometry, holeGeometry, kerbGeometry, markingGeometry, middleGeometry, panelGeometry, pavementGeometry, PAVEMENT, pitGeometry, railGeometry, ribbonGeometry, roadGeometry, signGeometry, spanGeometry, stainGeometry, stopGeometry, trackGeometry, worksGeometry, YEAR_ZERO } from './ground/geometry.ts';
-import { arena, card, clearThings, footprint, type Landmark, LANDMARKS, openTrees, plain } from '../tashkent/landmarks/index.ts';
+import { city } from './city.ts';
+import { arena, card, clearThings, footprint, type Landmark, openTrees, plain } from './ground/landmark.ts';
 import * as models from './models/models.ts';
 import { pitch } from './ground/pitch.ts';
 import { type Command, commandFor, type Mode, Player } from './traffic/player.ts';
 import { ROOM_FUNCTIONS, ROOM_PIXEL } from './rooms/rooms.ts';
 import { type Block, sunMinutes } from './ground/shade.ts';
 import { Taxi, type TaxiState } from './traffic/taxi.ts';
-import { Fountains, SEASON } from './ground/fountains.ts';
+import { Fountains, season } from './ground/fountains.ts';
 import { NewYear } from './ground/newyear.ts';
 import { type Hearing, toLine } from './sound.ts';
 import { Parks } from './ground/parks.ts';
@@ -28,7 +29,7 @@ import { dayOff } from './people/errands.ts';
 import { Company } from './tea/company.ts';
 import { beside, bowlAt, eyes, look, outside, type Table } from './tea/seat.ts';
 import { dress } from './ground/street.ts';
-import { moonVector, sunVector, tashkentNow } from './sky/sun.ts';
+import { cityNow, moonVector, sunVector } from './sky/sun.ts';
 import * as textures from './models/textures.ts';
 import { type Building, CELL, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Mark, type Road, type SearchEntry, type Site, type SiteCard, type Transport } from './types.ts';
 import type { Walker } from './people/walkers.ts';
@@ -88,11 +89,7 @@ function pinMesh(spots: { x: number; y: number; z: number; colour: string }[]) {
 }
 const lerp = THREE.MathUtils.lerp;
 
-async function json<T>(file: string, signal: AbortSignal): Promise<T> {
-  const res = await fetch(`${import.meta.env.BASE_URL}city/${file}`, { signal });
-  if (!res.ok) throw new Error(`${file}: HTTP ${res.status}`);
-  return res.json();
-}
+const json = <T>(file: string, signal: AbortSignal) => city.load<T>(file, signal);
 
 /** Photographs of whole trees on crossed cards. One metre tall; every instance is scaled to its own height. */
 function treeGeometry(far: boolean) {
@@ -362,8 +359,8 @@ export class CityScene {
   private spoken = -1;
   private picked = { x: 0, z: 0 };
   // The clock of the city from the first frame on, or at night it would flash with daylight.
-  private date = tashkentNow().date;
-  private hour = tashkentNow().hour;
+  private date = cityNow().date;
+  private hour = cityNow().hour;
   private clockAt = 0;
   private weather: Weather | null = null;
   private haze = true;
@@ -385,7 +382,7 @@ export class CityScene {
   private net = new THREE.MeshStandardMaterial({ map: textures.netting(), transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.6 });
   private goal = new THREE.MeshStandardMaterial({ color: '#f5f6f6', roughness: 0.5 });
   private landmarks = new THREE.Group();
-  private unbuilt = [...LANDMARKS];
+  private unbuilt = [...(city.landmarks ?? [])];
   private fountains: Fountains | null = null;
   /** A point of every fountain, decimetres. */
   private jets: number[][] = [];
@@ -447,7 +444,7 @@ export class CityScene {
     const canvas = this.renderer.domElement;
     canvas.tabIndex = 0;
     canvas.setAttribute('role', 'application');
-    canvas.setAttribute('aria-label', 'Трёхмерная модель Ташкента. Стрелки двигают город.');
+    canvas.setAttribute('aria-label', `${city.name}, трёхмерная модель. Стрелки двигают город.`);
     container.append(canvas);
 
     const [day, tower] = [textures.facade(false), textures.facade(true)];
@@ -1570,7 +1567,7 @@ export class CityScene {
       for (const a of heard.areas) water = Math.min(water, toLine(a.p, lx, lz, true) / 10);
       for (const w of heard.waterways) water = Math.min(water, Math.max(0, toLine(w.p, lx, lz) - w.w / 2) / 10);
     }
-    if (month >= SEASON[0] && month <= SEASON[1]) for (const [fx, fz] of this.jets) water = Math.min(water, Math.hypot(fx / 10 - x, fz / 10 - z));
+    if (month >= season()[0] && month <= season()[1]) for (const [fx, fz] of this.jets) water = Math.min(water, Math.hypot(fx / 10 - x, fz / 10 - z));
     return {
       height: this.camera.position.y, hour: this.hour, month, trees,
       rain: this.weather?.rain ?? 0, wind: this.weather?.wind ?? 6,
@@ -1791,7 +1788,7 @@ export class CityScene {
     if (this.mode !== 'fly') this.setMode('fly');
     const target = new THREE.Vector3(x, 0, z);
     // Famous places are shown from the front, everything else from where one looks now.
-    const place = distance < 1000 ? LANDMARKS.find(l => l.clear.some(([cx, cz, r]) => Math.hypot(cx - x, cz - z) < r)) : undefined;
+    const place = distance < 1000 ? city.landmarks?.find(l => l.clear.some(([cx, cz, r]) => Math.hypot(cx - x, cz - z) < r)) : undefined;
     const offset = (place ? new THREE.Vector3(place.face[0], 0, place.face[1]) : this.camera.position.clone().sub(this.controls.target).setY(0)).normalize().multiplyScalar(distance * (place ? 0.66 : 0.82));
     const to = [target, target.clone().add(offset).setY(distance * (place ? 0.24 : 0.5))];
     const instant = matchMedia('(prefers-reduced-motion: reduce)').matches;
