@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Weather } from '../weather.ts';
-import { air, awake, HAZE, LampLight, skyAt } from './air.ts';
+import { air, awake, HAZE, LampLight, relate, skyAt } from './air.ts';
 import { Actors } from './actors.ts';
 import { loadModel, loadModels, type Model, photo, type Stand, standIn } from './assets.ts';
 import { carOf, colourOf } from './cars.ts';
@@ -85,7 +85,7 @@ function treeGeometry(far: boolean) {
 }
 
 function leafMaterial(time: { value: number }, breeze: { value: THREE.Vector2 }) {
-  const material = new THREE.MeshLambertMaterial({ map: photo('trees.webp'), alphaTest: 0.35, side: THREE.DoubleSide });
+  const material = new THREE.MeshLambertMaterial({ map: photo('trees.webp'), alphaTest: 0.35, alphaToCoverage: true, side: THREE.DoubleSide });
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, { time, breeze });
     shader.vertexShader = shader.vertexShader
@@ -174,8 +174,11 @@ function withYears<T extends THREE.Material>(material: T, windows?: { value: num
     if (windows) {
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform float lit;\nfloat luck(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }')
-        // The picture has all windows lit; the hour decides who is awake, always the same people first.
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= step(luck(floor(vEmissiveMapUv * 8.0)), lit);');
+        // The picture has all windows lit; the hour decides who is awake, always the same people first. Two or three windows
+        // are one flat, some of its rooms are dark, and one end of a house may be livelier than the other.
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          vec2 pane = floor(vEmissiveMapUv * 8.0), flat_ = vec2(floor((pane.x + mod(pane.y, 2.0)) / 2.5), pane.y);
+          totalEmissiveRadiance *= step(luck(flat_ + 17.0), lit * (0.55 + 0.9 * luck(floor(vEmissiveMapUv.xx) + 3.0))) * step(luck(pane), 0.72);`);
     }
     if (material.name === 'trim') {
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vShop;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvShop = uv.x;');
@@ -453,6 +456,8 @@ export class CityScene {
     );
     this.dome.renderOrder = -30;
     this.dome.frustumCulled = false;
+    // The first thing drawn after the shadow maps, before anything that reads them.
+    this.dome.onBeforeRender = () => relate(this.sun.shadow.matrix, this.wide.shadow.matrix);
     this.reflections = new THREE.PMREMGenerator(this.renderer);
     this.reflected.add(new THREE.Mesh(this.dome.geometry, this.dome.material));
     this.lampLight = new LampLight(textures.spot(), this.light);
@@ -464,6 +469,7 @@ export class CityScene {
       light.shadow.bias = -0.00002;
     }
     this.renderer.shadowMap.autoUpdate = true; // each of the two says itself when it is due
+    // It gets no push along the normals, so the depth has to forgive more, the more so the lower the sun.
     this.wide.shadow.radius = 1.6;
     this.sun.shadow.radius = 1.3;
     // Darkens the city behind the metro map.
@@ -1147,6 +1153,7 @@ export class CityScene {
     Object.assign(shadow.camera, { left: -size, right: size, top: size, bottom: -size, near: 10, far: 9000 });
     shadow.camera.updateProjectionMatrix();
     shadow.normalBias = (2.2 * size) / shadow.mapSize.x;
+    if (n) shadow.bias = (-1.6 * size) / shadow.mapSize.x / Math.max(this.sunDirection.y, 0.2) / 9000;
     // Whole texels only, or every step would make all shadow edges shiver.
     const texel = (2 * size) / shadow.mapSize.x;
     const right = new THREE.Vector3(0, 1, 0).cross(this.sunDirection).normalize();
@@ -1372,10 +1379,10 @@ export class CityScene {
     else this.sunDirection.set(moon.to[0], Math.max(moon.to[1], 0.2), moon.to[2]).normalize();
     this.sun.color.copy(sunlit > 0 ? look.sun : css('#a9bcff'));
     this.sun.intensity = sunlit + moonlit;
-    this.sky.color.copy(look.zenith).lerp(css('#fff'), 0.4 * (1 - night)).lerp(css('#41527f'), night);
-    this.sky.groundColor.copy(css('#a08e6e').multiplyScalar(1 - night * 0.8));
+    this.sky.color.copy(look.zenith).lerp(css('#fff'), 0.4 * (1 - night)).lerp(css('#6573a0'), night);
+    this.sky.groundColor.copy(css('#a08e6e').multiplyScalar(1 - night * 0.6));
     // The lamps of a big city never let its sky go black.
-    this.sky.intensity = look.sky + overcast * 0.8 * (1 - night) + night * 0.9;
+    this.sky.intensity = look.sky + overcast * 0.8 * (1 - night) + night * 1.5;
     this.renderer.toneMappingExposure = look.exposure * (1 + overcast * 0.12);
     this.environment?.dispose();
     this.environment = this.reflections.fromScene(this.reflected, 0, 1, 40_000);
