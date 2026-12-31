@@ -62,7 +62,6 @@ const SOURCES = {
   uaz469: { front: '+x', length: 4.03 },
   oka: { front: '+x', length: 3.2 },
   mosk: { front: '+x', length: 4.12 },
-  volga: { front: '+x', length: 4.74 },
   bus: { front: '+x', length: 9.4 },
   metro: { front: '+x', length: 19.2, skip: ['hrom', 'kolesa_metall', 'kolesa_metall_obod', 'kolesa_prujini'] },
   isuzu: { front: '+x', length: 6.5 },
