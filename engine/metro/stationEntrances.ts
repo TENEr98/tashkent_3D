@@ -163,6 +163,12 @@ export function entranceKind(metro: Transport['metro'], x: number, z: number): E
 
 /** An entrance in its place: metres of the city, and the direction its stairs lead, degrees. */
 export interface Door { x: number; z: number; turn: number; kind: Entrance }
+/** Does an entrance stand on this spot? */
+export function standsOn({ x, z, turn }: Omit<Door, 'kind'>, px: number, pz: number) {
+  const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
+  const [ahead, aside] = [(px - x) * c + (pz - z) * s, (pz - z) * c - (px - x) * s];
+  return ahead > -4.6 && ahead < 4.9 && Math.abs(aside) < 2.8;
+}
 /** Where one walks in every kind: from FROM ahead, between left and right. Past `gone` one is in the metro. */
 const PASSAGE: Record<Entrance, { to: number; left: number; right: number; rise: number; over: number; gone: number }> = {
   stairs: { to: TO, left: -HALF, right: HALF, rise: -DEPTH, over: TO - FROM, gone: 2.2 },

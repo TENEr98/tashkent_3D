@@ -304,6 +304,7 @@ export class CityScene {
   private environment: THREE.WebGLRenderTarget | null = null;
   private fog = new THREE.Fog('#fff', 1, 2);
   private falling = precipitation();
+  private lid = new THREE.Mesh(undefined, models.LID);
   private newYear = new NewYear();
   private dim: THREE.Mesh;
   private abort = new AbortController();
@@ -468,10 +469,10 @@ export class CityScene {
     const plane = new THREE.Mesh(new THREE.PlaneGeometry(120_000, 120_000).rotateX(-Math.PI / 2), this.ground);
     plane.renderOrder = -20;
     // The ground writes no depth, so once all that is painted on it is there, an unseen plane hides what lies below, except in the pits.
-    const lid = new THREE.Mesh(plane.geometry, models.LID);
-    lid.position.y = -0.015;
-    lid.renderOrder = -1;
-    this.scene.add(lid);
+    this.lid.geometry = plane.geometry;
+    this.lid.position.y = -0.015;
+    this.lid.renderOrder = -1;
+    this.scene.add(this.lid);
     plane.receiveShadow = true;
     this.dome = new THREE.Mesh(
       new THREE.SphereGeometry(30_000, 32, 16),
@@ -1382,8 +1383,11 @@ export class CityScene {
     if (this.seat) return this.rest(performance.now());
     const { x, z } = body;
     // Houses do not reach down into an underpass.
-    player.step(this.mode as 'walk' | 'drive', dt, (body.y ?? 0) < -2.5 ? [] : this.nearby(x, z), this.actors.cars.agents.filter(c => c.path)); // the others are not on the road now
+    const walls = this.nearby(x, z).filter(o => this.mode === 'drive' || !this.fenced.has(o));
+    player.step(this.mode as 'walk' | 'drive', dt, (body.y ?? 0) < -2.5 ? [] : walls, this.actors.cars.agents.filter(c => c.path)); // the others are not on the road now
     const stairs = this.mode === 'walk' ? this.descend({ x, z }) : null;
+    // With the eyes at the level of the street it would be cut by the screen and leave a gap.
+    this.lid.visible = !stairs;
     const [cx, cz] = cellKey(x, z).split('_').map(Number);
     const decks = stairs ? [] : this.bridges.filter(({ key }) => key.split('_').map(Number).every((n, i) => Math.abs(n - [cx, cz][i]) < 2));
     const under = footing(decks, body.x, body.z, body.y ?? 0);
@@ -1633,6 +1637,7 @@ export class CityScene {
   private setMode(mode: Mode) {
     if (mode !== 'walk' && document.pointerLockElement) document.exitPointerLock();
     this.mode = mode;
+    this.lid.visible = true;
     this.player.held.clear();
     this.controls.enabled = mode === 'fly';
     this.camera.fov = mode === 'walk' ? 65 : mode === 'drive' ? 58 : 45;
@@ -1642,6 +1647,8 @@ export class CityScene {
 
   private metro: MetroStop[] = [];
   private metroDoors: Door[] = [];
+  /** Entrances as a car sees them. On foot one goes in, see walkIn. */
+  private fenced = new Set<Obstacles>();
   /** The entrance the visitor went down. */
   private below: Door | null = null;
   private metroSaid: MetroStop | null = null;
@@ -1842,16 +1849,18 @@ export class CityScene {
     return ray;
   }
 
-  /** Nobody walks through metro entrances or building sites. */
+  /** Nobody drives through metro entrances, and nobody at all through building sites. */
   private fence(t: Transport) {
     const block = (p: number[]) => {
       const key = cellKey(p[0] / 10, p[1] / 10);
-      this.walls3x3.set(key, [...(this.walls3x3.get(key) ?? []), obstacles(0, 0, [{ p, h: 30, k: Kind.house }])]);
+      const solid = obstacles(0, 0, [{ p, h: 30, k: Kind.house }]);
+      this.walls3x3.set(key, [...(this.walls3x3.get(key) ?? []), solid]);
+      return solid;
     };
     for (let i = 0; i < t.entrances.length; i += 3) {
       const [x, z, degrees] = t.entrances.slice(i, i + 3);
       const [c, s] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
-      block([[-3.5, -2.1], [4.4, -2.1], [4.4, 2.1], [-3.5, 2.1]].flatMap(([u, v]) => [(x + c * u - s * v) * 10, (z + s * u + c * v) * 10]));
+      this.fenced.add(block([[-3.5, -2.1], [4.4, -2.1], [4.4, 2.1], [-3.5, 2.1]].flatMap(([u, v]) => [(x + c * u - s * v) * 10, (z + s * u + c * v) * 10])));
     }
     for (const site of t.sites) block(site.p);
     for (const { outer } of t.stadiums) block(outer);
