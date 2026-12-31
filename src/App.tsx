@@ -133,6 +133,9 @@ export function App() {
       setProblem('Стройка по ссылке не загрузилась, обновите страницу.');
     }
   }
+  const covered = mode === 'fly' && !!(tool || picked || park || site || street);
+  useEffect(() => scene.current?.lift(covered && innerWidth <= 700), [covered]);
+
   /** A link that brings a friend to this very table and minute. */
   async function invite() {
     if (!seat) return 'failed' as const;

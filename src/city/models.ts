@@ -96,6 +96,46 @@ export const brakes = (front: number, side: number, y: number) =>
 export const cones = (front: number, side: number, y: number) =>
   mergeGeometries([side, -side].map(z => new THREE.CylinderGeometry(0.1, 0.75, 9, 16, 1, true).translate(0, -4.5, 0).rotateZ(Math.PI / 2 - 0.01).translate(front, y, z)));
 
+type Corner = [number, number, number];
+/**
+ * Lamps of the cars made for this city: x, height and side of the corners of each lit patch, as their scripts in scripts/models
+ * print them. front: the glass before each reflector; tail: the red cells; third: the brake light behind the rear window;
+ * cones: as in headlights().
+ */
+export const OWN = {
+  cobalt: {
+    front: [
+      [[1.822, 0.731, 0.804], [1.829, 0.783, 0.781], [1.858, 0.823, 0.748], [1.924, 0.827, 0.714], [1.988, 0.793, 0.692], [2.024, 0.74, 0.688], [2.024, 0.684, 0.708], [1.989, 0.649, 0.746], [1.929, 0.647, 0.782], [1.862, 0.678, 0.804]],
+      [[2.026, 0.708, 0.699], [2.025, 0.731, 0.69], [2.036, 0.745, 0.673], [2.052, 0.746, 0.655], [2.069, 0.733, 0.64], [2.08, 0.709, 0.638], [2.081, 0.687, 0.646], [2.071, 0.672, 0.663], [2.055, 0.672, 0.682], [2.037, 0.686, 0.696]],
+    ],
+    tail: [
+      [[-2.043, 1.053, 0.658], [-1.89, 1.054, 0.741], [-1.929, 0.993, 0.757], [-2.076, 0.992, 0.656]],
+      [[-2.122, 0.866, 0.622], [-1.998, 0.866, 0.755], [-2.028, 0.798, 0.746], [-2.139, 0.798, 0.601]],
+    ],
+    third: [-1.56, 1.17],
+    cones: [2, 0.74, 0.74],
+  },
+} satisfies Record<string, { front: Corner[][]; tail: Corner[][]; third: [number, number]; cones: Corner }>;
+export type Own = keyof typeof OWN;
+export const OWN_NAMES = Object.keys(OWN) as Own[];
+
+const patches = (cells: Corner[][], css: string, out = 0) =>
+  [1, -1].flatMap(side => cells.map(corners => {
+    const points = corners.map(([x, y, z]) => new THREE.Vector3(x, y, side * z));
+    const middle = points.reduce((sum, p) => sum.add(p), new THREE.Vector3()).divideScalar(points.length);
+    const outward = points[0].clone().sub(middle).cross(points[1].clone().sub(middle)).normalize();
+    // Whatever the order of the corners, the light looks away from the car.
+    if (outward.dot(middle.clone().setY(0)) < 0) {
+      points.reverse();
+      outward.negate();
+    }
+    const g = new THREE.BufferGeometry().setFromPoints(points.flatMap((p, i) => [middle, p, points[(i + 1) % points.length]].map(v => v.clone().addScaledVector(outward, out))));
+    g.computeVertexNormals();
+    return part(g, css);
+  }));
+export const ownLamps = (name: Own) => mergeGeometries([...patches(OWN[name].front as Corner[][], '#fff3cf'), ...patches(OWN[name].tail as Corner[][], '#a81710')]);
+export const ownBrakes = (name: Own) => mergeGeometries([...patches(OWN[name].tail as Corner[][], '#ff2a18', 0.004), part(box(0.05, 0.035, 0.3, ...OWN[name].third), '#ff2a18')]);
+
 export const bus = () =>
   mergeGeometries([
     part(box(12, 1.15, 2.5, 0, 0.95), '#ffffff', { paint: true }),

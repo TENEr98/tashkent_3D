@@ -301,6 +301,7 @@ export class CityScene {
   private sitesShown = false;
   private series: Partial<Record<Stand['model'], Model>> = {};
   private dark = false;
+  private lifted = false;
   private dressing = new Dressing();
   private teaSet = new TeaSet();
   private seat: { table: Table; from: THREE.Vector3; since: number } | null = null;
@@ -565,8 +566,7 @@ export class CityScene {
       if (!w || !h) return;
       this.renderer.setSize(w, h);
       this.camera.aspect = w / h;
-      this.camera.updateProjectionMatrix();
-      this.dirty = true;
+      this.frameView();
     });
     this.observer.observe(container);
     this.relight();
@@ -1437,6 +1437,19 @@ export class CityScene {
     this.flight = null;
     this.setMode(mode);
     this.renderer.domElement.focus();
+  }
+
+  /** On a phone a card covers the lower half: the picture moves up, so that what the card tells about stays in sight. */
+  lift(on: boolean) {
+    this.lifted = on;
+    this.frameView();
+  }
+  private frameView() {
+    const { clientWidth: w, clientHeight: h } = this.renderer.domElement;
+    if (this.lifted) this.camera.setViewOffset(w, h, 0, Math.round(h * 0.2), w, h);
+    else this.camera.clearViewOffset();
+    this.camera.updateProjectionMatrix();
+    this.dirty = true;
   }
 
   leave() {

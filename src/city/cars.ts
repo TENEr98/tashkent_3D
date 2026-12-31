@@ -1,4 +1,5 @@
 import type { ModelName } from './assets.ts';
+import type { Own } from './models.ts';
 
 export interface Car {
   model: ModelName;
@@ -8,16 +9,27 @@ export interface Car {
   size: [number, number, number];
   /** The colour it was photographed in; without it the body takes any. */
   colour?: string;
+  /** The colours it is mostly bought in. */
+  colours?: string[];
+  /** A light copy for the middle distance. */
+  far?: ModelName;
+  /** Made for this city: has its own lamps in models.ts. */
+  own?: Own;
 }
+/** White, silver, grey, black, beige and light blue; mostly white. Never 7 or 14 of them: see colourOf. */
+const COBALT = ['#f4f4f2', '#b9bec2', '#f4f4f2', '#f4f4f2', '#5b6065', '#f4f4f2', '#1b1d1f', '#f4f4f2', '#f4f4f2', '#a89c8c', '#f4f4f2', '#f4f4f2', '#8fb0c6'];
 /** What drives in Tashkent, the commonest first. An estimate by eye: there are no open statistics by model. */
 export const CARS: Car[] = [
-  { model: 'nexia', often: 34, size: [4.48, 1.39, 1.66] },
-  { model: 'damas', often: 16, size: [3.5, 1.9, 1.4] },
-  { model: 'aveo', often: 26, size: [4.31, 1.43, 1.69], colour: '#eef0f0' },
-  { model: 'tico', often: 10, size: [3.34, 1.25, 1.54] },
-  { model: 'k5', often: 8, size: [4.91, 1.48, 1.97] },
+  { model: 'cobalt', often: 36, size: [4.48, 1.51, 1.74], far: 'cobalt-far', own: 'cobalt', colours: COBALT },
+  { model: 'cobalt-ltz', often: 18, size: [4.48, 1.51, 1.74], far: 'cobalt-far', own: 'cobalt', colours: COBALT },
+  { model: 'nexia', often: 28, size: [4.48, 1.39, 1.66] },
+  { model: 'damas', often: 14, size: [3.5, 1.9, 1.4] },
+  { model: 'aveo', often: 22, size: [4.31, 1.43, 1.69], colour: '#eef0f0' },
+  { model: 'tico', often: 8, size: [3.34, 1.25, 1.54] },
+  { model: 'k5', often: 7, size: [4.91, 1.48, 1.97] },
   { model: 'tucson', often: 6, size: [4.47, 1.64, 1.85] },
   { model: 'sportage', often: 5, size: [4.44, 1.77, 1.87] },
+  { model: 'cobalt-taxi', often: 6, size: [4.48, 1.51, 1.74], far: 'cobalt-taxi-far', own: 'cobalt', colour: '#f5b800' },
   { model: 'landcruiser', often: 4, size: [4.95, 1.89, 2.09] },
   { model: 'v2107', often: 4, size: [4.13, 1.47, 1.57], colour: '#6e392f' },
   { model: 'eclass', often: 4, size: [4.87, 1.45, 1.95] },
@@ -57,7 +69,10 @@ export const CARS: Car[] = [
 ];
 
 const PAINT = ['#f4f4f2', '#f4f4f2', '#f4f4f2', '#eceeee', '#c9cdd0', '#8f9599', '#2a2d30', '#3a5a86', '#8c2f2b', '#d8d2c0'];
-export const colourOf = (car: Car, number: number) => car.colour ?? PAINT[(Math.abs(Math.round(number)) * 7) % PAINT.length];
+export const colourOf = (car: Car, number: number) => {
+  const list = car.colours ?? PAINT;
+  return car.colour ?? list[(Math.abs(Math.round(number)) * 7) % list.length];
+};
 
 const tickets = (list: Car[]) => list.flatMap(car => Array<Car>(car.often).fill(car));
 const all = tickets(CARS);
