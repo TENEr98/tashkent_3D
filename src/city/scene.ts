@@ -422,7 +422,8 @@ export class CityScene {
     this.reflected.add(new THREE.Mesh(this.dome.geometry, this.dome.material));
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.setScalar(this.light ? 2048 : 4096);
-    this.sun.shadow.bias = -0.0003;
+    // A share of the 9 km depth: 18 cm. Ten times more and nobody shorter than a bus had a shadow.
+    this.sun.shadow.bias = -0.00002;
     // Darkens the city behind the metro map.
     this.dim = new THREE.Mesh(
       new THREE.PlaneGeometry(2, 2),
