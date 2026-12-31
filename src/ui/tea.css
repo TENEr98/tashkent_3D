@@ -1,0 +1,27 @@
+.tea { position: fixed; left: 50%; bottom: 44px; transform: translateX(-50%); display: flex; gap: 14px; align-items: center; width: max-content; max-width: calc(100% - 24px); padding: 10px 24px 10px 12px; border-radius: 18px; background: #0d2b33e6; color: #fff; box-shadow: 0 8px 30px #0006; pointer-events: none; }
+.tea svg { flex: none; }
+.tea p { margin: 0; font-size: 14px; line-height: 1.35; color: #cfe0e3; }
+.tea b { display: block; font-size: 21px; font-weight: 650; color: #fff; }
+.tea .wave { fill: #c08a2d; animation: tea-wave 1.6s linear infinite; }
+.tea .level { transition: transform 0.9s ease-out; }
+.tea .stream { stroke: #c08a2d; stroke-width: 3.4; stroke-linecap: round; fill: none; animation: tea-stream 0.5s ease-in-out infinite alternate; }
+.tea .pot { transform: rotate(-32deg); transition: transform 0.7s ease-in-out; }
+.tea .steam { stroke: #fff; stroke-width: 2.4; stroke-linecap: round; fill: none; opacity: 0; transition: opacity 0.8s 0.5s; }
+.tea.ready { animation: tea-leave 0.6s 2.4s ease-in forwards; }
+.tea.ready .stream { opacity: 0; animation: none; }
+.tea.ready .pot { transform: none; }
+.tea.ready .steam { opacity: 0.75; animation: tea-steam 2.6s ease-in-out infinite; }
+@keyframes tea-wave { to { transform: translateX(-40px); } }
+@keyframes tea-stream { to { stroke-width: 2.6; } }
+@keyframes tea-steam { 0% { transform: translateY(4px); } 50% { transform: translateY(-3px); } 100% { transform: translateY(4px); } }
+@keyframes tea-leave { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .tea *, .tea.ready * { animation: none; transition: none; }
+}
+/* Said aloud, but the teapot already shows it. */
+.status.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 700px) {
+  .tea { bottom: 96px; gap: 10px; padding-right: 16px; }
+  .tea svg { width: 104px; height: 70px; }
+  .tea b { font-size: 18px; }
+}

@@ -38,6 +38,8 @@ export interface SceneEvents {
   onPark(park: Park | null): void;
   /** True while the overview or nearby blocks are still loading. */
   onLoading(loading: boolean): void;
+  /** How much of the first view is built, from 0 to 1. */
+  onProgress(share: number): void;
   onMode(mode: Mode): void;
   onSpeed(kmh: number): void;
   /** An answer to `ask`: where the visitor clicked, and height above the ground. */
@@ -558,20 +560,23 @@ export class CityScene {
       const whole = json<Record<string, Cell>>('overview.json', signal);
       whole.catch(() => {});
       this.index = await json<CityIndex>('index.json', signal);
+      this.events.onProgress(0.15);
       // The city appears from the middle outwards instead of a blank screen until all of it is ready.
       const { x, z } = this.controls.target;
       const away = ([key]: [string, Cell]) => { const [a, b] = cellOrigin(key); return Math.hypot(a + 500 - x, b + 500 - z); };
       let until = performance.now() + 30;
-      await whole;
+      const cells = Object.entries(await whole).sort((a, b) => away(a) - away(b));
+      this.events.onProgress(0.4);
       // Only now, or it would hold up the city itself.
       const later = Promise.all([json<Transport>('transport.json', signal), json<SiteCard[]>('sites.json', signal)]);
       later.catch(() => {}); // reported below, unless the overview has failed first
-      for (const [key, cell] of Object.entries(await whole)) this.mains.set(key, cell.roads.filter(r => r.c < 2));
-      for (const [key, cell] of Object.entries(await whole).sort((a, b) => away(a) - away(b))) {
+      for (const [key, cell] of cells) this.mains.set(key, cell.roads.filter(r => r.c < 2));
+      for (const [i, [key, cell]] of cells.entries()) {
         this.scene.add(this.build(key, cell));
         this.actors.addRoads(key, cell);
         if (performance.now() < until) continue;
         this.redraw();
+        this.events.onProgress(0.4 + (0.45 * i) / cells.length);
         await new Promise(resolve => setTimeout(resolve));
         if (signal.aborted) return;
         until = performance.now() + 30;
@@ -943,6 +948,7 @@ export class CityScene {
     // Once the blocks around the viewer stand, the rest arrives without a word.
     const waiting = !this.standing || this.index.cells.some(key => distance(key) < 1100 && !this.cells.get(key));
     if (!waiting) loadModels();
+    if (!waiting && this.loading) this.events.onProgress(1);
     if (waiting !== this.loading) this.events.onLoading((this.loading = waiting));
   }
 

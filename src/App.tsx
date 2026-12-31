@@ -15,6 +15,7 @@ import { NewHouse } from './ui/NewHouse.tsx';
 import { Search } from './ui/Search.tsx';
 import { type Near, SitesPanel, SiteStory } from './ui/Sites.tsx';
 import { TaxiHud } from './ui/TaxiHud.tsx';
+import { Tea } from './ui/Tea.tsx';
 
 /** The one panel open on the right. */
 type Tool = 'sites' | 'history' | 'tour' | 'lesson' | 'house' | 'access';
@@ -57,6 +58,8 @@ export function App() {
   const [site, setSite] = useState<SiteCard | null>(null);
   const [garage, setGarage] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [built, setBuilt] = useState(0);
+  const [served, setServed] = useState(false);
   const [tip, setTip] = useState(() => !localStorage.getItem('tip'));
 
   useEffect(() => {
@@ -66,6 +69,7 @@ export function App() {
         onSite: setSite,
         onPark: setPark,
         onLoading: setLoading,
+        onProgress: setBuilt,
         onMode: setMode,
         onSpeed: setSpeed,
         onPoint: setPoint,
@@ -201,7 +205,7 @@ export function App() {
         </>
       )}
 
-      {tip && mode === 'fly' && (
+      {tip && served && mode === 'fly' && (
         <div className="tip">
           <p>Тяните город мышью, вращайте правой кнопкой, приближайте колесом. Двойной клик подлетает к месту, клик по дому рассказывает о нём.</p>
           <button onClick={() => { localStorage.setItem('tip', '1'); setTip(false); }}>Понятно</button>
@@ -220,7 +224,8 @@ export function App() {
       {stop && !station && !inside && <button className="to-station" style={{ borderColor: stop.colour }} onClick={() => { scene.current?.pause(true); setStation(stop); }}>Войти на станцию «{stop.name}»</button>}
       {station && <Suspense><Station name={station.name} line={station.line} colour={station.colour} onClose={() => { setStation(null); scene.current?.pause(false); }} /></Suspense>}
       <Moment asked={asked} onChange={(day, hour, weather) => { setDate(day); scene.current?.setMoment(day, hour, weather); }} onHaze={on => scene.current?.setHaze(on)} />
-      <div className="status" role="status">{loading && !problem && 'Строим город…'}</div>
+      {!served && !problem && <Tea share={built} onServed={() => setServed(true)} />}
+      <div className={served ? 'status' : 'status unseen'} role="status">{loading && !problem && 'Строим город…'}</div>
       {problem && (
         <div className="problem" role="alert">
           {problem} <button onClick={() => setProblem(null)}>Закрыть</button>
