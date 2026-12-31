@@ -3,7 +3,7 @@
 import { Color, type BufferGeometry } from 'three';
 import { figures } from './doorways.ts';
 import { Mesher, type V3 } from './geometry.ts';
-import { hash } from './street.ts';
+import { hash } from './kit.ts';
 import { CELL, cellOrigin, Kind, type Cell, type Points, type Road } from './types.ts';
 
 /** A yard along a street: the line of its wall, metres from the corner of the cell. */

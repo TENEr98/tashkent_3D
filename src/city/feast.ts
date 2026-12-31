@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, part } from './models.ts';
-import { cyl, face, flat, jitter, lathe, times } from './street.ts';
+import { cyl, face, flat, jitter, lathe, times } from './kit.ts';
 
 // Things of a wedding and of a shared meal. Metres, face to +x. On the ground in the middle of the thing;
 // karnay and surnay start at the mouthpiece, the doira at the lowest point of its rim.

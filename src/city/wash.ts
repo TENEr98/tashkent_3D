@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { cyl, face, jitter, times } from './kit.ts';
 import { box, part } from './models.ts';
 
 // Car washes. Metres, on the ground in the middle of the thing, the entry looks to +x, bays stand side by side along z.
@@ -14,12 +15,7 @@ const RED = '#b4392f';
 const BLUE = '#2a62a8';
 const YELLOW = '#e0b32c';
 
-const times = <T>(n: number, each: (i: number) => T) => Array.from({ length: n }, (_, i) => each(i));
-const cyl = (r: number, from: number, to: number, x = 0, z = 0, sides = 8, top = r, open = false) =>
-  new THREE.CylinderGeometry(top, r, to - from, sides, 1, open).translate(x, (from + to) / 2, z);
 const flat = (w: number, l: number, x: number, y: number, z = 0) => new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2).translate(x, y, z);
-/** A patch that looks to +x. */
-const face = (x: number, y: number, z: number, w: number, h: number) => new THREE.PlaneGeometry(w, h).rotateY(Math.PI / 2).translate(x, y, z);
 const tube = (points: [number, number, number][], r: number, steps: number, sides = 4) =>
   new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p))), steps, r, sides);
 /** A coil of hose lying in the plane x = const. */
@@ -307,8 +303,6 @@ const sign = () => [
 ];
 
 // ---------- puddle ----------
-
-const jitter = (i: number) => ((Math.sin(i * 127.1) * 43758.5) % 1 + 1) % 1;
 
 const puddle = () => {
   const edge = new THREE.CircleGeometry(1, 16).rotateX(-Math.PI / 2);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { insideOf, toSegment } from '../src/city/street.ts';
+import { insideOf, toSegment } from '../src/city/kit.ts';
 import { type Cell, cellKey, cellOrigin } from '../src/city/types.ts';
 import { footprint, LOOKS, WASH, washLooks, washParts } from '../src/city/wash.ts';
 

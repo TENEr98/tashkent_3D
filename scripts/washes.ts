@@ -2,7 +2,7 @@
 // A row is [x, z, degrees the entry looks to, number of bays, 0 by hand or 1 automatic, name or ""]; no bays: only a sign by a wall.
 // Run: node scripts/washes.ts, after the city is built (the city build runs it too).
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { insideOf, toBox, toSegment } from '../src/city/street.ts';
+import { insideOf, toBox, toSegment } from '../src/city/kit.ts';
 import { type Cell, cellOrigin } from '../src/city/types.ts';
 import { footprint } from '../src/city/wash.ts';
 import { centroid, inside, joinRings, project, type Pt } from './geo.ts';
