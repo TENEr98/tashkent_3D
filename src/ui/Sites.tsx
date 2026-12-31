@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { DISTRICT_IDS } from '../city/districts.ts';
 import type { SiteCard } from '../city/types.ts';
 import { Report } from './Report.tsx';
 import { STATUS_WORDS } from './report.ts';
@@ -39,6 +40,7 @@ export function SiteStory({ site: s, onClose }: { site: SiteCard; onClose(): voi
         {s.contractor && <><dt>Подрядчик</dt><dd>{s.contractor}</dd></>}
         {s.designer && <><dt>Проект</dt><dd>{s.designer}</dd></>}
       </dl>
+      {(s.district || s.changes?.length) && <p><a href={`${import.meta.env.BASE_URL}feeds/${s.changes?.length ? `site-${s.id}` : `district-${DISTRICT_IDS[s.district ?? '']}`}.xml`} target="_blank">{s.changes?.length ? 'RSS: изменения этой стройки' : 'RSS: изменения строек района'}</a></p>}
       {s.name.length > 130 && <details><summary>Полное название</summary>{s.name}</details>}
       <p>Данные и фото: <a href="https://dshk.shaffofqurilish.uz" target="_blank">реестр Минстроя «Shaffof qurilish»</a>.{s.task && <> <a href={`https://api-nazorat.mc.uz/object-info/${s.task}`} target="_blank" rel="noreferrer">Паспорт объекта</a></>} Форма и высота на модели приблизительные.</p>
     </aside>

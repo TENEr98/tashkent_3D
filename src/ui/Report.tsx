@@ -34,6 +34,7 @@ export function Report({ sites, checked, onClose }: { sites: SiteCard[]; checked
         <button onClick={save}>Сохранить CSV</button>
         <button onClick={() => window.print()}>Печать</button>
         <button onClick={onClose}>Закрыть</button>
+        <a href={`${import.meta.env.BASE_URL}feeds/district-${DISTRICT_IDS[district]}.xml`} target="_blank">RSS: изменения в районе</a>
       </div>
       <h2>Стройки: {district} район Ташкента</h2>
       <p>Реестр проверен {shortDate(checked)}. Источник: <a href={REGISTER} target="_blank">{REGISTER}</a>. {TERMS}</p>

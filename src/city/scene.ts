@@ -275,6 +275,8 @@ export class CityScene {
   private walls3x3 = new Map<string, Obstacles[]>();
   private cards: SiteCard[] = [];
   private pins: THREE.InstancedMesh | null = null;
+  /** May be asked for before the pins have loaded, by a link to a site. */
+  private sitesShown = false;
   private series: Partial<Record<Stand['model'], Model>> = {};
   private dark = false;
   private lampCells = new Map<string, { spots: number[]; x: number; z: number }>();
@@ -1560,10 +1562,11 @@ export class CityScene {
       this.pins!.setMatrixAt(i, matrix.makeTranslation(c.x, c.blocks[0] * 3.2 + 26, c.z));
       this.pins!.setColorAt(i, css({ building: '#ff8a1f', stopped: '#e0352b', frozen: '#4aa3ff', finished: '#35b558' }[c.status]));
     });
-    this.pins.visible = false;
+    this.pins.visible = this.sitesShown;
     this.scene.add(this.pins);
   }
   showSites(on: boolean) {
+    this.sitesShown = on;
     if (this.pins) this.pins.visible = on;
     this.dirty = true;
   }

@@ -30,6 +30,12 @@ export function mistakeLinks(name: string, x: number, z: number, site: string) {
   };
 }
 
+/** "#site=2568" opens one building site; any other hash is a view or nothing. */
+export const siteOfHash = (hash: string) => {
+  const id = /^#site=(\d+)$/.exec(hash)?.[1];
+  return id ? Number(id) : null;
+};
+
 /** What a new house does to a window that had `before` minutes of sun and keeps `after`. */
 export function sunLoss(before: number, after: number) {
   if (!before) return 'В этот день прямого солнца здесь нет и без нового дома.';

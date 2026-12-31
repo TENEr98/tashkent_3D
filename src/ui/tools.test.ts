@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { duration, metres, mistakeLinks, parseBest, side, sunLoss, toLatLon } from './tools.ts';
+import { duration, metres, mistakeLinks, parseBest, side, siteOfHash, sunLoss, toLatLon } from './tools.ts';
 
 test('minutes as people say them', () => {
   assert.deepEqual([0, 45, 60, 190, 59.7].map(duration), ['0 мин', '45 мин', '1 ч', '3 ч 10 мин', '1 ч']);
@@ -39,4 +39,8 @@ test('a mistake report opens the same place and carries nothing about the visito
   assert.equal(form.get('title'), 'Ошибка: Дом №1 & двор');
   assert.equal(form.get('link'), 'https://view-tashkent3d.uz/#1000,-2000,1000,120,-1830');
   assert.equal(osm, `https://www.openstreetmap.org/edit#map=19/${form.get('coords')!.replace(', ', '/')}`);
+});
+
+test('a link to a site is told apart from a link to a view', () => {
+  assert.deepEqual(['#site=2568', '#1,2,3,4,5', '#site=', '#site=1x', ''].map(siteOfHash), [2568, null, null, null, null]);
 });
