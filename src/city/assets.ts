@@ -1,0 +1,158 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { Building } from './types.ts';
+import { Kind } from './types.ts';
+
+/** A downloaded model, one geometry per material, standing on the ground at the origin and facing +x. */
+export type Model = { geometry: THREE.BufferGeometry; material: THREE.Material }[];
+
+interface Source {
+  /** Which way the front points in the file. */
+  front: '+x' | '-x' | '+z';
+  /** Real length, metres; without it the model is made 1 x 1 x 1. */
+  length?: number;
+  /** Materials with thousands of triangles nobody can see. */
+  skip?: string[];
+  /** Material to bleach, so that every car can have its own colour. */
+  paint?: string;
+}
+const SOURCES = {
+  nexia: { front: '+z', length: 4.48, paint: 'Body' },
+  damas: { front: '-x', length: 3.5 },
+  bus: { front: '+x', length: 9.4 },
+  metro: { front: '+x', length: 19.2, skip: ['hrom', 'kolesa_metall', 'kolesa_metall_obod', 'kolesa_prujini'] },
+  isuzu: { front: '+x', length: 6.5 },
+  kamaz: { front: '+x', length: 7.4 },
+  tipper: { front: '+z', length: 6.9 },
+  tanker: { front: '+x', length: 7.4 },
+  zil: { front: '+z', length: 5.6 },
+  engine: { front: '+x', length: 7.6 },
+  timur: { front: '+x', length: 32.16 },
+  pigeon: { front: '+z', length: 0.33 },
+  rook: { front: '+z', length: 0.46 },
+  myna: { front: '+x', length: 0.25 },
+  sparrow: { front: '+z', length: 0.15 },
+  gliding: { front: '+z', length: 0.4 },
+  block4: { front: '+z' },
+  block5: { front: '+z' },
+  block6: { front: '+z' },
+} satisfies Record<string, Source>;
+export type ModelName = keyof typeof SOURCES;
+
+/** Keeps light and dark, drops the colour of the paint. */
+function bleach(map: THREE.Texture) {
+  const image = map.image as ImageBitmap;
+  const canvas = document.createElement('canvas');
+  [canvas.width, canvas.height] = [image.width, image.height];
+  const c = canvas.getContext('2d')!;
+  c.drawImage(image, 0, 0);
+  const pixels = c.getImageData(0, 0, canvas.width, canvas.height);
+  const { data } = pixels;
+  for (let i = 0; i < data.length; i += 4) {
+    const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+    // The original is blue: bluish pixels are paint, grey ones are rubber, lamps and trim.
+    const paint = Math.max(0, Math.min(1, (b - r + 3) / 10));
+    const grey = (r + g + b) / 3;
+    for (let k = 0; k < 3; k++) data[i + k] = data[i + k] * (1 - paint) + Math.min(250, 195 + grey * 0.55) * paint;
+  }
+  c.putImageData(pixels, 0, 0);
+  const clean = map.clone();
+  clean.source = new THREE.TextureSource(canvas);
+  clean.needsUpdate = true;
+  return clean;
+}
+
+export async function loadModel(name: ModelName): Promise<Model> {
+  const source: Source = SOURCES[name];
+  const { scene } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/${name}.glb`);
+  scene.rotation.y = { '+x': 0, '-x': Math.PI, '+z': Math.PI / 2 }[source.front];
+  scene.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(scene, true);
+  const size = box.getSize(new THREE.Vector3());
+  const centre = box.getCenter(new THREE.Vector3());
+  const scale = source.length ? new THREE.Vector3().setScalar(source.length / size.x) : new THREE.Vector3(1 / size.x, 1 / size.y, 1 / size.z);
+  const fit = new THREE.Matrix4().makeScale(...scale.toArray()).multiply(new THREE.Matrix4().makeTranslation(-centre.x, -box.min.y, -centre.z));
+
+  const groups = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  scene.traverse(o => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const material = o.material as THREE.MeshStandardMaterial;
+    if (source.skip?.includes(material.name)) return;
+    const g = (o.geometry as THREE.BufferGeometry).index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    for (const key of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(key)) g.deleteAttribute(key);
+    if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count * 2), 2));
+    g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(fit, o.matrixWorld));
+    groups.set(material, [...(groups.get(material) ?? []), g]);
+  });
+  return [...groups].map(([material, parts]) => {
+    let m = material as THREE.MeshStandardMaterial;
+    // Scans come unlit; here they must follow the sun and the night.
+    if (material instanceof THREE.MeshBasicMaterial) m = new THREE.MeshStandardMaterial({ name: material.name, map: material.map, roughness: 0.9 });
+    if (m.name === source.paint && m.map) {
+      m.map = bleach(m.map);
+      Object.assign(m, { metalness: 0.05, metalnessMap: null, roughness: 0.38, roughnessMap: null });
+    }
+    // See-through walls are drawn in a changing order and blink: cut holes instead.
+    if (name.startsWith('block')) Object.assign(m, { transparent: false, depthWrite: true, alphaTest: m.transparent ? 0.5 : 0 });
+    if (m.map) m.map.anisotropy = 4;
+    return { geometry: mergeGeometries(parts), material: m };
+  });
+}
+
+export function photo(name: string, colour = true) {
+  const texture = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/${name}`);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.anisotropy = 8;
+  if (colour) texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+export interface Stand { model: 'block4' | 'block5' | 'block6'; matrices: THREE.Matrix4[] }
+
+/**
+ * A typical slab block can be stood in for by a model of the real series: returns which one, and where its sections go.
+ * Only for plain rectangles whose proportions the model can take without looking stretched.
+ */
+export function standIn(b: Building): Stand | null {
+  if (b.k !== Kind.block || b.o || b.m || b.rs || b.w || b.p.length < 8 || b.p.length > 24) return null;
+  const height = b.h / 10;
+  if (height < 11 || height > 26) return null;
+  const n = b.p.length / 2;
+  let longest = 0;
+  let angle = 0;
+  let area = 0;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const [dx, dz] = [b.p[j * 2] - b.p[i * 2], b.p[j * 2 + 1] - b.p[i * 2 + 1]];
+    area += b.p[i * 2] * b.p[j * 2 + 1] - b.p[j * 2] * b.p[i * 2 + 1];
+    if (Math.hypot(dx, dz) > longest) {
+      longest = Math.hypot(dx, dz);
+      angle = Math.atan2(dz, dx);
+    }
+  }
+  const [c, s] = [Math.cos(angle), Math.sin(angle)];
+  let [u0, u1, v0, v1] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (let i = 0; i < n; i++) {
+    const u = (b.p[i * 2] * c + b.p[i * 2 + 1] * s) / 10;
+    const v = (b.p[i * 2 + 1] * c - b.p[i * 2] * s) / 10;
+    [u0, u1, v0, v1] = [Math.min(u0, u), Math.max(u1, u), Math.min(v0, v), Math.max(v1, v)];
+  }
+  const [length, width] = [u1 - u0, v1 - v0];
+  if (Math.abs(area) / 200 < length * width * 0.88 || width < 8 || width > 19 || length < 14) return null;
+  const hash = Math.abs(b.p[0] * 7 + b.p[1] * 3);
+  const model = height > 17.5 ? 'block6' : hash % 3 === 0 ? 'block4' : 'block5';
+  const section = height * { block4: 2, block5: 1.5, block6: 1.55 }[model];
+  const count = Math.max(1, Math.round(length / section));
+  if (length / count / section > 1.5 || length / count / section < 0.6) return null;
+  // Half of the houses turn their entrances the other way.
+  const turned = hash % 2 ? Math.PI : 0;
+  const v = (v0 + v1) / 2;
+  return {
+    model,
+    matrices: Array.from({ length: count }, (_, i) => {
+      const u = u0 + ((i + 0.5) * length) / count;
+      return new THREE.Matrix4().makeRotationY(-angle + turned).scale(new THREE.Vector3((length / count) * 1.001, height * 1.08, width * 1.06)).setPosition(u * c - v * s, 0, u * s + v * c);
+    }),
+  };
+}

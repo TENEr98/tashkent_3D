@@ -1,0 +1,26 @@
+.history.tool { right: 194px; width: 330px; max-height: calc(100vh - 130px); overflow-y: auto; }
+.history.tool h2 { margin-right: 32px; font-size: 18px; line-height: 1.25; }
+.tool [role='status'] { display: grid; gap: 8px; }
+.tool .row { flex-wrap: wrap; }
+.tool label { display: grid; grid-template-columns: 70px 1fr 48px; gap: 8px; align-items: center; }
+.tool input[type='range'] { width: 100%; min-width: 0; accent-color: var(--accent); }
+.tool output { text-align: right; font-variant-numeric: tabular-nums; }
+.tool a { color: var(--accent); }
+.tool .ask { padding-left: 8px; border-left: 4px solid #ff8a1f; }
+
+.taxi { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(420px, calc(100vw - 388px)); padding: 10px 14px; display: grid; gap: 4px; background: #fff; border-radius: 10px; box-shadow: 0 6px 24px #0004; pointer-events: none; }
+.taxi p { margin: 0; }
+.taxi .sums { display: flex; flex-wrap: wrap; gap: 2px 16px; font-variant-numeric: tabular-nums; }
+.taxi .sums b { font-size: 18px; }
+.taxi .low { color: #c4231a; }
+.taxi .way { display: flex; gap: 10px; align-items: center; }
+.taxi .way b { white-space: nowrap; }
+.taxi .arrow { flex: none; width: 32px; height: 32px; fill: var(--accent); }
+.taxi .word { font-weight: 600; }
+.taxi button { justify-self: start; padding: 8px 14px; border: 0; border-radius: 6px; background: var(--accent); color: #fff; pointer-events: auto; }
+
+@media (max-width: 700px) {
+  .history.tool { right: 12px; width: auto; max-height: 46vh; }
+  /* The column of buttons with the speedometer is on the right. */
+  .taxi { top: 60px; left: 12px; transform: none; width: auto; max-width: calc(100vw - 206px); padding: 8px 10px; font-size: 13px; }
+}

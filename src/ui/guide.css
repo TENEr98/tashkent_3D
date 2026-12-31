@@ -1,0 +1,23 @@
+.guide { position: fixed; right: 194px; bottom: 44px; width: 340px; max-height: calc(100vh - 130px); overflow-y: auto; display: grid; gap: 10px; padding: 14px 16px; background: #fff; border-radius: 10px; }
+.guide h2 { margin: 0 28px 0 0; font-size: 18px; line-height: 1.25; }
+.guide h2:focus { outline: 0; }
+.guide p { margin: 0; }
+.guide > p:first-of-type { margin-right: 28px; }
+.guide ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.guide button:not(.close) { padding: 8px 10px; border: 1px solid #b9c7ca; border-radius: 6px; background: #fff; text-align: left; }
+.guide button:not(.close, [aria-disabled='true']):hover { background: #e3f0f1; }
+.guide ul button { width: 100%; }
+.guide .guide-speak { justify-self: start; }
+.guide-question { display: grid; gap: 6px; }
+.guide .guide-question button[aria-pressed='true'] { color: inherit; font-weight: 600; }
+.guide .guide-question [aria-disabled='true'] { cursor: default; }
+.guide .guide-question .right { border-color: #2f8f4e; background: #e4f4e9; }
+.guide .guide-question .wrong { border-color: #c2302b; background: #fbe9e8; }
+.guide-question [role='status'] { scroll-margin-bottom: 70px; }
+.guide-nav { position: sticky; bottom: -14px; display: flex; gap: 8px; margin-bottom: -14px; padding: 8px 0 14px; background: #fff; }
+.guide .guide-nav button { flex: 1; text-align: center; }
+.guide .guide-nav .guide-next, .guide .guide-nav .guide-next:hover { border-color: var(--accent); background: var(--accent); color: #fff; }
+
+@media (max-width: 700px) {
+  .guide { left: 12px; right: 12px; bottom: 230px; width: auto; max-height: 46vh; }
+}

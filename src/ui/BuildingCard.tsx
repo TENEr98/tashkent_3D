@@ -1,0 +1,27 @@
+import { type Building, Kind } from '../city/types.ts';
+
+const KIND = { [Kind.house]: 'Дом', [Kind.block]: 'Многоэтажное здание', [Kind.public]: 'Общественное здание', [Kind.tower]: 'Высотное здание' };
+
+export function BuildingCard({ building: b, onClose, onFly, onWalk, onNear }: { building: Building; onClose(): void; onFly(): void; onWalk(): void; onNear(name: string): void }) {
+  return (
+    <aside className="card" aria-label="Выбранное здание">
+      <button className="close" onClick={onClose} aria-label="Закрыть">×</button>
+      <h2>{b.n ?? b.a ?? KIND[b.k]}</h2>
+      <dl>
+        {b.n && b.a && <><dt>Адрес</dt><dd>{b.a}</dd></>}
+        {(b.n || b.a) && <><dt>Тип</dt><dd>{KIND[b.k]}</dd></>}
+        {b.l && <><dt>Этажей</dt><dd>{b.l}</dd></>}
+        <dt>Высота</dt>
+        <dd>{b.e ? 'примерно ' : ''}{Math.round(b.h / 10)} м</dd>
+      </dl>
+      <div className="row">
+        <button onClick={onFly}>Подлететь</button>
+        <button onClick={onWalk}>Встать здесь</button>
+      </div>
+      <div className="row">
+        <button onClick={() => onNear(b.a ?? b.n ?? 'Выбранный дом')}>Что строится рядом</button>
+      </div>
+      {b.e && <p>Этажность этого здания в открытых данных не указана.</p>}
+    </aside>
+  );
+}

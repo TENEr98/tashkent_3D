@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { duration, metres, parseBest, side, sunLoss, toLatLon } from './tools.ts';
+
+test('minutes as people say them', () => {
+  assert.deepEqual([0, 45, 60, 190, 59.7].map(duration), ['0 мин', '45 мин', '1 ч', '3 ч 10 мин', '1 ч']);
+});
+
+test('metres turn into kilometres', () => {
+  assert.deepEqual([0, 347, 996, 1240].map(metres), ['0 м', '350 м', '1 км', '1,2 км']);
+});
+
+test('city metres back to degrees: east is +x, north is -z', () => {
+  assert.deepEqual(toLatLon(0, 0), { lat: 41.3114, lon: 69.2797 });
+  const { lat, lon } = toLatLon(8362, -11119.5);
+  assert.ok(Math.abs(lat - 41.4114) < 1e-6);
+  assert.ok(Math.abs(lon - 69.3797) < 1e-4);
+});
+
+test('the loss of sun is told honestly', () => {
+  assert.match(sunLoss(0, 0), /и без нового дома/);
+  assert.match(sunLoss(300, 300), /не отнимет/);
+  assert.match(sunLoss(300, 0), /совсем лишится/);
+  assert.match(sunLoss(380, 190), /3 ч 10 мин солнца, это 50%/);
+});
+
+test('the arrow in words', () => {
+  assert.deepEqual([0, 90, -90, 180, -170].map(side), ['прямо', 'направо', 'налево', 'сзади', 'сзади']);
+});
+
+test('junk in the storage is no record', () => {
+  assert.deepEqual([null, '', 'junk', '-5', 'Infinity', '12000'].map(parseBest), [0, 0, 0, 0, 0, 12000]);
+});

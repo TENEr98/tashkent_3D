@@ -1,0 +1,228 @@
+import { useEffect, useRef, useState } from 'react';
+import type { Command, Mode } from './city/player.ts';
+import { CityScene, type Spot, type TaxiView } from './city/scene.ts';
+import type { Building, SiteCard } from './city/types.ts';
+import type { Stop } from './content/tours.ts';
+import { Access } from './ui/Access.tsx';
+import { BuildingCard } from './ui/BuildingCard.tsx';
+import { Guide } from './ui/Guide.tsx';
+import { History } from './ui/History.tsx';
+import { type Asked, Moment } from './ui/Moment.tsx';
+import { NewHouse } from './ui/NewHouse.tsx';
+import { Search } from './ui/Search.tsx';
+import { type Near, SitesPanel, SiteStory } from './ui/Sites.tsx';
+import { TaxiHud } from './ui/TaxiHud.tsx';
+
+/** The one panel open on the right. */
+type Tool = 'sites' | 'history' | 'tour' | 'lesson' | 'house' | 'access';
+
+const PLACES: [name: string, x: number, z: number, distance: number][] = [
+  ['Сквер Амира Темура', 4, 25, 170],
+  ['Телебашня', 427, -3814, 900],
+  ['Tashkent City', -2324, -78, 900],
+  ['Чорсу', -3613, -1646, 600],
+  ['Хазрати Имам', -3313, -2880, 500],
+  ['Аэропорт', 100, 5900, 2600],
+];
+const PAINTS: [name: string, css: string][] = [['Белая', '#f7f7f5'], ['Красная', '#d0241c'], ['Синяя', '#1d5fd0'], ['Жёлтая', '#f5b800'], ['Чёрная', '#1b1c1e']];
+const PAD: [Command, string, string][] = [['up', '▲', 'Вперёд'], ['left', '◀', 'Влево'], ['down', '▼', 'Назад'], ['right', '▶', 'Вправо']];
+
+export function App() {
+  const container = useRef<HTMLDivElement>(null);
+  const scene = useRef<CityScene | null>(null);
+  const [picked, setPicked] = useState<Building | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [mode, setMode] = useState<Mode>('fly');
+  const [speed, setSpeed] = useState(0);
+  const [metro, setMetro] = useState(false);
+  const [tool, setTool] = useState<Tool | null>(null);
+  const [more, setMore] = useState(false);
+  const [near, setNear] = useState<Near | null>(null);
+  const [point, setPoint] = useState<Spot | null>(null);
+  const [taxi, setTaxi] = useState<TaxiView | null>(null);
+  const [asked, setAsked] = useState<Asked | null>(null);
+  const [date, setDate] = useState('');
+  const lastColour = useRef(PAINTS[3][1]);
+  const [site, setSite] = useState<SiteCard | null>(null);
+  const [garage, setGarage] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [tip, setTip] = useState(() => !localStorage.getItem('tip'));
+
+  useEffect(() => {
+    try {
+      scene.current = new CityScene(container.current!, {
+        onPick: setPicked,
+        onSite: setSite,
+        onLoading: setLoading,
+        onMode: setMode,
+        onSpeed: setSpeed,
+        onPoint: setPoint,
+        onTaxi: setTaxi,
+        onError: () => setProblem('Часть города не загрузилась. Проверьте интернет и обновите страницу.'),
+      });
+      if (location.hash) scene.current.restore(location.hash.slice(1));
+    } catch (error) {
+      console.error(error);
+      setLoading(false);
+      setProblem('Браузер не смог включить 3D. Включите аппаратное ускорение или откройте сайт в другом браузере.');
+    }
+    return () => {
+      scene.current?.dispose();
+      scene.current = null;
+    };
+  }, []);
+
+  async function share() {
+    const url = `${location.origin}${location.pathname}#${scene.current?.view()}`;
+    window.history.replaceState(null, '', url);
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // No clipboard access: the link is in the address bar anyway.
+    }
+  }
+  function toggleMetro(on: boolean) {
+    setMetro(on);
+    scene.current?.showMetro(on);
+  }
+  function open(next: Tool | null) {
+    setTool(next);
+    setPoint(null);
+    setSite(null);
+    scene.current?.select(null);
+    scene.current?.showSites(next === 'sites');
+    if (next !== 'sites') lookAround(null);
+  }
+  const toggle = (which: Tool) => open(tool === which ? null : which);
+  /** Building sites within a kilometre of a place, or all of them. */
+  function lookAround(place: Near | null) {
+    setNear(place);
+    scene.current?.mark('near', place, '#1c7ed6', 1000);
+    if (place) {
+      setTool('sites');
+      setSite(null);
+      scene.current?.showSites(true);
+    }
+  }
+  function enter(next: 'walk' | 'drive', colour?: string) {
+    open(null);
+    setGarage(false);
+    toggleMetro(false);
+    scene.current?.enter(next, colour);
+  }
+  function drive(colour: string) {
+    lastColour.current = colour;
+    enter('drive', colour);
+  }
+  function startTaxi() {
+    open(null);
+    setGarage(false);
+    toggleMetro(false);
+    scene.current?.startTaxi(lastColour.current);
+  }
+  function showStop(stop: Stop | null) {
+    setAsked(stop && (stop.date || stop.hour !== undefined) ? { date: stop.date, hour: stop.hour } : null);
+    toggleMetro(!!stop?.metro);
+    scene.current?.showYear(stop?.year && stop.year < 2016 ? stop.year : null);
+    if (stop) scene.current?.flyTo(stop.x, stop.z, stop.distance);
+  }
+
+  return (
+    <>
+      <div ref={container} className="city" />
+      <header className="top">
+        <h1>Живой Ташкент</h1>
+        {mode === 'fly' && (
+          <>
+            <Search onSelect={(name, x, z) => { scene.current?.flyTo(x, z, 450); lookAround({ name, x, z }); }} />
+            <nav className="places" aria-label="Известные места">
+              {PLACES.map(([name, x, z, distance]) => (
+                <button key={name} onClick={() => scene.current?.flyTo(x, z, distance)}>{name}</button>
+              ))}
+            </nav>
+          </>
+        )}
+      </header>
+
+      {mode === 'fly' ? (
+        <div className="modes">
+          <button onClick={() => enter('walk')}>Пройтись пешком</button>
+          <button aria-expanded={garage} onClick={() => setGarage(!garage)}>Сесть за руль</button>
+          {garage && (
+            <div className="garage" role="group" aria-label="Цвет машины">
+              {PAINTS.map(([name, css]) => <button key={css} aria-label={name} title={name} style={{ background: css }} onClick={() => drive(css)} />)}
+            </div>
+          )}
+          <button aria-pressed={metro} onClick={() => toggleMetro(!metro)}>Метро</button>
+          <button aria-pressed={tool === 'sites'} onClick={() => toggle('sites')}>Стройки</button>
+          <button aria-expanded={more} onClick={() => setMore(!more)}>Ещё</button>
+          {more && (
+            <div className="more">
+              <button aria-pressed={tool === 'tour'} onClick={() => toggle('tour')}>Экскурсии</button>
+              <button aria-pressed={tool === 'lesson'} onClick={() => toggle('lesson')}>Уроки</button>
+              <button aria-pressed={tool === 'history'} onClick={() => toggle('history')}>Как рос город</button>
+              <button aria-pressed={tool === 'house'} onClick={() => toggle('house')}>Новый дом и солнце</button>
+              <button aria-pressed={tool === 'access'} onClick={() => toggle('access')}>Маршрут без ступенек</button>
+              <button onClick={startTaxi}>Игра «Такси»</button>
+            </div>
+          )}
+          <button onClick={share}>{copied ? 'Ссылка скопирована' : 'Поделиться видом'}</button>
+          <div className="zoom" role="group" aria-label="Камера">
+            <button aria-label="Приблизить" title="Приблизить" onClick={() => scene.current?.zoom(0.6)}>+</button>
+            <button aria-label="Отдалить" title="Отдалить" onClick={() => scene.current?.zoom(1.6)}>−</button>
+            <button aria-label="Повернуть на север" title="Повернуть на север" onClick={() => scene.current?.faceNorth()}>С</button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="modes">
+            <button onClick={() => scene.current?.leave()}>Вернуться наверх</button>
+            {mode === 'drive' && <output className="speed">{speed} км/ч</output>}
+          </div>
+          <p className="hint">{mode === 'walk' ? 'WASD или стрелки: идти, Shift: бежать. Щёлкните, чтобы осматриваться мышью. Esc: выход' : 'W или ↑: газ, S или ↓: тормоз и назад, A и D: руль, Esc: выход'}</p>
+          <div className="pad">
+            {PAD.map(([command, sign, name]) => (
+              <button
+                key={command} className={command} aria-label={name}
+                onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); scene.current?.hold(command, true); }}
+                onLostPointerCapture={() => scene.current?.hold(command, false)}
+                onContextMenu={e => e.preventDefault()}
+              >{sign}</button>
+            ))}
+          </div>
+        </>
+      )}
+
+      {tip && mode === 'fly' && (
+        <div className="tip">
+          <p>Тяните город мышью, вращайте правой кнопкой, приближайте колесом. Двойной клик подлетает к месту, клик по дому рассказывает о нём.</p>
+          <button onClick={() => { localStorage.setItem('tip', '1'); setTip(false); }}>Понятно</button>
+        </div>
+      )}
+      {taxi && <TaxiHud state={taxi} onAgain={startTaxi} />}
+      {tool === 'history' && <History onYear={year => scene.current?.showYear(year)} onClose={() => open(null)} />}
+      {(tool === 'tour' || tool === 'lesson') && <Guide key={tool} kind={tool} onStop={showStop} onClose={() => open(null)} />}
+      {tool === 'house' && scene.current && <NewHouse scene={scene.current} point={point} date={date} onClose={() => open(null)} />}
+      {tool === 'access' && scene.current && <Access scene={scene.current} point={point} onClose={() => open(null)} />}
+      {tool === 'sites' && !site && <SitesPanel near={near} onAll={() => lookAround(null)} onClose={() => open(null)} onFly={s => { scene.current?.flyTo(s.x, s.z, 90 + s.blocks[0] * 7); setSite(s); }} />}
+      {site && (!tool || tool === 'sites') && <SiteStory site={site} onClose={() => setSite(null)} />}
+      {picked && !site && (!tool || tool === 'sites') && <BuildingCard building={picked} onClose={() => scene.current?.select(null)} onFly={() => scene.current?.flyToPicked()} onWalk={() => { toggleMetro(false); open(null); scene.current?.walkToPicked(); }} onNear={name => { const at = scene.current!.wherePicked(); scene.current?.select(null); lookAround({ name, ...at }); }} />}
+      <Moment asked={asked} onChange={(day, hour, weather) => { setDate(day); scene.current?.setMoment(day, hour, weather); }} onHaze={on => scene.current?.setHaze(on)} />
+      <div className="status" role="status">{loading && !problem && 'Строим город…'}</div>
+      {problem && (
+        <div className="problem" role="alert">
+          {problem} <button onClick={() => setProblem(null)}>Закрыть</button>
+        </div>
+      )}
+      <p className="credit">
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a>{' '}
+        <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>{' '}
+        <a href="https://geoservice.dlr.de/web/maps/eoc:wsfevolution" target="_blank" rel="noreferrer">DLR WSF</a>{' '}
+        <a href={`${import.meta.env.BASE_URL}credits.html`} target="_blank">Авторы моделей</a>
+      </p>
+    </>
+  );
+}

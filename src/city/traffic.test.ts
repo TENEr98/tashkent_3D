@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { planeAt } from './flights.ts';
+import { along, makePath, Network } from './net.ts';
+import { Crowd, nearestOn, Neighbours, Service, Signals, signalState } from './traffic.ts';
+
+const seeded = () => {
+  let n = 7;
+  return () => ((n = (n * 48271) % 2147483647) / 2147483647);
+};
+const road = (p: number[], oneway = false, width = 14) => makePath(p.map(v => v * 10), [0, 0], width, oneway, true);
+function grid(oneway = false) {
+  const net = new Network();
+  net.add(road([0, 0, 200, 0], oneway));
+  net.add(road([200, 0, 200, 200], oneway));
+  net.add(road([200, 200, 0, 200], oneway));
+  net.add(road([0, 200, 0, 0], oneway));
+  return net;
+}
+
+test('cars keep to the road, on the right, and never drive a one-way street backwards', () => {
+  const cars = new Crowd(grid(true), 'car', 20, seeded());
+  for (let i = 0; i < 2000; i++) {
+    cars.update(0.05, 100, 100, 300);
+    for (const a of cars.agents) assert.ok(!a.path || a.dir === 1);
+  }
+  const twoWay = new Network();
+  twoWay.add(road([0, 0, 5000, 0]));
+  const lane = new Crowd(twoWay, 'car', 30, seeded());
+  for (let i = 0; i < 100; i++) lane.update(0.05, 2500, 0, 1000);
+  // Driving east (+x), the right-hand side is south (+z).
+  for (const a of lane.agents) assert.ok(a.dir * a.z > 0 && Math.abs(a.z) < 7);
+});
+
+test('a car stops behind another instead of driving through it', () => {
+  const net = new Network();
+  net.add(road([0, 0, 1000, 0], true, 3));
+  const cars = new Crowd(net, 'car', 1, seeded());
+  cars.update(0.05, 300, 0, 60);
+  const parked = { x: 400, z: 0, heading: 0, speed: 0 };
+  for (let i = 0; i < 300; i++) {
+    const near = new Neighbours();
+    near.add(parked);
+    cars.update(0.05, 200, 0, 400, near);
+  }
+  assert.ok(cars.agents[0].x < 396 && cars.agents[0].x > 385, String(cars.agents[0].x));
+});
+
+test('pedestrians walk beside the road, not on it', () => {
+  const people = new Crowd(grid(), 'foot', 20, seeded());
+  for (let i = 0; i < 40; i++) people.update(0.1, 100, 100, 300);
+  const out = people.agents.filter(a => a.path);
+  assert.ok(out.length > 10);
+  for (const a of out) assert.ok(Math.abs(a.offset) >= 7.4);
+});
+
+test('agents survive their road being unloaded', () => {
+  const net = grid();
+  const cars = new Crowd(net, 'car', 5, seeded());
+  cars.update(0.1, 100, 100, 300);
+  for (const p of [...net.paths]) net.remove(p);
+  cars.refresh();
+  cars.update(0.1, 100, 100, 300);
+  assert.ok(cars.agents.every(a => a.path === null));
+});
+
+test('a service waits at stops and keeps its interval', () => {
+  const s = new Service(road([0, 0, 1000, 0]), [500], 10, 20, 60);
+  assert.deepEqual(s.positions(55), [500, 950]);
+  assert.deepEqual(s.positions(0), [0, 500, 1000]);
+  assert.equal(s.duration, 140);
+  assert.equal(Math.round(nearestOn(s.path, 300, 40).s), 300);
+  assert.equal(along(s.path, 250).x, 250);
+});
+
+test('planes land and take off into the wind and touch the runway', () => {
+  const runway: [number, number, number, number] = [0, 0, 4000, 0];
+  const fromEast = planeAt(runway, 0, 60, 90)!;
+  assert.ok(Math.cos(fromEast.heading) > 0.99 && fromEast.y > 100 && fromEast.x < 0);
+  assert.ok(Math.cos(planeAt(runway, 0, 60, 270)!.heading) < -0.99);
+  assert.equal(planeAt(runway, 0, 135, 90)!.y, 0);
+  assert.equal(planeAt(runway, 0, 160, 90)!.y, 0, 'take-off run');
+  assert.ok(planeAt(runway, 0, 220, 90)!.y > 200, 'climbing');
+});
+
+test('at a busy crossroads cars never drive through each other, and traffic keeps moving', () => {
+  const net = new Network();
+  for (const [x, z] of [[-150, 0], [150, 0], [0, -150], [0, 150]]) net.add(road([0, 0, x, z]));
+  const cars = new Crowd(net, 'car', 14, seeded());
+  let closest = Infinity;
+  let moved = 0;
+  for (let i = 0; i < 4000; i++) {
+    const near = new Neighbours();
+    for (const a of cars.agents) if (a.path) near.add(a);
+    cars.update(0.033, 0, 0, 170, near);
+    const out = cars.agents.filter(a => a.path);
+    moved += out.reduce((sum, a) => sum + a.speed, 0) / out.length;
+    if (i > 100) for (const a of out) for (const b of out) if (a !== b) closest = Math.min(closest, Math.hypot(a.x - b.x, a.z - b.z));
+  }
+  assert.ok(closest > 1.7, `cars came within ${closest} m of each other`);
+  assert.ok(moved / 4000 > 2, `average speed ${moved / 4000} m/s`);
+});
+
+test('people keep out of each other', () => {
+  const net = new Network();
+  net.add(road([0, 0, 60, 0]));
+  const people = new Crowd(net, 'foot', 400, seeded());
+  for (let i = 0; i < 300; i++) {
+    const near = new Neighbours(2);
+    for (const a of people.agents) if (a.path) near.add(a);
+    people.update(0.033, 30, 0, 60, near);
+  }
+  let touching = 0;
+  const out = people.agents.filter(a => a.path);
+  assert.ok(out.length > 0 && out.length < 10, 'a short street stays uncrowded');
+  for (const a of out) for (const b of out) if (a.rank < b.rank && Math.hypot(a.x - b.x, a.z - b.z) < 0.4) touching++;
+  assert.ok(touching <= 1, `${touching} pairs overlap`);
+});
+
+test('crossing directions never have green together, and cars wait at red', () => {
+  for (let t = 0; t < 120; t++) assert.ok(!(signalState(t, true) && signalState(t, false)));
+  const lights = new Signals([100, 0, 0, 140, 1]);
+  const car = { x: 80, z: 3, heading: 0, speed: 10 };
+  assert.equal(lights.ahead(car, 10), Infinity); // green
+  assert.equal(lights.ahead(car, 40), 20);
+  assert.equal(lights.ahead({ ...car, heading: Math.PI }, 40), Infinity); // already behind it
+});
