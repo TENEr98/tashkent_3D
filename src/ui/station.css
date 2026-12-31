@@ -8,8 +8,11 @@
 .station .close { top: 12px; right: 12px; width: 44px; height: 44px; background: #fff; color: var(--ink); }
 .station .note { position: absolute; left: 12px; bottom: 12px; max-width: min(460px, calc(100% - 24px)); margin: 0; padding: 6px 10px; border-radius: 6px; background: #0d2b33d9; font-size: 13px; }
 .station .note a { color: #bfe3ea; }
-.station .hint { top: auto; bottom: 12px; left: auto; right: 12px; transform: none; font-size: 13px; }
+.station .hint { top: auto; bottom: 12px; left: auto; right: 12px; max-width: calc(100% - 496px); transform: none; font-size: 13px; }
 .station .pad button { color: var(--ink); }
 @media (max-width: 700px) {
   .station .pad { bottom: 76px; }
 }
+
+.to-station { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); max-width: calc(100% - 24px); padding: 11px 16px; border: 0; border-left: 5px solid; border-radius: 8px; background: var(--ink); color: #fff; font-weight: 600; box-shadow: 0 2px 10px #0005; }
+@media (max-width: 700px) { .to-station { bottom: auto; top: 118px; } }

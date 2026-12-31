@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { loadModel, type Model } from './assets.ts';
+import type { Model } from './assets.ts';
 import { person } from './models.ts';
 import { domeArt, floorArt, lettering, marble, PANELS, panelArt, ribArt, signArt, vaultArt, wallArt } from './stationArt.ts';
 import type { Ceiling, Design, Rings } from './stationDesigns.ts';
@@ -125,21 +126,23 @@ export function buildStation(design: Design, colour: string) {
     for (let x = -64; x <= 64; x += 0.8) kit.box('plaster', '#4a4038', 0.24, 0.12, 2.5, x, RAIL - 0.2, z);
   }
 
-  // Walls with the name of the station.
+  // Walls with the name of the station; names and panels stand in the middle of a bay.
   if (!above) {
     const base = design.side ? 0 : 0.35;
     const length = 12.5;
     const map = wallArt(length, wallTop - base, wall);
     map.repeat.set((HALF * 2) / length, 1);
     const name = lettering(design.latin, wall.letters, 0.62);
+    // Between arches there is less room for a long name.
+    const fit = ceiling.kind === 'domes' && ceiling.arches ? Math.min(1, 4.9 / name.w) : 1;
     const h = wallTop - base;
-    const y = wall.motif === 'cosmos' ? base + h * 0.47 : wall.motif === 'band' ? wallTop - h * 0.215 : wall.motif === 'relief' ? wallTop - 0.3 : wall.motif === 'waves' ? 2.2 : Math.min(wallTop - 0.75, 2.75);
+    const y = wall.motif === 'cosmos' ? base + h * 0.47 : wall.motif === 'band' ? wallTop - h * 0.215 : wall.motif === 'relief' ? wallTop - 0.3 : wall.motif === 'waves' ? 2.2 : wall.motif === 'cotton' ? wallTop - 0.42 : Math.min(wallTop - 0.75, 2.75);
     for (const s of [1, -1]) {
       const turn = s > 0 ? Math.PI : 0;
       show(new THREE.PlaneGeometry(HALF * 2, h).rotateY(turn).translate(0, base + h / 2, s * WALL), map, { roughness: wall.motif === 'cosmos' ? 0.28 : 0.45 });
       kit.box('stone', wall.plinth, HALF * 2, base - BED, 0.16, 0, (base + BED) / 2, s * (WALL - 0.04));
-      for (const x of [-33, 0, 33]) show(new THREE.PlaneGeometry(name.w, 0.62).rotateY(turn).translate(x, y, s * (WALL - 0.03)), name.texture, { transparent: true, roughness: 0.4 });
-      if (wall.panels) for (const [i, x] of [-44, -22, -11, 11, 22, 44].entries()) panel(wall.panels, x, base + h * (wall.panels === 'cosmos' ? 0.49 : 0.5), s, i + (s > 0 ? 6 : 0));
+      for (const x of [-34.375, 3.125, 34.375]) show(new THREE.PlaneGeometry(name.w * fit, 0.62 * fit).rotateY(turn).translate(x, y, s * (WALL - 0.03)), name.texture, { transparent: true, roughness: 0.4 });
+      if (wall.panels) for (const [i, x] of [-40.625, -21.875, -9.375, 9.375, 21.875, 40.625].entries()) panel(wall.panels, x, base + h * (wall.panels === 'cosmos' ? 0.49 : 0.5), s, i + (s > 0 ? 6 : 0));
     }
   }
   function panel(kind: keyof typeof PANELS, x: number, y: number, s: number, n: number) {
@@ -350,11 +353,11 @@ export function buildStation(design: Design, colour: string) {
         const cap = new THREE.SphereGeometry(1, 36, 8, 0, Math.PI * 2, 0, Math.PI / 2);
         const [p, uv] = [cap.getAttribute('position'), cap.getAttribute('uv')];
         for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / 2 + 0.5, p.getZ(i) / 2 + 0.5);
-        cap.scale(r, r * (c.dome === 'star' ? 0.2 : 0.42), r).translate(x0, crown, cz);
+        cap.scale(r, r * (c.dome === 'flowers' ? 0.42 : 0.2), r).translate(x0, crown, cz);
         if (art) caps.push(cap);
         else kit.add('plaster', cap, c.domeCss);
         kit.add('plaster', new THREE.TorusGeometry(r, 0.07, 5, 40).rotateX(Math.PI / 2).translate(x0, crown, cz), c.domeCss);
-        if (c.dome === 'star') for (const turn of [0, Math.PI / 8]) kit.add('plaster', new THREE.TorusGeometry(r * 1.12, 0.045, 4, 8).rotateZ(turn).rotateX(Math.PI / 2).translate(x0, crown - 0.1, cz), '#b5b5ae');
+        if (c.dome !== 'flowers') for (const turn of [0, Math.PI / 8]) kit.add('plaster', new THREE.TorusGeometry(r * 1.12, 0.045, 4, 8).rotateZ(turn).rotateX(Math.PI / 2).translate(x0, crown - 0.1, cz), '#b5b5ae');
         // Tubes behind the rim of the dome.
         for (let i = 0; i < 4; i++) {
           const a = (i * Math.PI) / 2 + Math.PI / 4;
@@ -362,7 +365,7 @@ export function buildStation(design: Design, colour: string) {
         }
       }
     });
-    if (art) show(mergeGeometries(caps), art, { emissive: '#ffffff', emissiveMap: art, emissiveIntensity: c.domeCss === '#f2f1ea' ? 0.45 : 0.25 });
+    if (art) show(mergeGeometries(caps), art, { emissive: '#ffffff', emissiveMap: art, emissiveIntensity: 0.25 });
     if (!c.arches) return;
     const band = (half: number) => {
       const at = (s: number, up: number): [number, number] => [s * half, c.spring + c.rise * Math.sqrt(Math.max(0, 1 - s * s)) + up];
@@ -529,7 +532,7 @@ export function buildStation(design: Design, colour: string) {
     ground: (x: number, z: number) => groundAt(design, posts, x, z),
     start: { x: -44, z: design.side ? 6.6 : 1.7 },
     /** Resolves when the trains are there; without them the station still works. */
-    trains: loadModel('metro').then(model => (gone ? drop(model) : board(model))),
+    trains: loadCarriage().then(model => (gone ? drop(model) : board(model))),
     update(t: number) {
       TRACKS.forEach(({ sign: s, late }, n) => {
         const { x } = trainAt(t + late);
@@ -565,6 +568,17 @@ export function buildStation(design: Design, colour: string) {
     }
   }
 }
+
+/** The carriage of the city keeps its shape only from afar; this one is whole. Both come from the same model. */
+async function loadCarriage(): Promise<Model> {
+  const { scene } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/carriage.glb`);
+  scene.updateMatrixWorld(true);
+  const parts: Model = [];
+  scene.traverse(o => {
+    if (o instanceof THREE.Mesh) parts.push({ geometry: o.geometry.applyMatrix4(o.matrixWorld), material: o.material });
+  });
+  return parts;
+}
 export type Station = ReturnType<typeof buildStation>;
 
 function waste(material: THREE.Material, seen: Set<{ dispose(): void }>) {
@@ -582,9 +596,9 @@ function drop(model: Model) {
 
 function lights(above: boolean, strength: number, z: number) {
   // Light from below stands for what the polished floor throws back at the ceiling.
-  const hemisphere = above ? new THREE.HemisphereLight('#dcebf5', '#a8a49a', 2.6) : new THREE.HemisphereLight('#fff6e8', '#cfc4b4', 1.5 * strength);
-  const spots: THREE.Light[] = [-36, -12, 12, 36].map(x => new THREE.PointLight('#fff0d6', (above ? 10 : 60) * strength, 34, 1.6).translateX(x).translateY(3.9).translateZ(z));
-  if (above) spots.push(new THREE.DirectionalLight('#fff3dc', 2.2).translateX(60).translateY(90).translateZ(50));
+  const hemisphere = above ? new THREE.HemisphereLight('#dcebf5', '#a8a49a', 1.5) : new THREE.HemisphereLight('#fff6e8', '#cfc4b4', 0.85 * strength);
+  const spots: THREE.Light[] = [-36, -12, 12, 36].map(x => new THREE.PointLight('#fff0d6', (above ? 10 : 26) * strength, 34, 1.6).translateX(x).translateY(3.9).translateZ(z));
+  if (above) spots.push(new THREE.DirectionalLight('#fff3dc', 1.8).translateX(60).translateY(90).translateZ(50));
   return { hemisphere, spots };
 }
 
