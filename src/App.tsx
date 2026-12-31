@@ -116,6 +116,9 @@ export function App() {
       setProblem('Стройка по ссылке не загрузилась, обновите страницу.');
     }
   }
+  const covered = mode === 'fly' && !!(tool || picked || park || site || street);
+  useEffect(() => scene.current?.lift(covered && innerWidth <= 700), [covered]);
+
   async function share() {
     const url = `${location.origin}${location.pathname}#${scene.current?.view()}`;
     window.history.replaceState(null, '', url);
