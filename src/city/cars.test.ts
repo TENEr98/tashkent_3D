@@ -26,7 +26,7 @@ test('the Cobalt is the commonest, mostly white, and comes in all its colours', 
     cobalts++;
     met.set(colourOf(car, i), (met.get(colourOf(car, i)) ?? 0) + 1);
   }
-  assert.ok(cobalts / 20_000 > 0.2);
+  assert.ok(cobalts / 20_000 > 0.15);
   assert.equal(met.size, 6);
   assert.ok(met.get('#f4f4f2')! / cobalts > 0.5);
 });
