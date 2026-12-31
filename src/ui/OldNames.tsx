@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { OldStreet } from '../city/types.ts';
+import type { OldStreet } from '../../engine/types.ts';
 import { oldIndex } from './find.ts';
 
 export async function loadOld(): Promise<OldStreet[]> {

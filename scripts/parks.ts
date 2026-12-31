@@ -1,8 +1,8 @@
 // Writes public/city/parks.json, adds the parks to search.json and clears trees from under the rides.
 // Runs after build-city.ts, which rewrites the whole folder.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { hill, type Park, type ParksData, type Prop, reach } from '../src/city/parks-layout.ts';
-import type { SearchEntry } from '../src/city/types.ts';
+import { hill, type Park, type ParksData, type Prop, reach } from '../engine/ground/parks-layout.ts';
+import type { SearchEntry } from '../engine/types.ts';
 import { centroid, inside, joinRings, joinRoute, Occupancy, project, type Pt, signedArea } from './geo.ts';
 import { ABOUT, NAMED, SPECIES } from './park-facts.ts';
 

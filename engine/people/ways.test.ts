@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { Building, Cell } from '../types.ts';
+import { Kind } from '../types.ts';
+import { type Eye, Walkers } from './walkers.ts';
+import { LANE, PAVED, ROAD, WALL, wayAlong, Ways } from './ways.ts';
+
+const block = (x: number, z: number, more: Partial<Building> = {}): Building => ({ p: [x, z, x + 300, z, x + 300, z + 120, x, z + 120], h: 150, k: Kind.block, ...more });
+/**
+ * An avenue from west to east with a pavement on both sides and one zebra at x = 200 m; a lane goes south from it at x = 100 m.
+ * Homes stand south of the avenue, a school north of it.
+ */
+const cell = {
+  roads: [{ p: [0, 2000, 4000, 2000], w: 140, c: 1, s: 1 }, { p: [1000, 2000, 1000, 3500], w: 36, c: 0 }],
+  pavements: [[0, 2082, 970, 2082], [1030, 2082, 1985, 2082], [2015, 2082, 4000, 2082], [0, 1918, 1985, 1918], [2015, 1918, 4000, 1918]],
+  crossings: [2000, 2000, 0, 140],
+  buildings: [block(1200, 2250), block(1700, 2250), block(1200, 2600), block(2600, 1600, { n: 'Школа №1', k: Kind.public })],
+  trees: [1500, 2130], parked: [1034, 2400, 90], lamps: [], fences: [], waterways: [], areas: [],
+} as unknown as Cell;
+const quarter = { ox: 0, oz: 0, cell };
+
+const ways = new Ways(200, 200, 180);
+for (const _ of ways.build([quarter], () => {}, []));
+ways.settle();
+const nearest = (x: number, z: number) => ways.around(x, z, 12)[0];
+const line = (nodes: number[]) => nodes.flatMap(n => [ways.xs[n], ways.zs[n], ways.ys[n]]);
+
+test('the plan knows what is street, pavement and wall', () => {
+  assert.deepEqual([ways.ground.at(150, 200), ways.ground.at(100, 260), ways.ground.at(150, 208.2), ways.ground.at(130, 230)], [ROAD, LANE, PAVED, WALL]);
+});
+
+test('an avenue is crossed on the zebra, however far it is', () => {
+  const way = wayAlong(ways.ground, line(ways.find(nearest(130, 191.8), nearest(130, 208.2))!));
+  assert.deepEqual(way.crossings.map(c => c.main), [true]);
+  const { p } = way.path;
+  for (let i = 2; i < p.length; i += 2) if ((p[i - 1] - 200) * (p[i + 1] - 200) <= 0) assert.ok(Math.abs(p[i] - 200) < 3 && Math.abs(p[i - 2] - 200) < 3);
+});
+
+test('a lane is crossed straight and people keep to its edge', () => {
+  const nodes = ways.find(nearest(98, 330), nearest(102, 330))!;
+  const way = wayAlong(ways.ground, line(nodes));
+  assert.ok(way.path.length < 40 && way.crossings.length === 1 && !way.crossings[0].main);
+  assert.ok(way.crossings[0].to - way.crossings[0].from < 5.5);
+});
+
+test('no way is longer than the shortest one by more than a quarter', () => {
+  // The same search with plain metres.
+  const plain = (a: number, b: number) => {
+    const far = new Float64Array(ways.xs.length).fill(Infinity);
+    far[a] = 0;
+    for (let changed = true; changed; ) {
+      changed = false;
+      ways.links.forEach((links, i) => {
+        for (let k = 0; k < links.length; k += 2) {
+          const d = far[i] + Math.hypot(ways.xs[links[k]] - ways.xs[i], ways.zs[links[k]] - ways.zs[i]);
+          if (d < far[links[k]] - 1e-9) [far[links[k]], changed] = [d, true];
+        }
+      });
+    }
+    return far[b];
+  };
+  for (let i = 0; i < 12; i++) {
+    const [a, b] = [(i * 7919) % ways.xs.length, (i * 104729 + 5) % ways.xs.length];
+    const nodes = ways.find(a, b);
+    if (!nodes) continue;
+    const length = nodes.reduce((sum, n, k) => (k ? sum + Math.hypot(ways.xs[n] - ways.xs[nodes[k - 1]], ways.zs[n] - ways.zs[nodes[k - 1]]) : 0), 0);
+    assert.ok(length <= plain(a, b) * 1.25 + 1e-6);
+  }
+});
+
+test('pupils leave their homes, wait for a gap between cars, and go in at the school', () => {
+  const people = new Walkers(60);
+  people.set('0_0', quarter);
+  const eye: Eye = { x: 200, z: 200, clock: 7.6 * 3600, month: 10, rest: false };
+  let [pupils, came] = [0, 0];
+  let before = new Map<number, { x: number; z: number }>();
+  for (let t = 0; t < 420; t += 0.1) {
+    eye.clock += 0.1;
+    people.update(0.1, eye, 160, { signals: null, cars: [], buses: [] }, 20);
+    const now = new Map(people.agents.map(w => [w.id, w]));
+    if (t > 5) {
+      for (const [id, w] of now) if (!before.has(id)) assert.ok(people.area!.ways.ground.at(w.x, w.z) === WALL || Math.hypot(w.x - 200, w.z - 200) > 160, 'out of nowhere');
+      for (const [id, p] of before) if (!now.has(id) && p.x > 258 && p.x < 292 && p.z < 175) came++;
+    }
+    for (const w of now.values()) {
+      if (w.who === 'schoolchild' && w.errand.to === 'school') pupils++;
+      const deep = Math.abs(w.z - 200) < 6.7;
+      assert.ok(!deep || Math.abs(w.x - 200) < 3.2, `on the avenue at ${w.x}, ${w.z}`);
+    }
+    before = new Map([...now].map(([id, w]) => [id, { x: w.x, z: w.z }]));
+  }
+  assert.ok(pupils > 0 && came > 3, `${came} came`);
+});

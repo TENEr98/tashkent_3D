@@ -6,12 +6,12 @@
 //   index.json     which cells exist, and totals;  search.json  named places
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fromArrayBuffer } from 'geotiff';
-import { type Addresses, type Area, type Building, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Points, type Road, type Runway, type SearchEntry, type SignKind, SIGNS, type SiteCard, type Sport, type Thing, type Transport, WALK, type WalkEdge } from '../src/city/types.ts';
+import { type Addresses, type Area, type Building, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Points, type Road, type Runway, type SearchEntry, type SignKind, SIGNS, type SiteCard, type Sport, type Thing, type Transport, WALK, type WalkEdge } from '../engine/types.ts';
 import { fountains } from './fountains.ts';
 import { COVERED, liftWays, type Way } from './heights.ts';
 import { ARROW, approaches, type Approach, type Carriageway, clip, laneArrows, narrowed, Roads, walk as along } from './roads.ts';
-import { bend as curve } from '../src/city/geometry.ts';
-import { laneCount } from '../src/city/lanes.ts';
+import { bend as curve } from '../engine/ground/geometry.ts';
+import { laneCount } from '../engine/traffic/lanes.ts';
 import { centroid, inside, joinRings, joinRoute, metres, Occupancy, project, simplify, unproject, type Pt, signedArea } from './geo.ts';
 
 type LatLon = { lat: number; lon: number };

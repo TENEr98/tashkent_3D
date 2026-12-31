@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
-import type { Addresses, OldStreet, SearchEntry } from '../city/types.ts';
-import { communityPlaces } from '../community.ts';
+import type { Addresses, OldStreet, SearchEntry } from '../../engine/types.ts';
+import { communityPlaces } from '../../tashkent/community.ts';
 import { find, findAddress, findOld, prepare, prepareOld, prepareStreets } from './find.ts';
 import { loadOld } from './OldNames.tsx';
 

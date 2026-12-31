@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { hill, parkAt } from '../src/city/parks-layout.ts';
+import { hill, parkAt } from '../engine/ground/parks-layout.ts';
 import { unproject } from './geo.ts';
 import { type Element, parks, resample } from './parks.ts';
 

@@ -1,7 +1,7 @@
 // The outlines of the districts of Tashkent from OpenStreetMap (ODbL) into public/city/districts.json. The file is kept
 // in git: the weekly update of building sites needs it and runs without data-cache.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { type District, DISTRICT_IDS } from '../src/city/districts.ts';
+import { type District, DISTRICT_IDS } from '../tashkent/districts.ts';
 import { joinRings, project, type Pt, simplify } from './geo.ts';
 
 const cache = new URL('../data-cache/', import.meta.url);

@@ -1,6 +1,6 @@
 import { type RefObject, useEffect, useRef, useState } from 'react';
-import type { CityScene } from '../city/scene.ts';
-import { type Here, Whereabouts } from '../city/where.ts';
+import type { CityScene } from '../../engine/scene.ts';
+import { type Here, Whereabouts } from '../../engine/ground/where.ts';
 
 async function load() {
   const [districts, quarters] = await Promise.all(['districts', 'quarters'].map(async file => {

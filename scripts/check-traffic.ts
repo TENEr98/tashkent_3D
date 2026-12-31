@@ -1,11 +1,11 @@
 // Three minutes of the streets without a picture: jams, collisions, red lights run, people stuck. Usage: node scripts/check-traffic.ts [minutes] [part of the name of a place, or ''] [seed]
 import { readFileSync } from 'node:fs';
-import { isLorry, sizeFor } from '../src/city/cars.ts';
-import { along, makePath, Network } from '../src/city/net.ts';
-import { type Agent, type Body, Crowd, Neighbours, Signals } from '../src/city/traffic.ts';
-import { Places, placesOf, type Trip } from '../src/city/trips.ts';
-import { type Cell, cellOrigin, type Transport } from '../src/city/types.ts';
-import { blocked, type Obstacles, obstacles } from '../src/city/walk.ts';
+import { isLorry, sizeFor } from '../engine/traffic/cars.ts';
+import { along, makePath, Network } from '../engine/traffic/net.ts';
+import { type Agent, type Body, Crowd, Neighbours, Signals } from '../engine/traffic/traffic.ts';
+import { Places, placesOf, type Trip } from '../engine/traffic/trips.ts';
+import { type Cell, cellOrigin, type Transport } from '../engine/types.ts';
+import { blocked, type Obstacles, obstacles } from '../engine/ground/walk.ts';
 
 /** Kinds of places, not favourite views: a big junction, the centre, the old town, a sleeping district, an interchange. */
 const PLACES: [name: string, x: number, z: number][] = [['проспект', 104, -611], ['центр', 4, 25], ['старый город', -3613, -1646], ['спальный район', -7200, 3500], ['развязка', -1500, 4700]];

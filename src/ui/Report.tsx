@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { DISTRICT_IDS } from '../city/districts.ts';
-import type { SiteCard } from '../city/types.ts';
+import { DISTRICT_IDS } from '../../tashkent/districts.ts';
+import type { SiteCard } from '../../engine/types.ts';
 import { COLUMNS, csv, ofDistrict, REGISTER, row, shortDate, TERMS, totals } from './report.ts';
 
 const DISTRICTS = Object.keys(DISTRICT_IDS).sort((a, b) => a.localeCompare(b, 'ru'));

@@ -1,13 +1,13 @@
 // Three minutes of people without a picture: who has no aim, who stands stuck, walks on the road, comes out of nowhere. Usage: node scripts/check-people.ts [minutes] [place]
 import { readFileSync } from 'node:fs';
-import { footprint, LANDMARKS } from '../src/city/landmarks/index.ts';
-import { along, makePath, Network } from '../src/city/net.ts';
-import { entranceKind, PITS } from '../src/city/stationEntrances.ts';
-import { sizeFor } from '../src/city/cars.ts';
-import { type Body, Crowd, Neighbours, Signals } from '../src/city/traffic.ts';
-import { type Cell, cellOrigin, type CityIndex, type SiteCard, type Transport } from '../src/city/types.ts';
-import { busLines, kerbside, type Walker, Walkers } from '../src/city/walkers.ts';
-import type { Ways } from '../src/city/ways.ts';
+import { footprint, LANDMARKS } from '../tashkent/landmarks/index.ts';
+import { along, makePath, Network } from '../engine/traffic/net.ts';
+import { entranceKind, PITS } from '../engine/metro/stationEntrances.ts';
+import { sizeFor } from '../engine/traffic/cars.ts';
+import { type Body, Crowd, Neighbours, Signals } from '../engine/traffic/traffic.ts';
+import { type Cell, cellOrigin, type CityIndex, type SiteCard, type Transport } from '../engine/types.ts';
+import { busLines, kerbside, type Walker, Walkers } from '../engine/people/walkers.ts';
+import type { Ways } from '../engine/people/ways.ts';
 
 const STEP = 1 / 30;
 const RADIUS = 160;
