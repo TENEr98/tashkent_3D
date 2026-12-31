@@ -1630,7 +1630,7 @@ for (const e of elements.values()) {
 // ---------- search ----------
 const named: SearchEntry[] = [];
 const seen = new Set<string>();
-for (const e of [...elements.values(), ...places, ...UNMAPPED]) {
+for (const e of [...UNMAPPED, ...elements.values(), ...places]) {
   const t = e.tags ?? {};
   if (!t.name || t.landuse || t.waterway || t.railway === 'rail') continue;
   let p: Pt;
