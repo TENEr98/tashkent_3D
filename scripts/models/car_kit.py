@@ -1,0 +1,876 @@
+"""Builds a car body in Blender from measured lines. See cobalt.py for a whole car.
+
+Metres; +x forward, +y left, z up, the middle of the car at the origin and the wheels on z = 0.
+
+The body is three sheets, each a smooth function of two numbers, cut along exact outlines:
+  wrap   (s, z): bumpers, wings and doors; s is the way along the plan of the car from the middle of the nose to the middle of the tail
+  deck   (x, y): bonnet, windscreen, roof, rear window, boot lid
+  cabin  (x, z): side windows and pillars
+Normals come from the functions, not from the triangles: that is what keeps the reflections clean.
+"""
+import math
+import os
+
+import bpy
+import numpy as np
+from mathutils.geometry import delaunay_2d_cdt, tessellate_polygon
+
+
+# ---------- lines ----------
+
+def curve(points, soft=0.0, n=3000):
+    """A smooth function through (x, value...) points: monotone, so it never overshoots; `soft` rounds the kinks."""
+    p = np.array(sorted(points, key=lambda q: q[0]), float)
+    x, y = p[:, 0], p[:, 1:]
+    h = np.diff(x)
+    d = np.diff(y, axis=0) / h[:, None]
+    m = np.zeros_like(y)
+    m[0], m[-1] = d[0], d[-1]
+    for i in range(1, len(x) - 1):
+        w1, w2 = 2 * h[i] + h[i - 1], h[i] + 2 * h[i - 1]
+        ok = d[i - 1] * d[i] > 0
+        with np.errstate(divide='ignore', invalid='ignore'):
+            m[i] = np.where(ok, (w1 + w2) / (w1 / d[i - 1] + w2 / d[i]), 0)
+    t = np.linspace(x[0], x[-1], n)
+    i = np.clip(np.searchsorted(x, t, 'right') - 1, 0, len(h) - 1)
+    u = ((t - x[i]) / h[i])[:, None]
+    hi = h[i][:, None]
+    v = (2 * u**3 - 3 * u**2 + 1) * y[i] + (u**3 - 2 * u**2 + u) * hi * m[i] + (3 * u**2 - 2 * u**3) * y[i + 1] + (u**3 - u**2) * hi * m[i + 1]
+    if soft:
+        v = smooth(v, soft / (t[1] - t[0]))
+    return lambda q: np.stack([np.interp(q, t, c) for c in v.T], -1) if v.shape[1] > 1 else np.interp(q, t, v[:, 0])
+
+
+def smooth(v, sigma):
+    """Gaussian along the first axis; the ends stay where they are."""
+    r = int(sigma * 4) + 1
+    k = np.exp(-0.5 * (np.arange(-r, r + 1) / sigma) ** 2)
+    k /= k.sum()
+    r = min(r, len(v) - 1)
+    k = k[len(k) // 2 - r:len(k) // 2 + r + 1]
+    k /= k.sum()
+    pad = np.concatenate([2 * v[0] - v[r:0:-1], v, 2 * v[-1] - v[-2:-r - 2:-1]])
+    return np.stack([np.convolve(c, k, 'valid') for c in pad.T], -1)
+
+
+def rounded(points, radius=0.03, step=0.02, closed=True):
+    """The outline with its corners rounded; a point may carry its own radius as a third number."""
+    out, n = [], len(points)
+    for i, p in enumerate(points):
+        r = p[2] if len(p) > 2 else radius
+        p = np.array(p[:2], float)
+        if not closed and i in (0, n - 1) or r <= 0:
+            out.append(p)
+            continue
+        a, b = np.array(points[i - 1][:2], float), np.array(points[(i + 1) % n][:2], float)
+        la, lb = np.linalg.norm(a - p), np.linalg.norm(b - p)
+        cut = min(r, la * 0.48, lb * 0.48)
+        a, b = p + (a - p) / la * cut, p + (b - p) / lb * cut
+        k = max(2, round(cut * 1.6 / step))
+        out += [(1 - t) ** 2 * a + 2 * t * (1 - t) * p + t * t * b for t in np.linspace(0, 1, k + 1)]
+    return np.array(out)
+
+
+def circle(cx, cy, r, n=16, ry=None):
+    a = np.linspace(0, 2 * np.pi, n, endpoint=False)
+    return np.stack([cx + r * np.cos(a), cy + (ry or r) * np.sin(a)], -1)
+
+
+def inside(poly, p):
+    x, y = p[:, 0][:, None], p[:, 1][:, None]
+    a, b = poly, np.roll(poly, -1, 0)
+    cross = (a[:, 1] > y) != (b[:, 1] > y)
+    with np.errstate(divide='ignore', invalid='ignore'):
+        at = (b[:, 0] - a[:, 0]) * (y - a[:, 1]) / (b[:, 1] - a[:, 1]) + a[:, 0]
+    return (cross & (x < at)).sum(1) % 2 == 1
+
+
+def distance(line, p, closed=True):
+    a = line if closed else line[:-1]
+    b = np.roll(line, -1, 0) if closed else line[1:]
+    best = np.full(len(p), np.inf)
+    for q, r in zip(a, b):
+        d = r - q
+        t = np.clip(((p - q) @ d) / max(d @ d, 1e-12), 0, 1)
+        best = np.minimum(best, np.linalg.norm(p - q - t[:, None] * d, axis=1))
+    return best
+
+
+# ---------- pictures ----------
+
+def rgb(css):
+    return np.array([int(css[i:i + 2], 16) / 255 for i in (1, 3, 5)])
+
+
+FONT = {c: rows.split() for c, rows in {
+    'A': '01110 10001 10001 11111 10001 10001 10001', 'B': '11110 10001 11110 10001 10001 10001 11110',
+    'C': '01111 10000 10000 10000 10000 10000 01111', 'D': '11110 10001 10001 10001 10001 10001 11110',
+    'E': '11111 10000 11110 10000 10000 10000 11111', 'G': '01111 10000 10000 10011 10001 10001 01111',
+    'K': '10001 10010 11100 10010 10001 10001 10001', 'L': '10000 10000 10000 10000 10000 10000 11111',
+    'N': '10001 11001 10101 10011 10001 10001 10001', 'O': '01110 10001 10001 10001 10001 10001 01110',
+    'P': '11110 10001 10001 11110 10000 10000 10000', 'R': '11110 10001 10001 11110 10010 10001 10001',
+    'S': '01111 10000 01110 00001 00001 00001 11110', 'T': '11111 00100 00100 00100 00100 00100 00100',
+    'U': '10001 10001 10001 10001 10001 10001 01110', 'Z': '11111 00001 00010 00100 01000 10000 11111',
+    '0': '01110 10001 10001 10001 10001 10001 01110', '1': '00100 01100 00100 00100 00100 00100 01110',
+    '2': '01110 10001 00001 00110 01000 10000 11111', '7': '11111 00001 00010 00100 00100 01000 01000',
+}.items()}
+
+
+class Picture:
+    """A small texture of tiles; everything in a tile is drawn in the coordinates of the part it covers."""
+
+    def __init__(self, name, width, height, ground='#ffffff'):
+        self.name, self.w, self.h = name, width, height
+        self.px = np.ones((height, width, 3)) * rgb(ground)
+        self.tiles, self.x, self.y, self.row = {}, 0, 0, 0
+
+    def tile(self, name, w, h, box=(0, 0, 1, 1), colour=None):
+        if self.x + w > self.w:
+            self.x, self.y, self.row = 0, self.y + self.row, 0
+        assert self.x + w <= self.w and self.y + h <= self.h, f'{self.name}: no room for {name}'
+        self.tiles[name] = (self.x, self.y, w, h, box)
+        self.x, self.row = self.x + w, max(self.row, h)
+        self.at = name
+        if colour:
+            x, y, w, h, _ = self.tiles[name]
+            self.px[y:y + h, x:x + w] = rgb(colour)
+        return self
+
+    def swatches(self, colours):
+        for name, css in colours.items():
+            self.tile(name, 12, 12, colour=css)
+        return self
+
+    def grid(self):
+        x, y, w, h, (x0, y0, x1, y1) = self.tiles[self.at]
+        # Two spare pixels at each side, so that neighbours do not bleed in.
+        gx = x0 + (np.arange(w) + 0.5 - 2) / (w - 4) * (x1 - x0)
+        gy = y0 + (np.arange(h) + 0.5 - 2) / (h - 4) * (y1 - y0)
+        X, Y = np.meshgrid(gx, gy)
+        return np.stack([X.ravel(), Y.ravel()], -1), (x1 - x0) / (w - 4)
+
+    def blend(self, cover, colour):
+        x, y, w, h, _ = self.tiles[self.at]
+        c = cover.reshape(h, w, 1)
+        self.px[y:y + h, x:x + w] = self.px[y:y + h, x:x + w] * (1 - c) + (rgb(colour) if isinstance(colour, str) else colour) * c
+        return self
+
+    def fill(self, poly, colour, soft=0.0, alpha=1.0):
+        p, px = self.grid()
+        poly = np.array(poly, float)[:, :2]
+        d = distance(poly, p) * np.where(inside(poly, p), 1, -1)
+        return self.blend(np.clip(0.5 + d / max(px, soft), 0, 1) * alpha, colour)
+
+    def line(self, points, width, colour, closed=False, soft=0.0, alpha=1.0):
+        p, px = self.grid()
+        d = width / 2 - distance(np.array(points, float)[:, :2], p, closed)
+        return self.blend(np.clip(0.5 + d / max(px, soft), 0, 1) * min(1, width / px) * alpha, colour)
+
+    def shade(self, fn, colour):
+        p, _ = self.grid()
+        return self.blend(np.clip(fn(p[:, 0], p[:, 1]), 0, 1), colour)
+
+    def text(self, words, x, y, height, colour):
+        """Left bottom corner at (x, y); width follows the height."""
+        cell = height / 7
+        for ch in words:
+            for r, row in enumerate(FONT.get(ch, [])):
+                for c, bit in enumerate(row):
+                    if bit == '1':
+                        u, v = x + c * cell, y + (6 - r) * cell
+                        self.fill([(u, v), (u + cell, v), (u + cell, v + cell), (u, v + cell)], colour)
+            x += cell * 6
+        return self
+
+    def uv(self, name, p=None):
+        x, y, w, h, (x0, y0, x1, y1) = self.tiles[name]
+        if p is None:
+            return np.array([[(x + w / 2) / self.w, (y + h / 2) / self.h]])
+        p = np.asarray(p, float)
+        u = np.clip((p[:, 0] - x0) / (x1 - x0), 0, 1) * (w - 4) + x + 2
+        v = np.clip((p[:, 1] - y0) / (y1 - y0), 0, 1) * (h - 4) + y + 2
+        return np.stack([u / self.w, v / self.h], -1)
+
+    def image(self):
+        img = bpy.data.images.new(self.name, self.w, self.h)
+        rgba = np.ones((self.h, self.w, 4), np.float32)
+        rgba[..., :3] = np.clip(self.px, 0, 1)
+        img.pixels.foreach_set(rgba.ravel())
+        img.pack()
+        return img
+
+
+# ---------- triangles ----------
+
+class Car:
+    """Collects triangles: corners with a place, a normal, a uv, and one material each."""
+
+    def __init__(self):
+        self.p, self.n, self.uv, self.m, self.of = [], [], [], [], []
+        self.sheets = 0
+
+    def add(self, material, p, n, uv, mirror=False):
+        """p and n: (triangles, 3 corners, 3); uv: the same with 2, or one place for all. Winding is set right by the normals."""
+        p, n = np.array(p, float).reshape(-1, 3, 3), np.array(n, float).reshape(-1, 3, 3)
+        uv = np.broadcast_to(np.asarray(uv, float).reshape(-1, 3, 2) if np.size(uv) > 2 else np.asarray(uv).reshape(1, 1, 2), (len(p), 3, 2)).copy()
+        face = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+        keep = np.linalg.norm(face, axis=1) > 1e-9
+        p, n, uv, face = p[keep], n[keep], uv[keep], face[keep]
+        back = (face * n.sum(1)).sum(1) < 0
+        for a in (p, n, uv):
+            a[back] = a[back][:, ::-1]
+        self.p.append(p), self.n.append(n), self.uv.append(uv), self.m.append([material] * len(p)), self.of.append([self.sheets] * len(p))
+        if mirror:
+            k = np.array([1, -1, 1])
+            self.p.append((p * k)[:, ::-1]), self.n.append((n * k)[:, ::-1]), self.uv.append(uv[:, ::-1]), self.m.append([material] * len(p)), self.of.append([-self.sheets] * len(p))
+
+    def flat(self, material, tris, uv, mirror=False, towards=None):
+        """Flat triangles; `towards` is a rough outward direction, or None to trust the winding."""
+        t = np.array(tris, float).reshape(-1, 3, 3)
+        n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
+        n /= np.maximum(np.linalg.norm(n, axis=1), 1e-12)[:, None]
+        if towards is not None:
+            n *= np.where(n @ np.array(towards, float) < 0, -1, 1)[:, None]
+        self.add(material, t, np.repeat(n[:, None], 3, 1), uv, mirror)
+
+    def grid(self, material, points, uv, mirror=False, out=None, closed=(False, False), inward=False):
+        """A smooth sheet through an (a, b, 3) net of points; `out` is a point inside it that the normals look away from."""
+        g = np.array(points, float)
+        def slope(axis, wrap):
+            if wrap:
+                return np.roll(g, -1, axis) - np.roll(g, 1, axis)
+            return np.gradient(g, axis=axis)
+        n = np.cross(slope(0, closed[0]), slope(1, closed[1]))
+        size = np.linalg.norm(n, axis=2, keepdims=True)
+        n = n / np.maximum(size, 1e-12)
+        if out is not None:
+            away = g - np.array(out, float)
+            n = np.where((n * away).sum(2, keepdims=True) < 0, -n, n)
+            n = np.where(size < 1e-10, away / np.maximum(np.linalg.norm(away, axis=2, keepdims=True), 1e-9), n)
+        if inward:
+            n = -n
+        A, B = g.shape[:2]
+        i, j = np.meshgrid(range(A if closed[0] else A - 1), range(B if closed[1] else B - 1), indexing='ij')
+        i, j = i.ravel(), j.ravel()
+        q = [(i, j), ((i + 1) % A, j), ((i + 1) % A, (j + 1) % B), (i, (j + 1) % B)]
+        pick = lambda a: np.concatenate([np.stack([a[q[k]] for k in t], 1) for t in ((0, 1, 2), (0, 2, 3))])
+        self.add(material, pick(g), pick(n), uv, mirror)
+
+    def blob(self, material, centre, size, uv, sharp=0.6, rows=6, cols=10, shape=None, mirror=False):
+        """A rounded box; `sharp` 1 is an egg, 0.3 nearly a brick. `shape` may bend its points."""
+        a = np.linspace(-np.pi / 2, np.pi / 2, rows)[:, None]
+        b = np.linspace(0, 2 * np.pi, cols, endpoint=False)[None]
+        s = lambda v: np.sign(v) * np.abs(v) ** sharp
+        unit = np.stack([s(np.cos(a)) * s(np.cos(b)), s(np.cos(a)) * s(np.sin(b)), s(np.sin(a)) * np.ones_like(b)], -1)
+        p = unit * np.array(size) / 2
+        if shape:
+            p = shape(p.reshape(-1, 3)).reshape(p.shape)
+        self.grid(material, p + np.array(centre), uv, mirror, out=centre, closed=(False, True))
+
+    def plaque(self, material, poly, origin, right, up, thick, uv, side_uv=None, mirror=False):
+        """A flat shape with an edge, standing on a plane. uv: one place, or a function of the 2D points."""
+        poly = np.array(poly, float)[:, :2]
+        right, up, o = (np.array(v, float) for v in (right, up, origin))
+        out = np.cross(right, up)
+        at = lambda q, h: o + q[:, :1] * right + q[:, 1:] * up + out * h
+        tri = np.array(tessellate_polygon([[(*q, 0) for q in poly]]))
+        self.flat(material, at(poly, thick)[tri], uv(poly)[tri] if callable(uv) else uv, mirror, out)
+        if thick:
+            a, b = poly, np.roll(poly, -1, 0)
+            quad = np.concatenate([np.stack([at(a, 0), at(b, 0), at(b, thick)], 1), np.stack([at(a, 0), at(b, thick), at(a, thick)], 1)])
+            area = (a[:, 0] * b[:, 1] - b[:, 0] * a[:, 1]).sum()
+            self.flat(material, quad if area > 0 else quad[:, ::-1], side_uv if side_uv is not None else uv, mirror)
+
+    def rod(self, material, points, radius, uv, sides=5, mirror=False):
+        pts = np.array(points, float)
+        rings = []
+        for i, p in enumerate(pts):
+            d = pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]
+            d /= np.linalg.norm(d)
+            a = np.cross(d, [0, 0, 1] if abs(d[2]) < 0.9 else [1, 0, 0])
+            a /= np.linalg.norm(a)
+            b = np.cross(d, a)
+            r = radius[i] if np.ndim(radius) else radius
+            rings.append([p + r * (math.cos(t) * a + math.sin(t) * b) for t in np.linspace(0, 2 * np.pi, sides, endpoint=False)])
+        g = np.array(rings)
+        n = g - pts[:, None]
+        n /= np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-9)
+        for i in range(len(pts) - 1):
+            for j in range(sides):
+                k = (j + 1) % sides
+                idx = [(i, j), (i + 1, j), (i + 1, k)], [(i, j), (i + 1, k), (i, k)]
+                self.add(material, [[g[c] for c in t] for t in idx], [[n[c] for c in t] for t in idx], uv, mirror)
+
+    def sheet(self, fn, outline, holes, points, look, mirror=True, sign=1, creases=()):
+        """
+        Cuts a surface along outlines and dresses each piece.
+
+        fn: (n, 2) places on the sheet -> (n, 3). outline: edge of the sheet, kept as it is so that neighbours fit.
+        holes: list of dicts, later ones on top: poly, look = (material, uv) or None for a real hole,
+          depth: sunk by this much (negative: raised), wall = (material, uv) of the step.
+        points: places inside that the triangles should follow. look: (material, uv) of the rest; uv may be a function of places.
+        creases: open lines that triangles must follow; where the surface breaks there, the light breaks too.
+        """
+        self.sheets += 1
+        outline = np.array(outline, float)
+        polys = [outline] + [np.array(h['poly'], float) for h in holes]
+        points = np.array(points, float).reshape(-1, 2)
+        ok = inside(outline, points)
+        for poly, gap in zip(polys, [0.012] + [h.get('gap', 0.012) for h in holes]):
+            ok &= distance(poly, points) > gap
+        folds = []
+        for line in creases:
+            line = np.array(line, float)
+            rim = distance(outline, line) < 1e-6
+            keep = inside(outline, line) | rim
+            for poly, h in zip(polys, [{}] + holes):
+                keep &= (distance(poly, line) > 0.004) | rim
+                if h.get('look', 0) is None:
+                    keep &= ~inside(poly, line)
+            folds.append((line, keep))
+            ok &= distance(line, points, False) > 0.018
+        points = points[ok]
+        verts, edges = [], []
+        for poly in polys:
+            k = len(verts)
+            verts += list(map(tuple, poly))
+            edges += [(k + i, k + (i + 1) % len(poly)) for i in range(len(poly))]
+        for line, keep in folds:
+            k = len(verts)
+            verts += list(map(tuple, line[keep]))
+            place = np.cumsum(keep) - 1 + k
+            edges += [(int(place[i]), int(place[i + 1])) for i in range(len(line) - 1) if keep[i] and keep[i + 1]]
+        verts += list(map(tuple, points))
+        v2, _, tris, *_ = delaunay_2d_cdt(verts, edges, [], 0, 1e-6)
+        v2, tris = np.array([tuple(v) for v in v2]), np.array([tuple(t) for t in tris])
+        mid = v2[tris].mean(1)
+        tris, mid = tris[inside(outline, mid)], mid[inside(outline, mid)]
+        kind = np.zeros(len(tris), int)
+        for i, poly in enumerate(polys[1:], 1):
+            kind[inside(poly, mid)] = i
+        p3, n3 = fn(v2), self.normals(fn, v2) * sign
+        assert (n3 * (p3 - [0, 0, 0.6])).sum(1).mean() > 0, 'the sheet is inside out: change its sign'
+        # Asked a few millimetres inside each triangle, away from all its edges: over a fold the two sides answer differently.
+        c = v2[tris]
+        side = np.linalg.norm(np.roll(c, -1, 1) - np.roll(c, 1, 1), axis=2)[..., None]
+        heart = (c * side).sum(1) / side.sum(1)
+        e, f = c[:, 1] - c[:, 0], c[:, 2] - c[:, 0]
+        inner = np.abs(e[:, 0] * f[:, 1] - e[:, 1] * f[:, 0]) / side.sum((1, 2))
+        k = np.minimum(0.6, 0.003 / np.maximum(inner, 1e-6))[:, None, None]
+        own = (self.normals(fn, (c + (heart[:, None] - c) * k).reshape(-1, 2), 5e-4) * sign).reshape(-1, 3, 3)
+        light = np.where((own * n3[tris]).sum(2, keepdims=True) > math.cos(math.radians(5)), n3[tris], own)
+        depth = [0.0] + [h.get('depth', 0.0) for h in holes]
+        looks = [look] + [h['look'] for h in holes]
+        uv_of = lambda uv, idx: uv(v2)[idx] if callable(uv) else uv
+        for i, dress in enumerate(looks):
+            t, bright = tris[kind == i], light[kind == i]
+            if dress is None or not len(t):
+                continue
+            self.add(dress[0], p3[t] - n3[t] * depth[i], bright, uv_of(dress[1], t), mirror)
+        owner = {}
+        for t, k in zip(tris, kind):
+            for a, b in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
+                owner.setdefault((min(a, b), max(a, b)), []).append((k, t))
+        for (a, b), sides in owner.items():
+            if len(sides) != 2 or sides[0][0] == sides[1][0] or depth[sides[0][0]] == depth[sides[1][0]]:
+                continue
+            (shallow, _), (deep, t) = sorted(sides, key=lambda s: depth[s[0]])
+            i = max(shallow, deep)
+            wall = holes[i - 1].get('wall') or looks[i] or looks[0]
+            at = lambda k, d: p3[k] - n3[k] * d
+            q = [at(a, depth[shallow]), at(b, depth[shallow]), at(b, depth[deep]), at(a, depth[deep])]
+            uv = wall[1](v2[[a, b, b, a, b, a]][[0, 1, 2, 0, 2, 5]]) if callable(wall[1]) else wall[1]
+            self.flat(wall[0], [[q[0], q[1], q[2]], [q[0], q[2], q[3]]], uv, mirror, p3[t].mean(0) - (p3[a] + p3[b]) / 2)
+
+    @staticmethod
+    def normals(fn, q, h=2e-3):
+        du, dv = np.array([h, 0]), np.array([0, h])
+        n = np.cross(fn(q + du) - fn(q - du), fn(q + dv) - fn(q - dv))
+        return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+
+    def weld(self, degrees=38):
+        """Where sheets meet at a gentle angle the light must pass without a seam."""
+        p, n = np.concatenate(self.p), np.concatenate(self.n)
+        m, of = np.concatenate(self.m), np.concatenate(self.of)
+        flat = n.reshape(-1, 3)
+        groups = {}
+        for i, key in enumerate(map(tuple, np.round(p.reshape(-1, 3), 4))):
+            if m[i // 3] == 'Body':
+                groups.setdefault(key, []).append(i)
+        fresh, least = flat.copy(), math.cos(math.radians(degrees))
+        for idx in groups.values():
+            idx = np.array(idx)
+            who = of[idx // 3]
+            if (who == who[0]).all():
+                continue  # folds within one sheet are meant
+            g = flat[idx]
+            means = np.array([g[who == w].mean(0) for w in np.unique(who)])
+            means /= np.linalg.norm(means, axis=1, keepdims=True)
+            fresh[idx] = ((g @ means.T) > least) @ means + g * 1e-6
+        fresh /= np.maximum(np.linalg.norm(fresh, axis=1, keepdims=True), 1e-12)
+        self.p, self.n, self.uv, self.m, self.of = [p], [fresh.reshape(-1, 3, 3)], [np.concatenate(self.uv)], [m], [of]
+
+    def build(self, materials, name='car'):
+        """materials: name -> dict(colour, rough, metal, image, alpha). Returns the object."""
+        self.weld()
+        p, n, uv, m = self.p[0], self.n[0], self.uv[0], self.m[0]
+        spots, index = np.unique(np.round(p.reshape(-1, 3), 5), axis=0, return_inverse=True)
+        tri = index.reshape(-1, 3)
+        ok = (tri[:, 0] != tri[:, 1]) & (tri[:, 1] != tri[:, 2]) & (tri[:, 0] != tri[:, 2])
+        tri, n, uv, m = tri[ok], n[ok], uv[ok], m[ok]
+        mesh = bpy.data.meshes.new(name)
+        mesh.from_pydata(spots.tolist(), [], tri.tolist())
+        layer = mesh.uv_layers.new(name='UVMap')
+        layer.data.foreach_set('uv', uv.ravel().astype(np.float32))
+        names = list(materials)
+        for key in names:
+            mesh.materials.append(bpy.data.materials.get(key) or paint(key, **materials[key]))
+        mesh.polygons.foreach_set('material_index', [names.index(k) for k in m])
+        mesh.polygons.foreach_set('use_smooth', [True] * len(tri))
+        mesh.normals_split_custom_set(n.reshape(-1, 3).tolist())
+        obj = bpy.data.objects.new(name, mesh)
+        bpy.context.scene.collection.objects.link(obj)
+        print('triangles', len(tri), {k: int((m == k).sum()) for k in names}, 'size', np.ptp(spots, axis=0).round(3), 'lowest', spots[:, 2].min().round(4))
+        return obj
+
+
+def paint(name, colour='#ffffff', rough=0.5, metal=0.0, image=None, alpha=1.0):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    mat.use_backface_culling = True
+    b = mat.node_tree.nodes['Principled BSDF']
+    b.inputs['Base Color'].default_value = (*(rgb(colour) ** 2.2), 1)
+    b.inputs['Roughness'].default_value = rough
+    b.inputs['Metallic'].default_value = metal
+    b.inputs['Alpha'].default_value = alpha
+    if alpha < 1:
+        mat.surface_render_method = 'BLENDED'
+    if image:
+        tex = mat.node_tree.nodes.new('ShaderNodeTexImage')
+        tex.image = image
+        mat.node_tree.links.new(tex.outputs['Color'], b.inputs['Base Color'])
+    return mat
+
+
+# ---------- body ----------
+
+class Body:
+    """
+    The three sheets of a saloon or hatchback.
+
+    plan: half of the outline seen from above at its widest, (x, y) from the nose to the tail.
+    sections: {x or ('front'|'rear', y): [(height share, how far in from the plan)...]}, share 0 is the sill, 1 the top edge.
+    bottom: [(x, z)], lower edge along the side; its ends also serve the bumpers.
+    spine: [(x, z)], the car's middle line from bonnet to boot. crown: [(x, fall of z at the edge)].
+    sweep: [(x, metres)], how much further back the same feature lies at the edge. rail: [(x, y)] roof edge from A to C pillar,
+    its first and last x are where the pillars meet the body. belt: [(x, z)] lower edge of the side windows between them.
+    folds: pressed lines, each a dict: line [(where, z)...] or ring (x, z), out [(distance across, metres out)...], fade: metres
+    over which it dies away at its ends. The corners of `out` stay sharp. ridges: the same on the deck, line [(x, y)...], out in z.
+    """
+
+    def __init__(self, plan, sections, bottom, spine, crown, sweep, rail, belt, folds=(), ridges=(), corner=0.06, soft=0.02):
+        p = np.array(plan, float)
+        p = np.concatenate([p[1:3][::-1] * [1, -1], p, p[-3:-1][::-1] * [1, -1]])
+        d = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
+        c = curve(np.column_stack([d, p]), corner, 6000)(np.linspace(0, d[-1], 6000))
+        first = np.argmin(np.abs(c[:3000, 1]))
+        last = 3000 + np.argmin(np.abs(c[3000:, 1]))
+        t = np.gradient(c, axis=0)[first:last + 1]
+        c = c[first:last + 1]
+        # The middle line belongs to both halves: no gap and no kink there.
+        c[[0, -1], 1] = t[[0, -1], 0] = 0
+        self.ds = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))])
+        self.length = self.ds[-1]
+        self.path = c
+        self.out = np.stack([-t[:, 1], t[:, 0]], -1)
+        self.out /= np.linalg.norm(self.out, axis=1, keepdims=True)
+        self.out *= np.sign((self.out[len(c) // 2] @ [0, 1]))
+        shares = np.linspace(0, 1, 201)
+        stations = sorted((self.s(k), curve(v, 0.02)(shares)) for k, v in sections.items())
+        stations = [(-0.3, stations[0][1])] + stations + [(self.length + 0.3, stations[-1][1])]
+        self.inset = curve([(s, *v) for s, v in stations], 0.06)(np.linspace(0, self.length, 800))
+        self.shares = shares
+        self.ridges = [dict(f, path=np.array(sorted(f['line'])), out=np.array(f['out'], float)) for f in ridges]
+        self.spine, self.crown, self.sweep = curve(spine, soft), curve(crown, 0.05), curve(sweep, 0.05)
+        side = self.path[:, 0]
+        self.floor = lambda s: curve(bottom, 0.05)(np.interp(s, self.ds, side))
+        self.half = max(q[1] for q in plan)
+        self.x0, self.x1 = rail[0][0], rail[-1][0]
+        top = self.wrap_xy(self.ds, np.ones_like(self.ds))
+        mid = len(top) // 2
+        # Where the pillars land.
+        near = lambda x: int(np.argmin(np.abs(top[:, 0] - x) + (top[:, 1] < 0.4) * 9))
+        ia, ic = near(self.x0), near(self.x1)
+        self.sa, self.sc = self.ds[ia], self.ds[ic]
+        self.rail = curve([tuple(top[ia]), *rail[1:-1], tuple(top[ic])], 0.03)
+        self.edge_y = curve([(x, y) for x, y in top[::60] if y > 0.5], 0.03)
+        z = self.deck(top)[:, 2]
+        belt = curve([(top[ia, 0], z[ia]), *belt, (top[ic, 0], z[ic])], 0.03)
+        between = (self.ds > self.sa) & (self.ds < self.sc)
+        self.lid = np.where(between, belt(top[:, 0]), z)
+        self.folds = []
+        for f in folds:
+            f = dict(f, out=np.array(f['out'], float))
+            if 'ring' in f:
+                f['at'] = (self.s(f['ring'][0]), f['ring'][1])
+            else:
+                f['path'] = path = np.array(sorted(self.places(f['line'])))
+                # A line that reaches the middle of the car goes on into the other half.
+                if path[0, 0] < 0.02:
+                    path[0, 0] = -1
+                if path[-1, 0] > self.length - 0.02:
+                    path[-1, 0] = self.length + 1
+            self.folds.append(f)
+
+    def fold(self, s, z):
+        total = np.zeros_like(s)
+        for f in self.folds:
+            if 'ring' in f:
+                total += np.interp(np.hypot(s - f['at'][0], z - f['at'][1]), *f['out'].T)
+            else:
+                total += self.across(f, s, z)
+        return total
+
+    def creases(self, step=0.12, of=None):
+        """The sharp lines of the folds, for the triangles to follow."""
+        out = []
+        for f in self.folds if of is None else of:
+            turn = np.diff(np.diff(f['out'][:, 1]) / np.diff(f['out'][:, 0]))
+            for w in f['out'][1:-1][np.abs(turn) > 0.12][:, 0]:
+                if 'ring' in f:
+                    a = np.linspace(0, np.pi, 19)
+                    out.append(np.column_stack([f['at'][0] - w * np.cos(a), f['at'][1] + w * np.sin(a)]))
+                else:
+                    p = f['path']
+                    a = 0.0 if p[0, 0] < 0 else p[0, 0] + 0.002
+                    b = self.length if p[-1, 0] > self.length else p[-1, 0] - 0.002
+                    s = np.linspace(a, b, max(2, int((b - a) / step) + 1))
+                    out.append(np.column_stack([s, np.interp(s, *p.T) + w]))
+        return out
+
+    def s(self, where):
+        """Way along the plan of a place: x on the side, or ('front', y), ('rear', y)."""
+        c = self.path
+        if isinstance(where, tuple):
+            half = slice(0, len(c) // 2) if where[0] == 'front' else slice(len(c) // 2, None)
+            if not where[1]:
+                return 0.0 if where[0] == 'front' else self.length
+            k = np.where(c[half, 0] * (1 if where[0] == 'front' else -1) > 1.4, 0, 9)
+            return self.ds[half][np.argmin(np.abs(c[half, 1] - where[1]) + k)]
+        return self.ds[np.argmin(np.abs(c[:, 0] - where) + (c[:, 1] < 0.62) * 9)]
+
+    def places(self, points):
+        """[(where, z, radius?)] -> places on the wrap."""
+        return [(self.s(p[0]), *p[1:]) for p in points]
+
+    def near(self, points):
+        """[(x, y, z, radius?)] measured in space -> places on the wrap."""
+        s = np.linspace(0, self.length, 1500)
+        out = []
+        for x, y, z, *r in points:
+            at = self.wrap(np.column_stack([s, np.full_like(s, z)]))
+            middle = 0.0 if x > 0 else self.length
+            out.append((s[np.argmin(np.hypot(at[:, 0] - x, at[:, 1] - y))] if y else middle, z, *r))
+        return out
+
+    def wrap_xy(self, s, share):
+        f = np.clip(s / self.length, 0, 1) * (len(self.inset) - 1)
+        i = np.clip(f.astype(int), 0, len(self.inset) - 2)
+        g = np.clip(share, 0, 1) * 200
+        j = np.clip(g.astype(int), 0, 199)
+        a, b = f - i, g - j
+        t = self.inset
+        d = (t[i, j] * (1 - a) + t[i + 1, j] * a) * (1 - b) + (t[i, j + 1] * (1 - a) + t[i + 1, j + 1] * a) * b
+        at = lambda c: np.stack([np.interp(s, self.ds, c[:, k]) for k in (0, 1)], -1)
+        return at(self.path) - at(self.out) * d[:, None]
+
+    def top(self, s):
+        return np.interp(s, self.ds, self.lid)
+
+    def wrap(self, q):
+        s, z = q[:, 0], q[:, 1]
+        lo, hi = self.floor(s), self.top(s)
+        z = np.clip(z, lo, hi)
+        t = np.clip(s, 0, self.length)
+        push = np.where((hi - z) < 0.03, np.clip((hi - z) / 0.03, 0, 1), 1) * self.fold(t, z)
+        xy = self.wrap_xy(t, (z - lo) / (hi - lo)) + push[:, None] * np.stack([np.interp(t, self.ds, self.out[:, k]) for k in (0, 1)], -1)
+        # Past the middle line the other half goes on: it keeps the normals straight there.
+        over = np.where(s < 0, -s, np.where(s > self.length, s - self.length, 0))
+        xy[:, 1] -= over
+        return np.column_stack([xy, z])
+
+    def deck(self, q):
+        x, y = q[:, 0], np.abs(q[:, 1])
+        r = y / np.where((x < self.x0) & (x > self.x1), self.rail(x), self.edge_y(x))
+        z = self.spine(x + self.sweep(x) * r**2) - self.crown(x) * (0.8 * r**2.2 + 0.2 * r**9)
+        for f in self.ridges:
+            z = z + self.across(f, x, y)
+        return np.column_stack([q[:, 0], q[:, 1], z])
+
+    @staticmethod
+    def across(f, s, z):
+        p, fade = f['path'], f.get('fade', 0.1)
+        live = np.clip(np.minimum(s - p[0, 0], p[-1, 0] - s) / fade, 0, 1)
+        return live * np.interp(z - np.interp(s, *p.T), *f['out'].T)
+
+    def cabin(self, q, bulge=0.018):
+        x = np.clip(q[:, 0], self.x1, self.x0)
+        lo, hi, ylo, yhi = self.cabin_edges(x)
+        t = np.clip((q[:, 1] - lo) / np.maximum(hi - lo, 1e-4), 0, 1)
+        room = np.clip((hi - lo) / 0.3, 0, 1)
+        return np.column_stack([x, ylo + (yhi - ylo) * t + bulge * room * 4 * t * (1 - t), lo + (hi - lo) * t])
+
+    def cabin_edges(self, x):
+        s = np.linspace(self.sa, self.sc, 1200)
+        e = self.wrap(np.column_stack([s, self.top(s)]))
+        lo, ylo = np.interp(x, e[::-1, 0], e[::-1, 2]), np.interp(x, e[::-1, 0], e[::-1, 1])
+        yhi = self.rail(x)
+        return lo, self.deck(np.column_stack([x, yhi]))[:, 2], ylo, yhi
+
+    def outlines(self, step, roof=26):
+        """Edges of the sheets with common points: `step(s)` is the spacing."""
+        def walk(a, b):
+            s = [a]
+            while s[-1] < b:
+                s.append(s[-1] + step(s[-1]))
+            return np.array(s) * 1.0 if len(s) < 2 else a + (np.array(s) - a) * (b - a) / (s[-1] - a)
+        parts = [walk(0, self.sa), walk(self.sa, self.sc), walk(self.sc, self.length)]
+        s = np.concatenate([parts[0], parts[1][1:], parts[2][1:]])
+        up = np.column_stack([s, self.top(s)])
+        low = np.column_stack([s, self.floor(s)])[::-1]
+        edge = lambda k: self.wrap(np.column_stack([k, self.top(k)]))
+        x = self.x0 + (self.x1 - self.x0) * (0.5 - 0.5 * np.cos(np.pi * np.linspace(0, 1, roof)[1:-1]))
+        side = np.column_stack([x, self.rail(x)])
+        front, rear, belt = edge(parts[0]), edge(parts[2]), edge(parts[1])
+        middle = np.linspace(rear[-1, 0], front[0, 0], 40)[1:-1]
+        deck = np.concatenate([front[:, :2], side, rear[:, :2], np.column_stack([middle, 0 * middle])])
+        deck[len(front) + len(side) + len(rear) - 1, 1] = deck[0, 1] = 0
+        cabin = np.concatenate([belt[:, [0, 2]], self.deck(side)[::-1][:, [0, 2]]])
+        # The cut along the middle of the car must follow its profile too.
+        folds = [q for line in self.creases() for q in (line[0], line[-1])]
+
+        def seam(s, lo, hi):
+            sharp = [z for a, z in folds if a == s and roof > 12]
+            even = [z for z in np.linspace(lo, hi, 14 if roof > 12 else 4)[1:-1] if all(abs(z - w) > 0.012 for w in sharp)]
+            return [(s, z) for z in sorted(sharp + even)]
+        tail, nose = seam(self.length, low[0, 1], up[-1, 1]), seam(0.0, low[-1, 1], up[0, 1])
+        return np.concatenate([up, tail[::-1], low, nose]), deck, cabin
+
+
+def lattice(a, b):
+    X, Y = np.meshgrid(a, b)
+    return np.stack([X.ravel(), Y.ravel()], -1)
+
+
+# ---------- parts ----------
+
+def wheel(car, x, y, r, width, rim, atlas, spokes=6, twin=0.15, segments=24, tyre='tyre', metal='rim'):
+    """A tyre and an alloy wheel with twin spokes, facing +y; drawn at both sides of the car."""
+    # The polygon stands on a corner, so that the tyre touches the ground.
+    a = np.linspace(0, 2 * np.pi, segments, endpoint=False) - np.pi / 2
+    ring = lambda rad, out: np.column_stack([x + rad * np.cos(a), np.full(segments, y + out), r + rad * np.sin(a)])
+    uv = lambda n: atlas.uv(n)[0]
+    h = width / 2
+    car.grid('Rest', [ring(rim * 0.99, h - 0.01), ring(rim + 0.03, h + 0.003), ring(r - 0.018, h - 0.012), ring(r, h - 0.035), ring(r, -h + 0.03), ring(rim, -h)],
+             uv(tyre), True, closed=(False, True), out=(x, y, r))
+    car.grid('Shiny', [ring(rim * 1.03, h + 0.004), ring(rim * 0.95, h - 0.004)], uv(metal), True, closed=(False, True), out=(x, y - 0.6, r))
+    car.grid('Shiny', [ring(rim * 0.95, h - 0.004), ring(rim * 0.90, h - 0.055)], uv('rimside'), True, closed=(False, True), out=(x, y, r), inward=True)
+    fan = lambda name, rad, out, step=1, material='Rest': car.flat(material, [[p, q, (x, y + out, r)] for c in [ring(rad, out)[::step]] for p, q in zip(c, np.roll(c, -1, 0))], uv(name), True, (0, 1, 0))
+    fan('dark', rim * 0.90, h - 0.055), fan('grey', rim * 0.6, h - 0.045, 2)
+    for k in range(spokes):
+        for side in (-1, 1):
+            c = 2 * np.pi * (k + 0.5) / spokes + np.pi / 2
+            at = lambda ang, rad, wide, out: (x + rad * math.cos(ang) - wide * math.sin(ang), y + out, r + rad * math.sin(ang) + wide * math.cos(ang))
+            rows = [(c + side * twin * 1.1, rim * 0.18, 0.012, h - 0.018), (c + side * twin * 1.25, rim * 0.93, 0.0155, h - 0.012)]
+            net = [[at(g, d, -w - 0.004, o - 0.024), at(g, d, -w, o), at(g, d, w, o), at(g, d, w + 0.004, o - 0.024)] for g, d, w, o in rows]
+            for j in range(3):
+                q = net[0][j], net[1][j], net[1][j + 1], net[0][j + 1]
+                car.flat('Shiny', [[q[0], q[1], q[2]], [q[0], q[2], q[3]]], uv(metal if j == 1 else 'rimside'), True, (0, 1, 0) if j == 1 else np.array(q[0]) + q[2] - np.array(net[0][0]) - net[1][3])
+    car.grid('Shiny', [ring(rim * 0.31, h - 0.024)[::2], ring(rim * 0.27, h - 0.010)[::2]], uv(metal), True, closed=(False, True), out=(x, y - 0.3, r))
+    fan(metal, rim * 0.27, h - 0.010, 2, 'Shiny')
+    for k in range(4):
+        b = np.pi / 4 + k * np.pi / 2
+        car.plaque('Rest', circle(0, 0, 0.010, 4), (x + rim * 0.19 * math.cos(b), y + h - 0.0085, r + rim * 0.19 * math.sin(b)), (-1, 0, 0), (0, 0, 1), 0, uv('dark'), mirror=True)
+
+
+def far_wheel(car, x, y, r, width, rim, atlas):
+    a = np.linspace(0, 2 * np.pi, 12, endpoint=False) - np.pi / 2
+    ring = lambda rad, out: np.column_stack([x + rad * np.cos(a), np.full(12, y + out), r + rad * np.sin(a)])
+    h = width / 2
+    car.grid('Rest', [ring(rim, h), ring(r, h - 0.02), ring(r, -h)], atlas.uv('tyre')[0], True, closed=(False, True), out=(x, y, r))
+    c = ring(rim, h)
+    for i in range(12):
+        car.flat('Shiny', [[c[i], c[(i + 1) % 12], (x, y + h - 0.02, r)]], atlas.uv('rimside' if i % 2 else 'rim')[0], True, (0, 1, 0))
+
+
+def strokes(text, tall):
+    """Runs of lit cells of the little font: (x, y, width)."""
+    cell, x, out = tall / 7, 0.0, []
+    for ch in text:
+        for r, row in enumerate(FONT[ch]):
+            c = 0
+            while c < 5:
+                n = len(row[c:]) - len(row[c:].lstrip('1'))
+                if n:
+                    out.append((x + c * cell * 1.3, (6 - r) * cell, n * cell * 1.3))
+                c += max(n, 1)
+        x += cell * 7.8
+    return out
+
+
+def wheel_arch(car, edge, middle, depth, uv):
+    """The dark niche behind a wheel: `edge` is the cut in the body, in space; it goes in to y = depth."""
+    inner = edge * [1, 0, 1] + [0, depth, 0]
+    for p, q, pi, qi in zip(edge, edge[1:], inner, inner[1:]):
+        car.flat('Rest', [[p, q, qi], [p, qi, pi]], uv, True, np.array(middle) - p)
+    car.flat('Rest', [[p, q, (middle[0], depth, middle[2])] for p, q in zip(inner, inner[1:])], uv, True, (0, 1, 0))
+
+
+BOWTIE = [(-0.5, -0.10), (-0.42, 0.11), (-0.17, 0.11), (-0.14, 0.215), (0.215, 0.215), (0.185, 0.11), (0.5, 0.11), (0.42, -0.10), (0.17, -0.10), (0.14, -0.205), (-0.215, -0.205), (-0.185, -0.10)]
+
+
+def bowtie(car, atlas, at, right, up, width):
+    """The Chevrolet cross: gold in a bright frame."""
+    k = np.array(BOWTIE) * width
+    c = k.mean(0)
+    grow = c + (k - c) * [1.12, 1.22]
+    car.plaque('Shiny', grow, at, right, up, 0.010, atlas.uv('chrome')[0])
+    car.plaque('Shiny', k, at, right, up, 0.014, atlas.uv('gold')[0])
+
+
+# ---------- out ----------
+
+def clear():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+
+
+def export(path):
+    bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_yup=True, export_image_format='WEBP', export_image_quality=88, export_animations=False, export_skins=False, export_morph=False)
+    print('file', os.path.getsize(path) // 1024, 'KB')
+
+
+VIEWS = {
+    'front': ((9, 0, 1.1), (0, 0, 0.72), 85), 'rear': ((-9, 0, 1.3), (0, 0, 0.74), 85), 'side': ((0, 11, 1.0), (0, 0, 0.72), 75),
+    'front34': ((5.6, 4.1, 1.5), (0.15, 0, 0.62), 50), 'rear34': ((-5.4, 4.3, 1.75), (-0.15, 0, 0.62), 50), 'top': ((3.4, 3.8, 5.2), (0, 0, 0.6), 50),
+}
+
+
+def render(folder, body='#f4f4f2', views=VIEWS, size=(900, 600), samples=12, prefix='', ground=True):
+    """Looks at the car from the usual places. The sky is half bright, half dark: dents show at their border."""
+    scene = bpy.context.scene
+    scene.render.engine = 'CYCLES'
+    scene.cycles.samples, scene.cycles.use_denoising = samples, True
+    scene.render.threads_mode, scene.render.threads = 'FIXED', 4
+    scene.render.resolution_x, scene.render.resolution_y = size
+    scene.view_settings.view_transform = 'Standard'
+    world = bpy.data.worlds.new('sky')
+    scene.world = world
+    world.use_nodes = True
+    nodes, links = world.node_tree.nodes, world.node_tree.links
+    place, split, ramp = nodes.new('ShaderNodeTexCoord'), nodes.new('ShaderNodeSeparateXYZ'), nodes.new('ShaderNodeValToRGB')
+    links.new(place.outputs['Generated'], split.inputs[0]), links.new(split.outputs[2], ramp.inputs[0]), links.new(ramp.outputs[0], nodes['Background'].inputs[0])
+    ramp.color_ramp.elements[0].position, ramp.color_ramp.elements[0].color = 0.02, (0.10, 0.10, 0.11, 1)
+    ramp.color_ramp.elements[1].position, ramp.color_ramp.elements[1].color = 0.6, (0.42, 0.55, 0.8, 1)
+    haze = ramp.color_ramp.elements.new(0.06)
+    haze.color = (0.62, 0.66, 0.72, 1)
+    sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN'))
+    sun.data.energy, sun.data.angle = 2.6, 0.05
+    sun.rotation_euler = (0.7, 0.35, 0.6)
+    scene.collection.objects.link(sun)
+    floor = bpy.data.meshes.new('ground')
+    floor.from_pydata([(-40, -40, 0), (40, -40, 0), (40, 40, 0), (-40, 40, 0)], [], [(0, 1, 2, 3)])
+    floor.materials.append(paint('ground', '#7c7d7e', 0.9))
+    if ground:
+        scene.collection.objects.link(bpy.data.objects.new('ground', floor))
+    coat = bpy.data.materials['Body'].node_tree
+    shader = coat.nodes['Principled BSDF']
+    if shader.inputs['Base Color'].links:
+        # The game multiplies the picture by the colour of the car: do the same here.
+        mix = coat.nodes.new('ShaderNodeMix')
+        mix.data_type, mix.blend_type = 'RGBA', 'MULTIPLY'
+        mix.inputs['Factor'].default_value = 1
+        coat.links.new(shader.inputs['Base Color'].links[0].from_socket, mix.inputs[6])
+        mix.inputs[7].default_value = (*(rgb(body) ** 2.2), 1)
+        coat.links.new(mix.outputs[2], shader.inputs['Base Color'])
+    # Cycles draws the backs of faces, the game does not: a sheet turned inside out must show here too.
+    for mat in bpy.data.materials:
+        tree = mat.node_tree
+        output = next(n for n in tree.nodes if n.type == 'OUTPUT_MATERIAL')
+        mix, clear_, side = (tree.nodes.new(f'ShaderNode{n}') for n in ('MixShader', 'BsdfTransparent', 'NewGeometry'))
+        tree.links.new(side.outputs['Backfacing'], mix.inputs[0]), tree.links.new(output.inputs[0].links[0].from_socket, mix.inputs[1])
+        tree.links.new(clear_.outputs[0], mix.inputs[2]), tree.links.new(mix.outputs[0], output.inputs[0])
+    cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
+    scene.collection.objects.link(cam)
+    scene.camera = cam
+    from mathutils import Vector
+    for name, view in views.items():
+        if isinstance(view, Camera):
+            scene.camera = view.place()
+            scene.collection.objects.link(scene.camera)
+            scene.render.resolution_x, scene.render.resolution_y = view.size
+            scene.render.filepath = os.path.join(folder, f'{prefix}{name}.png')
+            bpy.ops.render.render(write_still=True)
+            continue
+        eye, target, lens = view
+        cam.location, cam.data.lens = eye, lens
+        cam.rotation_euler = (Vector(target) - Vector(eye)).to_track_quat('-Z', 'Y').to_euler()
+        scene.render.filepath = os.path.join(folder, f'{prefix}{name}.png')
+        bpy.ops.render.render(write_still=True)
+
+
+# ---------- against a photograph ----------
+
+class Camera:
+    """Finds where a photograph was taken from: `pairs` are ((x, y, z), (pixel x, pixel y)). Six or more, not all in one plane."""
+
+    def __init__(self, pairs, size, eye=(6, 4, 1.4)):
+        P, q = np.array([p[0] for p in pairs], float), np.array([p[1] for p in pairs], float)
+        self.size = size
+        look = np.array([0, 0, 0.7]) - eye
+        yaw, pitch = math.atan2(look[1], look[0]), math.atan2(look[2], math.hypot(look[0], look[1]))
+        v = np.array([*eye, yaw, pitch, 0, math.log(1.6 * size[0])], float)
+        damp = 1.0
+        error = lambda w: (self.project(P, w) - q).ravel()
+        e = error(v)
+        for _ in range(400):
+            J = np.stack([(error(v + d) - error(v - d)) / 2e-5 for d in np.eye(7) * 1e-5], 1)
+            A = J.T @ J
+            step = np.linalg.solve(A + damp * np.diag(np.diag(A) + 1e-9), -J.T @ e)
+            f = error(v + step)
+            if f @ f < e @ e:
+                v, e, damp = v + step, f, damp / 3
+            else:
+                damp = min(damp * 4, 1e9)
+        self.v = v
+        self.miss = np.hypot(*e.reshape(-1, 2).T)
+
+    def axes(self, v):
+        cy, sy, cp, sp, cr, sr = math.cos(v[3]), math.sin(v[3]), math.cos(v[4]), math.sin(v[4]), math.cos(v[5]), math.sin(v[5])
+        ahead = np.array([cy * cp, sy * cp, sp])
+        right = np.array([sy, -cy, 0.0])
+        up = np.cross(right, ahead)
+        return ahead, cr * right + sr * up, cr * up - sr * right
+
+    def project(self, P, v=None):
+        v = self.v if v is None else v
+        ahead, right, up = self.axes(v)
+        d = np.asarray(P, float) - v[:3]
+        f = math.exp(v[6]) / np.maximum(d @ ahead, 1e-3)
+        return np.stack([self.size[0] / 2 + d @ right * f, self.size[1] / 2 - d @ up * f], -1)
+
+    def on(self, fn, box, pixels, n=(900, 260)):
+        """Which places of a sheet are seen at these pixels: measures outlines right off the photograph."""
+        q = lattice(np.linspace(box[0], box[2], n[0]), np.linspace(box[1], box[3], n[1]))
+        P = fn(q)
+        face = (Car.normals(fn, q) * (self.v[:3] - P)).sum(1) > 0
+        q, at = q[face], self.project(P[face])
+        return np.array([q[np.argmin(((at - p) ** 2).sum(1))] for p in np.array(pixels, float)])
+
+    def place(self):
+        """The same camera for rendering."""
+        from mathutils import Matrix
+        ahead, right, up = self.axes(self.v)
+        cam = bpy.data.objects.new('photo', bpy.data.cameras.new('photo'))
+        cam.data.lens = 36 * math.exp(self.v[6]) / self.size[0]
+        cam.matrix_world = Matrix([[right[i], up[i], -ahead[i], self.v[i]] for i in range(3)] + [[0, 0, 0, 1]])
+        return cam

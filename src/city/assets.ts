@@ -16,6 +16,8 @@ interface Source {
   skip?: string[];
 }
 const SOURCES = {
+  cobalt: { front: '+x', length: 4.496 },
+  'cobalt-far': { front: '+x', length: 4.49 },
   nexia: { front: '+x', length: 4.48 },
   damas: { front: '+x', length: 3.5 },
   police: { front: '+x', length: 4.48 },

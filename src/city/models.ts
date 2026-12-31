@@ -90,6 +90,13 @@ export const parkedCar = () =>
 export const headlights = (front: number, side: number, y: number) =>
   mergeGeometries([side, -side].flatMap(z => [part(box(0.08, 0.2, 0.42, front, y, z), '#fff3cf'), part(box(0.08, 0.16, 0.42, -front, y, z), '#ff2414')]));
 
+/** The Cobalt's own lamps, lying on its slanted glass. */
+export const cobaltLamps = () =>
+  mergeGeometries([1, -1].flatMap(side => [
+    ...([[1.905, 0.748, 0.785, 0.094], [2.066, 0.712, 0.69, 0.04]] as const).map(([x, y, z, r]) => part(new THREE.CircleGeometry(r, 14).rotateX(-0.25).rotateY(Math.PI / 2 - side * (r > 0.05 ? 0.95 : 0.6)).translate(x, y, side * z), '#fff3cf')),
+    part(new THREE.PlaneGeometry(0.19, 0.2).rotateY(-Math.PI / 2 + side * 0.62).translate(-2.045, 0.93, side * 0.695), '#ff2414'),
+  ]));
+
 export const bus = () =>
   mergeGeometries([
     part(box(12, 1.15, 2.5, 0, 0.95), '#ffffff', { paint: true }),

@@ -317,12 +317,13 @@ export class Actors {
       cars: new Fleet(models.car(), material, this.cars.agents.length + 1200, ['#ffffff']),
       /** Never drawn: lends its places to the lamps of the cars that are close. */
       nearby: new Fleet(models.headlights(2.24, 0.6, 0.72), this.glow, 300, ['#ffffff']),
+      cobalts: new Fleet(models.cobaltLamps(), this.glow, 200, ['#ffffff']),
       buses: new Fleet(models.bus(), material, 1400, BUSES),
       planes: new Fleet(models.plane(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, side: THREE.DoubleSide }), 4, ['#ffffff']),
       trains: new Fleet(models.train(), new THREE.MeshBasicMaterial({ color: '#ffffff', depthTest: false, fog: false, toneMapped: false }), 1200, ['#ffffff']),
     };
     const lit = (Object.keys(LAMPS) as Vehicle[]).map(k => [this.real[k], models.headlights(...LAMPS[k])] as const);
-    for (const [of, geometry] of [[this.fleet.cars.mesh, models.headlights(2.24, 0.6, 0.72)], [this.fleet.nearby.mesh, models.headlights(2.13, 0.6, 0.72)], [this.fleet.buses.mesh, models.headlights(6.03, 0.95, 0.8)], ...lit] as const) {
+    for (const [of, geometry] of [[this.fleet.cars.mesh, models.headlights(2.24, 0.6, 0.72)], [this.fleet.nearby.mesh, models.headlights(2.13, 0.6, 0.72)], [this.fleet.cobalts.mesh, models.cobaltLamps()], [this.fleet.buses.mesh, models.headlights(6.03, 0.95, 0.8)], ...lit] as const) {
       for (const [shape, look] of [[geometry, this.glow], [models.beam(), this.beams]] as const) {
         const lamps = new THREE.InstancedMesh(shape, look, of.instanceMatrix.count);
         lamps.instanceMatrix = of.instanceMatrix;
@@ -636,19 +637,21 @@ export class Actors {
 
   /** Draws the car with this number: the real model close by, a simple one of the same size and colour further away. */
   private car(view: View, number: number, x: number, y: number, z: number, heading: number, pitch = 0, moving = true) {
-    const { cars, nearby } = this.fleet;
+    const { cars, nearby, cobalts } = this.fleet;
     const car = carOf(number, this.light);
     const colour = paint(colourOf(car, number));
     const far = this.light ? 60 : 170;
-    if (view.distance < 420 && Math.hypot(x - view.x, z - view.z) < far && this.model(car.model).put(x, y, z, heading, pitch, colour)) {
-      if (moving) nearby.put(0, x, y, z, heading, pitch, sizeOf(car));
+    const away = Math.hypot(x - view.x, z - view.z);
+    const model = car.far && away + view.distance > 110 ? car.far : car.model;
+    if (view.distance < 420 && away < far && this.model(model).put(x, y, z, heading, pitch, colour)) {
+      if (moving) (car.model === 'cobalt' ? cobalts : nearby).put(0, x, y, z, heading, pitch, car.model === 'cobalt' ? one : sizeOf(car));
     } else cars.put(colour, x, y, z, heading, pitch, sizeOf(car));
   }
 
   private model(name: ModelName) {
     let found = this.garage.get(name);
     if (!found) {
-      this.garage.set(name, (found = new Closeup(name, this.light ? 12 : 60, 'Body')));
+      this.garage.set(name, (found = new Closeup(name, this.light ? 12 : name === 'cobalt-far' ? 200 : 60, 'Body')));
       this.street.add(found.group);
     }
     return found;
@@ -741,7 +744,7 @@ flying.put(x, y, z, Math.atan2(Math.cos(t * 1.3) * 1.3, -Math.sin(t)), 0);
   /** Returns whether anything visible may have moved. */
   update(dt: number, now: number, view: View, visitor: { body: Body; driving: boolean } | null) {
     this.solid.time.value = 0;
-    const { cars, nearby, buses, planes, trains } = this.fleet;
+    const { cars, nearby, cobalts, buses, planes, trains } = this.fleet;
     const { bus, metro } = this.real;
     const services = SERVICES.map(k => this.real[k]);
     const lorries = LORRIES.map(k => this.real[k]);
@@ -787,6 +790,7 @@ flying.put(x, y, z, Math.atan2(Math.cos(t * 1.3) * 1.3, -Math.sin(t)), 0);
       cars.begin();
       for (const l of [...services, ...lorries]) l.begin();
       nearby.begin();
+      cobalts.begin();
       for (const c of this.garage.values()) c.begin();
       if (visitor?.driving) {
         const { x, y = 0, z, heading, climb = 0 } = visitor.body;
@@ -815,6 +819,7 @@ flying.put(x, y, z, Math.atan2(Math.cos(t * 1.3) * 1.3, -Math.sin(t)), 0);
       });
       cars.end();
       nearby.end();
+      cobalts.end();
       for (const c of this.garage.values()) c.end();
       for (const l of [...services, ...lorries]) l.end();
       const flash = Math.floor(now / 260) % 2 === 0;
