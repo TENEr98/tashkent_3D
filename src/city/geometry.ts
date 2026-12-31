@@ -399,6 +399,24 @@ export function frontLights(buildings: Building[]) {
   return lights;
 }
 
+/** Where one goes in: x, z of the threshold and the direction out of the house. The doors of detailGeometry, or the middle of the longest wall where it draws none. */
+export function entrancesOf(b: Building): [x: number, z: number, dx: number, dz: number][] {
+  const front = frontOf(b);
+  const main: [number, number, number, number] = [front.x, front.z, Math.cos(front.angle), Math.sin(front.angle)];
+  if (b.u) return [main];
+  const ring = wind(b.p, false);
+  if (b.k === Kind.house) {
+    // The gate is in the middle of the first wall that is wide enough.
+    const i = ring.findIndex((from, k) => from.distanceTo(ring[(k + 1) % ring.length]) > 5);
+    if (i < 0) return [main];
+    const [from, to] = [ring[i], ring[(i + 1) % ring.length]];
+    const length = from.distanceTo(to);
+    return [[(from.x + to.x) / 2, (from.y + to.y) / 2, (to.y - from.y) / length, (from.x - to.x) / length]];
+  }
+  const doors = doorsOf(ring).map(({ from, d, at }): typeof main => [from.x + d.x * at, from.y + d.y * at, d.y, -d.x]);
+  return doors.length ? doors : [main];
+}
+
 /** Dark strip on the ground along the walls, where little sky is seen: without it houses seem to hover. */
 export function footGeometry(buildings: Building[]) {
   const mesh = new Mesher();

@@ -12,11 +12,18 @@ const UP = 0.55;
 const DOWN = -0.95;
 /** Where the guest's bowl and the teapot stand: towards the open side, to the right of who looks out, up. */
 const BOWL = [0.06, -0.05, 0.835] as const;
-const POT = [0.17, 0.16, 0.8125] as const;
+const POT = [0.26, 0.12, 0.81] as const;
+/** From the middle of a tilted teapot to the end of its spout, sideways. */
+const SPOUT = 0.2075;
 
 export function placed({ x, z, angle }: Table, ahead: number, aside: number): [x: number, z: number] {
   const [dx, dz] = [Math.cos(angle), Math.sin(angle)];
   return [x + dx * ahead - dz * aside, z + dz * ahead + dx * aside];
+}
+/** Where the teapot of a table stands. */
+export function potOf(table: Table): [x: number, y: number, z: number] {
+  const [x, z] = placed(table, POT[0], POT[1]);
+  return [x, POT[2], z];
 }
 export function eyes(table: Table): [x: number, y: number, z: number] {
   const [x, z] = placed(table, SEAT, 0);
@@ -109,8 +116,9 @@ export class TeaSet {
     for (const o of [this.bowl.children[0], this.tea]) o.castShadow = o.receiveShadow = true;
   }
 
-  /** The teapot is part of the furniture until the guest sits down: here it can be lifted. */
+  /** The teapot of the guest's own table: this one can be lifted. */
   setPot(model: { geometry: THREE.BufferGeometry; material: THREE.Material }[]) {
+    if (this.pot.children.length) return;
     this.pot.add(...model.map(({ geometry, material }) => Object.assign(new THREE.Mesh(geometry, material), { castShadow: true, receiveShadow: true })));
   }
 
@@ -135,8 +143,7 @@ export class TeaSet {
     const home = placed(table, BOWL[0], BOWL[1]);
     bowl.position.set(home[0], BOWL[2], home[1]);
     bowl.rotation.set(0, 0, 0);
-    const stand = placed(table, POT[0], POT[1]);
-    pot.position.set(stand[0], POT[2], stand[1]);
+    pot.position.set(...potOf(table));
     pot.rotation.set(0, -table.angle, 0);
     stream.visible = false;
     if (act) {
@@ -152,14 +159,14 @@ export class TeaSet {
       } else {
         const { over, stream: flows, filled } = pouring(t);
         // The spout looks to the left of who sits at the open side, over the bowl when the pot has been lifted.
-        const [x, z] = placed(table, BOWL[0] + 0.01, BOWL[1] + 0.2);
+        const [x, z] = placed(table, BOWL[0], BOWL[1] + SPOUT);
         pot.position.lerp(new THREE.Vector3(x, POT[2] + 0.13, z), over);
         pot.rotation.set(0, -table.angle, 0);
         pot.rotateX(-over * 0.62);
         this.level = act.level + (FULL - act.level) * filled;
         stream.visible = flows;
-        stream.position.set(home[0], BOWL[2] + 0.075, home[1]);
-        stream.scale.y = 0.15;
+        stream.position.set(home[0], BOWL[2] + 0.06, home[1]);
+        stream.scale.y = 0.12;
       }
       if (t >= 1) this.act = null;
     }
