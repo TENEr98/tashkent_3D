@@ -6,6 +6,7 @@
 // Only sites of organisations are taken: the register also holds private houses with the names and addresses of their owners,
 // and those must not end up on a public page.
 import type { SiteCard } from '../src/city/types.ts';
+import { STATUS_WORDS } from '../src/ui/report.ts';
 import { project } from './geo.ts';
 
 const API = 'https://api-dshk.shaffofqurilish.uz/api';
@@ -76,7 +77,10 @@ const day = (date: string | null) => (date ? date.split('-').reverse().join('.')
 /** What a neighbour would want to know, in words. */
 export function whatChanged(before: SiteCard, after: Pick<SiteCard, 'status' | 'deadline' | 'blocks'>): string[] {
   const news: string[] = [];
-  if (before.status !== after.status) news.push({ building: 'Работы снова идут', stopped: 'Стройка остановлена', frozen: 'Стройка заморожена', finished: 'Дом сдан' }[after.status]);
+  if (before.status !== after.status) {
+    const now = { building: 'Работы снова идут', stopped: 'Стройка остановлена', frozen: 'Стройка заморожена', finished: 'Дом сдан' }[after.status];
+    news.push(`${now} (было: ${STATUS_WORDS[before.status].toLowerCase()})`);
+  }
   if (before.deadline !== after.deadline) news.push(`Срок изменён: был ${day(before.deadline)}, стал ${day(after.deadline)}`);
   if (after.blocks.length && before.blocks[0] !== after.blocks[0]) news.push(`Этажность изменена: было ${before.blocks[0]}, стало ${after.blocks[0]}`);
   if (after.blocks.length && before.blocks.length !== after.blocks.length) news.push(`Блоков было ${before.blocks.length}, стало ${after.blocks.length}`);

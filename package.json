@@ -11,7 +11,8 @@
     "test": "node --test 'src/**/*.test.ts' 'scripts/**/*.test.ts'",
     "city:fetch": "node scripts/fetch-osm.ts",
     "city:sites": "node scripts/update-sites.ts",
-    "city:build": "node scripts/build-city.ts && node scripts/parks.ts"
+    "city:build": "node scripts/build-city.ts && node scripts/parks.ts && node scripts/old-names.ts && node scripts/quarters.ts",
+    "city:names": "node scripts/old-names.ts"
   },
   "dependencies": {
     "react": "^19.3.1",

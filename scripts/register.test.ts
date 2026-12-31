@@ -6,7 +6,7 @@ import { type Listed, wanted, whatChanged } from './register.ts';
 const site = { status: 'building', deadline: '2026-05-01', blocks: [9, 9] } as SiteCard;
 test('changes are told in words, and no change says nothing', () => {
   assert.deepEqual(whatChanged(site, site), []);
-  assert.deepEqual(whatChanged(site, { status: 'stopped', deadline: '2027-05-01', blocks: [12, 9, 9] }), ['Стройка остановлена', 'Срок изменён: был 01.05.2026, стал 01.05.2027', 'Этажность изменена: было 9, стало 12', 'Блоков было 2, стало 3']);
+  assert.deepEqual(whatChanged(site, { status: 'stopped', deadline: '2027-05-01', blocks: [12, 9, 9] }), ['Стройка остановлена (было: строится)', 'Срок изменён: был 01.05.2026, стал 01.05.2027', 'Этажность изменена: было 9, стало 12', 'Блоков было 2, стало 3']);
   assert.deepEqual(whatChanged(site, { ...site, blocks: [] }), [], 'an empty list of blocks is a gap in the data');
 });
 
