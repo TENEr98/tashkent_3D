@@ -263,7 +263,7 @@ function fireworks() {
           }
           p = s.top + d * speed * (1.0 - exp(-2.2 * max(t, 0.0)));
           p.y -= (3.5 + willow * 3.5) * t * t;
-          alpha = step(0.0, t) * pow(clamp(1.0 - t / life, 0.0, 1.0), 1.3) * (1.0 - trail * 0.3);
+          alpha = step(0.0, t) * pow(clamp(1.0 - t / life, 0.0, 1.0), 1.3) * (1.0 - trail * 0.3) * smoothstep(0.02, 0.25, t); // no white blot while all sparks are still in one point
           colour = mix(vec3(1.0, 0.96, 0.9), colour, smoothstep(0.0, 0.3, t));
           size = 4.4 - trail * 1.0;
         }
