@@ -120,6 +120,9 @@ export interface Cell {
   bridgeLamps?: number[];
 }
 
+/** What a cell may leave out. */
+export const BARE: Cell = { buildings: [], roads: [], areas: [], waterways: [], trees: [], marks: [], holes: [], parked: [], fences: [], pavements: [], crossings: [], lamps: [] };
+
 export interface Mark {
   p: Points;
   w: number;
@@ -217,6 +220,9 @@ export interface Transport {
   /** Their posts: x, z, direction in degrees of the traffic they are for. */
   posts: number[];
 }
+
+/** What transport.json may leave out. */
+export const NO_LINES: Transport = { metro: [], entrances: [], buses: [], busStops: [], runways: [], rails: [], stock: [], things: {}, fountains: [], sites: [], stadiums: [], scans: [], queues: [], levels: [], works: [], signals: [], posts: [] };
 
 /** walk.json: pieces of path between junctions, decimetres from the city centre, with flags of WALK. */
 export interface WalkEdge { p: Points; f: number }

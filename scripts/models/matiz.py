@@ -499,7 +499,7 @@ atlas.tile('sign', 128, 32, (0, 0, 4, 1), '#f5b800', (0.35, 0)).text('TAXI', 0.6
 plates = number_plates()
 
 # Three tints of glass side by side: windows, the clear cover of the headlamps, the red one of the rear lamps.
-# The left half is for windows alone: src/city/variety.ts darkens it on some cars.
+# The left half is for windows alone: engine/people/variety.ts darkens it on some cars.
 panes = Picture('panes', 64, 16)
 panes.px[:, :32], panes.px[:, 32:48], panes.px[:, 48:] = rgb('#16211f'), rgb('#c9d6dd'), rgb('#4a0c10')
 VEIL = np.repeat([0.48, 0.48, 0.10, 0.14], 16)[None].repeat(16, 0)
@@ -840,7 +840,7 @@ if __name__ == '__main__':
         if trim == 'old':
             materials['Rest'] = dust
         return assemble(trim, fine).build(materials, name)
-    # For OWN in src/city/models.ts: where the lamps shine, and the third brake light.
+    # For OWN in engine/models/models.ts: where the lamps shine, and the third brake light.
     turn = lambda p: [[round(float(v), 3) for v in (x, z, y)] for x, y, z in p]
     print('OWN front', [turn(oval(0.88, 0.024, 12))], 'tail', [lit(body, STOP[0][::2], 0.006)], 'tail of best', [lit(body, TAILLAMP[TAILLAMP[:, 1] > 0.842][::2], 0.006)], 'third', [-1.57, 1.04])
     if args[0] != '-':

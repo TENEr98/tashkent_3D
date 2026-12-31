@@ -288,7 +288,7 @@ atlas.fill(turned([(0.42, -0.30), (0.80, -0.26), (0.80, 0.26), (0.42, 0.30)], 0.
 PLATES = ['01 B 547 NA', '01 T 208 PC', '01 E 916 KB', '10 A 375 MA', '01 Y 064 LB', '01 N 283 SA', '01 G 719 VA', '30 B 452 CA', '01 X 831 FB', '01 V 690 HA', '10 D 127 QA', '01 O 358 TB', '01 J 946 EA', '20 A 503 RA', '01 W 772 DB', '01 Q 415 ZA']
 plates = number_plates(PLATES)
 
-# Three tints of glass side by side: windows on the left half, which some cars have under dark film (src/city/variety.ts),
+# Three tints of glass side by side: windows on the left half, which some cars have under dark film (engine/people/variety.ts),
 # then the clear cover of the headlamps and the red one of the tail lamps.
 panes = Canvas('panes', 64, 16)
 panes.px[:, :32], panes.px[:, 32:48], panes.px[:, 48:] = rgb('#16211f'), rgb('#b9c6cd'), rgb('#4a050a')
@@ -510,7 +510,7 @@ def assemble(trim='base', fine=True):
 
 
 def shining(rich):
-    """What burns at night, for OWN in src/city/models.ts: patches of light over the glass, the third stop light and the middle of the beams."""
+    """What burns at night, for OWN in engine/models/models.ts: patches of light over the glass, the third stop light and the middle of the beams."""
     strips = [[(0.605, 0.9645), (0.750, 0.969), (0.761, 0.957), (0.600, 0.952)], [(0.750, 0.969), (0.785, 0.975), (0.808, 0.9945), (0.836, 0.996), (0.872, 0.956), (0.761, 0.957)],
               [(0.600, 0.944), (0.765, 0.9425), (0.735, 0.9265), (0.597, 0.931)], [(0.765, 0.9425), (0.790, 0.937), (0.868, 0.886), (0.806, 0.886), (0.752, 0.920), (0.735, 0.9265)],
               [(0.577, 0.972), (0.378, 0.967), (0.385, 0.957), (0.577, 0.960)], [(0.523, 0.950), (0.392, 0.948), (0.398, 0.938), (0.475, 0.936)], [(0.523, 0.950), (0.475, 0.936), (0.508, 0.908), (0.559, 0.907)]]

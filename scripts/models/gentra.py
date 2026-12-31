@@ -722,7 +722,7 @@ def assemble(trim='base', fine=True):
 # ---------- out ----------
 
 def lights():
-    """What shines at night, for OWN in src/city/models.ts. The game draws every patch flat, so the red glass, bent around the corner, goes there in small cells."""
+    """What shines at night, for OWN in engine/models/models.ts. The game draws every patch flat, so the red glass, bent around the corner, goes there in small cells."""
     glass = TAILLAMP.mean(0) + (TAILLAMP - TAILLAMP.mean(0)) * 0.86
     def cells(places, rows, top=9):
         grid = []

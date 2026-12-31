@@ -37,9 +37,9 @@ description: "Сделать или исправить модель машины
 
 | Файл | Что добавить |
 |---|---|
-| `src/city/assets.ts`, `SOURCES` | `{ front: '+x', length }` для каждого файла, длина от бампера до бампера |
-| `src/city/cars.ts`, `CARS` | строка: `often` (сколько билетов), `size` (длина, высота, ширина), `far`, `own`, `colours`, `since` (с какого года здесь ездит) |
-| `src/city/models.ts`, `OWN` | `front`, `tail`, `third` из вывода скрипта и `cones: [вперёд, вбок, вверх]` |
+| `engine/models/assets.ts`, `SOURCES` | `{ front: '+x', length }` для каждого файла, длина от бампера до бампера |
+| `tashkent/cars.ts`, `CARS` | строка: `often` (сколько билетов), `size` (длина, высота, ширина), `far`, `own`, `colours`, `since` (с какого года здесь ездит) |
+| `engine/models/models.ts`, `OWN` | `front`, `tail`, `third` из вывода скрипта и `cones: [вперёд, вбок, вверх]` |
 | `public/credits.html` | имя в заголовок «Построены для этого сайта» |
 
 - Строки `CARS` стоят по убыванию `often`: телефон загружает только первые десять.

@@ -31,7 +31,7 @@ import { beside, bowlAt, eyes, look, outside, type Table } from './tea/seat.ts';
 import { dress } from './ground/street.ts';
 import { cityNow, moonVector, sunVector } from './sky/sun.ts';
 import * as textures from './models/textures.ts';
-import { type Building, CELL, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Mark, type Road, type SearchEntry, type Site, type SiteCard, type Transport } from './types.ts';
+import { BARE, type Building, CELL, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Mark, NO_LINES, type Road, type SearchEntry, type Site, type SiteCard, type Transport } from './types.ts';
 import type { Walker } from './people/walkers.ts';
 import { freeSpot, type Obstacles, obstacles, openHeading } from './ground/walk.ts';
 
@@ -434,8 +434,9 @@ export class CityScene {
     bulbs: [new THREE.BoxGeometry(0.66, 0.06, 0.26).translate(1.9, 7.88, 0), new THREE.SphereGeometry(0.15, 8, 6).translate(0.95, 5.9, 0), new THREE.SphereGeometry(0.24, 10, 8).translate(0, 3.68, 0)],
   };
 
-  constructor(container: HTMLElement, events: SceneEvents) {
-    this.events = events;
+  constructor(container: HTMLElement, events: Partial<SceneEvents> = {}) {
+    // What the page does not ask about is told to nobody.
+    this.events = new Proxy(events, { get: (all, name: keyof SceneEvents) => all[name] ?? (() => {}) }) as SceneEvents;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true, stencil: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -606,7 +607,7 @@ export class CityScene {
       const { x, z } = this.controls.target;
       const away = ([key]: [string, Cell]) => { const [a, b] = cellOrigin(key); return Math.hypot(a + 500 - x, b + 500 - z); };
       let until = performance.now() + 30;
-      const cells = Object.entries(await whole).sort((a, b) => away(a) - away(b));
+      const cells = Object.entries(await whole).map(([key, cell]): [string, Cell] => [key, { ...BARE, ...cell }]).sort((a, b) => away(a) - away(b));
       this.events.onProgress(0.4);
       // Only now, or it would hold up the city itself.
       const later = Promise.all([json<Transport>('transport.json', signal), json<SiteCard[]>('sites.json', signal)]);
@@ -630,7 +631,8 @@ export class CityScene {
         for (const [key, marks] of Object.entries(lanes)) this.scene.add(this.paintLanes(key, marks));
         this.redraw();
       }).catch(error => signal.aborted || console.error('No lane lines', error));
-      const [transport, cards] = await later;
+      const [lines, cards] = await later;
+      const transport = { ...NO_LINES, ...lines };
       if (signal.aborted) return;
       clearThings(transport);
       this.actors.setTransport(transport, cards);
@@ -1011,7 +1013,7 @@ export class CityScene {
         pending++;
         this.cells.set(key, null);
         json<Cell>(`${key}.json`, this.abort.signal).then(
-          cell => this.ready.push({ key, cell }),
+          cell => this.ready.push({ key, cell: { ...BARE, ...cell } }),
           error => {
             this.cells.delete(key);
             this.failedUntil = performance.now() + 5000;

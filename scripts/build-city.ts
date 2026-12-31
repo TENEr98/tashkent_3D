@@ -136,7 +136,7 @@ const worship = places.filter(e => e.type === 'node' && e.tags?.amenity === 'pla
 const drafts: Draft[] = [];
 const sites: Transport['sites'] = [];
 const siteCentres: Pt[] = [];
-/** Modelled by hand in src/city/landmarks.ts: MDIS, Humo Arena and the shafts of Nest One. Their podium comes from the map. */
+/** Modelled by hand in tashkent/landmarks/arenas.ts: MDIS, Humo Arena and the shafts of Nest One. Their podium comes from the map. */
 const BY_HAND = new Set([2591088, 636288920, 897512593, 1330692191, 1330692192, 1330692193, 1330692194, 1330692195]);
 /** Bowls with an opening for the pitch. The colours of the seats are those of the clubs, not checked seat by seat. */
 const STADIUMS: Record<number, Omit<Transport['stadiums'][number], 'outer' | 'inner'>> = {
