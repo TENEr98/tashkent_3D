@@ -36,6 +36,7 @@ npm run city:build   # public/city
 | `src/city/geometry.ts` | здания, крыши, дороги, мосты, стройки |
 | `src/city/models.ts` | машины, люди, памятники, знаки |
 | `src/city/assets.ts` | скачанные модели из `public/models` и замена типовых домов ими |
+| `src/city/station*.ts` | станции метро изнутри: `stationDesigns.ts` описывает каждую, остальные строят |
 | `src/ui` | интерфейс |
 
 ## Что настоящее, а что нет
