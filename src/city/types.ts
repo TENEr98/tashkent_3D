@@ -78,7 +78,7 @@ export interface Cell {
   /** Main roads, where lane lines are painted. */
   marks: Mark[];
   /** Painted wedges where a slip road parts from a road: points on the edge of one and of the other by turns. */
-  gores?: { p: Points; y?: number[] }[];
+  gores?: { p: Points; y?: number[]; /** Wide enough for hatching. */ h?: 1 }[];
   /** Arrows on the lanes: x, z, direction in degrees, number of the picture. */
   arrows?: number[];
   /** Lines to stop at: x, z of the middle, direction of the traffic in degrees, length in decimetres, negative where one only gives way. */
@@ -203,6 +203,8 @@ export interface Transport {
   scans: { model: 'timur'; x: number; z: number; angle: number }[];
   /** Queues at filling stations: x, z of the pump, direction the cars face in degrees, number of places. */
   queues: number[];
+  /** Where streets cross the railway on their level: x, z. */
+  levels: number[];
   /** Traffic lights: x, z, direction of the road in degrees, width in decimetres, 1 when it is the crossing itself. */
   signals: number[];
   /** Their posts: x, z, direction in degrees of the traffic they are for. */

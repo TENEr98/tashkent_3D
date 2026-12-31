@@ -128,6 +128,8 @@ export function clip(road: Carriageway, roads: Roads): Clipped {
     const next = taken[n + 1];
     if (next > i + 1 && steps[next].s - steps[i].s < BOX) box.fill(true, i, next + 1);
   });
+  // A piece of road between the carriageways of the crossing has nothing of its own to paint.
+  if (!road.ring && length < 45 && crossed.every(c => c && !c.ring)) box.fill(true);
   runs(crossed.map((c, i) => !!c || box[i]), (i, j) => {
     const all = crossed.slice(i, j + 1).filter(c => !!c);
     crossings.push({ from: steps[i].s, to: steps[j].s, rank: Math.max(...all.map(c => c.rank)), ring: all.some(c => c.ring) });

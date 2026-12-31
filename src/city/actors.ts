@@ -286,6 +286,8 @@ export class Actors {
   private viaduct: Service[] = [];
   private elevated!: Fleet;
   private railways: Service[] = [];
+  /** Level crossings on each of them: metres from its start, and the place. */
+  private levels: { s: number; x: number; z: number; heading: number }[][] = [];
   private carriages!: Record<Stock, Fleet>;
   private cranes: { x: number; z: number; height: number; phase: number; still: boolean }[] = [];
   siteGroup = new THREE.Group();
@@ -407,6 +409,11 @@ export class Actors {
     this.queues = t.queues;
     // Trains take turns: a passenger one, then a goods one.
     t.rails.forEach((r, i) => this.railways.push(new Service(makePath(r.p, [0, 0], 0, false, false, r.y), [], 15, 0, 540, i * 170)));
+    this.levels = this.railways.map(({ path }) => Array.from({ length: t.levels.length / 2 }, (_, i) => t.levels.slice(i * 2, i * 2 + 2)).flatMap(([x, z]) => {
+      const near = nearestOn(path, x, z);
+      const at = along(path, near.s);
+      return near.distance < 1 ? [{ s: near.s, x, z, heading: Math.atan2(at.dz, at.dx) }] : [];
+    }));
     STOCK.forEach((kind, n) => {
       const list: number[] = [];
       for (let i = 0; i < t.stock.length; i += 4) if (t.stock[i + 3] === n) list.push(t.stock[i], t.stock[i + 1], t.stock[i + 2]);
@@ -744,6 +751,11 @@ flying.put(x, y, z, Math.atan2(Math.cos(t * 1.3) * 1.3, -Math.sin(t)), 0);
       const running = view.hour >= 6 && view.hour < 23;
       const neighbours = new Neighbours();
       if (visitor) neighbours.add(visitor.body);
+      // Cars wait while a train comes and passes; the longest one is 340 m.
+      this.railways.forEach((service, n) => {
+        const trains = service.positions(view.clock);
+        for (const { s, ...place } of this.levels[n]) if (trains.some(head => head > s - 150 && head < s + 350)) neighbours.add({ ...place, speed: 0 });
+      });
       buses.begin();
       bus.begin();
       if (running) {

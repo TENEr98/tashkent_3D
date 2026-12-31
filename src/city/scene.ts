@@ -14,8 +14,8 @@ import { type Command, commandFor, type Mode, Player } from './player.ts';
 import { type Block, sunMinutes } from './shade.ts';
 import { Taxi, type TaxiState } from './taxi.ts';
 import { Fountains } from './fountains.ts';
-import { along, makePath, type Path } from './net.ts';
-import { nearestOn } from './traffic.ts';
+import { makePath } from './net.ts';
+import { type Deck, footing } from './traffic.ts';
 import { sunVector } from './sun.ts';
 import * as textures from './textures.ts';
 import { type Building, CELL, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Site, type SiteCard, type Transport } from './types.ts';
@@ -255,7 +255,7 @@ export class CityScene {
   private pins: THREE.InstancedMesh | null = null;
   private series: Partial<Record<Stand['model'], Model>> = {};
   private dark = false;
-  private bridges: { key: string; id: number; path: Path }[] = [];
+  private bridges: (Deck & { key: string; id: number })[] = [];
   private highlight: THREE.Mesh | null = null;
   private flight: { from: THREE.Vector3[]; to: THREE.Vector3[]; start: number; length: number } | null = null;
   private dirty = true;
@@ -647,7 +647,7 @@ export class CityScene {
     group.userData.key = key;
     const solid = obstacles(x, z, cell.buildings);
     group.userData.obstacles = solid;
-    for (const road of cell.roads) if (road.y) this.bridges.push({ key, id: group.id, path: makePath(road.p, [x, z], road.w / 10, false, false, road.y) });
+    for (const road of cell.roads) if (road.y) this.bridges.push({ key, id: group.id, path: makePath(road.p, [x, z], road.w / 10, false, false, road.y), cover: road.cover });
     this.walls3x3.set(key, [...(this.walls3x3.get(key) ?? []), solid]);
     return group;
   }
@@ -1052,28 +1052,19 @@ export class CityScene {
     return result;
   }
 
-  /** Height of the road surface under somebody who is at height `now`: the street, or the bridge they are on. */
-  private surface(x: number, z: number, now: number) {
-    const [cx, cz] = cellKey(x, z).split('_').map(Number);
-    let best = { y: 0, climb: 0 };
-    for (const { key, path } of this.bridges) {
-      const [kx, kz] = key.split('_').map(Number);
-      if (Math.abs(kx - cx) > 1 || Math.abs(kz - cz) > 1) continue;
-      const near = nearestOn(path, x, z);
-      if (near.distance > path.width / 2 + 0.3) continue;
-      const at = along(path, near.s);
-      const y = at.y + DECK;
-      if (Math.abs(y - now) < 1.2 && y > best.y) best = { y, climb: at.climb * (at.dx * Math.cos(this.player.body.heading) + at.dz * Math.sin(this.player.body.heading) > 0 ? 1 : -1) };
-    }
-    return best;
-  }
-
   private move(dt: number) {
     const { player, camera } = this;
     const { body } = player;
-    player.step(this.mode as 'walk' | 'drive', dt, this.nearby(body.x, body.z), this.actors.cars.agents);
-    const { y, climb } = this.surface(body.x, body.z, body.y ?? 0);
-    Object.assign(body, { y, climb });
+    const { x, z } = body;
+    // Houses do not reach down into an underpass.
+    player.step(this.mode as 'walk' | 'drive', dt, (body.y ?? 0) < -2.5 ? [] : this.nearby(x, z), this.actors.cars.agents);
+    const [cx, cz] = cellKey(x, z).split('_').map(Number);
+    const decks = this.bridges.filter(({ key }) => key.split('_').map(Number).every((n, i) => Math.abs(n - [cx, cz][i]) < 2));
+    const under = footing(decks, body.x, body.z, body.y ?? 0);
+    if (under) Object.assign(body, { y: under.y + (under.y ? DECK : 0), climb: under.climb * (under.dx * Math.cos(body.heading) + under.dz * Math.sin(body.heading) > 0 ? 1 : -1) });
+    else if (footing(decks, x, z, body.y ?? 0)) Object.assign(body, { x, z, speed: 0 }); // held back by the parapet
+    else body.y = (body.y ?? 0) - 1; // set down over a cutting: falls to its floor
+    const y = body.y ?? 0;
     this.controls.target.set(body.x, 0, body.z);
     if (this.mode === 'walk') {
       camera.position.set(body.x, y + 1.7, body.z);

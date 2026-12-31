@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { planeAt } from './flights.ts';
 import { along, makePath, Network } from './net.ts';
-import { type Agent, Crowd, nearestOn, Neighbours, Service, Signals, signalState } from './traffic.ts';
+import { type Agent, Crowd, footing, nearestOn, Neighbours, Service, Signals, signalState } from './traffic.ts';
 
 const seeded = () => {
   let n = 7;
@@ -158,4 +158,14 @@ test('a car drives round a corner in an arc: it moves the way it points and neve
     last = { ...a };
   }
   assert.ok(arrived);
+});
+
+test('one stays on the level one is on, and falls neither off a bridge nor into an underpass', () => {
+  const deck = (y: number[], cover?: number[]) => ({ path: makePath([0, 0, 1000, 0], [0, 0], 8, false, false, y), cover });
+  assert.equal(footing([deck([60, 60])], 50, 0, 6)!.y, 6);
+  assert.equal(footing([deck([60, 60])], 50, 0, 0)!.y, 0, 'under the bridge');
+  assert.equal(footing([deck([60, 60])], 50, 9, 6), null, 'over the parapet');
+  assert.equal(footing([deck([-58, -58])], 50, 0, 0), null, 'into the cutting');
+  assert.equal(footing([deck([-58, -58], [400, 600])], 50, 0, 0)!.y, 0, 'over the ceiling');
+  assert.ok(footing([deck([0, -58])], 10, 0, 0)!.y < 0, 'down the ramp');
 });

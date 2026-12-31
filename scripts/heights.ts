@@ -8,6 +8,7 @@ export interface Way {
   rail: boolean;
   minor?: boolean;
   steps?: boolean;
+  service?: boolean;
   /** A road tunnel or cutting: goes under whatever is above it. */
   tunnel?: boolean;
   /** A cutting: deep only near what crosses it. */
@@ -172,13 +173,16 @@ export function liftWays(ways: Way[]): Map<number, Lifted> {
       }
     }
   }
+  // Service roads tied to the middle of a bridge are the yards below it: they stay on the ground.
+  const aloft = new Set([...high.keys()].flatMap(way => way.line.map(key)));
+  const down = new Set(ways.filter(way => way.service && !way.bridge && way.line.some(p => aloft.has(key(p)))));
   const slope = (way: Way) => (way.rail ? 0.03 : way.steps ? 0.5 : way.minor ? 0.14 : way.link ? 0.07 : 0.055);
 
   // Which ways can be reached at all, on the points of the map and with a gentler slope to be sure.
   const coarse = new Graph();
-  for (const way of ways) if (!way.tunnel) coarse.line(way.line, slope(way) * 0.6);
+  for (const way of ways) if (!way.tunnel && !down.has(way)) coarse.line(way.line, slope(way) * 0.6);
   const reach = coarse.spread(new Map([...high].flatMap(([way, h]) => way.line.map(p => [coarse.id(p), h] as const))));
-  const raised = ways.filter(way => !way.tunnel && way.line.some(p => reach[coarse.id(p)] > 0));
+  const raised = ways.filter(way => !way.tunnel && !down.has(way) && way.line.some(p => reach[coarse.id(p)] > 0));
 
   const graph = new Graph();
   const fine = new Map(raised.map(way => [way, sampled(way.line)]));

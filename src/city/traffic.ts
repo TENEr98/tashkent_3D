@@ -339,6 +339,25 @@ export class Signals {
   }
 }
 
+export interface Deck { path: Path; /** Where an underpass has a ceiling, as in Road. */ cover?: number[] }
+/**
+ * Height of the road under somebody at height `now`, and its slope along the road: the street, a bridge or an underpass.
+ * Null where one would have to fall off a bridge or into a cutting.
+ */
+export function footing(decks: Deck[], x: number, z: number, now: number) {
+  let best: { y: number; climb: number; dx: number; dz: number } | null = null;
+  let pit = false;
+  for (const { path, cover = [] } of decks) {
+    const near = nearestOn(path, x, z);
+    if (near.distance > path.width / 2 + 0.3) continue;
+    const at = along(path, near.s);
+    if (Math.abs(at.y - now) < 1.2) {
+      if (!best || at.y > best.y) best = at;
+    } else if (at.y < -1.2) pit ||= !cover.some((from, i) => i % 2 === 0 && near.s >= from / 10 && near.s <= cover[i + 1] / 10);
+  }
+  return best ?? (Math.abs(now) < 1.2 && !pit ? { y: 0, climb: 0, dx: 1, dz: 0 } : null);
+}
+
 /** Distance along the path of the point nearest to x, z. */
 export function nearestOn(path: Path, x: number, z: number) {
   let best = { s: 0, distance: Infinity };
