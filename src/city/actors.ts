@@ -4,6 +4,7 @@ import { type Car, carOf, colourOf } from './cars.ts';
 import { planeAt } from './flights.ts';
 import { bridgeGeometry, deckGeometry, KERB, ribbonGeometry, siteGeometry } from './geometry.ts';
 import * as models from './models.ts';
+import { entrance, ENTRANCES, entranceKind, PITS } from './stationEntrances.ts';
 import { along, makePath, Network, type Path } from './net.ts';
 import * as textures from './textures.ts';
 import { type Body, Crowd, nearestOn, Neighbours, Service, Signals, signalState } from './traffic.ts';
@@ -377,17 +378,19 @@ export class Actors {
     this.runways = t.runways;
     const { material } = this.solid;
     this.stand(fixed(models.busStop(), material, triples(t.busStops)));
-    const mask = fixed(models.metroMask(), new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide }), triples(t.entrances));
+    const doors = triples(t.entrances).map(place => ({ place, kind: entranceKind(t.metro, place[0], place[1]) }));
+    const below = doors.filter(d => PITS.has(d.kind)).map(d => d.place);
+    const mask = fixed(models.metroMask(), new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide }), below);
     for (const { mesh } of mask) {
       mesh.castShadow = false;
       mesh.renderOrder = -1; // after everything painted on the ground, before everything that stands on it
     }
-    const pits = fixed(models.metroPit(), models.PIT, triples(t.entrances));
+    const pits = fixed(models.metroPit(), models.PIT, below);
     for (const { mesh } of pits) {
       mesh.castShadow = false;
       mesh.renderOrder = -2;
     }
-    this.stand(pits, mask, fixed(models.metroEntrance(), material, triples(t.entrances)));
+    this.stand(pits, mask, ...ENTRANCES.map(kind => fixed(entrance[kind](), material, doors.filter(d => d.kind === kind).map(d => d.place))));
 
     for (const [i, b] of t.buses.entries()) {
       const path = makePath(b.p, [0, 0], 0, false, false, b.y);
