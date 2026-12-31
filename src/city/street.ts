@@ -544,7 +544,7 @@ export function dress(cell: Cell, key: string, stops: number[], doors: number[])
           continue;
         }
         const h = hash(Math.round((ox + x) * 10), Math.round((oz + z) * 10), 98);
-        next += Math.hypot(ox + x, oz + z) < 3000 ? 9 + 4 * h : 14 + 10 * h;
+        next += Math.hypot(ox + x, oz + z) < 3000 ? 6 + 3 * h : 9 + 6 * h;
       }
       from += size;
     }
