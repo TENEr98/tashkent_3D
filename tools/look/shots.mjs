@@ -7,7 +7,9 @@ import { open, serve, sleep } from './browser.mjs';
 import { enter, fly, moment, settle, sheet, stand } from './city.mjs';
 
 const PLACES = { prospekt: ['Проспект Амира Темура', 104, -611], tsentr: ['Сквер', 4, 25], stary: ['Старый город', -3613, -1646], spalny: ['Чиланзар', -7200, 3500], razvyazka: ['Развязка', -1500, 4700] };
-const { values, positionals: [build] } = parseArgs({ allowPositionals: true, options: { view: { type: 'string', multiple: true }, hour: { type: 'string', default: '13,21.6' }, date: { type: 'string', default: '2026-06-15' }, year: { type: 'string' }, phone: { type: 'boolean' }, places: { type: 'string' }, out: { type: 'string' } } });
+// A place west or north of the centre begins with a minus, which would look like another option.
+const args = process.argv.slice(2).join('\0').replaceAll('--view\0', '--view=').split('\0');
+const { values, positionals: [build] } = parseArgs({ args, allowPositionals: true, options: { view: { type: 'string', multiple: true }, hour: { type: 'string', default: '13,21.6' }, date: { type: 'string', default: '2026-06-15' }, year: { type: 'string' }, phone: { type: 'boolean' }, places: { type: 'string' }, out: { type: 'string' } } });
 if (!build) throw new Error('node tools/look/shots.mjs <сборка> [--view "x,z,cx,cy,cz"] [--hour 13,21.6] [--phone]');
 const hours = values.hour.split(',').map(Number);
 const chosen = Object.entries(PLACES).filter(([key]) => !values.places || values.places.split(',').includes(key));
