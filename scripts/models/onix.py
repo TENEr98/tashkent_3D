@@ -277,6 +277,7 @@ for name, ground, windows in (('cap', '#ced2d5', CAP_WINDOWS), ('alloy', '#d6dad
     for w in windows:  # dark: the light copy has no real openings
         atlas.line(w, 0.024, '#5d6267', closed=True, soft=0.02).fill(w, '#17191b', soft=0.012)
     atlas.line(circle(0, 0, 0.955, 60), 0.02, '#8a8f94', closed=True, soft=0.015)
+    atlas.shade(lambda u, v: (np.hypot(u, v) - 0.976) / 0.014, '#191b1d')  # rubber: the edge one sees is a drawn circle, not the corners of the disc
     for k in range(4):
         c = 0.262 * np.array([np.cos(np.pi / 4 + k * np.pi / 2), np.sin(np.pi / 4 + k * np.pi / 2)])
         atlas.fill(circle(*c, 0.068, 20), '#15171a', soft=0.012).fill(circle(*c, 0.036, 14), '#8f959a', soft=0.012)
@@ -382,12 +383,12 @@ def rubber(car, x, y, r, width, rim, segments):
     wall, across = [atlas.uv('side', [[k, 0.5]])[0] for k in (0, 0.45, 0.88, 1)], lambda k: atlas.uv('tread', [[k, 0.5]])[0]
     car.grid('Rest', [ring(*q) for q in side], wall, True, closed=(False, True), out=(x, y, r))
     car.grid('Rest', [ring(*side[-1]), ring(r, h - 0.034), ring(r, 0.034 - h), ring(side[-1][0], -side[-1][1])], [across(0), across(0.1), across(0.9), across(1)], True, closed=(False, True), out=(x, y, r))
-    car.grid('Rest', [ring(q, -o) for q, o in side[::-1]], wall[::-1], True, closed=(False, True), out=(x, y, r))
+    car.grid('Rest', [ring(q, -o) for q, o in (side[-1], side[0])], [wall[-1], wall[0]], True, closed=(False, True), out=(x, y, r))
     back = ring(rim * 0.99, 0.004 - h)
     car.flat('Rest', [[p, q, (x, y - h + 0.05, r)] for p, q in zip(back, np.roll(back, -1, 0))], flat('dark'), True, (0, -1, 0))
 
 
-def disc(car, x, y, r, width, rim, art, windows, hollow, profile, segments=28):
+def disc(car, x, y, r, width, rim, art, windows, hollow, profile, segments=32):
     """A tyre and the face of a wheel cut out of one sheet: `windows` in shares of the radius, sunk by `hollow`; profile: (share, metres out)."""
     rubber(car, x, y, r, width, rim, segments)
     def face(q):
@@ -422,7 +423,7 @@ def assemble(trim='base', fine=True):
     else:
         lo, hi = body.floor(up[:, 0]), body.top(up[:, 0])
         wrap_net, deck_net, cabin_net = np.concatenate([np.column_stack([up[:, 0], lo + (hi - lo) * v]) for v in rows]), lattice(np.arange(-2.0, 1.98, 0.28), [0.25, 0.42, 0.56]), lattice(np.arange(-1.7, 0.9, 0.3), [1.1, 1.25])
-    arches = [arch(x, z, 24 if fine else 15) for x, z in ARCHES]
+    arches = [arch(x, z, 30 if fine else 15) for x, z in ARCHES]
     gap = np.array(SPLIT)
     gap = np.concatenate([gap - [0.003, 0], (gap + [0.003, 0])[::-1]])
     if fine:
@@ -502,9 +503,9 @@ def assemble(trim='base', fine=True):
             far_wheel(car, x, 0.754, TYRE, 0.19, 0.2, atlas)
             car.plaque('Rest', circle(0, 0, 0.199, 14), (x, 0.754 + 0.096, TYRE), (-1, 0, 0), (0, 0, 1), 0, lambda q: atlas.uv('cap', q / 0.199), mirror=True)
         elif rich:
-            disc(car, x, 0.754, TYRE, 0.195, 0.207, 'alloy', ALLOY_WINDOWS, 0.045, [(0, -0.016), (0.17, -0.014), (0.30, -0.020), (0.72, -0.012), (0.90, -0.004), (0.96, 0.004), (1, 0.002)])
+            disc(car, x, 0.754, TYRE, 0.195, 0.207, 'alloy', ALLOY_WINDOWS, 0.045, [(0, -0.016), (0.17, -0.014), (0.30, -0.020), (0.72, -0.012), (0.90, -0.004), (0.96, 0.004), (1, -0.006)])
         else:
-            disc(car, x, 0.754, TYRE, 0.185, 0.197, 'cap', CAP_WINDOWS, 0.022, [(0, 0.006), (0.17, 0.007), (0.32, 0.002), (0.80, 0.004), (0.93, 0.003), (0.97, 0.005), (1, -0.002)])
+            disc(car, x, 0.754, TYRE, 0.185, 0.197, 'cap', CAP_WINDOWS, 0.022, [(0, 0.006), (0.17, 0.007), (0.32, 0.002), (0.80, 0.004), (0.93, 0.003), (0.97, 0.005), (1, -0.006)])
     return car
 
 
@@ -513,9 +514,11 @@ def shining(rich):
     strips = [[(0.605, 0.9645), (0.750, 0.969), (0.761, 0.957), (0.600, 0.952)], [(0.750, 0.969), (0.785, 0.975), (0.808, 0.9945), (0.836, 0.996), (0.872, 0.956), (0.761, 0.957)],
               [(0.600, 0.944), (0.765, 0.9425), (0.735, 0.9265), (0.597, 0.931)], [(0.765, 0.9425), (0.790, 0.937), (0.868, 0.886), (0.806, 0.886), (0.752, 0.920), (0.735, 0.9265)],
               [(0.577, 0.972), (0.378, 0.967), (0.385, 0.957), (0.577, 0.960)], [(0.523, 0.950), (0.392, 0.948), (0.398, 0.938), (0.475, 0.936)], [(0.523, 0.950), (0.475, 0.936), (0.508, 0.908), (0.559, 0.907)]]
+    bow = [[(0.735, 0.664), (0.840, 0.660), (0.850, 0.671), (0.776, 0.670)], [(0.840, 0.660), (0.980, 0.673), (0.930, 0.685), (0.850, 0.671)], [(0.980, 0.673), (1.041, 0.693), (1.003, 0.716), (0.930, 0.685)],
+           [(1.041, 0.693), (1.131, 0.743), (1.057, 0.758), (1.003, 0.716)], [(1.131, 0.743), (1.196, 0.790), (1.096, 0.785), (1.057, 0.758)]]
     patch = lambda q: [[round(x + MIDDLE, 3), round(up + LIFT, 3), y] for x, up, y in lit(body, q, 0.010)]
     x, up, y = patch([(0.88, 0.715)])[0]
-    return dict(front=[patch(q) for q in ((EYE[::2], thin(BEAM, 0.004)) if rich else (thin(MAIN, 0.004),))], tail=[patch(T(q)) for q in strips], third=[round(MIDDLE - 1.70, 3), round(1.098 + LIFT, 3)], cones=[x, up, y])
+    return dict(front=[patch(q) for q in ((EYE[::2], thin(BEAM, 0.004), *bow) if rich else (thin(MAIN, 0.004),))], tail=[patch(T(q)) for q in strips], third=[round(MIDDLE - 1.70, 3), round(1.098 + LIFT, 3)], cones=[x, up, y])
 
 
 def furnish(car, rich, white):
@@ -599,13 +602,15 @@ if __name__ == '__main__':
     }
     folder, shown = args[0], args[3] if len(args) > 3 else 'base'
     print('OWN base', shining(False), '\nOWN rich', shining(True))
-    for trim, name in (('base', 'onix'), ('rich', 'onix-premier')):
-        for fine in (False, True) if trim == 'base' else (True,):
-            car = assemble(trim, fine).build({k: v for k, v in materials.items() if fine or k != 'Glass'}, name)
-            path, (most, heaviest) = os.path.join(folder, f'{name}.glb' if fine else f'{name}-far.glb'), (14000, 600) if fine else (3000, 150)
-            export(path)
-            assert len(car.data.polygons) <= most and os.path.getsize(path) <= heaviest * 1024, f'{path} is heavier than {most} triangles and {heaviest} KB'
-            bpy.data.objects.remove(car)
+    small = Picture('plates-far', plates.w // 4, plates.h // 4)  # nobody reads a number from a hundred metres
+    small.px = plates.px.reshape(small.h, 4, small.w, 4, 3).mean((1, 3))
+    light = {'Body': materials['Body'], 'Rest': materials['Rest'], 'Plate': dict(image=small.image(), rough=0.35)}
+    for name, trim, fine in (('onix-far', 'base', False), ('onix', 'base', True), ('onix-premier', 'rich', True)):
+        car = assemble(trim, fine).build(materials if fine else light, name)
+        path, (most, heaviest) = os.path.join(folder, f'{name}.glb'), (14000, 600) if fine else (3000, 150)
+        export(path)
+        assert len(car.data.polygons) <= most and os.path.getsize(path) <= heaviest * 1024, f'{path} is heavier than {most} triangles and {heaviest} KB'
+        bpy.data.objects.remove(car)
     if len(args) > 1:
         assemble(shown).build(materials, 'shown')
         render(args[1], views={k: v for k, v in VIEWS.items() if len(args) < 3 or k in args[2].split(',')}, body=args[4] if len(args) > 4 else '#f4f4f2')
