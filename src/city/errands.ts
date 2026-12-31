@@ -1,12 +1,13 @@
 // Who goes where and why. Rules only: no picture, no chance; the same hour and place give the same errands.
 // The times are assumed from the usual working day of the city, not taken from a timetable of any one place.
 import { normalize } from '../ui/find.ts';
+import { BUILDERS, type Name } from './people.ts';
 import { type Building, Kind } from './types.ts';
 
 export type Role = 'schoolchild' | 'student' | 'worker' | 'builder' | 'clerk' | 'seller' | 'pensioner' | 'parent' | 'tourist';
 export type Place =
   | 'home' | 'work' | 'plant' | 'site' | 'school' | 'kindergarten' | 'university' | 'shop' | 'bazaar' | 'pharmacy' | 'clinic' | 'mosque' | 'church' | 'teahouse' | 'cafe'
-  | 'hotel' | 'sight' | 'park' | 'bench' | 'playground' | 'stop' | 'metro' | 'event';
+  | 'hotel' | 'sight' | 'park' | 'bench' | 'playground' | 'stop' | 'metro' | 'event' | /** Somebody else's home. */ 'visit';
 export interface When { hour: number; /** A weekend or a public holiday. */ rest: boolean; month: number }
 
 /** 0..1, always the same for the same numbers. */
@@ -82,6 +83,17 @@ const RULES: Rule[] = [
   goes('parent', 'home', 'park', [[10, 16, 20, 0.04]], { ...REST, party: [2, 4], via: RIDE }),
   goes('clerk', 'home', 'bazaar', [[8, 11, 16, 0.05]], { ...REST, party: [1, 2], via: RIDE }),
   comes('clerk', 'home', 'bazaar', [[10, 13, 18, 0.05]], { ...REST, party: [1, 2], via: RIDE }),
+  // The middle of the day belongs to those who do not work by the clock.
+  goes('parent', 'home', 'shop', [[8.5, 11, 17, 0.03]], { party: [1, 2] }),
+  comes('parent', 'home', 'shop', [[9, 12, 17.5, 0.03]], { party: [1, 2] }),
+  goes('clerk', 'home', 'work', [[9, 11, 16, 0.02]], { ...WORK, via: RIDE }),
+  comes('clerk', 'home', 'work', [[11, 15, 17.5, 0.02]], { ...WORK, via: RIDE }),
+  goes('pensioner', 'home', 'visit', [[9, 12, 18, 0.02]]),
+  comes('pensioner', 'home', 'visit', [[10, 16, 21, 0.02]]),
+  goes('schoolchild', 'home', 'visit', [[13.2, 16, 19, 0.03]], { party: [1, 2] }),
+  comes('schoolchild', 'home', 'visit', [[14, 18, 20.5, 0.03]], { party: [1, 2] }),
+  goes('parent', 'home', 'visit', [[10, 16, 20, 0.04]], { ...REST, party: [2, 4], via: RIDE }),
+  comes('parent', 'home', 'visit', [[13, 19, 22.5, 0.04]], { ...REST, party: [2, 4], via: RIDE }),
   // Somebody is on the way home or to a shift at any hour.
   comes('worker', 'home', 'plant', [[-1, 0, 5, 0.002], [19, 24, 25, 0.004]]),
   goes('pensioner', 'home', 'mosque', [[4.2, 5, 6, 0.004], [12, 12.7, 13.2, 0.01], [16, 17, 19, 0.006]]),
@@ -230,7 +242,7 @@ export const homeward = ({ who, to, party }: Errand, now: When): Errand => {
 
 /** Seconds spent in the open at the end of the way; null for those who go in. */
 export function stay(place: Place, seed: number): number | null {
-  const range = ({ bench: [60, 260], park: [60, 260], playground: [120, 420], sight: [40, 160], teahouse: [1800, 5400] } as Partial<Record<Place, [number, number]>>)[place];
+  const range = ({ bazaar: [25, 120], bench: [60, 260], park: [60, 260], playground: [120, 420], sight: [40, 160], teahouse: [1800, 5400] } as Partial<Record<Place, [number, number]>>)[place];
   return range ? range[0] + chance(seed, 5) * (range[1] - range[0]) : null;
 }
 
@@ -290,9 +302,11 @@ export function placeOf(name: string): Place | null {
   if (NOT.test(text)) return null;
   return NAMES.find(([, words]) => words.test(text))?.[0] ?? null;
 }
+/** Square metres on all floors. */
+export const roomIn = (b: Building, area: number) => area * Math.max(1, b.l ?? Math.round(b.h / 31));
 /** Kind of a building and how many it holds: residents, workers, pupils, visitors in the busiest hour. `area` in square metres. */
 export function useOf(b: Building, area: number): { place: Place; size: number } | null {
-  const room = area * Math.max(1, b.l ?? Math.round(b.h / 31));
+  const room = roomIn(b, area);
   const named = b.w ?? (b.u ? 'university' : b.n ? placeOf(b.n) : null);
   if (area < 30 || b.m) return null;
   if (named) return { place: named, size: SIZE[named]?.(room) ?? 20 };
@@ -301,19 +315,20 @@ export function useOf(b: Building, area: number): { place: Place; size: number }
   return { place: 'home', size: Math.min(350, room / 30) };
 }
 const SIZE: Partial<Record<Place, (room: number) => number>> = {
-  school: room => Math.min(600, room / 8), kindergarten: () => 90, university: room => Math.min(500, room / 12), work: room => Math.min(300, room / 25), plant: room => Math.min(60, room / 100),
-  shop: room => Math.min(160, 15 + room / 25), bazaar: room => Math.min(1500, 250 + room / 4), clinic: room => Math.min(120, 20 + room / 40), mosque: room => Math.min(300, 40 + room / 5), hotel: room => Math.min(120, room / 40), sight: () => 50, teahouse: () => 60, cafe: () => 30,
+  school: room => Math.max(200, Math.min(700, room / 6)), kindergarten: () => 90, university: room => Math.min(500, room / 12), work: room => Math.min(300, room / 25), plant: room => Math.min(60, room / 100),
+  shop: room => Math.min(160, 15 + room / 25), bazaar: room => Math.min(3500, 500 + room / 2), clinic: room => Math.min(120, 20 + room / 40), mosque: room => Math.min(300, 40 + room / 5), hotel: room => Math.min(120, room / 40), sight: () => 50, teahouse: () => 60, cafe: () => 30,
 };
-/** The same for a place known only as a point inside a building. */
-export const usual = (place: Place) => SIZE[place]?.(400) ?? 20;
+/** The same for a place known only as a point: most take a floor or a part of it, some the whole house. */
+export const usual = (place: Place, room = 400) => SIZE[place]?.(room) ?? 20;
+export const WHOLE: readonly Place[] = ['school', 'kindergarten', 'university', 'clinic', 'hotel', 'mosque', 'church', 'bazaar', 'sight'];
 
 // ---------- words for the card ----------
 const WORDS: Record<Place, [to: string, from: string]> = {
   home: ['домой', 'из дома'], work: ['на работу', 'с работы'], plant: ['на работу', 'с работы'], site: ['на стройку', 'со стройки'], school: ['в школу', 'из школы'], kindergarten: ['в детский сад', 'из детского сада'], university: ['на занятия', 'с занятий'],
   shop: ['в магазин', 'из магазина'], bazaar: ['на базар', 'с базара'], pharmacy: ['в аптеку', 'из аптеки'], clinic: ['в поликлинику', 'из поликлиники'], mosque: ['в мечеть', 'из мечети'], church: ['в церковь', 'из церкви'], teahouse: ['в чайхану', 'из чайханы'], cafe: ['в кафе', 'из кафе'],
-  hotel: ['в гостиницу', 'из гостиницы'], sight: ['смотреть город', 'с осмотра города'], park: ['в парк', 'из парка'], bench: ['отдохнуть на лавочке', 'с лавочки'], playground: ['на детскую площадку', 'с детской площадки'], stop: ['на остановку', 'с остановки'], metro: ['к метро', 'от метро'], event: ['на праздник', 'с праздника'],
+  hotel: ['в гостиницу', 'из гостиницы'], sight: ['смотреть город', 'с осмотра города'], park: ['в парк', 'из парка'], bench: ['отдохнуть на лавочке', 'с лавочки'], playground: ['на детскую площадку', 'с детской площадки'], stop: ['на остановку', 'с остановки'], metro: ['к метро', 'от метро'], event: ['на праздник', 'с праздника'], visit: ['в гости', 'из гостей'],
 };
-const HERE: Partial<Record<Place, string>> = { stop: 'Ждёт автобус', park: 'Отдыхает в парке', bench: 'Отдыхает у лавочки', playground: 'Гуляет на детской площадке', sight: 'Осматривает город', teahouse: 'Пьёт чай с друзьями' };
+const HERE: Partial<Record<Place, string>> = { stop: 'Ждёт автобус', bazaar: 'Выбирает товар на базаре', park: 'Отдыхает в парке', bench: 'Отдыхает у лавочки', playground: 'Гуляет на детской площадке', sight: 'Осматривает город', teahouse: 'Пьёт чай с друзьями' };
 /** Models of women and girls begin with these letters. */
 const ROLE: Record<Role, [him: string, her: string]> = {
   schoolchild: ['Школьник', 'Школьница'], student: ['Студент', 'Студентка'], worker: ['Рабочий', 'Работница'], builder: ['Строитель', 'Строитель'], clerk: ['Служащий', 'Служащая'], seller: ['Продавец', 'Продавец'], pensioner: ['Пенсионер', 'Пенсионерка'], parent: ['Отец', 'Мать'], tourist: ['Турист', 'Туристка'],
@@ -330,19 +345,19 @@ export function phrase({ from, to, party, who }: Errand, end: Place, doing: 'wal
   return end === to || !RIDE.includes(end) ? `Идёт ${along}${to === 'teahouse' ? WORDS[to][0] : whole}` : `Идёт ${along}${from === 'home' ? '' : `${WORDS[from][1]} `}${WORDS[end][0]}, дальше ${WORDS[to][0]}`;
 }
 
-/** Which of the models in public/models/people such a person may look like; the last ones only accompany grown-ups. */
-export const LOOKS: Record<Role, readonly string[]> = {
+/** Which of the models of people.ts such a person may look like. */
+export const LOOKS: Record<Role, readonly Name[]> = {
   schoolchild: ['k01', 'g01', 'g02'],
   student: ['m10', 'f08', 'm17', 'f01', 'm11', 'f11'],
   worker: ['m05', 'm17', 'm02', 'm11', 'm14', 'm10'],
-  builder: ['w06', 'w07', 'w08'],
+  builder: BUILDERS,
   clerk: ['b01', 'f02', 'b06', 'f05', 'm03', 'bf3', 'm02', 'f15', 'm08'],
   seller: ['m05', 'f06', 'm08', 'f11', 'm14', 'f14'],
   pensioner: ['m15', 'f06', 'm03', 'f14', 'm05', 'm14'],
   parent: ['f11', 'f05', 'm02', 'f14', 'f01', 'm08', 'f08'],
   tourist: ['f01', 'm11', 'f08', 'm17', 'm08', 'm10'],
 };
-/** Mostly men of middle age and older go to a teahouse. */
-export const TEA_LOOKS: readonly string[] = ['m15', 'm03', 'm05', 'm14', 'm02', 'b06', 'm15', 'm05'];
+/** Mostly men of middle age and older go to a teahouse. Nobody in a skirt or a long shirt: cross-legged their clothes tear. */
+export const TEA_LOOKS: readonly Name[] = ['m03', 'm05', 'm14', 'm02', 'm03', 'm05', 'b06', 'm08'];
 /** Metres a second. */
 export const PACE: Record<Role, number> = { schoolchild: 1.3, student: 1.45, worker: 1.4, builder: 1.35, clerk: 1.45, seller: 1.35, pensioner: 0.95, parent: 1.1, tourist: 1.1 };

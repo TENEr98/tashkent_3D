@@ -2,7 +2,9 @@ import { chance, type Errand, errand, flow, formation, guestsAt, homeward, isOpe
 import { KERB } from './geometry.ts';
 import { along, makePath } from './net.ts';
 import type { Motion } from './motions.ts';
-import { type Atlas, FAR, Neighbourhood, type Seat, type Spot, type Where } from './places.ts';
+import type { Name } from './people.ts';
+import { type Atlas, FAR, know, Neighbourhood, type Seat, type Spot, type Where } from './places.ts';
+import type { Placed } from './street.ts';
 import { type Body, nearestOn, Neighbours, Service, type Signals } from './traffic.ts';
 import type { Transport } from './types.ts';
 import { type Crossing, type Ground, LANE, PAVED, type Quarter, ROAD, SIDES, THING, WALL, type Way } from './ways.ts';
@@ -12,7 +14,7 @@ export interface Walker extends Body {
   who: Role;
   child: boolean;
   /** Models they may look like. */
-  look: readonly string[];
+  look: readonly Name[];
   errand: Errand;
   end: Where;
   spot: Spot;
@@ -41,6 +43,8 @@ export interface Walker extends Body {
   waited: number;
   /** Has had a word on the way, or does not care for one. */
   met: boolean;
+  /** Numbers of the trip and of this one of the company: whatever is left to chance comes from them. */
+  trip: number;
   seed: number;
   y: number;
 }
@@ -97,10 +101,12 @@ export class Walkers {
   area: Neighbourhood | null = null;
   private count: number;
   private free: number[];
-  /** The plan of the next neighbourhood in the making. */
-  private work: { area: Neighbourhood; steps: Generator<void> } | null = null;
+  /** The plan of the next neighbourhood in the making, or the list of all places of the city. */
+  private work: { area?: Neighbourhood; steps: Generator<void> } | null = null;
   /** Frames until the plan is drawn again, because something new is known. */
   private stale = 0;
+  /** The blocks in sight are still coming, so the plan before the next one was full of holes. */
+  private fresh = true;
   /** Last half-minute whose errands are given out, by place. */
   private told = new Map<number, number>();
   /** Those who will set out, the next one last; and those who are on the way when the viewer comes. */
@@ -111,6 +117,7 @@ export class Walkers {
   private asked = [NaN, NaN, NaN, NaN];
   /** What the viewer has been looking at: nobody may appear there out of the blue. */
   private seen = { x: 0, z: 0, radius: 0 };
+  private eye: Eye | null = null;
   /** Buses at their stops: since when, and when somebody last got off. */
   private standing = new Map<string, { since: number; last: number }>();
   /** Those who will get off the next bus, by stop. */
@@ -119,20 +126,36 @@ export class Walkers {
   constructor(count: number, sights: Atlas['sights'] = []) {
     this.count = count;
     this.free = Array.from({ length: count }, (_, i) => i);
-    this.atlas = { quarters: new Map(), halts: [], pits: [], sites: [], names: [], sights, occasions: [] };
+    this.atlas = { quarters: new Map(), halts: [], pits: [], sites: [], things: new Map(), models: [], names: [], sights, occasions: [] };
   }
 
   /** Something new is known of the city. */
   learn(news: Partial<Atlas>) {
-    Object.assign(this.atlas, news);
+    Object.assign(this.atlas, news, { known: undefined });
+    this.fresh = true;
     this.stale ||= 20;
   }
   /** Blocks were loaded, or left behind when there is no quarter. */
   set(id: string, quarter?: Quarter) {
     if (!quarter) return void this.atlas.quarters.delete(id);
     this.atlas.quarters.set(id, quarter);
-    const { ways } = this.area ?? {};
-    if (!ways || Math.max(Math.abs(quarter.ox + 500 - ways.x), Math.abs(quarter.oz + 500 - ways.z)) < ways.half + 700) this.stale ||= 20;
+    const away = this.from(quarter.ox + 500, quarter.oz + 500) - 500;
+    if (away < 300) this.fresh = true;
+    if (away < 900) this.stale ||= 20;
+  }
+
+  /** How far the viewer is, the longer way of the two; nothing while nobody has looked yet. */
+  private from = (x: number, z: number) => (this.eye ? Math.max(Math.abs(x - this.eye.x), Math.abs(z - this.eye.z)) : 0);
+  /** What stands on the pavements of a square, as street.ts places it. */
+  dress(key: string, things: readonly Placed[]) {
+    this.atlas.things.set(key, things);
+    this.stale ||= 20;
+  }
+
+  /** A model that stands in the way; what exactly it takes is found out when somebody comes near. */
+  block([x, z]: readonly number[], shape: () => number[]) {
+    this.atlas.models.push({ x, z, shape });
+    if (this.from(x, z) < 900) this.stale ||= 20;
   }
 
   /** Goes on with the plan of the neighbourhood for so many milliseconds. */
@@ -141,16 +164,26 @@ export class Walkers {
     const { area } = this;
     if (!this.work) {
       const strayed = area && Math.hypot(eye.x - area.ways.x, eye.z - area.ways.z) + reach + 110 > area.ways.half;
-      if (this.stale !== 1 && !strayed) return;
-      this.stale = 0;
-      const next = new Neighbourhood(Math.round(eye.x / 20) * 20, Math.round(eye.z / 20) * 20, reach + 230);
-      this.work = { area: next, steps: next.survey(this.atlas) };
+      if (!this.atlas.known) this.work = { steps: know(this.atlas) };
+      else if (this.stale === 1 || strayed) {
+        this.stale = 0;
+        const next = new Neighbourhood(this.atlas, Math.round(eye.x / 20) * 20, Math.round(eye.z / 20) * 20, reach + 230);
+        this.work = { area: next, steps: next.survey() };
+      } else return;
     }
     const until = performance.now() + ms;
     do if (this.work.steps.next().done) {
-      this.area = this.work.area;
+      const next = this.work.area;
       this.work = null;
+      if (!next) return;
+      this.area = next;
       this.asked = [NaN, NaN, NaN, NaN];
+      if (this.fresh && !this.stale) {
+        // Houses have only just appeared, so may their people: once more from the beginning.
+        this.told.clear();
+        this.due.length = this.late.length = this.seen.radius = 0;
+        this.fresh = false;
+      }
       // Errands already given out are about places of the old plan.
       const same = new Map(this.area.places.map(p => [p.id, p]));
       for (const list of [this.due, this.late]) for (let i = list.length - 1; i >= 0; i--) {
@@ -175,15 +208,15 @@ export class Walkers {
       if (!some) flows.set(key, (some = flow(place, when(s * SLOT, eye))));
       return some;
     };
-    // How many would be about at once, three minutes each. Only so many can be shown: the same share of every place.
-    const about = near.reduce((sum, p) => sum + at(p.place, slot).people * p.size, 0) / 20;
+    // How many would be about at once, two minutes each. Only so many can be shown: the same share of every place.
+    const about = near.reduce((sum, p) => sum + at(p.place, slot).people * p.size, 0) / 30;
     const share = Math.min(1, (this.count * 0.85) / about);
     const known = new Set(near.map(p => p.id));
     for (const id of this.told.keys()) if (!known.has(id)) this.told.delete(id);
     for (const p of near) {
       const past = p.place === 'teahouse' || p.event ? 190 : stay(p.place, 0) !== null ? 26 : 14;
       const first = this.told.get(p.id) ?? slot - past;
-      this.told.set(p.id, slot);
+      this.told.set(p.id, Math.max(first, slot));
       for (let s = first + 1; s <= slot; s++) {
         const seed = Math.imul(p.id, 31) + s;
         const groups = p.event ? Math.max(0, guestsAt(p.event, when((s + 1) * SLOT, eye).hour) - guestsAt(p.event, when(s * SLOT, eye).hour)) : (at(p.place, s).groups * p.size * share * SLOT) / 3600;
@@ -199,9 +232,18 @@ export class Walkers {
 
   private hidden = (x: number, z: number) => Math.hypot(x - this.seen.x, z - this.seen.z) > this.seen.radius;
 
+  /** Is there room for a company at the end of a way: behind a door always, elsewhere while nobody has taken the spot. */
+  private fits(area: Neighbourhood, { place, tables }: Where, { door, node, seats = [] }: Spot, party: number) {
+    if (door) return true;
+    const [x, z] = [area.ways.xs[node], area.ways.zs[node]];
+    const there = this.agents.filter(a => !a.spot.door && Math.hypot(a.way.path.p.at(-2)! - x, a.way.path.p.at(-1)! - z) < 0.3).length;
+    return !there || (place === 'stop' ? there < 14 : !tables && there + party <= seats.length);
+  }
+
   /** Sends a company on its way: from a door, off a bus, or, when they left long ago, from where they have got to. */
   private send(area: Neighbourhood, trip: Trip, eye: Eye, reach: number, late: number, bus?: Body) {
     const { where, seed } = trip;
+    if (late && this.agents.some(a => a.trip === seed)) return; // on the way already
     const now = when(eye.clock, eye);
     const { event } = where;
     const e = trip.errand ?? (event ? { who: event.who[Math.floor(chance(seed, 6) * event.who.length)], from: 'home' as const, to: 'event' as const, out: false, far: [...RIDE, 'home' as const], party: event.walk === 'alone' ? 1 : 1 + Math.floor(chance(seed, 4) * 4) } : errand(where.place, when(trip.at, eye), seed));
@@ -218,9 +260,13 @@ export class Walkers {
       if (list.length < 6) this.aboard.set(from.id, [...list, { ...trip, errand: e, end: other }]);
       return;
     }
+    const some = <T>(list: T[], salt: number) => list[Math.floor(chance(seed, salt) * list.length)];
     // Friends sit down on a topchan while one is free, though never on the last one; in winter most go in.
-    const table = end.tables && chance(seed, 19) < (now.month > 2 && now.month < 12 ? 1 : 0.4) ? end.tables.slice(0, Math.max(1, end.tables.length - 1)).find(t => !this.agents.some(a => a.spot === t)) : undefined;
-    const [a, b] = [from.spots[Math.floor(chance(seed, 9) * from.spots.length)], table ?? end.spots[Math.floor(chance(seed, 10) * end.spots.length)]];
+    const tables = end.tables && chance(seed, 19) < (now.month > 2 && now.month < 12 ? 1 : 0.4) ? end.tables.slice(0, Math.max(1, end.tables.length - 1)) : [];
+    const room = [...tables, ...end.spots.filter(t => !end.tables?.includes(t))].filter(t => this.fits(area, end, t, e.party));
+    const [a, b] = [some(from.spots, 9), tables.includes(room[0]) ? room[0] : some(room, 10)];
+    // Whoever leaves a counter, a bench or a park has come there before: see onward().
+    if (!b || (!a.door && from.place !== 'stop' && !late && !this.hidden(from.x, from.z))) return;
     const way = area.route(a, b);
     if (!way || way.path.length > FAR * 2) return;
     const { path } = way;
@@ -236,9 +282,8 @@ export class Walkers {
       if (s >= path.length || !this.hidden(at.x, at.z)) return;
     }
     // Whom the rule calls far away is in fact what there is nearby: a bench instead of a park.
-    const near = [from.place, end.place].map(p => (RIDE.includes(p) ? null : p));
+    const near = [from.place, end.place].map(p => (RIDE.includes(p) || p === 'home' ? null : p));
     const mine: Errand = { ...e, from: near[0] ?? e.from, to: near[1] ?? e.to };
-    const tea = (mine.to === 'teahouse' || mine.from === 'teahouse') && e.who !== 'clerk';
     let lead: Walker | null = null;
     for (let i = 0; i < e.party; i++) {
       const child = e.who === 'parent' && i > 0;
@@ -247,8 +292,8 @@ export class Walkers {
       const w: Walker = {
         x: start.x, z: start.z, y: start.y, heading: Math.atan2(start.dz, start.dx), speed: pace, slim: true,
         // The number of the place and a number of their own: nobody inherits a face.
-        id: slot + this.count * ((seed >>> 3) % 499), who: e.who, child, look: child ? LOOKS.schoolchild : tea ? TEA_LOOKS : LOOKS[e.who], errand: mine, end, spot: b, way,
-        s: Math.min(path.length, Math.max(0, s - i * 0.5) + LEAD), aside: 0, side: e.party > 1 ? 0 : 0.1 + chance(seed, 13) * 0.5, pace, next: 0, doing: 'walk', motion: 'stand', until: 0, post: { x: 0, z: 0, turn: 0 }, steps: [], seat: null, lead, nth: i, waited: 0, met: e.party > 1 || chance(seed, 14) > 0.3, seed: seed + i,
+        id: slot + this.count * ((seed >>> 3) % 499), who: e.who, child, look: child ? LOOKS.schoolchild : mine.to === 'teahouse' || mine.from === 'teahouse' ? TEA_LOOKS : LOOKS[e.who], errand: mine, end, spot: b, way,
+        s: Math.min(path.length, Math.max(0, s - i * 0.5) + LEAD), aside: 0, side: e.party > 1 ? 0 : 0.1 + chance(seed, 13) * 0.5, pace, next: 0, doing: 'walk', motion: 'stand', until: 0, post: { x: 0, z: 0, turn: 0 }, steps: [], seat: null, lead, nth: i, waited: 0, met: e.party > 1 || chance(seed, 14) > 0.3, trip: seed, seed: seed + i,
       };
       while (way.crossings[w.next] && way.crossings[w.next].from < s) w.next++;
       if (bus) {
@@ -272,11 +317,11 @@ export class Walkers {
     const post = (ahead: number, aside: number, turn: number) => ({ x: at.x + c * ahead - s * aside, z: at.z + s * ahead + c * aside, turn: spot.turn + turn });
     const others = this.agents.filter(a => a !== w && a.doing !== 'walk' && a.end.id === end.id);
     const waits = end.place === 'stop';
-    Object.assign(w, { doing: waits ? 'wait' : 'stay', until: waits ? eye.clock : end.event ? end.event.to * 3600 : eye.clock + (stay(end.place, w.seed - w.nth) ?? 60), waited: 0 });
+    Object.assign(w, { doing: waits ? 'wait' : 'stay', until: waits ? eye.clock : end.event ? end.event.to * 3600 : eye.clock + (stay(end.place, w.trip) ?? 60), waited: 0 });
     // Half of those who wait for a bus prefer to stand.
     const seat = waits && chance(w.seed, 21) < 0.5 ? undefined : spot.seats?.find(({ x, z }) => !others.some(o => Math.hypot(o.post.x - x, o.post.z - z) < 0.3));
-    if (seat) return void Object.assign(w, { seat, post: seat, steps: [...seat.steps], motion: seat.motion });
     const idle = chance(w.seed, 22);
+    if (seat) return void Object.assign(w, { seat, post: seat, steps: [...seat.steps], motion: seat.motion === 'sit' && company > 1 && idle < 0.5 ? 'chat' : seat.motion });
     if (waits) {
       // Side by side in front of the shelter and on both sides of it.
       const taken = new Set(others.filter(o => !o.seat).map(o => o.nth));
@@ -290,9 +335,9 @@ export class Walkers {
     Object.assign(w, { post: place, motion: company > 1 && !end.event ? (idle < 0.6 ? 'talk' : 'stand') : idle < 0.2 ? 'phone' : 'stand' });
   }
 
-  /** After a rest or a visit home, with those they came with. */
-  private onward(area: Neighbourhood, w: Walker, eye: Eye) {
-    const e = homeward(w.errand, when(eye.clock, eye));
+  /** After a rest or a visit home, with those they came with; or on to where they were going, when the plan has moved with the viewer. */
+  private onward(area: Neighbourhood, w: Walker, eye: Eye, on?: Errand) {
+    const e = on ? { ...on, far: [on.to] } : homeward(w.errand, when(eye.clock, eye));
     const { ways } = area;
     const start = along(w.way.path, w.way.path.length);
     // The plan may have been drawn again since they came: they start from what is near now.
@@ -300,8 +345,8 @@ export class Walkers {
     const end = node === undefined ? null : area.pick(e.far, start.x, start.z, node, w.seed + 1);
     const spot = end?.spots[Math.floor(chance(w.seed, 17) * end.spots.length)];
     const way = spot && area.route({ node: node!, tail: [start.x, start.z, 0], door: false, turn: 0 }, spot);
-    if (!way) return void (w.until = eye.clock + 60);
-    const company = this.agents.filter(a => a === w || (a.lead === w && a.doing === 'stay'));
+    if (!way) return void Object.assign(w, { doing: 'stay', until: eye.clock + 60, ...(on && { post: { x: w.x, z: w.z, turn: w.heading } }) });
+    const company = this.agents.filter(a => a === w || (a.lead === w && (a.doing === 'stay' || on)));
     company.forEach((a, i) => {
       // Down the same steps they came up.
       const steps: number[] = [];
@@ -383,7 +428,7 @@ export class Walkers {
       if (ahead < -0.4 || ahead > 3.2 || Math.abs(aside) > 1.8) continue;
       const same = fx * Math.cos(o.heading) + fz * Math.sin(o.heading) > 0.3;
       if (ahead > 0.1 && ahead < 0.75 && Math.abs(aside) < 0.4) {
-        if (o.waited && o.doing === 'walk') wanted = 0; // the queue at a kerb
+        if (o.waited && o.doing === 'walk' && crossing && here > crossing.from - 4) wanted = 0; // the queue at a kerb
         else if (same || o.speed < 0.1) wanted = Math.min(wanted, Math.max(0.35, o.speed));
       }
       // Who goes the same way as fast is nobody's hindrance.
@@ -460,6 +505,7 @@ export class Walkers {
   private gone(w: Walker) {
     this.free.push(w.id % this.count);
     this.agents.splice(this.agents.indexOf(w), 1);
+    for (const a of this.agents) if (a.lead === w) a.lead = null;
   }
 
   /** Buses at their stops take in those who wait and let out those who have come. */
@@ -508,7 +554,8 @@ export class Walkers {
       this.day = day;
     }
     this.clock = clock;
-    this.survey(eye, reach, this.area ? ms : ms * 4);
+    this.eye = eye;
+    this.survey(eye, reach, this.fresh ? ms * 4 : ms);
     const { area } = this;
     if (!area) return;
 
@@ -533,9 +580,12 @@ export class Walkers {
       else if (w.doing === 'walk') {
         if (!this.walk(area.ways.ground, w, dt, eye, street, crowd)) this.greet(w, clock, crowd);
         else if (w.spot.door) this.gone(w);
+        else if (w.end.beyond) this.onward(area, w, eye, w.errand);
         else this.arrive(area, w, eye, w.errand.party);
       } else {
         const there = this.settle(area.ways.ground, w, dt);
+        // Half of a table drinks while the other half talks, and they change about every minute.
+        if (there && w.seat?.motion === 'tea') w.motion = (Math.floor(clock / 80 + (w.seed % 7) / 7) + w.nth) % 2 ? 'tea' : 'teachat';
         if (w.doing === 'board') {
           if (there) this.gone(w);
         } else if (w.doing === 'rise') {
@@ -545,7 +595,7 @@ export class Walkers {
         } else if (w.doing === 'wait') {
           // Nobody waits for ever, least of all when the buses have stopped running.
           if (shut || clock - w.until > 1500) this.onward(area, w, eye);
-        } else if (clock > w.until && !(w.lead?.end.id === w.end.id && this.agents.includes(w.lead))) this.onward(area, w, eye);
+        } else if (clock > w.until && w.lead?.end.id !== w.end.id) this.onward(area, w, eye);
       }
     }
   }
@@ -561,6 +611,6 @@ export class Walkers {
     const walks = w.doing === 'walk' || w.doing === 'talk';
     const points = [w.x, w.z];
     if (walks) path.at.forEach((s, i) => s > w.s && points.push(path.p[i * 2], path.p[i * 2 + 1]));
-    return { text: phrase(w.errand, w.end.place, w.doing === 'board' ? 'wait' : w.doing === 'rise' ? 'walk' : w.doing, w.child), left: walks ? path.length - w.s + LEAD : 0, name: w.end.name, points };
+    return { text: phrase(w.errand, w.end.place, w.doing === 'board' ? 'wait' : w.doing === 'rise' ? 'walk' : w.doing, w.child), left: walks ? path.length - w.s + LEAD + (w.end.beyond ?? 0) : 0, name: w.end.name, points };
   }
 }

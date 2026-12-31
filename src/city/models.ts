@@ -356,6 +356,20 @@ export const busStop = () =>
     part(box(0.05, 0.55, 0.55, 1, 2.7, 2.6), '#1c5fd0'),
   ]);
 
+/** The topchan of a teahouse from afar, in the colours of the model; its open side looks along +x. */
+export const topchan = () =>
+  mergeGeometries([
+    part(box(2, 0.14, 2.4, 0, 0.45), '#4a2f22'),
+    ...[-0.94, 0.94].flatMap(x => [-1.14, 0, 1.14].map(z => part(box(0.1, 0.4, 0.1, x, 0.2, z), '#4a2f22'))),
+    part(box(0.05, 0.45, 2.3, -0.96, 0.75), '#5a3a28'),
+    ...[-1.17, 1.17].map(z => part(box(1.75, 0.45, 0.05, -0.08, 0.75, z), '#5a3a28')),
+    part(box(0.6, 0.18, 2.1, -0.62, 0.62), '#46507c'),
+    ...[-0.8, 0.8].map(z => part(box(1.2, 0.1, 0.55, 0.28, 0.58, z), '#c9a58f')),
+    part(box(0.75, 0.05, 0.95, 0.3, 0.79), '#cfc0a0'),
+    ...[-1.02, 1.02].flatMap(x => [-1.22, 1.22].map(z => part(box(0.11, 2.2, 0.11, x, 1.1, z), '#4a2f22'))),
+    part(box(2.5, 0.16, 2.8, 0, 2.3), '#4d6a34'),
+  ]);
+
 /** Paint goes only where the model asks for it, and legs swing with `time`. */
 export function actorMaterial(parameters: THREE.MeshStandardMaterialParameters = {}) {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.12, ...parameters });

@@ -185,3 +185,45 @@ export function card({ name, about, since }: Landmark, group: THREE.Group): Buil
   const { min, max } = new THREE.Box3().setFromObject(group);
   return { p: [min.x, min.z, max.x, min.z, max.x, max.z, min.x, max.z].map(v => Math.round(v * 10)), h: Math.round(max.y * 10), k: Kind.public, n: name, about, y: since };
 }
+
+/** Where a model stands in the way of somebody on foot, between the knee and the head: points every third of a metre, x and z by turns. */
+export function footprint(group: THREE.Object3D) {
+  const points: number[] = [];
+  const seen = new Set<number>();
+  const one = new THREE.Matrix4();
+  group.updateMatrixWorld(true);
+  group.traverse(o => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const { index, attributes: { position } } = o.geometry as THREE.BufferGeometry;
+    const p = position.array;
+    for (let copy = 0; copy < (o instanceof THREE.InstancedMesh ? o.count : 1); copy++) {
+      const m = (o instanceof THREE.InstancedMesh ? (o.getMatrixAt(copy, one), one.premultiply(o.matrixWorld)) : o.matrixWorld).elements;
+      /** A coordinate of the vertex that starts at i: 0 is x, 1 is y, 2 is z. */
+      const at = (i: number, k: number) => m[k] * p[i] + m[k + 4] * p[i + 1] + m[k + 8] * p[i + 2] + m[k + 12];
+      const corner = (i: number) => (index ? index.getX(i) : i) * 3;
+      for (let i = 0; i < (index ?? position).count; i += 3) {
+        const corners = [corner(i), corner(i + 1), corner(i + 2)];
+        const [ya, yb, yc] = [at(corners[0], 1), at(corners[1], 1), at(corners[2], 1)];
+        if (Math.max(ya, yb, yc) < 0.4 || Math.min(ya, yb, yc) > 1.6) continue;
+        for (const height of [0.4, 0.95, 1.6]) {
+          // The line in which a level plane cuts the triangle.
+          const cut: number[] = [];
+          for (const [s, t, from, to] of [[0, 1, ya, yb], [1, 2, yb, yc], [2, 0, yc, ya]]) if (from > height !== to > height) {
+            const k = (height - from) / (to - from);
+            for (const axis of [0, 2]) cut.push(at(corners[s], axis) * (1 - k) + at(corners[t], axis) * k);
+          }
+          if (cut.length < 4) continue;
+          const parts = Math.ceil(Math.hypot(cut[2] - cut[0], cut[3] - cut[1]) / 0.35) || 1;
+          for (let k = 0; k <= parts; k++) {
+            const [x, z] = [cut[0] + ((cut[2] - cut[0]) * k) / parts, cut[1] + ((cut[3] - cut[1]) * k) / parts];
+            const key = Math.floor(x * 3) * 200_003 + Math.floor(z * 3);
+            if (seen.has(key)) continue;
+            seen.add(key);
+            points.push(x, z);
+          }
+        }
+      }
+    }
+  });
+  return points;
+}

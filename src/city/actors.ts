@@ -2,14 +2,17 @@ import * as THREE from 'three';
 import { loadModel, type ModelName } from './assets.ts';
 import { type Car, carOf, colourOf } from './cars.ts';
 import { planeAt } from './flights.ts';
-import { bridgeGeometry, deckGeometry, KERB, ribbonGeometry, siteGeometry } from './geometry.ts';
+import { bridgeGeometry, deckGeometry, ribbonGeometry, siteGeometry } from './geometry.ts';
+import { LANDMARKS } from './landmarks/index.ts';
+import { roleName } from './errands.ts';
 import * as models from './models.ts';
 import { entrance, ENTRANCES, entranceKind, PITS } from './stationEntrances.ts';
 import { along, makePath, Network, type Path } from './net.ts';
-import { BUILDERS, dressed, People, waiting } from './people.ts';
+import { BUILDERS, dressed, type Name, People } from './people.ts';
 import * as textures from './textures.ts';
 import { type Body, Crowd, nearestOn, Neighbours, Service, Signals, signalState } from './traffic.ts';
 import { type Cell, cellOrigin, type SiteCard, STOCK, type Stock, type Thing, type Transport } from './types.ts';
+import { busLines, kerbside, type Walker, Walkers } from './walkers.ts';
 
 const BUSES = ['#1f8a5b', '#1f8a5b', '#2f7fc4'];
 /** What the lorries are, as often as one meets them. */
@@ -24,11 +27,8 @@ const LAMPS: Record<Vehicle, [number, number, number]> = {
   bus: [4.68, 0.85, 0.75],
   isuzu: [3.22, 0.9, 0.8], kamaz: [3.68, 0.95, 0.85], tipper: [3.44, 0.9, 0.9], tanker: [3.68, 0.95, 0.85], zil: [2.8, 0.8, 1.1],
 };
-const BUS_SPEED = 8.5;
 /** Seconds between trains in rush hours, from the operator's announcement of 28 December 2026. */
 const METRO_INTERVAL: Record<string, number> = { Чиланзарская: 180, Узбекистанская: 240, Юнусабадская: 420, Кольцевая: 540 };
-/** The operator publishes no open timetable for buses: an assumed one. */
-const BUS_INTERVAL = 720;
 /** Top of the rails. */
 const RAILHEAD = 0.24;
 
@@ -224,6 +224,9 @@ function paint(css: string) {
   return colour;
 }
 
+/** Does the register say that somebody builds there? Sites it does not know are on the map, so they are taken to be alive. */
+const atWork = ({ s }: Transport['sites'][number], cards: SiteCard[]) => s === undefined || cards[s]?.status === 'building';
+
 function label(text: string, colour: string) {
   const canvas = document.createElement('canvas');
   const c = canvas.getContext('2d')!;
@@ -247,7 +250,7 @@ function label(text: string, colour: string) {
   return sprite;
 }
 
-export interface View { x: number; z: number; distance: number; hour: number; clock: number; month: number; wind: number }
+export interface View { x: number; z: number; distance: number; hour: number; clock: number; month: number; /** A weekend or a holiday. */ rest: boolean; wind: number }
 
 /** Everything in the city that moves, plus stops and metro. */
 export class Actors {
@@ -256,18 +259,19 @@ export class Actors {
   readonly cars: Crowd;
   /** Near enough for moving things to cast shadows. */
   close = false;
-  private people: Crowd;
+  readonly people: Walkers;
   private roads = new Network();
-  private walks = new Network();
-  private walkCells = new Map<string, Path[]>();
   private lines: Service[] = [];
   private buses: Service[] = [];
   private street = new THREE.Group();
   private runways: Transport['runways'] = [];
   private solid = models.actorMaterial();
   private folk: People;
+  /** Which models may stand for somebody this month. */
+  private looks = new Map<readonly Name[], readonly Name[]>();
+  /** The topchans of teahouses at arm's length, and a few steps away. */
+  private topchans: [Closeup, Closeup];
   private month = 0;
-  private busStops: number[] = [];
   private glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   private fleet;
   /** Models of cars, each downloaded when the first such car comes near. */
@@ -312,8 +316,9 @@ export class Actors {
     const scale = light ? 0.4 : 1;
     this.cars = new Crowd(this.roads, 'car', 1100 * scale);
     this.cars.agents.forEach((a, i) => isLorry(i) && (a.long = 1.3));
-    this.people = new Crowd(this.walks, 'foot', 220 * scale);
-    this.folk = new People([], 60);
+    this.people = new Walkers(220 * scale, LANDMARKS);
+    this.folk = new People([], 120);
+    this.topchans = [new Closeup('topchan', light ? 2 : 6), new Closeup('topchan-mid', light ? 6 : 24)];
     this.workers = new People(BUILDERS, 140);
     const { material } = this.solid;
     this.real = { bus: new Closeup('bus', 60), metro: new Closeup('metro', light ? 16 : 90), ambulance: new Closeup('ambulance', 260), police: new Closeup('police', 260), engine: new Closeup('engine', 160), ...(Object.fromEntries([...new Set(LORRIES)].map(k => [k, new Closeup(k, 60)])) as Record<(typeof LORRIES)[number], Closeup>) };
@@ -325,6 +330,7 @@ export class Actors {
       /** Dark ground under whatever stands on it, or it would hover. */
       blots: new Fleet(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0.045, 0), new THREE.MeshBasicMaterial({ color: '#000', alphaMap: textures.spot(), transparent: true, opacity: 0.75, depthWrite: false }), 900, ['#ffffff']),
       buses: new Fleet(models.bus(), material, 1400, BUSES),
+      topchans: new Fleet(models.topchan(), material, 80, ['#ffffff']),
       planes: new Fleet(models.plane(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, side: THREE.DoubleSide }), 4, ['#ffffff']),
       trains: new Fleet(models.train(), new THREE.MeshBasicMaterial({ color: '#ffffff', depthTest: false, fog: false, toneMapped: false }), 1200, ['#ffffff']),
     };
@@ -357,7 +363,7 @@ export class Actors {
     this.metro.visible = false;
     this.metro.add(trains.mesh);
     this.fleet.blots.mesh.renderOrder = 1;
-    this.street.add(cars.mesh, buses.mesh, this.fleet.brakes.mesh, this.fleet.blots.mesh, this.folk.group, this.elevated.mesh, this.workers.group, this.sparks.mesh, ...STOCK.map(k => this.carriages[k].mesh), ...this.lights.map(l => l.lamps));
+    this.street.add(cars.mesh, buses.mesh, this.fleet.brakes.mesh, this.fleet.blots.mesh, this.folk.group, ...this.topchans.map(t => t.group), this.fleet.topchans.mesh, this.elevated.mesh, this.workers.group, this.sparks.mesh, ...STOCK.map(k => this.carriages[k].mesh), ...this.lights.map(l => l.lamps));
     this.group.add(this.street, planes.mesh, this.metro);
   }
 
@@ -367,15 +373,11 @@ export class Actors {
     this.addWalks(`o${key}`, key, cell);
   }
   addWalks(id: string, key: string, cell: Cell) {
-    const paths = cell.roads.filter(r => r.s || r.c === 3).map(r => makePath(r.p, cellOrigin(key), r.w / 10, !!r.o, !!r.s, r.y));
-    paths.forEach(p => this.walks.add(p));
-    this.walkCells.set(id, paths);
-    this.people.refresh();
+    const [ox, oz] = cellOrigin(key);
+    this.people.set(id, { ox, oz, cell });
   }
   removeWalks(id: string) {
-    this.walkCells.get(id)?.forEach(p => this.walks.remove(p));
-    this.walkCells.delete(id);
-    this.people.refresh();
+    this.people.set(id);
   }
 
   private tiles: Tile[] = [];
@@ -390,7 +392,6 @@ export class Actors {
     this.runways = t.runways;
     const { material } = this.solid;
     this.stand(fixed(models.busStop(), material, triples(t.busStops)));
-    this.busStops = t.busStops;
     const doors = triples(t.entrances).map(place => ({ place, kind: entranceKind(t.metro, place[0], place[1]) }));
     const below = doors.filter(d => PITS.has(d.kind)).map(d => d.place);
     const mask = fixed(models.metroMask(), new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide }), below);
@@ -405,17 +406,9 @@ export class Actors {
     }
     this.stand(pits, mask, ...ENTRANCES.map(kind => fixed(entrance[kind](), material, doors.filter(d => d.kind === kind).map(d => d.place))));
 
-    for (const [i, b] of t.buses.entries()) {
-      const path = makePath(b.p, [0, 0], 0, false, false, b.y);
-      const stops: number[] = [];
-      for (let j = 0; j < b.stops.length; j += 2) {
-        const near = nearestOn(path, b.stops[j], b.stops[j + 1]);
-        if (near.distance < 60) stops.push(near.s);
-      }
-      // A stop is mapped both as a pole and as a spot on the road: one halt is enough.
-      const halts = stops.sort((a, c) => a - c).filter((s, j, all) => !j || s - all[j - 1] > 90);
-      this.buses.push(new Service(path, halts, BUS_SPEED, 18, BUS_INTERVAL, i * 97));
-    }
+    const lines = busLines(t);
+    this.buses = lines.map(l => l.service);
+    this.people.learn({ transport: t, halts: lines.flatMap(l => l.halts), pits: doors.map(d => PITS.has(d.kind)), sites: t.sites.filter(s => atWork(s, cards)).map(s => s.p) });
     this.furnish(t);
     this.build(t.sites, cards);
     this.queues = t.queues;
@@ -574,7 +567,7 @@ export class Actors {
       const [x, z] = [p[0] / 10, p[1] / 10];
       // One crane for two blocks is enough.
       if (floors >= 5 && i % 2 === 0) this.cranes.push({ x: x + 4, z: z + 4, height: floors * 3.2 * (done ?? 0.5) + 18, phase: i * 1.7, still: s !== undefined && cards[s]?.status !== 'building' });
-      if (s === undefined || cards[s]?.status === 'building') this.crews.push({ x, z, bx: p[2] / 10, bz: p[3] / 10, height: floors * 3.2 * (done ?? 0.5) });
+      if (atWork(sites[i], cards)) this.crews.push({ x, z, bx: p[2] / 10, bz: p[3] / 10, height: floors * 3.2 * (done ?? 0.5) });
     }
     const { material } = this.solid;
     const masts = new THREE.InstancedMesh(models.craneMast(), material, this.cranes.length);
@@ -766,6 +759,48 @@ flying.put(x, y, z, Math.atan2(Math.cos(t * 1.3) * 1.3, -Math.sin(t)), 0);
     }
   }
 
+  /** Those of the wanted models that are dressed for the month and were loaded for this device. */
+  private look(wanted: readonly Name[]) {
+    let names = this.looks.get(wanted);
+    if (!names) {
+      const fit = wanted === BUILDERS ? wanted : wanted.filter(n => this.folk.names.includes(n));
+      this.looks.set(wanted, (names = fit.length ? fit : this.folk.names));
+    }
+    return names;
+  }
+  /** Topchans of the teahouses around: the model only where one can see the bowls on the table. */
+  private furnishTea(view: View) {
+    const { topchans } = this.fleet;
+    const [close, middling] = this.topchans;
+    for (const t of [close, middling, topchans]) t.begin();
+    for (const { x, z, angle } of this.people.area?.tables ?? []) {
+      const near = Math.hypot(x - view.x, z - view.z);
+      if (near > 500 || (view.distance < 140 && ((near < 20 && close.put(x, 0, z, angle, 0)) || (near < (this.light ? 40 : 75) && middling.put(x, 0, z, angle, 0))))) continue;
+      topchans.put(0, x, 0, z, angle);
+    }
+    for (const t of [close, middling, topchans]) t.end();
+  }
+  /** Somebody under the pointer, and how far away they are. */
+  personAt(ray: THREE.Ray): { walker: Walker; distance: number } | null {
+    let best: { walker: Walker; distance: number } | null = null;
+    if (!this.folk.group.visible) return null;
+    for (const w of this.people.agents) {
+      position.set(w.x, w.y + 0.9, w.z);
+      const distance = ray.origin.distanceTo(position);
+      if (distance > 500) continue; // a dot, not a person
+      // A finger is no needle: from afar the target is wider than the person.
+      const miss = ray.distanceToPoint(position);
+      if (miss < Math.max(0.8, distance * 0.012) && (!best || distance < best.distance)) best = { walker: w, distance };
+    }
+    return best;
+  }
+  /** What the card says of somebody; null when they have gone in, or away. */
+  tell(w: Walker) {
+    if (!this.people.agents.includes(w)) return null;
+    const her = /^b?[fg]/.test(this.folk.face(w.id) ?? '');
+    return { ...this.people.about(w), role: roleName(w.who, her, w.child) };
+  }
+
   /** Returns whether anything visible may have moved. */
   update(dt: number, now: number, view: View, visitor: { body: Body; driving: boolean } | null) {
     this.solid.time.value = 0;
@@ -789,14 +824,14 @@ flying.put(x, y, z, Math.atan2(Math.cos(t * 1.3) * 1.3, -Math.sin(t)), 0);
       });
       buses.begin();
       bus.begin();
+      const halted: Body[] = [];
       if (running) {
         for (const [number, service] of this.buses.entries()) {
           for (const s of service.positions(view.clock)) {
             const at = pose(service.path, s, 4);
-            const x = at.x - at.dz * 3.2;
-            const z = at.z + at.dx * 3.2;
+            const { x, z, heading } = kerbside(at);
             if (Math.hypot(x - view.x, z - view.z) > 5000) continue;
-            const heading = Math.atan2(at.dz, at.dx);
+            if (Math.hypot(x - view.x, z - view.z) < 550) halted.push({ ...kerbside(along(service.path, s)), speed: 0 });
             if (!(view.distance < 700 && Math.hypot(x - view.x, z - view.z) < 400 && bus.put(x, at.y, z, heading, Math.atan(at.climb)))) buses.put(number, x, at.y, z, heading, Math.atan(at.climb));
             // Cars must not drive into its tail: count both halves.
             for (const l of [-3.5, 3]) neighbours.add({ x: x + at.dx * l, z: z + at.dz * l, heading, speed: 0, y: at.y });
@@ -810,7 +845,7 @@ flying.put(x, y, z, Math.atan2(Math.cos(t * 1.3) * 1.3, -Math.sin(t)), 0);
       // Streets nearby are the fullest: from afar nobody counts the cars.
       this.cars.active = this.cars.agents.length * day * Math.min(1, (reach / 2000) ** 0.85);
       this.cars.agents.forEach((a, i) => a.path && i < this.cars.active && neighbours.add(a));
-      if (view.distance < 900) for (const a of this.people.agents) if (a.path) neighbours.add(a);
+      if (view.distance < 900) for (const w of this.people.onRoad()) neighbours.add(w);
       this.cars.update(dt, view.x, view.z, reach, neighbours, a => this.signals?.ahead(a, view.clock) ?? Infinity);
       cars.begin();
       for (const l of [...services, ...lorries]) l.begin();
@@ -911,29 +946,19 @@ flying.put(x, y, z, Math.atan2(Math.cos(t * 1.3) * 1.3, -Math.sin(t)), 0);
       this.folk.group.visible = view.distance < 900;
       this.close = view.distance < 260;
       if (this.folk.group.visible) {
-        this.people.active = this.people.agents.length * day;
-        const crowd = new Neighbours(2);
-        this.people.agents.forEach((a, i) => a.path && i < this.people.active && crowd.add(a));
-        this.people.update(dt, view.x, view.z, THREE.MathUtils.clamp(view.distance, 160, 420), crowd, a => this.signals?.kerb(a, view.clock) ?? Infinity);
+        this.people.update(dt, view, THREE.MathUtils.clamp(view.distance, 160, 420), { signals: this.signals, cars: this.cars.agents.filter((a, i) => a.path && i < this.cars.active), buses: halted });
         if (view.month !== this.month) {
           this.month = view.month;
           this.folk.names = dressed(view.month).filter((_, i) => !this.light || i % 3 === 0);
+          this.looks.clear();
         }
         this.folk.begin(now);
-        this.people.agents.forEach((a, i) => {
-          if (!a.path || i >= this.people.active) return;
-          const y = a.path.pavement ? KERB : (a.y ?? 0);
-          this.folk.put(a.rank, a.x, y, a.z, a.heading);
-          this.blot(view, a.x, y, a.z, a.heading, 0.95, 0.95);
-        });
-        for (let i = 0; running && i < this.busStops.length; i += 3) {
-          const [x, z, degrees] = this.busStops.slice(i, i + 3);
-          if (Math.hypot(x - view.x, z - view.z) > 220) continue;
-          const a = (degrees * Math.PI) / 180;
-          const [ux, uz] = [Math.cos(a), Math.sin(a)];
-          waiting(i / 3).forEach((p, n) => this.folk.put(1000 + (i / 3) * 5 + n, x + ux * p.ahead - uz * p.aside, KERB, z + uz * p.ahead + ux * p.aside, a + p.turn));
+        for (const w of this.people.agents) {
+          this.folk.put(w.id, w.x, w.y, w.z, w.heading, w.speed ? 'stand' : w.motion, this.look(w.look));
+          if (w.y > -0.1 && w.y < 0.3) this.blot(view, w.x, w.y, w.z, w.heading, 0.95, 0.95);
         }
         this.folk.end();
+        this.furnishTea(view);
       }
       blots.end();
     }

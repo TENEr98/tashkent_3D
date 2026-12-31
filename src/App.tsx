@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { Command, Mode } from './city/player.ts';
-import { CityScene, type MetroStop, type Spot, type TaxiView } from './city/scene.ts';
+import { CityScene, type MetroStop, type Spot, type TaxiView, type WalkerView } from './city/scene.ts';
 import type { Building, OldStreet, SiteCard } from './city/types.ts';
 import type { Stop } from './content/tours.ts';
 import { Access } from './ui/Access.tsx';
@@ -18,6 +18,7 @@ import { type Near, SitesPanel, SiteStory } from './ui/Sites.tsx';
 import { TaxiHud } from './ui/TaxiHud.tsx';
 import { siteOfHash } from './ui/tools.ts';
 import { Tea } from './ui/Tea.tsx';
+import { WalkerCard } from './ui/WalkerCard.tsx';
 import { Where } from './ui/Where.tsx';
 
 /** The one panel open on the right. */
@@ -44,6 +45,7 @@ export function App() {
   const [picked, setPicked] = useState<Building | null>(null);
   const [park, setPark] = useState<Park | null>(null);
   const [street, setStreet] = useState<OldStreet | null>(null);
+  const [walker, setWalker] = useState<WalkerView | null>(null);
   const [inside, setInside] = useState<Building | null>(null);
   const [loading, setLoading] = useState(true);
   const [problem, setProblem] = useState<string | null>(null);
@@ -74,6 +76,7 @@ export function App() {
         onPick: b => { setPicked(b); if (b) setStreet(null); },
         onSite: s => { setSite(s); if (s) setStreet(null); },
         onPark: p => { setPark(p); if (p) setStreet(null); },
+        onWalker: w => { setWalker(w); if (w) setStreet(null); },
         onLoading: setLoading,
         onProgress: setBuilt,
         onMode: setMode,
@@ -255,6 +258,7 @@ export function App() {
       {tool === 'sites' && !site && <SitesPanel near={near} onAll={() => lookAround(null)} onClose={() => open(null)} onFly={showSite} />}
       {site && (!tool || tool === 'sites') && <SiteStory site={site} onClose={() => setSite(null)} />}
       {street && !tool && mode === 'fly' && <OldStreetCard street={street} onClose={() => setStreet(null)} />}
+      {walker && !tool && mode === 'fly' && <WalkerCard walker={walker} onClose={() => scene.current?.follow(null)} />}
       {park && !tool && <ParkCard park={park} at={scene.current!.wherePicked()} onClose={() => setPark(null)} />}
       {picked && !site && (!tool || tool === 'sites') && <BuildingCard building={picked} at={scene.current!.wherePicked()} onClose={() => scene.current?.select(null)} onFly={() => scene.current?.flyToPicked()} onWalk={() => { toggleMetro(false); open(null); scene.current?.walkToPicked(); }} onNear={name => { const at = scene.current!.wherePicked(); scene.current?.select(null); lookAround({ name, ...at }); }} onInside={() => { scene.current?.pause(true); setInside(picked); }} />}
       {inside && <Suspense><Interior building={inside} onClose={() => { setInside(null); scene.current?.pause(false); }} /></Suspense>}

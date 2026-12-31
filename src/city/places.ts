@@ -1,9 +1,10 @@
-import { chance, type Occasion, type Place, placeOf, useOf, usual } from './errands.ts';
-import { doorsOf } from './geometry.ts';
+import { chance, type Occasion, type Place, placeOf, roomIn, useOf, usual, WHOLE } from './errands.ts';
+import { entrancesOf } from './geometry.ts';
 import { type Park, type ParksData, type Prop, reach } from './parks-layout.ts';
 import type { Motion } from './motions.ts';
+import { type Placed, PLACING } from './street.ts';
 import type { Building, SearchEntry, Transport } from './types.ts';
-import { FREE, type Ground, LANE, type Quarter, ROAD, THING, WALL, WATER, type Way, wayAlong, Ways } from './ways.ts';
+import { FREE, type Ground, LANE, PAVED, type Quarter, ROAD, THING, WALL, WATER, type Way, wayAlong, Ways } from './ways.ts';
 
 /** Where a walk begins or ends: a node of the ways and the last steps from it, x, z, y by turns. */
 export interface Spot { node: number; tail: number[]; /** Whoever comes here is seen no more. */ door: boolean; /** Where those who stay look, radians. */ turn: number; seats?: Seat[] }
@@ -21,9 +22,11 @@ export interface Where {
   /** The topchans of a teahouse. */
   tables?: Spot[];
   event?: Occasion;
+  /** Metres that are left to go beyond the plan. */
+  beyond?: number;
 }
-/** A topchan and where its open side looks, radians. */
-export interface Table { x: number; z: number; angle: number }
+/** A topchan, where its open side looks, radians, and the teahouse it belongs to. */
+export interface Table { x: number; z: number; angle: number; name?: string }
 
 /** What the city knows of itself and matters to those on foot; it grows as the files arrive. */
 export interface Atlas {
@@ -36,13 +39,19 @@ export interface Atlas {
   /** Outlines of the building sites where people are at work, decimetres. */
   sites: number[][];
   parks?: ParksData;
+  /** Kiosks, bins and the like on the pavements, by square. */
+  things: Map<string, readonly Placed[]>;
+  /** Models of famous places, whose walls are not quite those of the map: where they stand, and the squares they take, found out when first needed. */
+  models: { x: number; z: number; shape: () => number[]; points?: number[] }[];
   names: SearchEntry[];
   sights: { name: string; clear: [x: number, z: number, radius: number][]; face: readonly [number, number] }[];
   occasions: Occasion[];
+  /** Every place of the city that has a name or a sign, for those who go further than the plan reaches. */
+  known?: Map<Place, { x: number; z: number; name?: string }[]>;
 }
 
 type Door = [x: number, z: number, dx: number, dz: number];
-interface House { b: Building; ox: number; oz: number; x: number; z: number; use: { place: Place; size: number } | null; doors?: Door[]; spots?: Spot[]; places: Place[] }
+interface House { b: Building; ox: number; oz: number; x: number; z: number; room: number; use: { place: Place; size: number } | null; doors?: Door[]; spots?: Spot[]; places: Place[] }
 
 /**
  * Mats of a topchan: metres towards its open side and to the right for whoever looks out of it, where one looks, radians
@@ -84,14 +93,38 @@ function measure(p: number[]) {
   return { area: Math.abs(area) / 2, x: (x * 2) / p.length, z: (z * 2) / p.length };
 }
 
+/** Sorts all places of the city by what they are, bit by bit. */
+export function* know(atlas: Atlas): Generator<void> {
+  const known: NonNullable<Atlas['known']> = new Map();
+  const add = (place: Place, x: number, z: number, name?: string) => {
+    const list = known.get(place);
+    if (list) list.push({ x, z, name });
+    else known.set(place, [{ x, z, name }]);
+  };
+  for (const [i, [name, x, z, more]] of atlas.names.entries()) {
+    const place = placeOf(`${name} ${more ?? ''}`);
+    if (place) add(place, x, z, name);
+    if (i % 50 === 0) yield;
+  }
+  for (const { x, z } of atlas.halts) add('stop', x, z);
+  const { entrances = [] } = atlas.transport ?? {};
+  for (let i = 0; i < entrances.length; i += 3) add('metro', entrances[i], entrances[i + 1]);
+  for (const { n, p } of atlas.parks?.parks ?? []) add('park', p[0][0] / 10, p[0][1] / 10, n);
+  atlas.known = known;
+}
+
 /** The part of the city around the viewer as those on foot know it: ways, and places worth going to. */
 export class Neighbourhood {
   readonly ways: Ways;
   places: Where[] = [];
   kinds = new Map<Place, Where[]>();
   tables: Table[] = [];
+  private atlas: Atlas;
+  /** Nodes at the edge of the plan. */
+  private edge: number[] = [];
 
-  constructor(x: number, z: number, half: number) {
+  constructor(atlas: Atlas, x: number, z: number, half: number) {
+    this.atlas = atlas;
     this.ways = new Ways(x, z, half);
   }
 
@@ -113,7 +146,7 @@ export class Neighbourhood {
     return this.ways.tie(node, far, 3) ? [{ node, tail: [], door: false, turn: 0, ...rest }] : [];
   }
   private doors(h: House) {
-    h.doors ??= doorsOf(h.b).map(([x, z, dx, dz]) => [h.ox + x, h.oz + z, dx, dz]);
+    h.doors ??= entrancesOf(h.b).map(([x, z, dx, dz]) => [h.ox + x, h.oz + z, dx, dz]);
     return h.doors;
   }
   private entrances(h: House) {
@@ -125,8 +158,8 @@ export class Neighbourhood {
   }
 
   /** Draws the plan bit by bit, so that no frame waits for it. */
-  *survey(atlas: Atlas): Generator<void> {
-    const { ways, near } = this;
+  *survey(): Generator<void> {
+    const { ways, near, atlas } = this;
     const { transport: t } = atlas;
     const quarters = [...atlas.quarters.values()].filter(({ ox, oz }) => Math.abs(ox + 500 - ways.x) < ways.half + 900 && Math.abs(oz + 500 - ways.z) < ways.half + 900);
     const houses: House[] = [];
@@ -135,7 +168,7 @@ export class Neighbourhood {
     for (const { ox, oz, cell } of quarters) for (const b of cell.buildings) {
       if (++count % 250 === 0) yield;
       const { area, x, z } = measure(b.p);
-      const h: House = { b, ox, oz, x: ox + x / 10, z: oz + z / 10, use: null, places: [] };
+      const h: House = { b, ox, oz, x: ox + x / 10, z: oz + z / 10, room: roomIn(b, area / 100), use: null, places: [] };
       if (!near(h.x, h.z)) continue;
       h.use = useOf(b, area / 100);
       if (h.use) h.places.push(h.use.place);
@@ -162,16 +195,22 @@ export class Neighbourhood {
       }
       if (house?.places.includes(place)) continue;
       house?.places.push(place);
+      if (house && WHOLE.includes(place)) house.use = null;
       points.push({ place, name, x, z, house });
     }
     yield;
+
+    for (const m of atlas.models) if (!m.points && Math.hypot(m.x - ways.x, m.z - ways.z) < ways.half * 1.5 + 100) {
+      m.points = m.shape();
+      yield;
+    }
 
     /** Topchans of every teahouse, by its place. */
     const seats = new Map<object, Table[]>();
     yield* ways.build(quarters, ground => {
       this.paint(ground, atlas);
-      for (const tea of [...houses.filter(h => h.use?.place === 'teahouse').map(h => ({ of: h as object, x: h.x, z: h.z, house: h })), ...points.filter(p => p.place === 'teahouse').map(p => ({ of: p as object, x: p.x, z: p.z, house: p.house }))]) {
-        const tables = this.seat(tea.house ? nearestFirst(this.doors(tea.house), tea.x, tea.z) : [], tea.x, tea.z);
+      for (const tea of [...houses.filter(h => h.use?.place === 'teahouse').map(h => ({ of: h as object, name: h.b.n, x: h.x, z: h.z, house: h })), ...points.filter(p => p.place === 'teahouse').map(p => ({ of: p as object, ...p }))]) {
+        const tables = this.seat(tea.house ? nearestFirst(this.doors(tea.house), tea.x, tea.z) : [], tea.x, tea.z).map(s => ({ ...s, name: tea.name }));
         seats.set(tea.of, tables);
         for (const { x, z, angle } of tables) ground.box(x, z, angle, [-1.3, 1.3, -1.5, 1.5], THING);
         this.tables.push(...tables);
@@ -199,19 +238,22 @@ export class Neighbourhood {
     for (const p of points) {
       if (++count % 12 === 0) yield;
       const doors = p.house ? nearestFirst(this.entrances(p.house).map(s => [ways.xs[s.node], ways.zs[s.node], s] as const), p.x, p.z).slice(0, 2).map(d => d[2]) : [];
-      const where = this.add(p.place, usual(p.place), p.x, p.z, doors, p.name);
+      const where = this.add(p.place, usual(p.place, WHOLE.includes(p.place) ? p.house?.room : undefined), p.x, p.z, doors, p.name);
       if (p.place === 'teahouse') laid(p, where, p.x, p.z, p.name);
     }
     for (const { name, clear: [[x, z, r]], face: [fx, fz] } of atlas.sights) {
       if (!near(x, z)) continue;
       yield;
-      // One arrives from the side of the front and comes up to its wall.
+      // One arrives from the side of the front and comes up to its wall, or to the columns before it.
       let wall = 0;
       for (let d = 0; d < r + 70 && !(d > r && d - wall > 3); d += 0.5) if (ways.ground.at(x + fx * d, z + fz * d) === WALL) wall = d;
       const kind = placeOf(name);
-      if (wall && kind && kind !== 'sight') this.add(kind, usual(kind) * 2, x, z, this.spot(x + fx * (wall + 1.4), z + fz * (wall + 1.4), { door: true, tail: [x + fx * (wall - 0.6), z + fz * (wall - 0.6), 0] }, 60), name);
+      const door: Spot[] = [];
+      for (let d = wall + 1.1; wall && kind && kind !== 'sight' && !door.length && d < wall + 8; d += 0.8) door.push(...this.spot(x + fx * d, z + fz * d, { door: true, tail: [x + fx * (wall - 0.6), z + fz * (wall - 0.6), 0] }, 60));
+      if (kind) this.add(kind, usual(kind) * 2, x, z, door, name);
       const angle = Math.atan2(fz, fx);
       const away = Math.max(wall, r * 0.5) + 7;
+      if (kind === 'bazaar' && !wall) this.add(kind, usual(kind) * 2, x, z, this.stalls(x, z), name);
       this.add('sight', 60, x, z, [-0.5, -0.2, 0.1, 0.4].flatMap(a => this.spot(x + Math.cos(angle + a) * away, z + Math.sin(angle + a) * away, { turn: angle + a + Math.PI }, 60)), name);
     }
     for (const event of atlas.occasions) {
@@ -236,7 +278,7 @@ export class Neighbourhood {
         if (near(x, z) && atlas.halts.some(h => Math.hypot(h.x - x, h.z - z) < 20 && (h.x - x) * c + (h.z - z) * s > 0)) {
           const at = placed(x, z, degrees * RAD);
           const bench = [0, 0.85, -0.85].map((aside): Seat => ({ x: at(-0.38, aside)[0], z: at(-0.38, aside)[1], y: 0.09, turn: degrees * RAD, motion: 'sit', steps: [] }));
-          this.add('stop', 36, x, z, this.spot(x + c * 0.9, z + s * 0.9, { turn: degrees * RAD, seats: bench }));
+          this.add('stop', 60, x, z, this.spot(x + c * 0.9, z + s * 0.9, { turn: degrees * RAD, seats: bench }));
         }
       }
       yield;
@@ -244,7 +286,7 @@ export class Neighbourhood {
         const [x, z, degrees] = t.entrances.slice(i, i + 3);
         const [c, s] = [Math.cos(degrees * RAD), Math.sin(degrees * RAD)];
         const steps = atlas.pits[i / 3] ? [[-3.4, 0], [3.8, -3.8]] : [[-2.8, 0]];
-        this.add('metro', 240, x, z, this.spot(x - c * 4.6, z - s * 4.6, { door: true, tail: steps.flatMap(([u, y]) => [x + c * u, z + s * u, y]) }));
+        this.add('metro', 600, x, z, this.spot(x - c * 4.6, z - s * 4.6, { door: true, tail: steps.flatMap(([u, y]) => [x + c * u, z + s * u, y]) }));
       }
       for (const kind of ['bench', 'playground'] as const) {
         const list = t.things[kind] ?? [];
@@ -261,13 +303,20 @@ export class Neighbourhood {
     for (const park of atlas.parks?.parks ?? []) {
       if (this.lawns(park)) yield;
     }
+    this.edge = ways.xs.flatMap((x, i) => (Math.max(Math.abs(x - ways.x), Math.abs(ways.zs[i] - ways.z)) > ways.half - 24 ? [i] : []));
     ways.settle();
   }
 
   /** Whatever else nobody walks through: shelters, posts, monuments, rides, building sites, stadiums, stairs of the metro. */
-  private paint(ground: Ground, { transport: t, parks }: Atlas) {
-    if (!t) return;
+  private paint(ground: Ground, { transport: t, parks, things, models }: Atlas) {
     const { near } = this;
+    for (const { points = [] } of models) for (let i = 0; i < points.length; i += 2) if (ground.at(points[i], points[i + 1]) < THING) ground.dot(points[i], points[i + 1], THING);
+    for (const { kind, x, z, angle } of [...things.values()].flat()) {
+      if (kind === 'grate' || !near(x, z)) continue;
+      const [along, across] = PLACING[kind];
+      ground.box(x, z, angle * RAD, [-across / 2, across / 2, -along / 2, along / 2], THING);
+    }
+    if (!t) return;
     for (let i = 0; i < t.posts.length; i += 3) ground.post(t.posts[i], t.posts[i + 1]);
     for (let i = 0; i < t.busStops.length; i += 3) if (near(t.busStops[i], t.busStops[i + 1])) ground.box(t.busStops[i], t.busStops[i + 1], t.busStops[i + 2] * RAD, [-0.8, 0, -2.1, 2.1], THING);
     for (const [kind, list] of Object.entries(t.things)) for (let i = 0; i < list.length; i += 4) {
@@ -317,6 +366,18 @@ export class Neighbourhood {
     return found;
   }
 
+  /** A bazaar under the open sky has no door: its buyers stand at the counters. */
+  private stalls(x: number, z: number) {
+    const { ground } = this.ways;
+    const spots: Spot[] = [];
+    for (let i = -28; i <= 28; i++) for (let j = -28; j <= 28; j++) {
+      const [px, pz] = [x + i * 2, z + j * 2];
+      const turn = Math.floor(chance(i * 97 + j, 24) * 8) * (Math.PI / 4);
+      if (spots.length < 60 && chance(i * 97 + j, 25) < 0.6 && ground.at(px, pz) <= PAVED && ground.at(px + Math.cos(turn) * 0.8, pz + Math.sin(turn) * 0.8) === THING) spots.push(...this.spot(px, pz, { turn }));
+    }
+    return spots;
+  }
+
   /** A park is where its paths are: some of their corners to rest at. */
   private lawns({ p, n }: Park) {
     const { ways, near } = this;
@@ -337,15 +398,35 @@ export class Neighbourhood {
   pick(kinds: Place[], x: number, z: number, node: number, seed: number): Where | null {
     for (const kind of kinds) {
       let [best, least] = [null as Where | null, Infinity];
-      for (const k of kind === 'park' ? (['park', 'bench'] as const) : [kind]) for (const p of this.kinds.get(k) ?? []) {
+      for (const k of kind === 'park' ? (['park', 'bench'] as const) : [kind === 'visit' ? 'home' : kind]) for (const p of this.kinds.get(k) ?? []) {
         const d = Math.hypot(p.x - x, p.z - z);
         if (d < 25 || d > FAR) continue;
         const score = -Math.log(chance(seed ^ p.id, 30) + 1e-9) / (Math.sqrt(p.size) * Math.exp(-d / 150));
         if (score < least && this.ways.connected(p.spots[0].node, node)) [best, least] = [p, score];
       }
+      best ??= this.beyond(kind, x, z, node, seed);
       if (best) return best;
     }
     return null;
+  }
+  /** Nothing of the kind is on the plan: then one goes to the nearest in the city, by the edge of the plan that lies on the way. */
+  private beyond(place: Place, x: number, z: number, node: number, seed: number): Where | null {
+    const { ways } = this;
+    let [best, least] = [null as { x: number; z: number; name?: string } | null, Infinity];
+    for (const p of this.atlas.known?.get(place) ?? []) {
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d > 1800 || Math.max(Math.abs(p.x - ways.x), Math.abs(p.z - ways.z)) < ways.half) continue;
+      const score = -Math.log(chance(seed ^ Math.round(p.x * 31 + p.z), 30) + 1e-9) * Math.exp(d / 300);
+      if (score < least) [best, least] = [p, score];
+    }
+    if (!best) return null;
+    let [gate, way] = [-1, Infinity];
+    for (const i of this.edge) {
+      const d = Math.hypot(ways.xs[i] - x, ways.zs[i] - z) + Math.hypot(ways.xs[i] - best.x, ways.zs[i] - best.z);
+      if (d < way && ways.connected(i, node)) [gate, way] = [i, d];
+    }
+    if (gate < 0) return null;
+    return { id: Math.round(best.x) * 7919 + Math.round(best.z), place, size: 1, x: ways.xs[gate], z: ways.zs[gate], name: best.name, spots: [{ node: gate, tail: [], door: false, turn: 0 }], beyond: Math.hypot(ways.xs[gate] - best.x, ways.zs[gate] - best.z) * 1.2 };
   }
 
   route(from: Spot, to: Spot): Way | null {

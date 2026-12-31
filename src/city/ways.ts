@@ -56,7 +56,7 @@ export class Ground {
       for (let k = 0; k < parts; k++) this.dot(p[j] + ((p[i] - p[j]) * k) / parts, p[j + 1] + ((p[i + 1] - p[j + 1]) * k) / parts, value);
     }
   }
-  private dot(x: number, z: number, value: number) {
+  dot(x: number, z: number, value: number) {
     const [i, j] = [Math.floor((x - this.x0) / STEP), Math.floor((z - this.z0) / STEP)];
     if (i >= 0 && j >= 0 && i < this.n && j < this.n) this.cells[j * this.n + i] = value;
   }
@@ -193,6 +193,12 @@ export class Ways {
       if (node === undefined) {
         node = this.add(x, z, h);
         if (key) known!.set(key, node);
+      }
+      if (last !== null) {
+        const [fx, fz] = [this.xs[last], this.zs[last]];
+        const parts = Math.ceil(Math.hypot(x - fx, z - fz) / 0.5);
+        // Something may stand between two nodes as well.
+        for (let k = 1; k < parts && last !== null; k++) if (!ok(fx + ((x - fx) * k) / parts, fz + ((z - fz) * k) / parts, h)) nodes.push((last = null));
       }
       if (last !== null) this.join(last, node);
       nodes.push((last = node));

@@ -8,7 +8,7 @@ import { loadModel, loadModels, type Model, photo, type Stand, standIn } from '.
 import { carOf, colourOf } from './cars.ts';
 import { worn } from './asphalt.ts';
 import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, fenceGeometry, footGeometry, frontLights, frontOf, goreGeometry, holeGeometry, kerbGeometry, markingGeometry, middleGeometry, panelGeometry, pavementGeometry, PAVEMENT, pitGeometry, railGeometry, ribbonGeometry, roadGeometry, signGeometry, spanGeometry, stainGeometry, stopGeometry, trackGeometry, worksGeometry, YEAR_ZERO } from './geometry.ts';
-import { arena, card, clearThings, type Landmark, LANDMARKS, openTrees, plain } from './landmarks/index.ts';
+import { arena, card, clearThings, footprint, type Landmark, LANDMARKS, openTrees, plain } from './landmarks/index.ts';
 import * as models from './models.ts';
 import { pitch } from './pitch.ts';
 import { type Command, commandFor, type Mode, Player } from './player.ts';
@@ -20,9 +20,11 @@ import { type Park, parkAt, type ParksData } from './parks-layout.ts';
 import { makePath } from './net.ts';
 import { type Deck, footing } from './traffic.ts';
 import { CLOUDS, Stars } from './stars.ts';
+import { dayOff } from './errands.ts';
 import { moonVector, sunVector, tashkentNow } from './sun.ts';
 import * as textures from './textures.ts';
-import { type Building, CELL, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Mark, type Road, type Site, type SiteCard, type Transport } from './types.ts';
+import { type Building, CELL, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Mark, type Road, type SearchEntry, type Site, type SiteCard, type Transport } from './types.ts';
+import type { Walker } from './walkers.ts';
 import { freeSpot, type Obstacles, obstacles, openHeading } from './walk.ts';
 
 export interface Spot { x: number; y: number; z: number }
@@ -30,6 +32,8 @@ export interface Spot { x: number; y: number; z: number }
 export type TaxiView = TaxiState & { distance: number; turn: number };
 /** A metro station as transport.json gives it. */
 export interface MetroStop { name: string; line: string; colour: string; x: number; z: number }
+/** Somebody in the street: who they are, what they are about, and how many metres are left. */
+export type WalkerView = NonNullable<ReturnType<Actors['tell']>>;
 /** A building that does not exist yet. */
 export interface Plan { x: number; z: number; floors: number; length: number; width: number; angle: number }
 
@@ -37,6 +41,7 @@ export interface SceneEvents {
   onPick(building: Building | null): void;
   onSite(site: SiteCard | null): void;
   onPark(park: Park | null): void;
+  onWalker(walker: WalkerView | null): void;
   /** True while the overview or nearby blocks are still loading. */
   onLoading(loading: boolean): void;
   /** How much of the first view is built, from 0 to 1. */
@@ -604,8 +609,11 @@ export class CityScene {
       // The city works without them.
       json<ParksData>('parks.json', signal).then(data => {
         this.scene.add((this.parks = new Parks(data)).group);
+        this.actors.people.learn({ parks: data });
         this.relight();
       }).catch(error => signal.aborted || console.error('No rides in the parks', error));
+      // Where the shops, schools and teahouses are that people go to.
+      json<SearchEntry[]>('search.json', signal).then(names => this.actors.people.learn({ names })).catch(error => signal.aborted || console.error('People do not know the shops', error));
       this.fence(transport);
       this.unbuilt.push(...transport.stadiums.map(arena));
       this.scene.add(this.landmarks);
@@ -1115,6 +1123,7 @@ export class CityScene {
         this.pickable.push(mesh);
       }
       this.landmarks.add(group);
+      this.actors.people.block(next.clear[0], () => footprint(group));
       this.glow();
       this.redraw();
     }
@@ -1169,7 +1178,7 @@ export class CityScene {
 
     const distance = this.mode === 'fly' ? this.camera.position.distanceTo(target) : 90;
     const clock = this.hour * 3600 + (now - this.clockAt) / 1000;
-    const view = { x: target.x, z: target.z, distance, hour: this.hour, clock, month: Number(this.date.slice(5, 7)), wind: this.weather?.windFrom ?? 90 };
+    const view = { x: target.x, z: target.z, distance, hour: this.hour, clock, month: Number(this.date.slice(5, 7)), rest: dayOff(this.date), wind: this.weather?.windFrom ?? 90 };
     const visitor = this.mode === 'fly' ? null : { body: this.player.body, driving: this.mode === 'drive' };
     if (now - this.valetAt > 400) {
       this.valetAt = now;
@@ -1177,6 +1186,7 @@ export class CityScene {
       this.findMetro(target.x, target.z);
     }
     if (this.actors.update(dt, now, view, visitor)) this.dirty = true;
+    if (this.followed && now - this.followedAt > 400) this.follow(this.followed, now);
     if (this.fountains?.update(now, view, this.breeze.value)) this.dirty = true;
     if (this.parks?.update(now, view)) this.dirty = true;
     // Moving shadows at a third of the frame rate look just as good.
@@ -1644,9 +1654,10 @@ export class CityScene {
     this.show(name, group);
   }
 
-  showRoute(name: string, points: number[] | null, colour = '#1fbf62') {
+  /** `width` in decimetres. */
+  showRoute(name: string, points: number[] | null, colour = '#1fbf62', width = 34) {
     if (!points || points.length < 4) return this.show(name, null);
-    const line = new THREE.Mesh(ribbonGeometry([{ p: points.map(v => v * 10), w: 34 }]), new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.85, depthTest: false, side: THREE.DoubleSide, toneMapped: false, fog: false }));
+    const line = new THREE.Mesh(ribbonGeometry([{ p: points.map(v => v * 10), w: width }]), new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.85, depthTest: false, side: THREE.DoubleSide, toneMapped: false, fog: false }));
     line.position.y = 0.3;
     line.renderOrder = 44;
     this.show(name, line);
@@ -1732,6 +1743,11 @@ export class CityScene {
     const people = this.extras.get('people');
     const person = people && this.ray(e).intersectObject(people, false)[0];
     if (person) return this.personPicked?.(person.instanceId!);
+    const near = this.actors.personAt(this.ray(e).ray);
+    if (near && !(this.ray(e).intersectObjects(this.pickable, false)[0]?.distance < near.distance)) {
+      this.select(null);
+      return this.follow(near.walker, performance.now());
+    }
     const site = this.pickSite(this.ray(e));
     for (const hit of this.ray(e).intersectObjects(this.pickable, false)) {
       if (site && site.distance < hit.distance) break;
@@ -1749,7 +1765,23 @@ export class CityScene {
     this.events.onPark(parkAt(this.parks.data.parks, ground.x, ground.z));
   }
 
+  /** The person whose card is open, and the way their line was drawn for. */
+  private followed: Walker | null = null;
+  private followedAt = 0;
+  private lined: unknown = null;
+  /** Shows the card of somebody in the street and keeps it true; null closes it. */
+  follow(walker: Walker | null, now = 0) {
+    const told = walker && this.actors.tell(walker);
+    this.followedAt = now;
+    this.followed = told ? walker : null;
+    const line = told && told.left ? walker!.way : null;
+    if (line !== this.lined) this.showRoute('errand', line && told!.points, '#ff8a1f', 7);
+    this.lined = line;
+    this.events.onWalker(told);
+  }
+
   select(building: Building | null, origin?: THREE.Vector3) {
+    if (this.followed) this.follow(null);
     if (this.highlight) {
       this.scene.remove(this.highlight);
       this.highlight.geometry.dispose();

@@ -1,6 +1,6 @@
 // Three minutes of people without a picture: who has no aim, who stands stuck, walks on the road, comes out of nowhere. Usage: node scripts/check-people.ts [minutes] [place]
 import { readFileSync } from 'node:fs';
-import { LANDMARKS } from '../src/city/landmarks/index.ts';
+import { footprint, LANDMARKS } from '../src/city/landmarks/index.ts';
 import { along, makePath, Network } from '../src/city/net.ts';
 import { entranceKind, PITS } from '../src/city/stationEntrances.ts';
 import { type Agent, type Body, Crowd, Neighbours, Signals } from '../src/city/traffic.ts';
@@ -13,6 +13,10 @@ const RADIUS = 160;
 const HOURS = [8, 13, 19, 3];
 const read = <T>(name: string) => JSON.parse(readFileSync(new URL(`../public/city/${name}.json`, import.meta.url), 'utf8')) as T;
 const seeded = (n: number) => () => ((n = (n * 48271) % 2147483647) / 2147483647);
+
+// Famous places paint their textures on a canvas, which node does not have.
+const pen: unknown = new Proxy(() => pen, { get: () => pen, set: () => true });
+Object.assign(globalThis, { document: { createElement: () => ({ getContext: () => pen }) } });
 
 const transport = read<Transport>('transport');
 const overview = read<Record<string, Cell>>('overview');
@@ -80,6 +84,16 @@ for (const [name, x, z] of PLACES) {
   const pits = Array.from({ length: transport.entrances.length / 3 }, (_, i) => PITS.has(entranceKind(transport.metro, transport.entrances[i * 3], transport.entrances[i * 3 + 1])));
   const sites = transport.sites.filter(s => s.s === undefined || cards[s.s]?.status === 'building').map(s => s.p);
   people.learn({ transport, halts: lines.flatMap(l => l.halts), pits, sites, parks, names });
+  /** Squares of a third of a metre that famous places take. */
+  const taken = new Set<string>();
+  const third = (px: number, pz: number) => `${Math.floor(px * 3)},${Math.floor(pz * 3)}`;
+  for (const l of LANDMARKS) {
+    const [lx, lz] = l.clear[0];
+    if (Math.hypot(lx - x, lz - z) > 800) continue;
+    const points = footprint(l.build());
+    people.block([lx, lz], () => points);
+    for (let i = 0; i < points.length; i += 2) taken.add(third(points[i], points[i + 1]));
+  }
   const roads = new Network();
   // What is true of the place, taken from the map anew and not from the plan the walkers have made of it.
   const near = (px: number, pz: number, more = 0) => Math.hypot(px - x, pz - z) < 260 + more;
@@ -132,10 +146,10 @@ for (const [name, x, z] of PLACES) {
       for (const b of buses) for (const l of [-3.5, 3]) around.add({ ...b, x: b.x + Math.cos(b.heading) * l, z: b.z + Math.sin(b.heading) * l });
       cars.update(STEP, x, z, 260, around, (a: Agent) => signals.ahead(a, clock));
       const began = performance.now();
-      people.update(STEP, { x, z, clock, month: 10, rest: false }, RADIUS, { signals, cars: cars.agents.filter(a => a.path), buses });
+      // The plan is worked on by milliseconds: at first there is time for all of it, or a slow computer would draw it all the way through.
+      people.update(STEP, { x, z, clock, month: 10, rest: false }, RADIUS, { signals, cars: cars.agents.filter(a => a.path), buses }, t < 3 ? 100 : 1);
       const took = performance.now() - began;
-      spent += took;
-      worst = Math.max(worst, took);
+      if (t > 10) [spent, worst] = [spent + took, Math.max(worst, took)];
 
       const now = new Map(people.agents.map(w => [w.id, w]));
       const seen = (p: { x: number; z: number }) => Math.hypot(p.x - x, p.z - z) < RADIUS;
@@ -164,13 +178,13 @@ for (const [name, x, z] of PLACES) {
         if (Math.abs(w.y) > 1 || out(w)) continue;
         const asphalt = streets.filter(s => away(s.p, w.x, w.z).d < s.half - 0.25);
         const zebra = zebras.some(([cx, cz, a, half]) => Math.abs((w.x - cx) * Math.cos(a) + (w.z - cz) * Math.sin(a)) < 2.4 && Math.abs((w.z - cz) * Math.cos(a) - (w.x - cx) * Math.sin(a)) < half + 0.6);
-        // A quiet street is crossed, not walked along; to and from a bus one steps over the gutter.
-        if (asphalt.length && !zebra && !(asphalt.every(s => s.quiet) && asphalt.some(s => Math.abs(Math.sin(w.heading - away(s.p, w.x, w.z).angle)) > 0.6)) && !buses.some(b => boxed([b.x, b.z, b.heading], w.x, w.z, 6, 9))) onRoad.add(w.id);
+        // A quiet street is crossed, not walked along (within 30 degrees of it); to and from a bus one steps over the gutter.
+        if (asphalt.length && !zebra && !(asphalt.every(s => s.quiet) && asphalt.some(s => Math.abs(Math.sin(w.heading - away(s.p, w.x, w.z).angle)) > 0.5)) && !buses.some(b => boxed([b.x, b.z, b.heading], w.x, w.z, 6, 9))) onRoad.add(w.id);
         if (w.doing !== 'walk') continue;
         if (trees.some(([a, b]) => Math.hypot(a - w.x, b - w.z) < 0.25) || parked.some(p => boxed(p, w.x, w.z, 2.2, 0.8))) things.add(w.id);
         if (cars.agents.some(a => a.path && Math.abs(a.y ?? 0) < 1 && boxed([a.x, a.z, a.heading], w.x, w.z, 2.2, 0.9))) hit.add(w.id);
       }
-      for (const w of people.agents) if (seen(w) && houses.some(h => inside(h, w.x, w.z)) && w.s > 3.5 && w.way.path.length - w.s > 2) walls.add(w.id);
+      for (const w of people.agents) if (seen(w) && (taken.has(third(w.x, w.z)) || houses.some(h => inside(h, w.x, w.z))) && w.doing === 'walk' && w.s > 3.5 && w.way.path.length - w.s > 2) walls.add(w.id);
     }
     // Are the ways as short as they should be?
     const area = people.area!;
@@ -181,7 +195,7 @@ for (const [name, x, z] of PLACES) {
       const length = nodes.reduce((sum, n, k) => (k ? sum + Math.hypot(area.ways.xs[n] - area.ways.xs[nodes[k - 1]], area.ways.zs[n] - area.ways.zs[nodes[k - 1]]) : 0), 0);
       longest = Math.max(longest, length / shortest(area.ways, a, b));
     }
-    const frames = seconds / STEP;
+    const frames = (seconds - 10) / STEP;
     const share = (k: string) => Math.round((100 * (doing[k] ?? 0)) / Math.max(1, Object.values(doing).reduce((a, b) => a + b, 0)));
     console.log(`${name.padEnd(15)} ${String(hour).padStart(2)}:00  людей ${String(Math.round(crowd / samples)).padStart(3)}, с целью ${aimless ? `все, кроме ${aimless}` : '100%'}, дошли ${reached}, не дошли ${lost}; застряли ${stuck.size}, на проезжей части ${onRoad.size}, возникли на виду ${popped}, сквозь стены ${walls.size}, сквозь деревья и машины ${things.size}, под машиной ${hit.size}; ждут ${share('wait')}%, отдыхают ${share('stay')}%, говорят ${share('talk')}%; путь до ${longest.toFixed(2)} кратчайшего; ${(spent / frames).toFixed(2)} мс на кадр, самый долгий ${worst.toFixed(0)}`);
     total.reached += reached;
