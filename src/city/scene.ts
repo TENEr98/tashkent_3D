@@ -25,6 +25,8 @@ import { dress } from './street.ts';
 import { moonVector, sunVector, tashkentNow } from './sun.ts';
 import * as textures from './textures.ts';
 import { type Building, CELL, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Mark, type Road, type Site, type SiteCard, type Transport } from './types.ts';
+import { plant } from './planting.ts';
+import { Trees } from './trees.ts';
 import { freeSpot, type Obstacles, obstacles, openHeading } from './walk.ts';
 
 export interface Spot { x: number; y: number; z: number }
@@ -74,69 +76,6 @@ async function json<T>(file: string, signal: AbortSignal): Promise<T> {
   const res = await fetch(`${import.meta.env.BASE_URL}city/${file}`, { signal });
   if (!res.ok) throw new Error(`${file}: HTTP ${res.status}`);
   return res.json();
-}
-
-/** Photographs of whole trees on crossed cards. One metre tall; every instance is scaled to its own height. */
-function treeGeometry(far: boolean) {
-  const pieces: THREE.BufferGeometry[] = [];
-  const crown = new THREE.Vector3(0, 0.6, 0);
-  const add = (g: THREE.BufferGeometry) => {
-    const [p, n] = [g.getAttribute('position'), g.getAttribute('normal')];
-    const v = new THREE.Vector3();
-    // Normals point away from the middle of the crown, so it is lit as one round volume.
-    for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i).sub(crown).normalize().add(new THREE.Vector3(0, 0.8, 0)).normalize();
-      n.setXYZ(i, v.x, v.y, v.z);
-    }
-    pieces.push(g);
-  };
-  const cards = far ? 2 : 4;
-  for (let i = 0; i < cards; i++) add(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0).rotateY((i * Math.PI) / cards));
-  if (!far) return mergeGeometries(pieces);
-  // A piece of the crown lying flat, for those who look from above.
-  const top = new THREE.PlaneGeometry(0.62, 0.62).rotateX(-Math.PI / 2).rotateY(0.5).translate(0, 0.72, 0);
-  const uv = top.getAttribute('uv');
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.28 + uv.getX(i) * 0.44, 0.5 + uv.getY(i) * 0.4);
-  add(top);
-  return mergeGeometries(pieces);
-}
-
-function leafMaterial(time: { value: number }, breeze: { value: THREE.Vector2 }) {
-  const material = new THREE.MeshLambertMaterial({ map: photo('trees.webp'), alphaTest: 0.35, alphaToCoverage: true, side: THREE.DoubleSide });
-  material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, { time, breeze });
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float time;\nuniform vec2 breeze;')
-      .replace(
-        '#include <uv_vertex>',
-        `#include <uv_vertex>
-        #ifdef USE_INSTANCING
-          // Four photographs in one picture: slim trees are poplars, the rest take one of the other three.
-          float slim = length(instanceMatrix[0].xyz) / length(instanceMatrix[1].xyz);
-          float pick = fract(instanceMatrix[3].x * 0.37 + instanceMatrix[3].z * 0.61);
-          vec2 tile = slim < 0.9 ? vec2(0.5, 0.5) : pick < 0.4 ? vec2(0.0, 0.5) : pick < 0.75 ? vec2(0.5, 0.0) : vec2(0.0, 0.0);
-          vMapUv = tile + clamp(uv, 0.004, 0.996) * 0.5;
-        #endif`,
-      )
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        #ifdef USE_INSTANCING
-          // The higher, the further it bends; neighbours are a little out of step.
-          float gust = sin(time * 1.3 + instanceMatrix[3].x * 0.13 + instanceMatrix[3].z * 0.09);
-          if (length(instanceMatrix[0].xyz) < 0.9 * length(instanceMatrix[1].xyz) && abs(position.y - 0.72) < 0.001) transformed *= 0.0; // poplars have no flat top
-          // Bend with the real wind, whatever way the tree itself is turned.
-          vec3 push = vec3(breeze.x, 0.0, breeze.y) * (0.35 + 0.65 * gust + 0.25 * sin(time * 4.1 + float(gl_InstanceID)));
-          transformed += (transpose(mat3(instanceMatrix)) * push) / dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz) * transformed.y * transformed.y * length(instanceMatrix[1].xyz);
-        #endif`,
-      );
-    // Leaves are lit the same from both sides.
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <normal_fragment_begin>',
-      THREE.ShaderChunk.normal_fragment_begin.replace(/float faceDirection = [^;]+;/, 'float faceDirection = 1.0;'),
-    );
-  };
-  return material;
 }
 
 /** Canal water: waves running over each other, the sky mirrored at low angles, murky green looking straight down. */
@@ -388,15 +327,13 @@ export class CityScene {
   private wallDepth = withYears(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
   /** Where the wind blows to, and how hard. */
   private breeze = { value: new THREE.Vector2(0.02, 0) };
-  private leaves = leafMaterial(this.time, this.breeze);
+  private trees = new Trees(this.time, this.breeze, this.sunDirection, this.light);
   private trim = withYears(new THREE.MeshStandardMaterial({ name: 'trim', vertexColors: true, roughness: 0.8 }));
   private metal = models.actorMaterial().material;
   private bulb = new THREE.MeshBasicMaterial({ toneMapped: false });
   /** Dark ground along the walls. */
   private foot = withYears(new THREE.MeshBasicMaterial({ name: 'foot', color: '#000', vertexColors: true, alphaMap: textures.fade(), transparent: true, opacity: 0.5, depthWrite: false }));
   private shapes = {
-    tree: treeGeometry(false),
-    farTree: treeGeometry(true),
     parked: models.parkedCar(),
     parkedNear: models.car(),
     lamps: [models.lamp(), models.yardLamp(), models.lantern()],
@@ -500,7 +437,7 @@ export class CityScene {
     this.dim.frustumCulled = false;
     this.dim.renderOrder = 50;
     this.dim.visible = false;
-    this.scene.add(plane, this.dome, this.sun, this.sun.target, this.wide, this.wide.target, this.sky, this.actors.group, this.falling, this.dim, this.stars.group, this.dressing.group);
+    this.scene.add(plane, this.dome, this.sun, this.sun.target, this.wide, this.wide.target, this.sky, this.actors.group, this.falling, this.dim, this.stars.group, this.dressing.group, this.trees.group);
 
     this.camera.rotation.order = 'YXZ';
     this.controls = new MapControls(this.camera, canvas);
@@ -579,6 +516,7 @@ export class CityScene {
       // Only now, or it would hold up the city itself.
       const later = Promise.all([json<Transport>('transport.json', signal), json<SiteCard[]>('sites.json', signal)]);
       later.catch(() => {}); // reported below, unless the overview has failed first
+      this.trees.load().catch(error => signal.aborted || console.error('No trees', error));
       for (const [key, cell] of cells) this.mains.set(key, cell.roads.filter(r => r.c < 2));
       for (const [i, [key, cell]] of cells.entries()) {
         this.scene.add(this.build(key, cell));
@@ -743,11 +681,9 @@ export class CityScene {
       group.add((group.userData.parked = cars));
       cars.userData = { places: cell.parked, away: new Map<number, THREE.Matrix4>() };
     }
-    const trees = openTrees(key, cell);
-    if (trees.length) group.add((group.userData.trees = this.plant(trees)));
-    if (cell.lamps.length) {
-      group.userData.unlit = cell; // their kind depends on the main roads, which may come later
-    }
+    // Kinds of trees and lamps depend on the main roads, which may come later.
+    if (cell.trees.length) group.userData.unplanted = cell;
+    if (cell.lamps.length) group.userData.unlit = cell;
     if (cell.pavements.length) group.userData.bare = cell;
     group.userData.key = key;
     const solid = obstacles(x, z, cell.buildings);
@@ -828,27 +764,6 @@ export class CityScene {
       add(boards.faces, look, 0).userData.own = look;
     }
     if (posts.length) add(mergeGeometries(posts), this.concrete, 0).castShadow = true;
-  }
-
-  private plant(trees: number[]) {
-    const mesh = new THREE.InstancedMesh(this.shapes.tree, this.leaves, trees.length / 2);
-    const matrix = new THREE.Matrix4();
-    const [position, rotation, scale] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3()];
-    const up = new THREE.Vector3(0, 1, 0);
-    const color = new THREE.Color();
-    for (let i = 0; i < mesh.count; i++) {
-      const [x, z] = [trees[i * 2], trees[i * 2 + 1]];
-      const hash = ((x * 73 + z * 151) % 997) / 997;
-      const poplar = hash > 0.86;
-      const height = poplar ? 13 + hash * 6 : 5.5 + hash * 6;
-      scale.set(height * (poplar ? 0.8 : 1.05), height, height * (poplar ? 0.8 : 1.05));
-      matrix.compose(position.set(x / 10, 0, z / 10), rotation.setFromAxisAngle(up, hash * 40), scale);
-      mesh.setMatrixAt(i, matrix);
-      mesh.setColorAt(i, poplar ? color.setRGB(0.5, 0.72, 0.42) : color.setRGB(1.4 + hash * 0.4, 1.75 + ((hash * 7) % 1) * 0.5, 1.2 + hash * 0.3));
-    }
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    return mesh;
   }
 
   /** Main roads in and beside a square, measured from its corner: roads of the overview belong to the square they begin in. */
@@ -942,6 +857,7 @@ export class CityScene {
       this.cells.delete(key);
       for (const name of [key, `${key} doors`]) if (this.lampCells.delete(name)) this.lampVersion++;
       this.dressing.remove(key);
+      this.trees.remove(key);
       this.redraw();
     }
     this.refine(distance);
@@ -1060,9 +976,15 @@ export class CityScene {
   private refine(distance: (key: string) => number) {
     this.exchange(distance);
     let dressed = 0;
+    let planted = 0;
     for (const [key, group] of this.cells) {
-      const trees = group?.userData.trees as THREE.InstancedMesh | undefined;
       const parked = group?.userData.parked as THREE.InstancedMesh | undefined;
+      if (group?.userData.unplanted && this.mains.size && !planted) {
+        const [x, z] = cellOrigin(key);
+        this.trees.add(key, x, z, plant(key, group.userData.unplanted, openTrees(key, group.userData.unplanted), this.mainsAround(x, z)));
+        group.userData.unplanted = undefined;
+        planted++;
+      }
       if (group?.userData.unlit && this.mains.size && distance(key) < 3000) {
         group.add((group.userData.lamps = this.lamps(key, group.userData.unlit)));
         group.userData.unlit = undefined;
@@ -1078,10 +1000,6 @@ export class CityScene {
         parked.visible = this.camera.position.y < 900 && distance(key) < 2400;
         // The full model only where one can stand next to it.
         parked.geometry = this.camera.position.y < 60 && distance(key) < 720 ? this.shapes.parkedNear : this.shapes.parked;
-      }
-      if (trees) {
-        const slack = trees.geometry === this.shapes.tree ? 1.3 : 1;
-        trees.geometry = this.camera.position.y < 300 * slack && distance(key) < 800 * slack ? this.shapes.tree : this.shapes.farTree;
       }
     }
     let budget = 1;
@@ -1193,6 +1111,9 @@ export class CityScene {
     this.stream(now);
     this.erect();
     if (this.dressing.update(target.x, target.z, this.camera.position.y)) this.dirty = true;
+    const grown = this.trees.update(this.renderer, this.camera, dt);
+    if (grown === 'new') this.redraw();
+    else if (grown) this.dirty = true;
     this.time.value = now / 1000;
     shared.now.value = (now / 1000) % 1000;
 
@@ -1539,12 +1460,9 @@ export class CityScene {
     this.dark = night > 0.6;
     this.actors.setNight(Math.max(night, THREE.MathUtils.smoothstep(evening, 0.3, 0.9) * 0.6), shops, Math.max(smog, Math.min(1, (rain + snow) / 2)));
 
-    // Seasons: April to September green, October and November yellow, then bare branches.
     const month = Number(this.date.slice(5, 7));
     this.fountains?.setMoment(month, night);
     this.parks?.setMoment(month, night);
-    this.leaves.color.set(month >= 4 && month <= 9 ? '#ffffff' : month >= 10 && month <= 11 ? '#ffc06a' : month === 3 ? '#eef0c4' : '#ffe3c8');
-    this.leaves.alphaTest = month === 12 || month <= 2 ? 0.8 : 0.35; // thin winter crowns
     const grass = month >= 4 && month <= 10 ? '#a9c987' : '#b5a67c';
     const cover = Math.min(1, snowDepth / 0.05);
     const white = css('#eef2f6');
@@ -1553,7 +1471,7 @@ export class CityScene {
     this.turf.color.copy(css('#ffffff').lerp(white, cover * 0.8));
     this.court.color.setScalar(1.9);
     this.pitch.color.copy(css('#93a86b').lerp(white, cover * 0.9));
-    this.leaves.color.lerp(white, cover * 0.45);
+    this.trees.setMoment(this.date, cover);
     shared.snow.value = cover * 0.92;
     // Wet asphalt shines.
     for (const m of [this.street, this.avenue, this.pavement]) m.roughness = rain > 0 ? 0.35 : 0.95;
@@ -1802,6 +1720,7 @@ export class CityScene {
   dispose() {
     this.abort.abort();
     this.stars.dispose();
+    this.trees.dispose();
     this.renderer.setAnimationLoop(null);
     this.observer.disconnect();
     this.controls.dispose();
