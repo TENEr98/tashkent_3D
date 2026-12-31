@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import * as THREE from 'three';
+import { arch, facing, Model, walls, type XZ } from './landmarks/kit.ts';
+import { card, clearThings, LANDMARKS, plain } from './landmarks/index.ts';
+import type { Cell, Transport } from './types.ts';
+
+// Textures are painted on a canvas, which node does not have.
+const pen: unknown = new Proxy(() => pen, { get: () => pen, set: () => true });
+Object.assign(globalThis, { document: { createElement: () => ({ getContext: () => pen }) } });
+
+test('every landmark stands on the ground, at its place and within a budget', () => {
+  let total = 0;
+  for (const landmark of LANDMARKS) {
+    const group = landmark.build();
+    let triangles = 0;
+    for (const { geometry } of group.children as THREE.Mesh<THREE.BufferGeometry>[]) {
+      const { array, count } = geometry.getAttribute('position');
+      assert.ok(array.every(Number.isFinite), `${landmark.name}: broken geometry`);
+      triangles += geometry.index ? geometry.index.count / 3 : count / 3;
+    }
+    const { min, max } = new THREE.Box3().setFromObject(group);
+    assert.ok(min.y > -0.6 && min.y < 0.5, `${landmark.name}: bottom at ${min.y}`);
+    const [x, z, radius] = landmark.clear[0];
+    assert.ok(x > min.x - radius && x < max.x + radius && z > min.z - radius && z < max.z + radius, `${landmark.name}: stands elsewhere`);
+    assert.ok(group.children.length <= 16, `${landmark.name}: ${group.children.length} draw calls`);
+    assert.ok(triangles < 110_000, `${landmark.name}: ${triangles} triangles`);
+    assert.ok(card(landmark, group).about);
+    total += triangles;
+  }
+  console.log(`${LANDMARKS.length} landmarks, ${Math.round(total / 1000)} thousand triangles`);
+});
+
+test('walls look outwards whichever way the outline runs', () => {
+  const ring: XZ[] = [[0, 0], [10, 0], [10, 6], [0, 6]];
+  for (const way of [ring, [...ring].reverse()]) {
+    const m = new Model(0, 0);
+    walls(m, way, () => m.box('white', 1, 1, 0.1, 0, 0, 2));
+    const { min, max } = new THREE.Box3().setFromObject(m.build());
+    assert.deepEqual([min.x, min.z, max.x, max.z].map(v => Math.round(v)), [-2, -2, 12, 8]);
+  }
+});
+
+test('the front turns to where it is told', () => {
+  const m = new Model(100, 50, facing(1, 0));
+  m.box('white', 1, 1, 1, 0, 0, 10);
+  const c = new THREE.Box3().setFromObject(m.build()).getCenter(new THREE.Vector3());
+  assert.deepEqual([Math.round(c.x), Math.round(c.z)], [110, 50]);
+  assert.deepEqual(m.local([110, 50]).map(Math.round), [0, 10]);
+});
+
+test('an arch starts at the ground and ends in its tip', () => {
+  const p = arch(4, 6);
+  assert.deepEqual(p[0], [2, 0]);
+  assert.equal(Math.max(...p.map(q => q[1])), 6);
+});
+
+test('plain buildings and monuments give way to landmarks', () => {
+  const [x, z] = LANDMARKS[0].clear[0];
+  const key = `${Math.floor(x / 1000)}_${Math.floor(z / 1000)}`;
+  const local = [(x - Math.floor(x / 1000) * 1000) * 10, (z - Math.floor(z / 1000) * 1000) * 10];
+  const house = (dx: number) => ({ p: [local[0] + dx, local[1], local[0] + dx + 50, local[1], local[0] + dx, local[1] + 50], h: 50, k: 0 });
+  assert.equal(plain(key, { buildings: [house(0), house(2000)] } as unknown as Cell).length, 1);
+  const transport = { things: { statue: [x, z, 0, 10, 5000, 5000, 0, 10], bench: [x, z, 0, 10] } } as unknown as Transport;
+  clearThings(transport);
+  assert.deepEqual(transport.things, { statue: [5000, 5000, 0, 10], bench: [x, z, 0, 10] });
+});

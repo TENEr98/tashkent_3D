@@ -14,10 +14,11 @@ export function BuildingCard({ building: b, onClose, onFly, onWalk, onNear, onIn
         <dt>Высота</dt>
         <dd>{b.e ? 'примерно ' : ''}{Math.round(b.h / 10)} м</dd>
       </dl>
+      {b.about && <p>{b.about}</p>}
       <div className="row">
         <button onClick={onFly}>Подлететь</button>
         <button onClick={onWalk}>Встать здесь</button>
-        <button onClick={onInside}>Заглянуть внутрь</button>
+        {!b.about && <button onClick={onInside}>Заглянуть внутрь</button>}
       </div>
       <div className="row">
         <button onClick={() => onNear(b.a ?? b.n ?? 'Выбранный дом')}>Что строится рядом</button>

@@ -7,6 +7,7 @@ import { loadModel, type Model, photo, type Stand, standIn } from './assets.ts';
 import { carOf, colourOf } from './cars.ts';
 import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, fenceGeometry, frontOf, goreGeometry, holeGeometry, kerbGeometry, markingGeometry, panelGeometry, pavementGeometry, PAVEMENT, pitGeometry, railGeometry, ribbonGeometry, signGeometry, spanGeometry, stopGeometry, trackGeometry, worksGeometry, YEAR_ZERO } from './geometry.ts';
 import { humoArena, mdis, nestOne, stadium } from './landmarks.ts';
+import { card, clearThings, type Landmark, LANDMARKS, openTrees, plain } from './landmarks/index.ts';
 import * as models from './models.ts';
 import { pitch } from './pitch.ts';
 import { type Command, commandFor, type Mode, Player } from './player.ts';
@@ -294,6 +295,7 @@ export class CityScene {
   private net = new THREE.MeshStandardMaterial({ map: textures.netting(), transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.6 });
   private goal = new THREE.MeshStandardMaterial({ color: '#f5f6f6', roughness: 0.5 });
   private landmarks = new THREE.Group();
+  private unbuilt = [...LANDMARKS];
   private fountains: Fountains | null = null;
   private plaza = this.flat('#e6e0d4', { map: photo('pavers.jpg') });
   private pothole = this.flat('#ffffff', { map: textures.pothole(), transparent: true });
@@ -501,6 +503,7 @@ export class CityScene {
         this.scene.add(this.build(key, cell));
         this.actors.addRoads(key, cell);
       }
+      clearThings(transport);
       this.actors.setTransport(transport, cards);
       this.fountains = new Fountains(transport.fountains);
       this.scene.add(this.fountains.group);
@@ -610,8 +613,9 @@ export class CityScene {
       add(top, this.pavement, 0);
       add(stone, this.kerb, 0);
     }
+    const ordinary = plain(key, cell);
     for (const tower of [false, true]) {
-      const list = cell.buildings.filter(b => (b.k === Kind.tower) === tower);
+      const list = ordinary.filter(b => (b.k === Kind.tower) === tower);
       if (!list.length) continue;
       const { geometry, starts } = buildingGeometry(list);
       const mesh = add(geometry, tower ? this.glass : this.walls, 0);
@@ -634,7 +638,8 @@ export class CityScene {
       group.add((group.userData.parked = cars));
       cars.userData = { places: cell.parked, away: new Map<number, THREE.Matrix4>() };
     }
-    if (cell.trees.length) group.add((group.userData.trees = this.plant(cell.trees)));
+    const trees = openTrees(key, cell);
+    if (trees.length) group.add((group.userData.trees = this.plant(trees)));
     if (cell.lamps.length) group.add(...this.lamps(cell.lamps));
     group.userData.key = key;
     const solid = obstacles(x, z, cell.buildings);
@@ -928,6 +933,31 @@ export class CityScene {
     }
   }
 
+  /** Builds the famous places one a frame, nearest first, and hides those too far or not yet standing. */
+  private erect() {
+    if (!this.index) return;
+    const from = this.camera.position;
+    const away = ({ clear: [[x, z]] }: Landmark) => Math.hypot(x - from.x, z - from.z);
+    if (this.unbuilt.length) {
+      const next = this.unbuilt.reduce((a, b) => (away(b) < away(a) ? b : a));
+      this.unbuilt.splice(this.unbuilt.indexOf(next), 1);
+      const group = next.build();
+      const building = card(next, group);
+      group.userData = { landmark: next, building };
+      for (const mesh of group.children as THREE.Mesh[]) {
+        mesh.userData = { list: [building], starts: [0] };
+        this.pickable.push(mesh);
+      }
+      this.landmarks.add(group);
+      this.glow();
+      this.redraw();
+    }
+    for (const group of this.landmarks.children) {
+      const { landmark, building } = group.userData as { landmark?: Landmark; building: Building };
+      if (landmark) group.visible = away(landmark) < 2500 + building.h * 8 && (building.y ?? YEAR_ZERO) - YEAR_ZERO <= shared.upTo.value;
+    }
+  }
+
   // ---------- every frame ----------
 
   private frame(now: number) {
@@ -967,6 +997,7 @@ export class CityScene {
       this.controls.update();
     }
     this.stream(now);
+    this.erect();
     this.time.value = now / 1000;
 
     const distance = this.mode === 'fly' ? this.camera.position.distanceTo(target) : 90;
@@ -1194,6 +1225,16 @@ export class CityScene {
     this.player.held.clear();
     this.renderer.setAnimationLoop(on ? null : now => this.frame(now));
   }
+  private night = 0;
+  /** Lamps, windows and floodlights of the famous places. */
+  private glow() {
+    this.landmarks.traverse(o => {
+      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+      if (m?.name === 'lit') m.emissiveIntensity = this.night * 0.9;
+      if (m?.name === 'crown') m.emissiveIntensity = 0.15 + this.night * 1.6;
+      if (m?.name === 'flood') m.emissiveIntensity = this.night * 0.3;
+    });
+  }
   private relight() {
     const [x, height, z] = sunVector(this.date, this.hour);
     const { cloud = 0, rain = 0, snow = 0, snowDepth = 0, pm25 = 0, wind = 6, windFrom = 90 } = this.weather ?? {};
@@ -1230,11 +1271,8 @@ export class CityScene {
     this.scene.environment = this.environment.texture;
     this.scene.environmentIntensity = lerp(0.42, 0.8, night);
 
-    this.landmarks.traverse(o => {
-      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
-      if (m?.name === 'lit') m.emissiveIntensity = night * 0.9;
-      if (m?.name === 'crown') m.emissiveIntensity = 0.15 + night * 1.6;
-    });
+    this.night = night;
+    this.glow();
     this.walls.emissiveIntensity = night * 0.75;
     this.glass.emissiveIntensity = night * 0.85;
     this.street.emissiveIntensity = night * 0.012;
@@ -1272,7 +1310,9 @@ export class CityScene {
   flyTo(x: number, z: number, distance = 700) {
     if (this.mode !== 'fly') this.setMode('fly');
     const target = new THREE.Vector3(x, 0, z);
-    const offset = this.camera.position.clone().sub(this.controls.target).setY(0).normalize().multiplyScalar(distance * 0.82);
+    // Famous places are shown from the front, everything else from where one looks now.
+    const place = distance < 1000 ? LANDMARKS.find(l => l.clear.some(([cx, cz, r]) => Math.hypot(cx - x, cz - z) < r)) : undefined;
+    const offset = (place ? new THREE.Vector3(place.face[0], 0, place.face[1]) : this.camera.position.clone().sub(this.controls.target).setY(0)).normalize().multiplyScalar(distance * 0.82);
     const to = [target, target.clone().add(offset).setY(distance * 0.5)];
     const instant = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.flight = { from: [this.controls.target.clone(), this.camera.position.clone()], to, start: instant ? -Infinity : performance.now(), length: 2200 };
@@ -1472,7 +1512,7 @@ export class CityScene {
       (this.highlight.material as THREE.Material).dispose();
       this.highlight = null;
     }
-    if (building && origin) {
+    if (building && origin && !building.about) {
       this.highlight = new THREE.Mesh(
         buildingGeometry([building]).geometry,
         new THREE.MeshBasicMaterial({ color: '#ff8a1f', transparent: true, opacity: 0.55 }),
