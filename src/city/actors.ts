@@ -257,7 +257,7 @@ export class Actors {
   private people: Crowd;
   private roads = new Network();
   private walks = new Network();
-  private walkCells = new Map<string, Path[]>();
+  private roadCells = new Map<string, { walks: Path[]; streets: Path[] }>();
   private lines: Service[] = [];
   private buses: Service[] = [];
   private street = new THREE.Group();
@@ -358,20 +358,22 @@ export class Actors {
     this.group.add(this.street, planes.mesh, this.metro);
   }
 
-  addRoads(key: string, cell: Cell) {
-    for (const r of cell.roads) if (r.c < 2) this.roads.add(makePath(r.p, cellOrigin(key), r.w / 10, !!r.o, false, r.y));
-    this.cars.refresh();
-    this.addWalks(`o${key}`, key, cell);
-  }
-  addWalks(id: string, key: string, cell: Cell) {
+  addRoads(id: string, key: string, cell: Cell) {
     const paths = cell.roads.filter(r => r.s || r.c === 3).map(r => makePath(r.p, cellOrigin(key), r.w / 10, !!r.o, !!r.s, r.y));
+    // The lanes of the old town and of yards come only with the cells near the viewer.
+    const streets = cell.roads.filter(r => r.c < 2).map(r => makePath(r.p, cellOrigin(key), r.w / 10, !!r.o, !!r.s, r.y));
     paths.forEach(p => this.walks.add(p));
-    this.walkCells.set(id, paths);
+    streets.forEach(p => this.roads.add(p));
+    this.roadCells.set(id, { walks: paths, streets });
+    if (streets.length) this.cars.refresh();
     this.people.refresh();
   }
-  removeWalks(id: string) {
-    this.walkCells.get(id)?.forEach(p => this.walks.remove(p));
-    this.walkCells.delete(id);
+  removeRoads(id: string) {
+    const cell = this.roadCells.get(id);
+    cell?.walks.forEach(p => this.walks.remove(p));
+    cell?.streets.forEach(p => this.roads.remove(p));
+    if (cell?.streets.length) this.cars.refresh();
+    this.roadCells.delete(id);
     this.people.refresh();
   }
 

@@ -58,6 +58,7 @@ for (const [name, x, z] of PLACES) {
   cars.active = 330;
   const touching = new Map<string, number>();
   const still = new Map<Agent, number>();
+  const looked = new Map<Agent, number[]>();
   const stuck = new Set<Agent>();
   let [crashes, red, vanished, worst, moving, samples, jumps, total, spent, busy, hurt] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   /** Closer than this somebody may be looking. */
@@ -100,7 +101,10 @@ for (const [name, x, z] of PLACES) {
       worst = Math.max(worst, waits);
       if (waits > 40) stuck.add(a);
       // It was still short of the line a moment ago and now drives over it, though green ended more than the three seconds of yellow ago.
-      if (!cars.urgent(a) && a.speed > 2 && signals.ahead(a, t) < 5.6 && signals.ahead(a, t - 3) < 5.6 ) red++;
+      // Those who came round a corner in the last three seconds only leave the crossing they entered on green.
+      const was = looked.get(a) ?? [];
+      looked.set(a, [...was.slice(-14), a.heading]);
+      if (!cars.urgent(a) && a.speed > 2 && signals.ahead(a, t) < 5.6 && signals.ahead(a, t - 3) < 5.6 && Math.cos(a.heading - (was[0] ?? a.heading)) > 0.8) red++;
       for (const b of grid.around(a.x, a.z) as Iterable<Agent>) {
         if (b.rank <= a.rank || !overlap(a, b)) continue;
         const k = `${a.rank}_${b.rank}`;

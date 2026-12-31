@@ -42,6 +42,9 @@ export interface Agent extends Body {
   /** The way ahead, one pose a metre, and where it goes on from its end. */
   track: Pose[];
   pilot: Pose['pilot'];
+  /** What it has just driven over, and the metre to which it is backing up. */
+  past: Pose[];
+  back?: number;
   /** Metres driven since it appeared, and how far the way ahead is taken. */
   done: number;
   taken: number;
@@ -122,7 +125,7 @@ function footOffset(path: Path, dir: 1 | -1, taste: number) {
 }
 
 /** How far off cars come and go, as a share of the radius. */
-const EDGE = 0.8;
+const EDGE = 0.86;
 
 /** Cars or pedestrians wandering over a network near the point of interest. */
 export class Crowd {
@@ -132,6 +135,7 @@ export class Crowd {
   private near: { path: Path; s: number; far: boolean }[] = [];
   private edge: typeof this.near = [];
   private nearAt = [Infinity, Infinity, 0];
+  private stale = true;
   /** Seconds left in which cars may appear anywhere: the viewer has only just arrived. */
   private fresh = 0;
   private step = 0;
@@ -145,7 +149,7 @@ export class Crowd {
     this.kind = kind;
     this.random = random;
     this.driving = new Driving(net, random);
-    this.agents = Array.from({ length: count }, (_, rank) => ({ rank, waited: 0, turning: 0, braking: false, track: [], pilot: { route: [], s: 0, offset: 0, hold: 0 }, done: 0, taken: 0, why: '', pause: 0, red: Infinity, look: 0, known: 0, held: false, blocked: 0, crossed: new Set<Agent>(), aside: 0, leans: 0, slim: kind === 'foot', path: null, dir: 1, s: 0, taste: random(), offset: 0, x: 0, z: 0, heading: 0, speed: 0 }));
+    this.agents = Array.from({ length: count }, (_, rank) => ({ rank, waited: 0, turning: 0, braking: false, track: [], pilot: { route: [], s: 0, offset: 0, hold: 0, turned: 0 }, done: 0, taken: 0, why: '', pause: 0, red: Infinity, look: 0, known: 0, past: [], held: false, blocked: 0, crossed: new Set<Agent>(), aside: 0, leans: 0, slim: kind === 'foot', path: null, dir: 1, s: 0, taste: random(), offset: 0, x: 0, z: 0, heading: 0, speed: 0 }));
   }
 
   /** What stands on the road and has to be driven round: x, z, x, z, ... */
@@ -158,7 +162,7 @@ export class Crowd {
 
   /** The network changed: look for places to appear again. */
   refresh() {
-    this.nearAt = [Infinity, Infinity, 0];
+    this.stale = true;
   }
 
   private enter(a: Agent, path: Path, dir: 1 | -1, s: number) {
@@ -182,8 +186,9 @@ export class Crowd {
   /** Places to appear at: sampled every 30 m, so long roads get their fair share. */
   private look(x: number, z: number, radius: number) {
     const moved = Math.hypot(x - this.nearAt[0], z - this.nearAt[1]);
-    if (moved <= radius / 5 && Math.abs(radius - this.nearAt[2]) <= radius / 5) return;
-    if (!(moved < radius / 2)) this.fresh = 3;
+    if (!this.stale && moved <= radius / 5 && Math.abs(radius - this.nearAt[2]) <= radius / 5) return;
+    if (!(moved < radius / 2) || !this.near.length) this.fresh = 3;
+    this.stale = false;
     this.nearAt = [x, z, radius];
     this.near = [];
     const car = this.kind === 'car';
@@ -351,15 +356,23 @@ export class Signals {
   ahead(a: Look, clock: number) {
     if (Math.abs(a.y ?? 0) > 2) return Infinity;
     const [fx, fz] = [Math.cos(a.heading), Math.sin(a.heading)];
-    let best = Infinity;
+    const list: { ahead: number; go: boolean }[] = [];
     for (const { x, z, line, roads } of this.around(a)) {
+      const ahead = (x - a.x) * fx + (z - a.z) * fz - line;
+      if (ahead < -15 || Math.abs((z - a.z) * fx - (x - a.x) * fz) >= 9) continue;
       // As its lamps show: by the direction of the road at the light, wherever the car is turning.
       const road = roads.find(r => Math.abs(Math.cos(r) * fx + Math.sin(r) * fz) > 0.7);
-      if (road === undefined || signalState(clock, Math.abs(Math.cos(road)) > Math.abs(Math.sin(road))) === 2) continue;
-      const ahead = (x - a.x) * fx + (z - a.z) * fz - line;
-      if (ahead > 5 && ahead < best && Math.abs((z - a.z) * fx - (x - a.x) * fz) < 9) best = ahead;
+      if (road !== undefined) list.push({ ahead, go: signalState(clock, Math.abs(Math.cos(road)) > Math.abs(Math.sin(road))) === 2 });
     }
-    return best;
+    list.sort((p, q) => p.ahead - q.ahead);
+    let first = -Infinity;
+    for (const { ahead, go } of list) {
+      // Of several lights on one crossing the first one decides, or one of them would always be red.
+      if (ahead - first < 15) continue;
+      first = ahead;
+      if (ahead > 5 && !go) return ahead;
+    }
+    return Infinity;
   }
   private around(a: Look) {
     const [cx, cz] = [Math.floor(a.x / 30), Math.floor(a.z / 30)];

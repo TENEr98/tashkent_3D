@@ -566,7 +566,7 @@ export class CityScene {
       for (const [key, cell] of Object.entries(await whole)) this.mains.set(key, cell.roads.filter(r => r.c < 2));
       for (const [key, cell] of Object.entries(await whole).sort((a, b) => away(a) - away(b))) {
         this.scene.add(this.build(key, cell));
-        this.actors.addRoads(key, cell);
+        this.actors.addRoads(`o${key}`, key, cell);
         if (performance.now() < until) continue;
         this.redraw();
         await new Promise(resolve => setTimeout(resolve));
@@ -880,7 +880,7 @@ export class CityScene {
       const gone = new Set<THREE.Object3D>(group.children);
       this.pickable = this.pickable.filter(m => !gone.has(m));
       this.walls3x3.set(key, this.walls3x3.get(key)!.filter(o => o !== group.userData.obstacles));
-      this.actors.removeWalks(key);
+      this.actors.removeRoads(key);
       this.bridges = this.bridges.filter(b => b.id !== group.id);
       for (const child of group.children as THREE.Mesh[]) {
         if (!child.geometry) continue; // models standing in for blocks share theirs
@@ -899,7 +899,7 @@ export class CityScene {
     const until = performance.now() + 14;
     for (let next = this.ready.shift(); next; next = performance.now() < until ? this.ready.shift() : undefined) {
       const group = this.build(next.key, next.cell);
-      this.actors.addWalks(next.key, next.key, next.cell);
+      this.actors.addRoads(next.key, next.key, next.cell);
       this.cells.set(next.key, group);
       this.scene.add(group);
       this.redraw();

@@ -45,7 +45,7 @@ interface Entry { path: Path; dir: 1 | -1; fx: number; fz: number; rank: number;
 /** A road between two crossings: indices of points on its path. */
 interface Leg { path: Path; dir: 1 | -1; from: number; to: number; turn: -1 | 0 | 1; angle: number }
 /** The point the track is steered to, and the roads it follows after that. */
-export interface Pilot { route: Leg[]; s: number; offset: number; /** Metres in which it does not change lanes. */ hold: number }
+export interface Pilot { route: Leg[]; s: number; offset: number; /** Metres in which it does not change lanes. */ hold: number; /** Metre of the track where it last turned into another road. */ turned: number }
 
 /** Metres from the middle of a narrow street at which two cars still pass each other, with the outer wheels on the verge. */
 const SQUEEZE = 1.3;
@@ -164,8 +164,8 @@ export class Driving {
     while (!this.net.joins(path, to)) to += dir;
     const at = along(path, s);
     const [fx, fz] = [at.dx * dir, at.dz * dir];
-    Object.assign(a, { path, dir, s, offset, x: at.x - fz * offset, z: at.z + fx * offset, y: at.y, climb: at.climb * dir, heading: Math.atan2(fz, fx), speed: 0, waited: 0, blocked: 0, aside: 0, leans: 0, turning: 0, braking: false, why: '', pause: 0, look: 0, red: Infinity, known: 0 });
-    a.pilot = { route: [{ path, dir, from: to, to, turn: 0, angle: 0 }], s, offset, hold: 0 };
+    Object.assign(a, { path, dir, s, offset, x: at.x - fz * offset, z: at.z + fx * offset, y: at.y, climb: at.climb * dir, heading: Math.atan2(fz, fx), speed: 0, waited: 0, blocked: 0, aside: 0, leans: 0, turning: 0, braking: false, why: '', pause: 0, look: 0, red: Infinity, known: 0, past: [], back: undefined });
+    a.pilot = { route: [{ path, dir, from: to, to, turn: 0, angle: 0 }], s, offset, hold: 0, turned: -99 };
     a.done = 0;
     const entry: Entry = { path, dir, fx, fz, rank: 0, turn: 0 };
     const pose: Pose = { owner: a, n: 0, x: a.x, z: a.z, y: at.y, climb: a.climb!, heading: a.heading, fx, fz, bend: 0, limit: 10, crossing: false, free: !this.net.busy(path, s, halfLength(a) + SPARE), turn: 0, entry, state: 'gone', stand: true, ticket: 0, after: [], pilot: { ...a.pilot, route: [...a.pilot.route] } };
@@ -275,6 +275,7 @@ export class Driving {
       if ((pilot.s - path.at[to]) * dir < out) continue;
       pilot.s = next.path.at[next.from] + next.dir * (crossing ? clip((pilot.offset - offset * cos) / sin) : 0);
       pilot.offset = offset;
+      if (next.turn) pilot.turned = last.n;
       pilot.route.shift();
     }
     const { path, dir, to } = pilot.route[0];
@@ -327,9 +328,10 @@ export class Driving {
         const p = this.pose(a, a.taken + run.length + 1);
         if (!p) break; // the road ends
         if (p.n > red) {
-          // At the line before the light one may stand though others cross close by.
-          crossed = run.length ? this.stops(run.at(-1)!) : null;
-          if (!crossed) return 'red';
+          // At the line before a light one may stand though others cross close by.
+          if (!run.length) return 'red';
+          crossed = this.blocks(run.at(-1)!);
+          if (this.locks(a, crossed, true)) return 'red';
           break;
         }
         const others = this.across(p, 'taken');
@@ -341,7 +343,7 @@ export class Driving {
         // After a while it edges forward to where it holds up only those who do not hold it up themselves.
         if (a.blocked > 4 && run.length < 40 && !crossed) {
           this.explore(a, p);
-          if (!this.locks(a, this.blocks(p), true)) edge = run.length;
+          if (!this.locks(a, this.blocks(p), a.blocked < 15)) edge = run.length;
         }
       }
       if (!crossed && edge) {
@@ -470,23 +472,30 @@ export class Driving {
   private light(a: Agent, stop: (at: Look) => number) {
     const first = a.track[0].n;
     const here = Math.floor(a.done) - first;
-    const { entry, fx, fz } = a.track[here];
+    const { bend, n: metre, pilot } = a.track[here];
     // Those who have turned already leave the crossing whatever the lights on it show.
-    if (entry.fx * fx + entry.fz * fz < 0.85) return Infinity;
-    // The road may bend before the light: look from the last place before the crossing, too.
-    let there = here;
-    while (there < Math.min(here + 16, a.track.length - 1) && !a.track[there + 1].crossing) there++;
-    const red = Math.min(stop(a), a.track[there].n - a.done + stop(a.track[there])) - 6.5;
+    if (Math.abs(bend) > 0.04 && metre - pilot.turned > 4 && metre - pilot.turned < 20) return Infinity;
+    // The road may bend before the light: look from further on as well, as far as it does not turn into another one.
+    let red = stop(a);
+    for (let i = here + 6; i < a.track.length && i <= here + 30; i += 6) {
+      const p = a.track[i];
+      if (p.pilot.turned === pilot.turned) red = Math.min(red, p.n - a.done + stop(p));
+    }
+    red -= 6.5;
     const stopping = (a.speed * a.speed) / (2 * BRAKING);
     if ((a.speed * a.speed) / 12 > red + 1.2) return Infinity;
     // It changed after the way over the crossing was taken.
-    if (a.done + red >= a.taken) return red;
+    if (a.done + red > a.taken - 1.5) return red;
     const n = Math.floor(a.done + Math.min(red, this.room(a)));
     return n >= a.done + stopping - 0.5 && n >= first && this.back(a, n) ? red : Infinity;
   }
 
   /** One step of a car. False when its road has ended. */
   drive(a: Agent, dt: number, stop: ((at: Look) => number) | undefined, urgent: boolean, around: Iterable<Body>) {
+    if (a.back !== undefined) {
+      this.backUp(a, dt);
+      return true;
+    }
     while (a.track.length < HORIZON && this.lay(a));
     const first = a.track[0].n;
     const stopping = (a.speed * a.speed) / (2 * BRAKING);
@@ -505,7 +514,11 @@ export class Driving {
     const { why } = a;
     a.held = why === 'red' || why === 'full';
     a.blocked = a.speed < 0.3 && (why === 'full' || why === 'yield') ? a.blocked + dt : 0;
-    if (a.blocked > 7 && why === 'full' && a.blocked % 3 < dt) this.detour(a);
+    if (a.blocked > 7 && why === 'full' && a.blocked % 3 < dt) {
+      this.detour(a);
+      if (a.blocked > 12 && this.locks(a, a.crossed, true)) this.retreat(a);
+      if (a.back !== undefined) return true;
+    }
     // Others may have laid their way across this place since.
     if (a.waited && Math.floor(a.waited) !== Math.floor(a.waited - dt)) a.crossed = this.blocks(a.track[a.taken - first]);
     const room = this.room(a);
@@ -519,13 +532,23 @@ export class Driving {
     if (step < a.speed * dt) a.speed = 0;
     a.waited = a.speed < 0.3 ? a.waited + dt : 0;
     a.done += step;
-    while (a.track.length > 1 && a.done > a.track[0].n + 1 - 1e-6) this.set(a.track.shift()!, 'gone');
+    while (a.track.length > 1 && a.done > a.track[0].n + 1 - 1e-6) {
+      const p = a.track.shift()!;
+      this.set(p, 'gone');
+      a.past = [...a.past.slice(-15), p];
+    }
     a.done = Math.max(a.done, a.track[0].n);
-    const [p, q] = [a.track[0], a.track[1]];
+    // On a narrow street it keeps to the middle until somebody comes the other way.
+    const lean = Math.max(-0.12 * step, Math.min(0.12 * step, (a.track[0].free && room > 14 && a.done > 14 ? a.leans : 0) - a.aside));
+    this.show(a, lean, step);
+    return a.track.length > 1 || why !== 'full';
+  }
+  /** Puts the car where it has got to on its track. */
+  private show(a: Agent, lean = 0, step = 0) {
+    const i = Math.floor(a.done) - a.track[0].n;
+    const [p, q] = [a.track[i], a.track[i + 1]];
     const t = a.done - p.n;
     const bend = q ? q.bend * t : 0;
-    // On a narrow street it keeps to the middle until somebody comes the other way.
-    const lean = Math.max(-0.12 * step, Math.min(0.12 * step, (p.free && room > 14 && a.done > 14 ? a.leans : 0) - a.aside));
     a.aside += lean;
     a.x = p.x + Math.cos(p.heading + bend / 2) * t + p.fz * a.aside;
     a.z = p.z + Math.sin(p.heading + bend / 2) * t - p.fx * a.aside;
@@ -535,7 +558,41 @@ export class Driving {
     a.turning = p.turn;
     a.path = p.pilot.route[0].path;
     a.dir = p.pilot.route[0].dir;
-    return a.track.length > 1 || why !== 'full';
+  }
+
+  /** Nose to nose and neither can go on: one backs up to where it is in nobody's way. */
+  private retreat(a: Agent) {
+    const free: Pose[] = [];
+    for (let i = a.past.length - 1; i >= 0; i--) {
+      const p = a.past[i];
+      if (this.across(p, 'taken').length) return;
+      free.unshift(p);
+      const crossed = this.blocks(p);
+      if (free.length < 3 || this.locks(a, crossed, true)) continue;
+      for (const o of a.track) if (o.n > a.done && o.state === 'taken') this.set(o, 'planned');
+      a.track.forEach(o => (o.stand = false));
+      this.tickets++;
+      for (const o of free) {
+        this.set(o, 'taken');
+        o.ticket = this.tickets;
+      }
+      a.track.unshift(...free);
+      a.past.length = i;
+      p.stand = true;
+      a.taken = a.back = p.n;
+      a.crossed = crossed;
+      return;
+    }
+  }
+  private backUp(a: Agent, dt: number) {
+    a.done = Math.max(a.back!, a.done - 1.4 * dt);
+    a.speed = a.done > a.back! ? -1.4 : 0;
+    a.waited = a.blocked = 0;
+    for (const p of a.track) if (p.n > a.done + 1 && p.state === 'taken') this.set(p, 'planned');
+    this.show(a);
+    if (a.speed) return;
+    a.back = undefined;
+    a.pause = 4; // the other one goes first
   }
 
   /** The way it chose is full: take another from where it stands, unless that one is no better. */
