@@ -9,11 +9,11 @@ test('what is near is built, the nearest first, and what is left behind is taken
   const [here, there, away] = [plot(10), plot(60), plot(500)], log: string[] = [];
   const plots = new Plots((p, stands) => log.push(`${stands ? '+' : '-'}${p.x}`));
   plots.set('0_0', [away, there, here]);
-  for (let next = plots.next(0, 0, 2); next; next = plots.next(0, 0, 2)) finish(plots.build(next.plot));
+  for (let next = plots.next(0, 0, 2); next; next = plots.next(0, 0, 2)) finish(plots.build(next));
   assert.deepEqual(log, ['+10', '+60']);
   assert.equal(plots.next(0, 0, 2), null);
   assert.equal(plots.next(500, 0, 2, 1), null, 'something else is nearer');
-  assert.deepEqual(log, ['+10', '+60', '-60', '-10']);
+  assert.deepEqual(log, ['+10', '+60', '-10', '-60']);
   assert.equal(plots.next(500, 0, 200), null, 'too high above it');
   const job = plots.build(away);
   job.next();

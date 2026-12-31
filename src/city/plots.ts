@@ -30,13 +30,15 @@ export class Plots {
     this.lists.set(key, list);
   }
 
-  /** The nearest one still to be built, if it is nearer than `least`; takes away those left behind. */
-  next(x: number, z: number, height: number, least = Infinity) {
-    let best: { away: number; plot: Plot } | null = null;
+  /** The nearest one still to be built, if it is nearer than `least`; takes away those left behind. Asked every frame about thousands, so by squares. */
+  next(x: number, z: number, height: number, least = Infinity): Plot | null {
+    const square = (plot: Plot) => (plot.x - x) ** 2 + (plot.z - z) ** 2 + height ** 2;
+    // Leaves later than it comes, so nothing blinks at the border.
+    for (const plot of this.built.keys()) if (square(plot) > (plot.far * 1.25) ** 2) this.drop(plot);
+    let best: Plot | null = null, room = least ** 2;
     for (const list of this.lists.values()) for (const plot of list) {
-      const away = Math.hypot(plot.x - x, plot.z - z, height), stands = this.built.has(plot);
-      if (stands && away > plot.far * 1.25) this.drop(plot); // leaves later than it comes, so nothing blinks at the border
-      else if (!stands && away < plot.far && away < least) [least, best] = [away, { away, plot }];
+      const away = square(plot);
+      if (away < room && away < plot.far ** 2 && !this.built.has(plot)) [room, best] = [away, plot];
     }
     return best;
   }

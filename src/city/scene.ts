@@ -1037,8 +1037,8 @@ export class CityScene {
         if (known > (group!.userData.known ?? -1)) [least, next] = [away, () => ((group!.userData.known = known), this.furnish(key, group!, cell))];
       }
     }
-    const nearer = this.plots.next(x, z, y, least);
-    return nearer ? this.plots.build(nearer.plot) : next && next();
+    const plot = this.plots.next(x, z, y, least);
+    return plot ? this.plots.build(plot) : next && next();
   }
   /** How many of the squares around one have come; -1 while some are on the way: roads may run in from them. */
   private knownAround(key: string) {
