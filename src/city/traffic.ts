@@ -231,7 +231,7 @@ export class Crowd {
           a.path = null;
           continue;
         }
-      } else a.speed = 1.1 + a.taste * 0.6;
+      } else a.speed = (stop?.(a) ?? Infinity) < 1.5 ? 0 : 1.1 + a.taste * 0.6;
       const before = { path: a.path, dir: a.dir, s: a.s, offset: a.offset, x: a.x, z: a.z, heading: a.heading, y: a.y, climb: a.climb };
       if (this.kind === 'car') {
         if (a.speed > 0 && !this.drive(a, dt)) {
@@ -312,31 +312,64 @@ export function signalState(clock: number, eastWest: boolean): 0 | 1 | 2 {
 
 /** Traffic lights by square, `list` as in Transport. */
 export class Signals {
-  /** x, z and how far before the light itself the line to stop at is. */
-  private grid = new Map<string, [number, number, number][]>();
+  private grid = new Map<string, { x: number; z: number; /** How far before the light itself the line to stop at is. */ line: number; /** Direction and half the width of the road, or of both roads that cross here. */ roads: number[]; half: number }[]>();
   constructor(list: number[]) {
     for (let i = 0; i < list.length; i += 5) {
+      const [angle, half] = [(list[i + 2] * Math.PI) / 180, list[i + 3] / 20];
       const k = `${Math.floor(list[i] / 30)}_${Math.floor(list[i + 1] / 30)}`;
-      this.grid.set(k, [...(this.grid.get(k) ?? []), [list[i], list[i + 1], list[i + 4] ? list[i + 3] / 20 + 2 : 0]]);
+      this.grid.set(k, [...(this.grid.get(k) ?? []), { x: list[i], z: list[i + 1], line: list[i + 4] ? half + 2 : 0, roads: list[i + 4] ? [angle, angle + Math.PI / 2] : [angle], half }]);
     }
   }
   /** Metres to a red or yellow light ahead, for a car that can still stop. */
   ahead(a: Body, clock: number) {
-    if ((a.y ?? 0) > 2) return Infinity;
+    if (Math.abs(a.y ?? 0) > 2) return Infinity;
     const [fx, fz] = [Math.cos(a.heading), Math.sin(a.heading)];
     if (signalState(clock, Math.abs(fx) > Math.abs(fz)) === 2) return Infinity;
     let best = Infinity;
-    const [cx, cz] = [Math.floor(a.x / 30), Math.floor(a.z / 30)];
-    for (let i = -1; i <= 1; i++) {
-      for (let j = -1; j <= 1; j++) {
-        for (const [x, z, line] of this.grid.get(`${cx + i}_${cz + j}`) ?? []) {
-          const ahead = (x - a.x) * fx + (z - a.z) * fz - line;
-          if (ahead > 5 && ahead < best && Math.abs((z - a.z) * fx - (x - a.x) * fz) < 9) best = ahead;
-        }
-      }
+    for (const { x, z, line } of this.around(a)) {
+      const ahead = (x - a.x) * fx + (z - a.z) * fz - line;
+      if (ahead > 5 && ahead < best && Math.abs((z - a.z) * fx - (x - a.x) * fz) < 9) best = ahead;
     }
     return best;
   }
+  private *around(a: Body) {
+    const [cx, cz] = [Math.floor(a.x / 30), Math.floor(a.z / 30)];
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) yield* this.grid.get(`${cx + i}_${cz + j}`) ?? [];
+  }
+  /** Metres to the kerb for somebody on foot about to cross a road by these lights whose cars do not stand at red. */
+  kerb(a: Body, clock: number) {
+    if (Math.abs(a.y ?? 0) > 2) return Infinity;
+    const [fx, fz] = [Math.cos(a.heading), Math.sin(a.heading)];
+    let best = Infinity;
+    for (const { x, z, roads, half } of this.around(a)) for (const road of roads) {
+      const [ux, uz] = [Math.cos(road), Math.sin(road)];
+      const into = fz * ux - fx * uz;
+      if (Math.abs(into) < 0.7 || signalState(clock, Math.abs(ux) > Math.abs(uz)) === 0) continue;
+      const [dx, dz] = [x - a.x, z - a.z];
+      const ahead = (dz * ux - dx * uz) * Math.sign(into) - half;
+      if (ahead > 0 && ahead < best && Math.abs(dx * ux + dz * uz) < 22) best = ahead;
+    }
+    return best;
+  }
+}
+
+export interface Deck { path: Path; /** Where an underpass has a ceiling, as in Road. */ cover?: number[] }
+/**
+ * Height of the road under somebody at height `now`, and its slope along the road: the street, a bridge or an underpass.
+ * Null where one would have to fall off a bridge or into a cutting.
+ */
+export function footing(decks: Deck[], x: number, z: number, now: number) {
+  let best: { y: number; climb: number; dx: number; dz: number } | null = null;
+  let pit = false;
+  for (const { path, cover = [] } of decks) {
+    const near = nearestOn(path, x, z);
+    if (near.distance > path.width / 2 + 0.3) continue;
+    const at = along(path, near.s);
+    if (Math.abs(at.y - now) < 1.2) {
+      if (!best || at.y > best.y) best = at;
+    } else if (at.y < -1.2) pit ||= !cover.some((from, i) => i % 2 === 0 && near.s >= from / 10 && near.s <= cover[i + 1] / 10);
+  }
+  return best ?? (Math.abs(now) < 1.2 && !pit ? { y: 0, climb: 0, dx: 1, dz: 0 } : null);
 }
 
 /** Distance along the path of the point nearest to x, z. */

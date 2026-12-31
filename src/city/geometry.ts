@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, Color, ShapeUtils, Vector2 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { laneCount, laneLines } from './lanes.ts';
-import { type Area, type Building, Kind, type Mark, type Points, type Road } from './types.ts';
+import { type Area, type Building, type Cell, Kind, type Mark, type Points, type Road } from './types.ts';
 
 /** Windows per side of the facade texture. */
 export const TEXTURE_WINDOWS = 8;
@@ -702,7 +702,9 @@ export function bridgeGeometry(roads: { p: Points; y?: number[]; w: number; c?: 
       if (h.length < 2) continue;
       const up = (v: number) => v >= 0.3;
       const slab = (v: number) => Math.max(0, v - 0.35);
-      for (const s of [-1, 1]) {
+      const gaps = cutsOf(rim, 0);
+      const free = pieces(p, y, gaps).map(piece => tidy(piece.p, piece.y!)).filter(piece => piece.h.length > 1);
+      for (const s of [-1, 1]) for (const { line, h } of free) {
         band(line, h, [s * half, slab], [s * half, above(0.08)], CONCRETE, up);
         for (const r of [0.55, 1.05]) band(line, h, [s * (half - 0.08), above(r)], [s * (half - 0.08), above(r + 0.06)], RAIL, up);
       }
@@ -716,7 +718,7 @@ export function bridgeGeometry(roads: { p: Points; y?: number[]; w: number; c?: 
         for (; next < gone + length; next += 2.5) {
           const t = (next - gone) / length;
           const top = h[i - 1] + (h[i] - h[i - 1]) * t;
-          if (top < 0.3) continue;
+          if (top < 0.3 || gaps.some((from, k) => k % 2 === 0 && next > from && next < gaps[k + 1])) continue;
           for (const s of [-1, 1]) post(mesh, ax + d.x * length * t - d.y * s * (half - 0.08), az + d.y * length * t + d.x * s * (half - 0.08), top, 0.05, 1.05, 0.05, RAIL, d);
           if (top > 2.6 && Math.round(next / 2.5) % 6 === 2 && !open?.[i - 1]) post(mesh, ax + d.x * length * t, az + d.y * length * t, 0, 0.45, top - 0.35, 0.45, CONCRETE, d);
         }
@@ -812,11 +814,11 @@ export function pitGeometry(roads: Road[]) {
 }
 
 /** Wedges between roads that part: the asphalt, and the hatching painted on it. */
-export function goreGeometry(gores: { p: Points; y?: number[] }[]) {
+export function goreGeometry(gores: NonNullable<Cell['gores']>) {
   const position: number[] = [];
   const paint: number[] = [];
   const uv: number[] = [];
-  for (const { p, y } of gores) {
+  for (const { p, y, h } of gores) {
     const n = p.length / 2;
     const v = (i: number, up: number): V3 => [p[i * 2] / 10, y ? y[i] / 10 + up : 0, p[i * 2 + 1] / 10];
     let along = 0;
@@ -827,6 +829,7 @@ export function goreGeometry(gores: { p: Points; y?: number[] }[]) {
       const corners = flip ? [i - 2, i, i - 1, i - 1, i, i + 1] : [i - 2, i - 1, i, i - 1, i + 1, i];
       for (const c of corners) {
         position.push(...v(c, DECK));
+        if (!h) continue;
         paint.push(...v(c, PAINT));
         uv.push(c % 2, (along + (c >= i ? step : 0)) / 3);
       }
