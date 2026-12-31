@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, part } from './models.ts';
+import { CELL, cellOrigin, Kind, type Cell } from './types.ts';
 
 // Ordinary things of a Tashkent pavement. Metres, on the ground in the middle of the thing, face to the road (+x), z along the street.
 
@@ -48,7 +49,7 @@ const bollards = () =>
 const pillar = () => {
   const sheets = ['#b4604f', '#d5c48f', '#5f8494', '#d8d3c4', '#7e9368', '#c58a4c', '#8a6b80', '#d1b9a0'];
   return [
-    part(lathe([[0.575, 0], [0.575, 0.16], [0.54, 0.2], [0.54, 0.3], [0.5, 0.33]], 20), CONCRETE),
+    part(lathe([[0.54, 0], [0.54, 0.16], [0.52, 0.2], [0.52, 0.3], [0.5, 0.33]], 20), CONCRETE),
     part(cyl(0.5, 0.3, 2.55, 0, 0, 20, 0.5, true), '#5d665f'),
     // Sheets of different height, pasted with gaps and some over others.
     ...sheets.map((css, i) =>
@@ -286,3 +287,267 @@ export const STREET = {
 } satisfies Record<string, StreetThing>;
 export type StreetKind = keyof typeof STREET;
 
+// ---------- where they stand ----------
+
+export interface Placed {
+  kind: StreetKind;
+  /** Metres of the city, like the stops and doors given to dress(). */
+  x: number;
+  z: number;
+  /** Degrees, where the face looks, as for the lamps of Cell.lamps. */
+  angle: number;
+}
+
+/** Room a thing takes on the ground, along and across the street, and how often it is wanted. */
+const PLACING: Record<StreetKind, [along: number, across: number, weight: number]> = {
+  bin: [0.42, 0.42, 3], bollards: [3, 0.16, 1.5], pillar: [1.08, 1.08, 0.6], bikes: [2.4, 0.6, 1],
+  postbox: [0.45, 0.38, 0.6], cabinet: [1.2, 0.42, 1], pump: [0.3, 0.57, 1], planter: [1.3, 0.6, 1.5],
+  grate: [1.3, 1.3, 2], fridge: [0.7, 0.68, 1.2], kiosk: [2.6, 2, 1.2], atm: [0.75, 0.6, 1],
+  board: [0.6, 0.6, 1], gas: [0.6, 0.35, 1],
+};
+const KINDS = Object.keys(PLACING) as StreetKind[];
+/** Half of the raised pavement, as drawn by pavementGeometry (geometry.ts draws with three.js, so not imported). */
+const HALF = 1.2;
+/** The data of a cell says nothing about lamps and crossings beyond it. */
+const BORDER = 8;
+/** From the road edge to a thing: the mapped middle line is simplified, and its road may belong to a neighbouring cell. */
+const KERB_GAP = 0.1;
+/** How far from the middle of a pavement a tree still grows "by" it: street trees of the map stand about 2.2 m off. */
+const TREE_BAND = 2.6;
+const SQUARE = 16;
+const ACROSS = Math.ceil(CELL / SQUARE);
+
+interface Segment { ax: number; az: number; bx: number; bz: number; half: number; pavement?: true }
+interface Point { x: number; z: number; r: number }
+interface Square { points: Point[]; segments: Segment[]; trees: number[]; houses: number[][]; placed: { kind: StreetKind; u: number; v: number }[] }
+
+function hash(a: number, b: number, salt: number) {
+  let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(salt + 1, 0x9e3779b1);
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/** Math.hypot is several times slower, and this runs for every candidate place. */
+const length = (x: number, z: number) => Math.sqrt(x * x + z * z);
+
+/** Distance from a point to a segment. */
+function toSegment(x: number, z: number, ax: number, az: number, bx: number, bz: number) {
+  const dx = bx - ax, dz = bz - az;
+  const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+  return length(x - ax - dx * t, z - az - dz * t);
+}
+
+/** Distance from a segment to the box |u| <= a, |v| <= b, in the axes of the box. */
+function toBox(u0: number, v0: number, u1: number, v1: number, a: number, b: number) {
+  // Does it go through: clip it by the four sides.
+  let from = 0, to = 1;
+  for (const [p, d, half] of [[u0, u1 - u0, a], [v0, v1 - v0, b]]) {
+    if (!d) {
+      if (Math.abs(p) > half) from = 2;
+      continue;
+    }
+    const [s, t] = [(-half - p) / d, (half - p) / d];
+    from = Math.max(from, Math.min(s, t));
+    to = Math.min(to, Math.max(s, t));
+  }
+  if (from <= to) return 0;
+  const outside = (u: number, v: number) => length(Math.max(0, Math.abs(u) - a), Math.max(0, Math.abs(v) - b));
+  return Math.min(outside(u0, v0), outside(u1, v1), toSegment(a, b, u0, v0, u1, v1), toSegment(-a, b, u0, v0, u1, v1), toSegment(a, -b, u0, v0, u1, v1), toSegment(-a, -b, u0, v0, u1, v1));
+}
+
+/** Even-odd over all rings, so a courtyard is outside. */
+function insideOf(rings: number[][], x: number, z: number) {
+  let inside = false;
+  for (const p of rings) {
+    for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+      const az = p[i + 1] / 10, bz = p[j + 1] / 10;
+      if (az > z !== bz > z && x < p[i] / 10 + ((z - az) / (bz - az)) * (p[j] / 10 - p[i] / 10)) inside = !inside;
+    }
+  }
+  return inside;
+}
+
+/** Things of one cell, key as in cellKey. `stops` and `doors` (metro entrances too): x, z pairs in metres of the city. */
+export function dress(cell: Cell, key: string, stops: number[], doors: number[]): Placed[] {
+  const [ox, oz] = cellOrigin(key);
+  // Only the squares along pavements are filled: most of the cell is never asked about.
+  const grid = new Array<Square | undefined>(ACROSS * ACROSS);
+  const index = (v: number) => Math.max(0, Math.min(ACROSS - 1, Math.floor(v / SQUARE)));
+  const over = (x0: number, z0: number, x1: number, z1: number, add: (s: Square) => void) => {
+    for (let i = index(x0), i1 = index(x1); i <= i1; i++) {
+      for (let j = index(z0), j1 = index(z1); j <= j1; j++) {
+        const s = grid[i * ACROSS + j];
+        if (s) add(s);
+      }
+    }
+  };
+
+  const lines = cell.pavements.map(p => p.map(v => v / 10));
+  for (const p of lines) {
+    for (let i = 2; i < p.length; i += 2) {
+      const [ax, az, bx, bz] = [p[i - 2], p[i - 1], p[i], p[i + 1]];
+      for (let i0 = index(Math.min(ax, bx) - 3); i0 <= index(Math.max(ax, bx) + 3); i0++) {
+        for (let j0 = index(Math.min(az, bz) - 3); j0 <= index(Math.max(az, bz) + 3); j0++) grid[i0 * ACROSS + j0] ??= { points: [], segments: [], trees: [], houses: [], placed: [] };
+      }
+    }
+  }
+  const segment = (ax: number, az: number, bx: number, bz: number, half: number, around: number, pavement?: true) => {
+    const s: Segment = { ax, az, bx, bz, half, pavement };
+    over(Math.min(ax, bx) - around, Math.min(az, bz) - around, Math.max(ax, bx) + around, Math.max(az, bz) + around, q => q.segments.push(s));
+  };
+  const point = (x: number, z: number, r: number) => {
+    // Stops and doors of the whole city come in; over() would pile the far ones up in the edge squares.
+    if (x > -r && z > -r && x < CELL + r && z < CELL + r) over(x - r, z - r, x + r, z + r, q => q.points.push({ x, z, r }));
+  };
+
+  for (const p of lines) for (let i = 2; i < p.length; i += 2) segment(p[i - 2], p[i - 1], p[i], p[i + 1], 0, 2, true);
+  for (const road of cell.roads) {
+    if (road.c === 3) continue;
+    const p = road.p, half = road.w / 20;
+    for (let i = 2; i < p.length; i += 2) segment(p[i - 2] / 10, p[i - 1] / 10, p[i] / 10, p[i + 1] / 10, half, half + 2);
+  }
+  for (const b of cell.buildings) {
+    const rings = [b.p, ...(b.o ?? [])];
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (let i = 0; i < b.p.length; i += 2) {
+      x0 = Math.min(x0, b.p[i] / 10);
+      z0 = Math.min(z0, b.p[i + 1] / 10);
+      x1 = Math.max(x1, b.p[i] / 10);
+      z1 = Math.max(z1, b.p[i + 1] / 10);
+    }
+    // Walls reach 4 m further: the kiosk and its like ask how far the nearest one is.
+    for (const p of rings) for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) segment(p[j] / 10, p[j + 1] / 10, p[i] / 10, p[i + 1] / 10, 0, 4);
+    over(x0, z0, x1, z1, q => q.houses.push(...rings));
+  }
+  for (let i = 0; i < cell.lamps.length; i += 3) point(cell.lamps[i] / 10, cell.lamps[i + 1] / 10, 3);
+  for (let i = 0; i < cell.crossings.length; i += 4) point(cell.crossings[i] / 10, cell.crossings[i + 1] / 10, 8);
+  for (let i = 0; i < stops.length; i += 2) point(stops[i] - ox, stops[i + 1] - oz, 10);
+  for (let i = 0; i < doors.length; i += 2) point(doors[i] - ox, doors[i + 1] - oz, 2.5);
+  for (let i = 0; i < cell.trees.length; i += 2) {
+    const x = cell.trees[i] / 10, z = cell.trees[i + 1] / 10;
+    over(x - 2, z - 2, x + 2, z + 2, q => q.trees.push(x, z));
+  }
+
+  // Houses by 50 m squares, private ones and the rest: a water pump stands only among private houses.
+  const around = new Map<number, [houses: number, others: number]>();
+  for (const b of cell.buildings) {
+    const k = Math.floor(b.p[0] / 500) * 4096 + Math.floor(b.p[1] / 500);
+    let n = around.get(k);
+    if (!n) around.set(k, (n = [0, 0]));
+    n[b.k === Kind.house ? 0 : 1]++;
+  }
+  const amongHouses = (x: number, z: number) => {
+    let houses = 0, others = 0;
+    for (let i = -1; i <= 1; i++) {
+      for (let j = -1; j <= 1; j++) {
+        const n = around.get((Math.floor(x / 50) + i) * 4096 + Math.floor(z / 50) + j);
+        houses += n?.[0] ?? 0;
+        others += n?.[1] ?? 0;
+      }
+    }
+    return houses >= 8 && others * 10 <= houses;
+  };
+
+  const placed: (Placed & { u: number; v: number })[] = [];
+  const same = new Map<StreetKind, typeof placed>();
+
+  /** Whether the thing may stand at x, z of the cell with its face along (fx, fz); puts it there if so. */
+  function put(kind: StreetKind, x: number, z: number, fx: number, fz: number) {
+    if (x < BORDER || z < BORDER || x > CELL - BORDER || z > CELL - BORDER) return false;
+    const q = grid[index(x) * ACROSS + index(z)];
+    if (!q) return false;
+    for (const p of q.points) if ((p.x - x) ** 2 + (p.z - z) ** 2 < p.r * p.r) return false;
+    if (kind !== 'grate') for (let i = 0; i < q.trees.length; i += 2) if ((q.trees[i] - x) ** 2 + (q.trees[i + 1] - z) ** 2 < 4) return false;
+    const gap = kind === 'bin' ? 25 : kind === 'grate' ? 0 : 40;
+    for (const t of same.get(kind) ?? []) if ((t.u - x) ** 2 + (t.v - z) ** 2 < gap * gap) return false;
+    const reach = STREET[kind].reach;
+    for (const t of q.placed) if ((t.u - x) ** 2 + (t.v - z) ** 2 < (reach + STREET[t.kind].reach) ** 2) return false;
+    if (kind === 'pump' && !amongHouses(x, z)) return false;
+    const [along, across] = PLACING[kind];
+    const indoors = kind === 'kiosk' || kind === 'atm' || kind === 'fridge';
+    // No part of the thing is further than this from its middle.
+    const size = length(across, along) / 2;
+    let wall = false;
+    for (const s of q.segments) {
+      // A grate lies flat, people walk over it.
+      if (s.pavement && kind === 'grate') continue;
+      const off = toSegment(x, z, s.ax, s.az, s.bx, s.bz);
+      if (indoors && !s.pavement && !s.half && off < 4) wall = true;
+      if (off > s.half + size + 0.01) continue;
+      const ax = s.ax - x, az = s.az - z, bx = s.bx - x, bz = s.bz - z;
+      const d = toBox(ax * fx + az * fz, az * fx - ax * fz, bx * fx + bz * fz, bz * fx - bx * fz, across / 2, along / 2);
+      // Never across the middle of a pavement: one half of it, 1.2 m, stays free to walk.
+      if (d < s.half + 0.01) return false;
+    }
+    if (indoors && !wall) return false;
+    if (insideOf(q.houses, x, z)) return false;
+    const thing = { kind, x: ox + x, z: oz + z, u: x, v: z, angle: Math.round((Math.atan2(fz, fx) * 1800) / Math.PI) / 10 };
+    placed.push(thing);
+    // Every square another thing could reach it from.
+    over(x - 3.3, z - 3.3, x + 3.3, z + 3.3, o => o.placed.push(thing));
+    same.get(kind)?.push(thing) ?? same.set(kind, [thing]);
+    return true;
+  }
+
+  const turn = new Float64Array(KINDS.length), order = new Array<number>(KINDS.length).fill(0);
+
+  /** Tries the kinds one by one at a place on the middle line of a pavement, in an order of its own. */
+  function fill(x: number, z: number, tx: number, tz: number) {
+    if (x < BORDER - 3 || z < BORDER - 3 || x > CELL - BORDER + 3 || z > CELL - BORDER + 3) return false;
+    const q = grid[index(x) * ACROSS + index(z)];
+    if (!q) return false;
+    // Nothing stands further than 2.6 m from the line: whole stretches by a crossing or a stop are passed at once.
+    for (const p of q.points) if (p.r > TREE_BAND && (p.x - x) ** 2 + (p.z - z) ** 2 < (p.r - TREE_BAND) ** 2) return false;
+    // The road is to the left of the line.
+    const rx = tz, rz = -tx;
+    const gx = Math.round((ox + x) * 10), gz = Math.round((oz + z) * 10);
+    // A weighted shuffle: the greater the weight, the earlier a kind tends to come.
+    for (let i = 0; i < KINDS.length; i++) {
+      turn[i] = hash(gx, gz, i) ** (1 / PLACING[KINDS[i]][2]);
+      let j = i;
+      for (; j > 0 && turn[order[j - 1]] < turn[i]; j--) order[j] = order[j - 1];
+      order[j] = i;
+    }
+    for (const n of order) {
+      const kind = KINDS[n];
+      if (kind === 'grate') {
+        // Exactly under a tree that grows by this pavement.
+        for (let i = 0; i < q.trees.length; i += 2) {
+          const dx = q.trees[i] - x, dz = q.trees[i + 1] - z;
+          if (Math.abs(dx * tx + dz * tz) <= 1 && Math.abs(dx * rx + dz * rz) <= TREE_BAND && put(kind, q.trees[i], q.trees[i + 1], rx, rz)) return true;
+        }
+        continue;
+      }
+      const across = PLACING[kind][1];
+      // By the kerb or at the far side; what is wider than the free half stands partly behind the pavement.
+      const off = STREET[kind].side === 'kerb' ? HALF - across / 2 - KERB_GAP : across < HALF - 0.04 ? across / 2 + 0.03 - HALF : -across / 2 - 0.03;
+      if (put(kind, x + rx * off, z + rz * off, rx, rz)) return true;
+    }
+    return false;
+  }
+
+  for (const p of lines) {
+    let length = 0;
+    for (let i = 2; i < p.length; i += 2) length += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]);
+    // The last 6 m of a line stay empty: the kerb comes down there.
+    let next = 6 + 3 * hash(Math.round((ox + p[0]) * 10), Math.round((oz + p[1]) * 10), 99);
+    let from = 0;
+    for (let i = 2; i < p.length && next <= length - 6; i += 2) {
+      const ax = p[i - 2], az = p[i - 1];
+      const size = Math.hypot(p[i] - ax, p[i + 1] - az);
+      const tx = (p[i] - ax) / size, tz = (p[i + 1] - az) / size;
+      while (next < from + size && next <= length - 6) {
+        const x = ax + tx * (next - from), z = az + tz * (next - from);
+        if (!fill(x, z, tx, tz)) {
+          next += 1;
+          continue;
+        }
+        const h = hash(Math.round((ox + x) * 10), Math.round((oz + z) * 10), 98);
+        next += Math.hypot(ox + x, oz + z) < 3000 ? 9 + 4 * h : 14 + 10 * h;
+      }
+      from += size;
+    }
+  }
+  return placed.map(({ kind, x, z, angle }) => ({ kind, x, z, angle }));
+}
