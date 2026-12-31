@@ -332,14 +332,14 @@ function hash(a: number, b: number, salt: number) {
 const length = (x: number, z: number) => Math.sqrt(x * x + z * z);
 
 /** Distance from a point to a segment. */
-function toSegment(x: number, z: number, ax: number, az: number, bx: number, bz: number) {
+export function toSegment(x: number, z: number, ax: number, az: number, bx: number, bz: number) {
   const dx = bx - ax, dz = bz - az;
   const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
   return length(x - ax - dx * t, z - az - dz * t);
 }
 
 /** Distance from a segment to the box |u| <= a, |v| <= b, in the axes of the box. */
-function toBox(u0: number, v0: number, u1: number, v1: number, a: number, b: number) {
+export function toBox(u0: number, v0: number, u1: number, v1: number, a: number, b: number) {
   // Does it go through: clip it by the four sides.
   let from = 0, to = 1;
   for (const [p, d, half] of [[u0, u1 - u0, a], [v0, v1 - v0, b]]) {
@@ -357,7 +357,7 @@ function toBox(u0: number, v0: number, u1: number, v1: number, a: number, b: num
 }
 
 /** Even-odd over all rings, so a courtyard is outside. */
-function insideOf(rings: number[][], x: number, z: number) {
+export function insideOf(rings: number[][], x: number, z: number) {
   let inside = false;
   for (const p of rings) {
     for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
