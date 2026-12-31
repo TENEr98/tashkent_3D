@@ -41,6 +41,14 @@ const stretch = new THREE.Vector3();
 /** What the simple car is multiplied by to be as big as the real one. */
 const sizeOf = ({ size: [length, height, width] }: Car) => stretch.set(length / 4.48, height / 1.48, width / 1.78);
 
+const plate = new THREE.Color();
+/** The picture holds sixteen number plates, two in a row; the red of the copy's colour says which one is its own. */
+const plated: THREE.Material['onBeforeCompile'] = shader => {
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_INSTANCING_COLOR\nvMapUv += vec2(mod(instanceColor.r, 2.0) / 2.0, -floor(instanceColor.r / 2.0) / 8.0);\n#endif')
+    .replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\nvColor.rgb = vec3(1.0);\n#endif');
+};
+
 /** Vehicles drawn with a downloaded model. */
 class Closeup {
   group = new THREE.Group();
@@ -61,7 +69,8 @@ class Closeup {
           mesh.instanceMatrix = this.instanceMatrix;
           mesh.castShadow = mesh.receiveShadow = true;
           mesh.count = 0;
-          if (material.name === this.tint) mesh.setColorAt(0, new THREE.Color('#fff'));
+          if (material.name === 'Plate') material.onBeforeCompile = plated;
+          if (material.name === this.tint || material.name === 'Plate') mesh.setColorAt(0, new THREE.Color('#fff'));
           this.meshes.push(mesh);
           this.group.add(mesh);
         }
@@ -73,11 +82,11 @@ class Closeup {
     this.count = 0;
   }
   /** False when it has not loaded or all copies are in use: draw the simple one. */
-  put(x: number, y: number, z: number, heading: number, pitch: number, colour?: THREE.Color) {
+  put(x: number, y: number, z: number, heading: number, pitch: number, colour?: THREE.Color, number = 0) {
     if (!this.meshes.length || this.count >= this.capacity) return false;
     matrix.compose(position.set(x, y, z), turn.setFromEuler(euler.set(0, -heading, pitch)), one);
     matrix.toArray(this.instanceMatrix.array, this.count * 16);
-    if (colour) for (const mesh of this.meshes) if (mesh.instanceColor) mesh.setColorAt(this.count, colour);
+    if (colour) for (const mesh of this.meshes) if (mesh.instanceColor) mesh.setColorAt(this.count, (mesh.material as THREE.Material).name === 'Plate' ? plate.setRGB(Math.abs(Math.round(number)) % 16, 0, 0) : colour);
     this.count++;
     return true;
   }
@@ -643,8 +652,8 @@ export class Actors {
     const far = this.light ? 60 : 170;
     const away = Math.hypot(x - view.x, z - view.z);
     const model = car.far && away + view.distance > 110 ? car.far : car.model;
-    if (view.distance < 420 && away < far && this.model(model).put(x, y, z, heading, pitch, colour)) {
-      if (moving) (car.model === 'cobalt' ? cobalts : nearby).put(0, x, y, z, heading, pitch, car.model === 'cobalt' ? one : sizeOf(car));
+    if (view.distance < 420 && away < far && this.model(model).put(x, y, z, heading, pitch, colour, number)) {
+      if (moving) (car.far ? cobalts : nearby).put(0, x, y, z, heading, pitch, car.far ? one : sizeOf(car));
     } else cars.put(colour, x, y, z, heading, pitch, sizeOf(car));
   }
 

@@ -90,11 +90,21 @@ export const parkedCar = () =>
 export const headlights = (front: number, side: number, y: number) =>
   mergeGeometries([side, -side].flatMap(z => [part(box(0.08, 0.2, 0.42, front, y, z), '#fff3cf'), part(box(0.08, 0.16, 0.42, -front, y, z), '#ff2414')]));
 
+/** Corners of the red cells of its rear lamps, a finger above the glass; measured by scripts/models/cobalt.py. */
+const COBALT_TAIL = [
+  [[-2.042, 1.055, 0.656], [-1.887, 1.055, 0.741], [-1.928, 0.992, 0.757], [-2.077, 0.991, 0.654]],
+  [[-2.122, 0.867, 0.621], [-1.996, 0.868, 0.756], [-2.027, 0.797, 0.746], [-2.14, 0.796, 0.599]],
+];
 /** The Cobalt's own lamps, lying on its slanted glass. */
 export const cobaltLamps = () =>
   mergeGeometries([1, -1].flatMap(side => [
     ...([[1.905, 0.748, 0.785, 0.094], [2.066, 0.712, 0.69, 0.04]] as const).map(([x, y, z, r]) => part(new THREE.CircleGeometry(r, 14).rotateX(-0.25).rotateY(Math.PI / 2 - side * (r > 0.05 ? 0.95 : 0.6)).translate(x, y, side * z), '#fff3cf')),
-    part(new THREE.PlaneGeometry(0.19, 0.2).rotateY(-Math.PI / 2 + side * 0.62).translate(-2.045, 0.93, side * 0.695), '#ff2414'),
+    ...COBALT_TAIL.map(corners => {
+      const [a, b, c, d] = corners.map(([x, y, z]) => new THREE.Vector3(x, y, side * z));
+      const g = new THREE.BufferGeometry().setFromPoints(side > 0 ? [a, d, c, a, c, b] : [a, c, d, a, b, c]);
+      g.computeVertexNormals();
+      return part(g, '#ff2414');
+    }),
   ]));
 
 export const bus = () =>

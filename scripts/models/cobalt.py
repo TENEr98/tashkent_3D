@@ -1,7 +1,8 @@
 """
 Chevrolet Cobalt, the car made in Asaka since 2012 with its own first face: the Brazilian one of 2016 was never built there.
-blender --background --python-exit-code 1 --python scripts/models/cobalt.py -- public/models/cobalt.glb [folder for pictures] [views]
+blender --background --python-exit-code 1 --python scripts/models/cobalt.py -- public/models [folder for pictures] [views] [trim] [colour]
 Sizes: 4.479 x 1.735 x 1.514, wheelbase 2.620, track 1.504 / 1.509, overhangs 0.906 / 0.954, tyres 195/65 R15.
+Trims: base (wheel caps, black strip under the windows), rich (alloys, chrome strip, black posts between the doors) and a taxi.
 """
 import os
 import sys
@@ -11,7 +12,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from car_kit import *  # noqa: E402,F403
 
-FRONT, REAR, TYRE, RIM = 1.3335, -1.2865, 0.317, 0.1905
+FRONT, REAR, TYRE, RIM = 1.3335, -1.2865, 0.317, 0.206
 
 body = Body(
     plan=[(2.24, 0), (2.232, 0.25), (2.196, 0.48), (2.105, 0.66), (1.955, 0.785), (1.73, 0.847), (1.40, 0.865), (1.0, 0.8675), (0, 0.8675), (-1.0, 0.8675),
@@ -38,20 +39,20 @@ body = Body(
     rail=[(0.98, 0), (0.70, 0.704), (0.40, 0.668), (0, 0.650), (-0.5, 0.642), (-0.95, 0.646), (-1.35, 0.668), (-1.66, 0.692), (-1.86, 0)],
     belt=[(0.78, 1.0), (0.55, 1.005), (0, 1.025), (-0.6, 1.053), (-1.1, 1.085), (-1.45, 1.105)],
     folds=[
-        dict(line=[(0.92, 0.520), (-0.17, 0.553), (-1.03, 0.600)], out=[(-0.12, 0), (-0.035, -0.009), (-0.016, -0.010), (0, 0.004), (0.03, 0.003), (0.08, 0)], fade=0.03),
-        dict(line=[(0.92, 0.354), (-0.17, 0.386), (-0.88, 0.405)], out=[(-0.09, -0.006), (0, 0.009), (0.05, -0.002), (0.10, 0)], fade=0.05),
-        dict(line=[(1.45, 0.86), (0.6, 0.915), (-1.1, 0.965), (-1.80, 0.985)], out=[(-0.14, 0), (0, 0.008), (0.05, 0)], fade=0.35),
-        *[dict(ring=(x, 0.321), out=[(0.386, 0.012), (0.394, 0.003), (0.47, 0)]) for x in (FRONT, REAR)],
-        dict(line=[(('front', 0), 0.560), (('front', 0.5), 0.568), (('front', 0.72), 0.574), (1.90, 0.582)], out=[(-0.16, 0), (-0.012, 0.014), (0, -0.002), (0.06, 0)], fade=0.12),
-        dict(line=[(1.90, 0.470), (1.69, 0.490)], out=[(-0.03, 0), (-0.007, -0.010), (0, 0.006), (0.03, 0)], fade=0.06),
-        dict(line=[(1.88, 0.322), (1.68, 0.330)], out=[(-0.03, 0), (0, 0.007), (0.010, -0.009), (0.04, 0)], fade=0.06),
+        dict(line=[(0.92, 0.520), (-0.17, 0.553), (-1.03, 0.600)], out=[(-0.12, 0), (-0.035, -0.009), (-0.016, -0.011), (0, 0.006), (0.03, 0.004), (0.08, 0)], fade=0.03),
+        dict(line=[(0.92, 0.354), (-0.17, 0.386), (-0.88, 0.405)], out=[(-0.09, -0.008), (0, 0.012), (0.045, -0.003), (0.10, 0)], fade=0.05),
+        dict(line=[(1.45, 0.86), (0.6, 0.915), (-1.1, 0.965), (-1.80, 0.985)], out=[(-0.16, 0), (0, 0.012), (0.045, 0)], fade=0.3),
+        *[dict(ring=(x, 0.321), out=[(0.384, 0.015), (0.396, 0.003), (0.47, 0)]) for x in (FRONT, REAR)],
+        dict(line=[(('front', 0), 0.560), (('front', 0.5), 0.568), (('front', 0.72), 0.574), (1.90, 0.582)], out=[(-0.16, 0), (-0.014, 0.017), (0, -0.003), (0.06, 0)], fade=0.12),
+        dict(line=[(1.90, 0.470), (1.735, 0.486)], out=[(-0.03, 0), (-0.007, -0.010), (0, 0.006), (0.03, 0)], fade=0.06),
+        dict(line=[(1.88, 0.322), (1.73, 0.328)], out=[(-0.03, 0), (0, 0.007), (0.010, -0.009), (0.04, 0)], fade=0.06),
         dict(line=[(('front', 0), 0.305), (('front', 0.45), 0.300), (('front', 0.72), 0.262)], out=[(-0.07, -0.030), (0, 0.003), (0.05, 0)], fade=0.2),
         dict(line=[(-1.64, 0.652), (('rear', 0.70), 0.655), (('rear', 0.49), 0.650)], out=[(-0.13, 0), (-0.012, 0.011), (0, -0.003), (0.05, 0)], fade=0.05),
         dict(line=[(-1.66, 0.500), (('rear', 0.70), 0.500), (('rear', 0.47), 0.490)], out=[(-0.10, 0), (0, 0.008), (0.06, 0)], fade=0.08),
         dict(line=[(('rear', 0.56), 0.385), (('rear', 0), 0.390)], out=[(-0.05, -0.014), (0, 0.004), (0.02, 0)], fade=0.04),
         dict(line=[(('rear', 0.50), 0.772), (('rear', 0), 0.760)], out=[(-0.05, -0.012), (0, 0.004), (0.06, 0)], fade=0.04),
     ],
-    ridges=[dict(line=[(2.06, 0.40), (1.75, 0.535), (1.15, 0.60)], out=[(-0.16, 0), (0, 0.009), (0.045, -0.004), (0.10, 0)], fade=0.25)],
+    ridges=[dict(line=[(2.06, 0.40), (1.75, 0.535), (1.15, 0.60)], out=[(-0.16, 0), (0, 0.015), (0.035, -0.003), (0.10, 0)], fade=0.25)],
 )
 S, N = body.places, body.near
 
@@ -73,6 +74,12 @@ POCKET = rounded(N([(2.09, 0.695, 0.458, 0.04), (2.142, 0.625, 0.330, 0.03), (1.
 RIB = N([(1.955, 0.79, 0.404), (1.84, 0.825, 0.402), (1.84, 0.825, 0.388), (1.955, 0.79, 0.384)])
 STRIP = N([(-2.2, 0, 0.648), (-2.18, 0.475, 0.648), (-2.19, 0.463, 0.619), (-2.2, 0, 0.617)])
 NICHE = rounded(N([(-2.2, 0, 0.614, 0), (-2.19, 0.462, 0.614, 0.005), (-2.2, 0.375, 0.440, 0.07), (-2.2, 0, 0.412, 0)]), step=0.03)
+
+FANG = rounded(N([(2.126, 0.590, 0.646, 0.004), (2.115, 0.621, 0.634, 0.004), (2.126, 0.616, 0.598, 0.004), (2.030, 0.728, 0.605, 0.03), (1.93, 0.787, 0.617, 0.03), (1.84, 0.812, 0.644, 0.02), (1.98, 0.752, 0.636, 0.05)]), step=0.03)
+BLINKER = rounded(N([(1.70, 0.765, 0.852, 0.01), (1.615, 0.785, 0.852, 0.02), (1.545, 0.752, 0.893, 0.01), (1.67, 0.735, 0.883, 0.01)]), step=0.03)
+bar = lambda lo, hi: rounded(N([(-2.035 - (1.0 - hi) * 0.25, 0.625 - (1.0 - hi) * 0.22, hi), (-1.908 - (1.0 - hi) * 0.52, 0.728, hi), (-1.908 - (1.0 - lo) * 0.52, 0.728, lo), (-2.035 - (1.0 - lo) * 0.25, 0.625 - (1.0 - lo) * 0.22, lo)]), 0.007, 0.02)
+CLUSTER = [('stop', 0.987, 1.048), ('white', 0.936, 0.985), ('white', 0.868, 0.919), ('turn', 0.795, 0.866)]
+VALANCE = rounded(N([(-2.2, 0, 0.392, 0), (-2.16, 0.50, 0.388, 0.03), (-2.15, 0.545, 0.33, 0.01), (-2.2, 0, 0.33, 0)]), step=0.05)
 
 
 def arch(x, n):
@@ -103,11 +110,22 @@ WINDOWS = [
 
 # ---------- pictures ----------
 
-SEAM = '#3c3f42'
-coat = Picture('coat', 1664, 760)
-coat.tile('wrap', 1660, 300, (0, 0.17, body.length, 0.17 + 296 * body.length / 1656)).tile('deck', 1340, 254, (-2.2, 0, 2.2, 0.82)).tile('white', 12, 12).tile('cabin', 940, 170, (-1.95, 0.98, 1.05, 1.51))
+SEAM = '#17191b'
+coat = Picture('coat', 2048, 936)
+coat.tile('wrap', 2048, 370, (0, 0.17, body.length, 0.17 + 366 * body.length / 2044)).tile('deck', 1660, 314, (-2.2, 0, 2.2, 0.82)).tile('white', 12, 12).tile('cabin', 1160, 210, (-1.95, 0.98, 1.05, 1.51))
 coat.at = 'wrap'
 coat.shade(lambda s, z: 0.35 * np.clip((0.40 - z) / 0.2, 0, 1) ** 1.5, '#5a5c60')
+# The shade under every pressing: a white car shows its folds by it.
+def under(path, drop, wide, dark):
+    for cut in range(5):  # dies away at its ends
+        coat.line(path[cut * 2:len(path) - cut * 2] - [0, drop], wide, '#7f848a', soft=wide, alpha=dark / 5)
+for f in body.folds:
+    if 'ring' in f:
+        a = np.linspace(-0.2, np.pi + 0.2, 40)
+        coat.line(np.column_stack([f['at'][0] + 0.400 * np.cos(a), f['at'][1] + 0.400 * np.sin(a)]), 0.014, '#7f848a', soft=0.014, alpha=0.26)
+    else:
+        q = np.linspace(max(f['path'][0, 0], 0) + 0.03, min(f['path'][-1, 0], body.length) - 0.03, 40)
+        under(np.column_stack([q, np.interp(q, *f['path'].T)]), 0.011, 0.014, 0.34)
 for path, radius in [
     (S([(0.90, 1.04), (0.905, 0.80), (0.905, 0.45), (0.89, 0.33), (0.85, 0.288)]), 0.1),
     (S([(-0.21, 1.06), (-0.185, 0.95), (-0.170, 0.55), (-0.18, 0.305)]), 0.1),
@@ -117,108 +135,137 @@ for path, radius in [
     (N([(-2.03, 0.72, 0.79), (-1.90, 0.79, 0.765), (-1.77, 0.83, 0.735), (-1.68, 0.85, 0.66), (-1.62, 0.855, 0.60)]), 0.05),
     (N([(-2.2, 0, 0.708), (-2.17, 0.42, 0.712), (-2.14, 0.53, 0.76), (-2.06, 0.60, 1.05), (-2.04, 0.60, 1.10)]), 0.06),
 ]:
-    coat.line(rounded(path, radius, closed=False), 0.0055, SEAM)
+    coat.line(rounded(path, radius, closed=False), 0.0036, SEAM)
 HANDLES = (-0.055, 0.905), (-1.125, 0.955)
 for x, z in HANDLES:
     coat.fill(circle(body.s(x), z - 0.012, 0.085, 20, 0.034), '#8b8e91', soft=0.025)
 coat.line(rounded(N([(2.19, 0.45, 0.525), (2.18, 0.515, 0.525), (2.18, 0.515, 0.475), (2.19, 0.45, 0.475)]), 0.012), 0.004, '#a4a7aa', closed=True)
 coat.at = 'deck'
+for f in body.ridges:
+    q = np.linspace(f['path'][0, 0] + 0.1, f['path'][-1, 0] - 0.1, 40)
+    under(np.column_stack([q, np.interp(q, *f['path'].T)]), -0.018, 0.018, 0.28)
 nose = body.s(1.22)
 edge = body.wrap(np.column_stack([k := np.linspace(0, nose, 30), body.top(k)]))[:, :2]
-coat.line(np.concatenate([edge + [-0.012, -0.008], [[1.10, 0.685], [1.02, 0.645]]]), 0.0055, SEAM)
-coat.line(rounded([(-1.735, 0), (-1.70, 0.35), (-1.65, 0.585), (-1.80, 0.625), (-2.2, 0.60)], 0.06, closed=False), 0.0055, SEAM)
+coat.line(np.concatenate([edge[:-1] + [-0.016, -0.016], [[1.115, 0.690]]]), 0.0036, SEAM)
+coat.line(rounded([(-1.735, 0), (-1.70, 0.35), (-1.65, 0.585), (-1.80, 0.625), (-2.2, 0.60)], 0.06, closed=False), 0.0036, SEAM)
 coat.at = 'cabin'
-coat.line(rounded([(0.90, 1.0), (0.89, 1.06), (0.62, 1.26), (0.36, 1.378), (0.10, 1.425), (-0.3, 1.44), (-0.72, 1.43), (-0.98, 1.355), (-1.17, 1.24), (-1.265, 1.14), (-1.275, 1.0)], 0.12, closed=False), 0.0055, SEAM)
-coat.line([(-0.212, 1.0), (-0.212, 1.44)], 0.0055, SEAM)
+coat.line(rounded([(0.90, 1.0), (0.89, 1.06), (0.62, 1.26), (0.36, 1.378), (0.10, 1.425), (-0.3, 1.44), (-0.72, 1.43), (-0.98, 1.355), (-1.17, 1.24), (-1.265, 1.14), (-1.275, 1.0)], 0.12, closed=False), 0.0036, SEAM)
+coat.line([(-0.212, 1.0), (-0.212, 1.44)], 0.0036, SEAM)
 
 atlas = Picture('trim', 512, 512).swatches({
-    'tyre': '#1b1c1d', 'dark': '#0c0d0e', 'black': '#17181a', 'grey': '#55585b', 'chrome': '#e6e9eb', 'gold': '#d3a03a', 'rim': '#dde0e2', 'rimside': '#92969a', 'inside': '#24272a', 'seat': '#26282b', 'orange': '#d9822a', 'pipe': '#8d8f91'})
+    'wall': ('#222426', 0.85, 0), 'dark': ('#08090a', 0.8, 0), 'black': ('#111214', 0.32, 0), 'mat': ('#1c1e20', 0.75, 0), 'grey': ('#55585b', 0.5, 0.2), 'chrome': ('#dfe4e7', 0.07, 1), 'gold': ('#d9a441', 0.2, 0.75),
+    'rim': ('#dcdfe1', 0.28, 0.35), 'rimside': ('#63676b', 0.4, 0.5), 'cap': ('#c3c7ca', 0.4, 0.15), 'brake': ('#4b4e51', 0.4, 0.7), 'inside': ('#3a3e42', 0.85, 0), 'seat': ('#565b60', 0.9, 0), 'orange': ('#e08a1e', 0.2, 0), 'red': ('#b5140f', 0.10, 0.1),
+    'pipe': ('#77797b', 0.35, 0.8), 'bowl': ('#c9d1d6', 0.07, 1), 'bulb': ('#fbfdff', 0.1, 0), 'house': ('#737c83', 0.2, 0.9), 'bezel': ('#8e969c', 0.2, 0.8), 'glassmirror': ('#a9bac6', 0.04, 1), 'yellow': ('#f5b800', 0.35, 0)})
+atlas.tile('tread', 48, 12, colour='#17181a', finish=(0.95, 0))
+for x in (0.22, 0.42, 0.62, 0.82):
+    atlas.line([(x - 0.02, 0), (x - 0.02, 1)], 0.05, '#050506')
 flat = lambda name: atlas.uv(name)[0]
 box = lambda poly, m=0.004: (*(poly.min(0) - m), *(poly.max(0) + m))
 on = lambda name: lambda p: atlas.uv(name, p)
 
-atlas.tile('headlamp', 240, 160, box(HEADLAMP), '#8b959c')
-(big, big_z), (small, small_z) = N([(1.89, 0.77, 0.748), (2.055, 0.68, 0.712)])
-atlas.fill(circle(big, big_z, 0.126, 32), '#a3acb2', soft=0.02).fill(circle(small, small_z, 0.062, 24), '#79828a', soft=0.01)
-for n, x in enumerate((1.66, 1.60)):
-    atlas.line(N([(x, 0.80, 0.80 + n * 0.02), (x - 0.02, 0.76, 0.855 + n * 0.014)]), 0.026, '#c5cdd2', soft=0.012)
-atlas.fill(circle(big, big_z, 0.108, 32), '#eef2f4').fill(circle(big, big_z, 0.100, 32), '#8b959c')
-atlas.fill(circle(big + 0.020, big_z + 0.022, 0.066, 28), '#dfe6ea', soft=0.05).fill(circle(big - 0.035, big_z - 0.040, 0.030, 20), '#c4cdd2', soft=0.04)
-for a in np.linspace(0, 2 * np.pi, 26, endpoint=False):
-    atlas.line([(big + 0.035 * np.cos(a), big_z + 0.035 * np.sin(a)), (big + 0.092 * np.cos(a), big_z + 0.092 * np.sin(a))], 0.006, '#eef2f4', soft=0.01, alpha=0.45)
-atlas.fill(circle(big, big_z, 0.030, 18), '#f8fafb').fill(circle(big, big_z - 0.004, 0.017, 12), '#596268')
-atlas.fill(circle(small, small_z, 0.047, 24), '#e3e8eb').fill(circle(small, small_z, 0.037, 20), '#a9b2b8').fill(circle(small, small_z, 0.016, 12), '#f2f5f6')
-fang = N([(2.13, 0.575, 0.650), (2.07, 0.67, 0.648), (1.98, 0.75, 0.632), (1.86, 0.80, 0.648), (1.76, 0.82, 0.69)])
-atlas.fill(np.concatenate([np.array(fang), N([(1.80, 0.82, 0.55), (2.13, 0.56, 0.55)])]), '#1d2023').line(fang, 0.008, '#cdd4d8')
-atlas.line(HEADLAMP, 0.013, '#17191b', closed=True)
+RED, SILVER = '#a50f14', (0.12, 0.9)
+for name, lo, hi in CLUSTER:
+    if name in atlas.tiles:
+        continue
+    cell = bar(lo, hi)
+    (s0, z0), (s1, z1) = cell.min(0), cell.max(0)
+    atlas.tile(name, 96, 48, box(cell, 0.002), {'stop': '#a30f12', 'white': '#c9ced1', 'turn': '#c8400f'}[name], {'stop': (0.15, 0.3), 'white': SILVER, 'turn': (0.15, 0.3)}[name])
+    glow = {'stop': '#ff4a42', 'white': '#ffffff', 'turn': '#ff9a3c'}[name]
+    # Prisms: bright and dark ribs around a round reflector.
+    for x in np.arange(s0, s1, 0.0085):
+        atlas.line([(x, z0), (x, z1)], 0.0035, {'stop': '#4d0508', 'white': '#7f868b', 'turn': '#7a2706'}[name], soft=0.003, alpha=0.8)
+    c = (s0 + s1) / 2, (z0 + z1) / 2
+    atlas.fill(circle(*c, 0.030, 20, 0.021), glow, soft=0.012, alpha=0.75).fill(circle(*c, 0.009, 12), '#fff6ea', soft=0.004)
+atlas.tile('blinker', 48, 32, box(BLINKER), '#f0a236', (0.15, 0.35))
+for x in np.arange(BLINKER[:, 0].min(), BLINKER[:, 0].max(), 0.014):
+    atlas.line([(x, 0.8), (x, 1)], 0.005, '#a8640f', soft=0.004)
 
-atlas.tile('taillamp', 150, 180, box(TAILLAMP), '#930f14')
-bar = lambda lo, hi, a=0.0: N([(-2.03 - (1.0 - hi) * 0.25, 0.628 - (1.0 - hi) * 0.22, hi), (-1.90 - (1.0 - hi) * 0.4, 0.735, hi), (-1.90 - (1.0 - lo) * 0.4, 0.735, lo), (-2.03 - (1.0 - lo) * 0.25, 0.628 - (1.0 - lo) * 0.22, lo)])
-atlas.fill(bar(0.985, 1.040), '#c42a2c').fill(bar(0.940, 0.985), '#e6e2df').fill(bar(0.868, 0.915), '#e6e2df').fill(bar(0.805, 0.868), '#c8421f')
-for lo, hi in ((0.940, 0.985), (0.868, 0.915)):
-    for z in np.arange(lo + 0.008, hi, 0.011):
-        atlas.line(bar(z, z + 0.001)[:2], 0.0035, '#8f8f90')
-for lo, hi in ((0.940, 1.040), (0.805, 0.915)):
-    atlas.line(bar(lo, hi), 0.005, '#f0d9d6', closed=True)
-atlas.line(TAILLAMP, 0.010, '#5a0c0e', closed=True)
-
-atlas.tile('grille', 220, 76, box(GRILLE), '#131516')
+atlas.tile('grille', 220, 76, box(GRILLE), '#16181a', (0.4, 0))
 for row in range(10):
     for col in range(10):
         x, z = col * 0.056 + (row % 2) * 0.028, 0.592 + row * 0.0165
         atlas.fill([(x - 0.025, z), (x - 0.014, z + 0.0068), (x + 0.014, z + 0.0068), (x + 0.025, z), (x + 0.014, z - 0.0068), (x - 0.014, z - 0.0068)], '#020303')
 atlas.tile('fog', 48, 48, (-0.05, -0.05, 0.05, 0.05), '#22252a').fill(circle(0, 0, 0.045, 24), '#c9d0d4').fill(circle(0, 0, 0.034, 20), '#8e979d', soft=0.01).fill(circle(0, 0.004, 0.015, 14), '#f4f7f8')
-atlas.tile('plate', 256, 58, (0, 0, 0.52, 0.112), '#f3f4f2')
-INK = '#15171a'
-atlas.line([(0.004, 0.004), (0.516, 0.004), (0.516, 0.108), (0.004, 0.108)], 0.005, INK, closed=True).line([(0.088, 0.006), (0.088, 0.106)], 0.004, INK)
-for words, x, z, tall in (('01', 0.016, 0.026, 0.055), ('A', 0.112, 0.021, 0.068), ('702', 0.183, 0.021, 0.068), ('BA', 0.365, 0.021, 0.068)):
-    atlas.text(words, x, z, tall, INK)
-atlas.fill([(0.486, 0.062), (0.510, 0.062), (0.510, 0.078), (0.486, 0.078)], '#2f8fc4').fill([(0.486, 0.034), (0.510, 0.034), (0.510, 0.050), (0.486, 0.050)], '#3f9a4d')
+atlas.tile('checker', 128, 16, (0, 0, 16, 2), '#15171a', (0.4, 0))
+for x in range(16):
+    atlas.fill([(x, x % 2), (x + 1, x % 2), (x + 1, x % 2 + 1), (x, x % 2 + 1)], '#f5b800')
+atlas.tile('sign', 128, 32, (0, 0, 4, 1), '#f5b800', (0.35, 0)).text('TAXI', 0.62, 0.2, 0.62, '#101214', bold=1.2)
+
+# Sixteen different ones: the game picks a tile by the number of the car (two columns, eight rows from the bottom).
+PLATES = ['01 H 702 RA', '01 A 318 KB', '01 D 059 PB', '10 C 447 EA', '01 S 926 MC', '01 Z 135 TA', '01 K 780 OA', '01 B 264 NB', '01 F 591 LA', '10 A 083 HB', '01 P 672 DA', '01 M 409 SB', '01 R 857 UA', '30 E 216 BA', '01 T 534 GC', '01 L 971 VA']
+INK = '#101214'
+plates = Picture('plates', 512, 456, '#f1f2f0')
+plates.finish[:] = (0.35, 0)
+for n, number in enumerate(PLATES):
+    region, letter, digits, series = number.split()
+    plates.tile(number, 256, 57, (0, 0, 0.52, 0.112))
+    plates.line([(0.004, 0.004), (0.516, 0.004), (0.516, 0.108), (0.004, 0.108)], 0.0055, INK, closed=True).line([(0.093, 0.006), (0.093, 0.106)], 0.0032, INK)
+    plates.text(region, 0.018, 0.031, 0.048, INK, 1.0).text(letter, 0.107, 0.025, 0.061, INK, 1.2).text(digits, 0.172, 0.025, 0.061, INK, 1.2).text(series, 0.340, 0.025, 0.061, INK, 1.2)
+    for x in (0.0105, 0.0875):
+        plates.fill(circle(x, 0.055, 0.003, 10), INK)
+    plates.fill([(0.482, 0.074), (0.508, 0.074), (0.508, 0.096), (0.482, 0.096)], '#ffffff').fill([(0.482, 0.089), (0.508, 0.089), (0.508, 0.096), (0.482, 0.096)], '#1ea0cf').fill([(0.482, 0.074), (0.508, 0.074), (0.508, 0.081), (0.482, 0.081)], '#2e9a48')
+    plates.text('UZ', 0.483, 0.036, 0.017, '#1c86bd', 0.6)
+
+# Two tints of glass side by side: windows, and the clear cover of the lamps.
+panes = Picture('panes', 32, 16)
+panes.px[:, :16], panes.px[:, 16:] = rgb('#16211f'), rgb('#b9c6cd')
+VEIL = np.where(np.arange(32) < 16, 0.55, 0.10)[None].repeat(16, 0)
+WINDOW, CLEAR = ('Glass', (0.25, 0.5)), ('Glass', (0.75, 0.5))
 
 
 # ---------- the car ----------
 
-def assemble(fine=True):
-    """The whole car, or a light copy of the same shape for the middle distance."""
+def assemble(trim='base', fine=True):
+    """The whole car, or a light copy of the same shape for the middle distance. trim: base, rich or taxi."""
+    rich = trim == 'rich'
     car = Car()
     white = coat.uv('white')[0]
     skin = lambda name: ('Body', lambda p: coat.uv(name, p))
     plain = ('Body', lambda p: np.repeat(coat.uv('white'), len(p), 0))
     hole = lambda poly, look, **k: dict(poly=poly, look=look, **k)
     dark, seal, edge = ('Rest', flat('dark')), ('Rest', flat('black')), ('Rest', flat('grey'))
-    chrome = ('Shiny', flat('chrome'))
-    glass = ('Glass', (0, 0)) if fine else ('Shiny', flat('dark'))
+    chrome = ('Rest', flat('chrome'))
+    glass = WINDOW if fine else ('Rest', flat('black'))
     round_nose, round_tail = body.s(1.0), body.s(-1.0)
-    dense, sparse = (0.07, 0.13) if fine else (0.2, 0.4)
+    dense, sparse = (0.08, 0.15) if fine else (0.2, 0.4)
     wrap_edge, deck_edge, cabin_edge = body.outlines(lambda s: dense if s < round_nose or s > round_tail else sparse, 26 if fine else 10)
     up = wrap_edge[:np.argmax(wrap_edge[:, 0]) + 1]
     lo, hi = body.floor(up[:, 0]), body.top(up[:, 0])
     rows = (0.1, 0.21, 0.33, 0.45, 0.57, 0.69, 0.79, 0.87, 0.93, 0.97) if fine else (0.3, 0.62, 0.88)
     arches = [arch(x, 30 if fine else 13) for x in (FRONT, REAR)]
-    lamps = [hole(HEADLAMP, ('Shiny', on('headlamp')), depth=0.003 * fine, wall=dark), hole(TAILLAMP, ('Shiny', on('taillamp')), depth=-0.004 * fine)]
+    red = ('Rest', flat('red'))
+    if fine:
+        lamps = [hole(HEADLAMP, ('Rest', flat('house')), depth=0.125, wall=('Rest', flat('bezel')), cover=CLEAR), hole(FANG, seal, depth=0.004, wall=chrome, cover=CLEAR), hole(BLINKER, ('Rest', on('blinker')), depth=0.022, wall=('Rest', flat('bezel')), cover=CLEAR),
+                 hole(TAILLAMP, red, depth=-0.004, wall=red), *[hole(bar(lo, hi), ('Rest', on(name)), depth=0.022, wall=('Rest', flat('bezel')), cover=CLEAR) for name, lo, hi in CLUSTER]]
+    else:
+        lamps = [hole(HEADLAMP, ('Rest', flat('bezel'))), hole(FANG[::2], seal), hole(TAILLAMP, red), hole(bar(0.868, 0.980), ('Rest', flat('cap')))]
+    if trim == 'taxi':
+        band = np.concatenate([np.array(S([(x, lo) for x in q])) for q, lo in ((np.linspace(0.84, -1.0, 9), 0.69), (np.linspace(-1.0, 0.84, 9), 0.79))])
+        lamps.append(hole(band, ('Rest', lambda q: atlas.uv('checker', np.column_stack([(q[:, 0] - band[0, 0]) / (band[8, 0] - band[0, 0]) * 16, (q[:, 1] - 0.69) / 0.05])))))
     details = [
         hole(SLOT_FRAME, chrome, depth=-0.010, wall=edge), hole(SLOT, dark, depth=0.02),
         hole(GRILLE_FRAME, chrome, depth=-0.012, wall=edge), hole(GRILLE, ('Rest', on('grille')), depth=0.03, wall=dark),
         *[hole(c, dark, depth=0.03) for c in CELLS],
-        hole(POCKET, plain, depth=0.018), hole(circle(*FOG, 0.060, 14), edge, depth=0.022), hole(circle(*FOG, 0.048, 14), ('Shiny', lambda p: atlas.uv('fog', p - FOG)), depth=0.012, gap=0.005),
-        hole(RIB, plain, depth=-0.004), hole(NICHE, plain, depth=0.014), hole(STRIP, chrome, depth=-0.008, wall=edge),
+        hole(POCKET, plain, depth=0.018), hole(circle(*FOG, 0.060, 14), edge, depth=0.022), hole(circle(*FOG, 0.048, 14), ('Rest', lambda p: atlas.uv('fog', p - FOG)), depth=0.012, gap=0.005),
+        hole(RIB, plain, depth=-0.004), hole(VALANCE, ('Rest', flat('mat')), depth=0.004), hole(NICHE, plain, depth=0.014), hole(STRIP, chrome, depth=-0.008, wall=edge),
     ] if fine else [hole(SLOT[::2], dark), hole(GRILLE_FRAME[::2], chrome), hole(GRILLE[::2], dark), hole(N([(2.2, 0, 0.457), (2.2, 0.41, 0.457), (2.2, 0.37, 0.338), (2.2, 0, 0.338)]), dark)]
     car.sheet(body.wrap, wrap_edge, [*[hole(a, None, gap=0.03) for a in arches], *lamps, *details],
               np.concatenate([np.column_stack([up[1:-1, 0], (lo + (hi - lo) * v)[1:-1]]) for v in rows]), skin('wrap'), creases=body.creases() if fine else ())
 
     n = 7 if fine else 4
     car.sheet(body.deck, deck_edge, [h for a, b in (SCREEN, BACK) for h in (hole(pane(*a, n), seal, depth=0.003 * fine), hole(pane(*b, n), glass, depth=0.006 * fine, wall=seal))],
-              lattice(np.arange(-2.1, 2.05, 0.115), [0.17, 0.34, 0.47, 0.56, 0.62, 0.67]) if fine else lattice(np.arange(-2.0, 2.0, 0.35), [0.35, 0.58]), skin('deck'), creases=body.creases(0.12, body.ridges) if fine else ())
+              lattice(np.arange(-2.1, 2.05, 0.135), [0.17, 0.34, 0.47, 0.56, 0.62, 0.67]) if fine else lattice(np.arange(-2.0, 2.0, 0.35), [0.35, 0.58]), skin('deck'), creases=body.creases(0.12, body.ridges) if fine else ())
     step = 0.05 if fine else 0.2
     x = np.linspace(0.80, -1.255, 14)
     sill = body.cabin_edges(x)[0]
     mould = np.concatenate([np.column_stack([x, sill + 0.003]), np.column_stack([x, sill + 0.017])[::-1]])
-    car.sheet(body.cabin, cabin_edge, [*([hole(mould, seal, depth=-0.004)] if fine else []), *[h for a, b in WINDOWS for h in (hole(rounded(a, step=step), seal, depth=0.003 * fine), hole(rounded(b, step=step), glass, depth=0.008 * fine, wall=seal))]],
-              lattice(np.arange(-1.7, 0.9, 0.16 if fine else 0.4), [1.05, 1.15, 1.25, 1.35] if fine else [1.2]), skin('cabin'), sign=-1)
+    post = [(-0.136, 1.390), (-0.250, 1.394), (-0.246, 1.043), (-0.176, 1.040)]
+    car.sheet(body.cabin, cabin_edge, [*([hole(mould, chrome if rich else seal, depth=-0.004, wall=seal)] if fine else []), *([hole(post, seal, depth=0.002 * fine)] if rich else []), *[h for a, b in WINDOWS for h in (hole(rounded(a, step=step), seal, depth=0.003 * fine), hole(rounded(b, step=step), glass, depth=0.008 * fine, wall=seal))]],
+              lattice(np.arange(-1.7, 0.9, 0.16 if fine else 0.4), [1.05, 1.15, 1.25, 1.35] if fine else [1.2]), skin('cabin'), sign=-1, lining=(flat('inside'), 0.022) if fine else None)
 
     for x, cut in zip((FRONT, REAR), arches):
         if fine:
-            wheel(car, x, 0.752, TYRE, 0.195, RIM, atlas)
+            (wheel if rich else capped_wheel)(car, x, 0.752, TYRE, 0.195, RIM if rich else 0.192, atlas)
         else:
             far_wheel(car, x, 0.752, TYRE, 0.195, RIM, atlas)
         above = cut[cut[:, 1] > body.floor(cut[:, 0])]
@@ -226,7 +273,7 @@ def assemble(fine=True):
         wheel_arch(car, body.wrap(np.concatenate([foot(above[0]), above, foot(above[-1])])), (x, 0, TYRE), 0.52, flat('dark'))
 
     # Under the floor: nobody should see the sky through the car.
-    s = np.linspace(0, body.length, 40 if fine else 14)
+    s = np.linspace(0, body.length, 30 if fine else 14)
     low = body.wrap(np.column_stack([s, body.floor(s)])) + [0, 0, 0.012]
     low[:, 1] = np.where((np.abs(low[:, 0] - FRONT) < 0.40) | (np.abs(low[:, 0] - REAR) < 0.40), np.minimum(low[:, 1], 0.52), low[:, 1] - 0.01)
     car.grid('Rest', [low, low * [1, -1, 1]], flat('dark'), out=(0, 0, 3))
@@ -238,43 +285,61 @@ def assemble(fine=True):
     at = lambda q, out=0.0: body.wrap(q)[0] + car.normals(body.wrap, q)[0] * out
     spot = lambda x, y, z, out=0.0: at(np.array(N([(x, y, z)])), out)
     frame = [(0, 0), (0.52, 0), (0.52, 0.112), (0, 0.112)]
-    plate = lambda q: atlas.uv('plate', q)
-    car.plaque('Rest', frame, spot(2.2, 0, 0.47) + [0.010, -0.26, -0.015], (0, 1, 0), (-0.03, 0, 1), 0.008, plate, flat('black'))
-    car.plaque('Rest', frame, spot(-2.2, 0, 0.470) + [-0.006, 0.26, 0], (0, -1, 0), (0.05, 0, 1), 0.008, plate, flat('black'))
+    plate = lambda q: plates.uv(PLATES[0], q)
+    for where, right, up in ((spot(2.2, 0, 0.47) + [0.010, -0.26, -0.015], (0, 1, 0), (-0.03, 0, 1)), (spot(-2.2, 0, 0.470) + [-0.006, 0.26, 0], (0, -1, 0), (0.05, 0, 1))):
+        holder = [(-0.008, -0.008), (0.528, -0.008), (0.528, 0.120), (-0.008, 0.120)]
+        car.plaque('Rest', holder, where, right, up, 0.007, flat('black'))
+        car.plaque('Plate', frame, where + np.cross(right, up) * 0.0085, right, up, 0, plate)
     bowtie(car, atlas, spot(2.13, 0, 0.768) + [0.004, 0, 0], (0, 1, 0), (-0.2, 0, 0.98), 0.215)
     bowtie(car, atlas, spot(-2.2, 0, 0.985) - [0.006, 0, 0], (0, -1, 0), (0.1, 0, 0.995), 0.175)
+    if trim == 'taxi':
+        top = body.deck(np.array([[-0.10, 0]]))[0]
+        for turn in (1, -1):
+            car.plaque('Rest', [(-0.22, 0), (0.22, 0), (0.19, 0.115), (-0.19, 0.115)], top + [turn * 0.055, 0, -0.005], (0, turn, 0), (-turn * 0.25, 0, 0.97), 0, lambda q: atlas.uv('sign', np.column_stack([(q[:, 0] + 0.22) / 0.11, q[:, 1] / 0.115])))
+        car.flat('Rest', [[top + [k * 0.055, y * 0.22, -0.005], top + [-0.055 * k, y * 0.22, -0.005], top + [-0.026 * k, y * 0.19, 0.107]] for y in (1, -1) for k in (1,)] + [[top + [0.055, y * 0.22, -0.005], top + [-0.026, y * 0.19, 0.107], top + [0.026, y * 0.19, 0.107]] for y in (1, -1)], flat('yellow'), towards=(0, 0, 1))
+        car.flat('Rest', [[top + [0.026, -0.19, 0.107], top + [0.026, 0.19, 0.107], top + [-0.026, 0.19, 0.107]], [top + [0.026, -0.19, 0.107], top + [-0.026, 0.19, 0.107], top + [-0.026, -0.19, 0.107]]], flat('yellow'), towards=(0, 0, 1))
     if not fine:
         return car
 
     # Cabin: seen only through dark glass, so blocks will do.
     s = np.linspace(body.s(0.98), body.s(-1.62), 8)
-    top = body.wrap(np.column_stack([s, body.top(s) - 0.02])) - [0, 0.045, 0]
+    top = body.wrap(np.column_stack([s, body.top(s) - 0.006])) - [0, 0.010, 0]
     inner = np.array([top, top * [1, 0.93, 0] + [0, 0, 0.40]])
     car.grid('Rest', inner, flat('inside'), True, out=(-0.3, 5, 0.8))
     car.grid('Rest', [inner[1], inner[1] * [1, -1, 1]], flat('inside'), out=(0, 0, -9))
     x = np.linspace(0.36, -1.12, 5)
     car.grid('Rest', [np.column_stack([x, 0 * x + y, body.deck(np.column_stack([x, 0 * x + y]))[:, 2] - 0.03]) for y in (-0.57, -0.25, 0.25, 0.57)], flat('seat'), out=(-0.4, 0, 9))
-    car.grid('Rest', [[(1.08, y, 1.0), (0.80, y, 1.01), (0.62, y * 0.98, 0.985), (0.58, y * 0.98, 0.70)] for y in (-0.66, 0, 0.66)], flat('inside'), out=(1.0, 0, 0.4))
-    car.grid('Rest', [[(-1.22, y, 1.06), (-1.66, y * 0.95, 1.12)] for y in (-0.66, 0.66)], flat('inside'), out=(-1.4, 0, 0))
+    # The dash and the shelf reach under the edge of the glass, else the road shines through.
+    def under(x, bend, y):
+        x = x - bend * (y / 0.67) ** 2
+        return x, y, body.deck(np.array([[x, y]]))[0, 2] - 0.022
+    across = np.linspace(-0.70, 0.70, 7)
+    car.grid('Rest', [[under(1.225, 0.27, y), (0.80, y, 1.01), (0.62, y * 0.98, 0.985), (0.58, y * 0.98, 0.70), (0.60, y * 0.98, 0.40)] for y in across], flat('inside'), out=(1.0, 0, 0.4))
+    car.grid('Rest', [[(-1.16, y, 0.40), (-1.20, y, 1.06), under(-1.705, -0.08, y * 0.92)] for y in across], flat('inside'), out=(-1.45, 0, 0.3))
     lean = lambda k: lambda p: p - np.column_stack([p[:, 2] * k, 0 * p[:, 0], 0 * p[:, 0]])
+    # Reflectors stand in the dark housing of the headlamp, behind the clear cover.
+    for x, y, z, radius, sunk in ((1.885, 0.77, 0.750, 0.099, 0.062), (2.050, 0.68, 0.712, 0.041, 0.030)):
+        ahead = np.array([0.90, 0.42, 0.06])
+        centre = spot(x, y, z, -sunk)
+        car.bowl('Rest', centre, ahead, radius, radius * 0.75, flat('bowl'), 20 if radius > 0.05 else 14)
+        car.blob('Rest', centre - ahead * radius * 0.45, [radius * 0.5] * 3, flat('bulb'), 1, 5, 8, None, True)
+    car.blob('Rest', body.deck(np.array([[0.36, 0]]))[0] - [0.05, 0, 0.10], (0.04, 0.22, 0.065), flat('black'), 0.6, 4, 8)
     for x, wide in ((-0.02, 0.48), (-0.98, 0.60)):
         car.blob('Rest', (x, 0.35, 0.82), (0.17, wide, 0.72), flat('seat'), 0.5, 4, 8, lean(0.28), True)
         car.blob('Rest', (x - 0.16, 0.35, 1.23), (0.10, 0.27, 0.17), flat('seat'), 0.5, 4, 6, lean(0.2), True)
-    turn = np.linspace(0, 2 * np.pi, 13)
+    turn = np.linspace(0, 2 * np.pi, 11)
     car.rod('Rest', np.column_stack([0.50 + 0.07 * np.sin(turn), 0.35 + 0.18 * np.cos(turn), 0.93 + 0.17 * np.sin(turn)]), 0.013, flat('black'), 3)
 
-    car.plaque('Shiny', rounded([(-0.078, -0.045), (0.078, -0.045), (0.078, 0.045), (-0.078, 0.045)], 0.03, 0.05), (0.650, 0.925, 1.064), (0, -1, 0), (0, 0, 1), 0.002, flat('grey'), mirror=True)
+    car.plaque('Rest', rounded([(-0.078, -0.045), (0.078, -0.045), (0.078, 0.045), (-0.078, 0.045)], 0.03, 0.05), (0.650, 0.925, 1.064), (0, -1, 0), (0, 0, 1), 0.002, flat('glassmirror'), mirror=True)
     for x, z in HANDLES:
         car.blob('Body', at(np.array([[body.s(x), z]]), 0.014), (0.175, 0.034, 0.040), white, 0.55, 5, 10, lambda p: p + np.column_stack([0 * p[:, 0], 0 * p[:, 0], -p[:, 0] * 0.04]), True)
-    car.blob('Shiny', spot(1.0, 0.86, 0.80, 0.002), (0.045, 0.012, 0.024), flat('orange'), 0.8, 4, 6, None, True)
+    car.blob('Rest', spot(1.0, 0.86, 0.80, 0.002), (0.045, 0.012, 0.024), flat('orange'), 0.8, 4, 6, None, True)
     car.plaque('Rest', circle(0, 0, 0.014, 8), spot(-2.2, 0, 0.895), (0, -1, 0), (0.1, 0, 0.995), 0.003, flat('black'))
     flap = rounded(S([(-1.50, 0.94), (-1.63, 0.94), (-1.63, 0.80), (-1.50, 0.80), (-1.50, 0.94)]), 0.05, 0.06, closed=False)
     car.rod('Rest', body.wrap(flap) * [1, -1, 1], 0.0035, flat('grey'), 3)
-    word = lambda text, y, z, tall: [car.plaque('Shiny', [(u, v), (u + w, v), (u + w, v + tall / 5), (u, v + tall / 5)], spot(-2.18, 0, z) + [0.012, y, 0], (0, -1, 0), (0.1, 0, 0.995), 0.002, flat('chrome'))
-                                     for u, v, w in strokes(text, tall)]
-    word('COBALT', -0.31, 0.850, 0.026)
-    car.rod('Shiny', [(-1.95, 0.54, 0.335), (-2.165, 0.54, 0.325)], 0.026, flat('pipe'), 8)
-    car.plaque('Rest', circle(0, 0, 0.023, 8), (-2.163, 0.54, 0.325), (0, -1, 0), (0, 0, 1), 0, flat('dark'))
+    car.words('Rest', 'COBALT', spot(-2.18, 0, 0.850) + [0.008, -0.30, 0], (0, -1, 0), (0.1, 0, 0.995), 0.026, flat('chrome'))
+    car.rod('Rest', [(-1.95, 0.54, 0.330), (-2.150, 0.54, 0.318)], 0.019, flat('pipe'), 8)
+    car.plaque('Rest', circle(0, 0, 0.016, 8), (-2.149, 0.54, 0.318), (0, -1, 0), (0, 0, 1), 0, flat('dark'))
     roof = body.deck(np.array([[0.23, 0]]))[0]
     car.rod('Rest', [roof, roof + [-0.02, 0, 0.03], roof + [-0.17, 0, 0.21]], [0.018, 0.007, 0.0025], flat('black'), 4)
     for y0, y1 in ((0.05, 0.60), (-0.55, 0.02)):
@@ -290,15 +355,17 @@ def assemble(fine=True):
 if __name__ == '__main__':
     args = sys.argv[sys.argv.index('--') + 1:]
     clear()
-    pictures = coat.image(), atlas.image()
+    trimming = dict(image=atlas.image(), finish=atlas.image(finish=True))
     materials = {
-        'Body': dict(image=pictures[0], rough=0.32, metal=0.15), 'Glass': dict(colour='#11171b', rough=0.08, alpha=0.78),
-        'Shiny': dict(image=pictures[1], rough=0.16, metal=0.55), 'Rest': dict(image=pictures[1], rough=0.7),
+        'Body': dict(image=coat.image(), rough=0.36, metal=0.0, coat=0.7), 'Glass': dict(image=panes.image(alpha=VEIL), rough=0.04, alpha=0.5),
+        'Rest': trimming, 'Plate': dict(image=plates.image(), rough=0.35),
     }
-    for fine, path in ((False, args[0].replace('.glb', '-far.glb')), (True, args[0])):
-        car = assemble(fine).build({k: v for k, v in materials.items() if fine or k != 'Glass'}, 'cobalt')
-        export(path)
-        if not fine:
+    folder, shown = args[0], args[3] if len(args) > 3 else 'base'
+    for trim, name in (('base', 'cobalt'), ('rich', 'cobalt-ltz'), ('taxi', 'cobalt-taxi')):
+        for fine in (False, True) if trim != 'rich' else (True,):
+            car = assemble(trim, fine).build({k: v for k, v in materials.items() if fine or k != 'Glass'}, name)
+            export(os.path.join(folder, f'{name}.glb' if fine else f'{name}-far.glb'))
             bpy.data.objects.remove(car)
     if len(args) > 1:
-        render(args[1], views={k: v for k, v in VIEWS.items() if len(args) < 3 or k in args[2].split(',')}, body=args[3] if len(args) > 3 else '#f4f4f2')
+        assemble(shown).build(materials, 'shown')
+        render(args[1], views={k: v for k, v in VIEWS.items() if len(args) < 3 or k in args[2].split(',')}, body=args[4] if len(args) > 4 else '#f4f4f2')

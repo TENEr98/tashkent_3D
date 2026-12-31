@@ -13,9 +13,12 @@ export interface Car {
   /** A light copy for the middle distance. */
   far?: ModelName;
 }
+/** White, silver, grey, black, beige and light blue; mostly white. Never 7 or 14 of them: see colourOf. */
+const COBALT = ['#f4f4f2', '#b9bec2', '#f4f4f2', '#f4f4f2', '#5b6065', '#f4f4f2', '#1b1d1f', '#f4f4f2', '#f4f4f2', '#a89c8c', '#f4f4f2', '#f4f4f2', '#8fb0c6'];
 /** What drives in Tashkent, the commonest first. An estimate by eye: there are no open statistics by model. */
 export const CARS: Car[] = [
-  { model: 'cobalt', often: 60, size: [4.48, 1.51, 1.74], far: 'cobalt-far', colours: ['#f4f4f2', '#f4f4f2', '#f4f4f2', '#f4f4f2', '#eceeee', '#f4f4f2', '#f4f4f2', '#b9bdc0', '#4c5054', '#1f2123'] },
+  { model: 'cobalt', often: 36, size: [4.48, 1.51, 1.74], far: 'cobalt-far', colours: COBALT },
+  { model: 'cobalt-ltz', often: 18, size: [4.48, 1.51, 1.74], far: 'cobalt-far', colours: COBALT },
   { model: 'nexia', often: 28, size: [4.48, 1.39, 1.66] },
   { model: 'damas', often: 14, size: [3.5, 1.9, 1.4] },
   { model: 'aveo', often: 22, size: [4.31, 1.43, 1.69], colour: '#eef0f0' },
@@ -23,6 +26,7 @@ export const CARS: Car[] = [
   { model: 'k5', often: 7, size: [4.91, 1.48, 1.97] },
   { model: 'tucson', often: 6, size: [4.47, 1.64, 1.85] },
   { model: 'sportage', often: 5, size: [4.44, 1.77, 1.87] },
+  { model: 'cobalt-taxi', often: 6, size: [4.48, 1.51, 1.74], far: 'cobalt-taxi-far', colour: '#f5b800' },
   { model: 'landcruiser', often: 4, size: [4.95, 1.89, 2.09] },
   { model: 'v2107', often: 4, size: [4.13, 1.47, 1.57], colour: '#6e392f' },
   { model: 'eclass', often: 4, size: [4.87, 1.45, 1.95] },

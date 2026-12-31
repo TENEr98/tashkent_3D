@@ -16,8 +16,11 @@ interface Source {
   skip?: string[];
 }
 const SOURCES = {
-  cobalt: { front: '+x', length: 4.496 },
-  'cobalt-far': { front: '+x', length: 4.49 },
+  cobalt: { front: '+x', length: 4.498 },
+  'cobalt-far': { front: '+x', length: 4.492 },
+  'cobalt-ltz': { front: '+x', length: 4.498 },
+  'cobalt-taxi': { front: '+x', length: 4.498 },
+  'cobalt-taxi-far': { front: '+x', length: 4.492 },
   nexia: { front: '+x', length: 4.48 },
   damas: { front: '+x', length: 3.5 },
   police: { front: '+x', length: 4.48 },
