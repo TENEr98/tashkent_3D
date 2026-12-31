@@ -60,6 +60,7 @@ export function keep({ port = PORT, silence = MINUTE, longest = 3 * MINUTE, heav
     jobs++;
     clearTimeout(timer);
     response.writeHead(200, { 'content-type': 'application/x-ndjson' });
+    response.flushHeaders(); // the order is taken, however long it has to wait
     const tell = message => response.write(`${JSON.stringify(message)}\n`);
     let given = false;
     const over = new Promise(done => response.on('close', done)).then(() => {

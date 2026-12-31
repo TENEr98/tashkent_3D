@@ -5,9 +5,16 @@ import { tmpdir } from 'node:os';
 import test from 'node:test';
 import { ask, keep, VERSION } from './keeper.mjs';
 
-const nap = ms => new Promise(done => setTimeout(done, ms));
 const quiet = () => {};
 const job = (at, page = 'a.html', stamp = '1') => ({ folders: [tmpdir()], page, stamp, order: { at } });
+/** Waits for a sign, not for so many milliseconds: the tests run beside others on a busy computer. */
+async function until(yes) {
+  const from = performance.now();
+  while (!yes() && performance.now() - from < 10_000) await new Promise(setImmediate);
+  assert.ok(yes(), `did not come: ${yes}`);
+}
+/** Something that happens when the test says so. */
+const gate = () => { let open; const passed = new Promise(done => { open = done; }); return { open, passed }; };
 
 /** A keeper whose browser only writes down what it is asked for. `take` makes the picture. */
 async function studio({ silence = 60_000, megabytes = 100, take = async order => `picture of ${order.at}` } = {}) {
@@ -28,14 +35,26 @@ async function studio({ silence = 60_000, megabytes = 100, take = async order =>
   const { port } = server.address();
   return { did, tidied, port, server, order: (...what) => ask(job(...what), quiet, { port, start: () => assert.fail('it is there already') }) };
 }
-/** An order whose command can be interrupted. */
-const raw = (port, body, headers = {}) => new Promise((done, fail) => { const asked = request({ host: '127.0.0.1', port, method: 'POST', headers }, response => done({ response, asked })); asked.on('error', fail); asked.end(JSON.stringify(body)); });
+/** An order that has been taken, as its command sees it: it can be interrupted, or read to the end. */
+const raw = (port, body, headers = {}) => new Promise((done, fail) => {
+  const asked = request({ host: '127.0.0.1', port, method: 'POST', headers }, response => done({ status: response.statusCode, interrupt: () => asked.destroy(), read: async () => { let text = ''; for await (const part of response) text += part; return text; } }));
+  asked.on('error', fail);
+  asked.end(JSON.stringify(body));
+});
+const taken = (port, at) => raw(port, { ...job(at), version: VERSION });
 
 test('two at once get a picture each, out of one browser with one city, one after another', async () => {
   let drawing = 0;
-  const { did, order, server } = await studio({ take: async ({ at }) => { assert.equal(++drawing, 1); await nap(20); drawing--; return `picture of ${at}`; } });
-  assert.deepEqual(await Promise.all([order(1), order(2)]), ['picture of 1', 'picture of 2']);
+  const { did, port, server, tidied } = await studio({ take: async ({ at }) => { assert.equal(++drawing, 1); await both.passed; drawing--; return `picture of ${at}`; } });
+  const both = gate();
+  const orders = await Promise.all([taken(port, 1), taken(port, 2)]);
+  both.open();
+  const [one, two] = await Promise.all(orders.map(o => o.read()));
+  assert.ok(one.includes('picture of 1') && two.includes('picture of 2'));
   assert.deepEqual(did, ['turn', 'open', 'Page.navigate a.html', 'turn']);
+  await until(() => tidied.length);
+  assert.deepEqual(tidied, ['HeapProfiler.collectGarbage'], 'the rubbish goes out once, after the last picture');
+  assert.ok(!did.includes('leave'), 'and the browser waits for more');
   server.close();
 });
 
@@ -49,47 +68,42 @@ test('the city is opened again when the code or a model has changed, and then in
   server.close();
 });
 
-test('after a while of silence it goes, and every order puts that off', async () => {
-  const { did, order } = await studio({ silence: 80 });
+test('after a minute of silence it goes, and every order puts that off', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { did, tidied, order } = await studio();
   await order(1);
-  await nap(50);
+  await until(() => tidied.length === 1);
+  t.mock.timers.tick(50_000);
   await order(2);
-  await nap(50);
+  await until(() => tidied.length === 2);
+  t.mock.timers.tick(59_000);
   assert.ok(!did.includes('leave'));
-  await nap(60);
+  t.mock.timers.tick(1000);
   assert.equal(did.at(-1), 'leave');
 });
 
-test('after the last picture the rubbish goes out, and a browser too heavy goes at once', async () => {
-  const light = await studio({ take: async ({ at }) => { await nap(10); return `picture of ${at}`; } });
-  await Promise.all([light.order(1), light.order(2)]);
-  await nap(20);
-  assert.deepEqual([light.tidied, light.did.includes('leave')], [['HeapProfiler.collectGarbage'], false]);
-  light.server.close();
-  const heavy = await studio({ megabytes: 3100 });
-  assert.equal(await heavy.order(1), 'picture of 1');
-  await nap(20);
-  assert.equal(heavy.did.at(-1), 'leave');
+test('a browser that is too heavy after a picture goes at once', async () => {
+  const { did, order } = await studio({ megabytes: 3100 });
+  assert.equal(await order(1), 'picture of 1');
+  await until(() => did.includes('leave'));
 });
 
 test('an interrupted command leaves nothing behind', async () => {
   const { did, port } = await studio({ take: () => new Promise(() => {}) });
-  const { asked } = await raw(port, { ...job(1), version: VERSION });
-  await nap(20);
-  assert.ok(did.includes('open'));
-  asked.destroy();
-  await nap(20);
-  assert.equal(did.at(-1), 'leave');
+  const order = await taken(port, 1);
+  await until(() => did.includes('open'));
+  order.interrupt();
+  await until(() => did.includes('leave'));
 });
 
 test('unless somebody else is waiting', async () => {
-  const { did, port, order, server } = await studio({ take: async ({ at }) => { await nap(40); return `picture of ${at}`; } });
-  const { asked } = await raw(port, { ...job(1), version: VERSION });
-  await nap(10);
-  const second = order(2);
-  await nap(10);
-  asked.destroy();
-  assert.equal(await second, 'picture of 2');
+  const first = gate();
+  const { did, port, server } = await studio({ take: async ({ at }) => { if (at === 1) await first.passed; return `picture of ${at}`; } });
+  const [one, two] = [await taken(port, 1), await taken(port, 2)];
+  await until(() => did.includes('open'));
+  one.interrupt();
+  first.open();
+  assert.ok((await two.read()).includes('picture of 2'));
   assert.ok(!did.includes('leave'));
   server.close();
 });
@@ -113,10 +127,9 @@ test('a browser that has died is replaced', async () => {
 
 test('a studio of another version makes room, a page of the internet is not let in', async () => {
   const { did, port } = await studio();
-  assert.equal((await raw(port, job(1), { origin: 'https://example.com' })).response.statusCode, 403);
-  const { response } = await raw(port, { ...job(1), version: 'older' });
-  assert.equal(response.statusCode, 409);
-  await nap(20);
+  assert.equal((await raw(port, job(1), { origin: 'https://example.com' })).status, 403);
+  assert.equal((await raw(port, { ...job(1), version: 'older' })).status, 409);
+  await until(() => did.includes('leave'));
   assert.deepEqual(did, ['leave']);
 });
 

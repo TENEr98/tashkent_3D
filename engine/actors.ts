@@ -469,6 +469,7 @@ export class Actors {
     const { atlas } = this.people;
     const squares = [...atlas.quarters].sort(([a], [b]) => (a < b ? -1 : 1));
     for (const [id] of squares) this.removeRoads(id);
+    // Luck of their own: three.js asks Math.random for the name of every object it makes, and how many it makes depends on what has been loaded.
     this.cars = this.crowd(seeded(1));
     this.people = this.walkers();
     this.people.learn(atlas);
