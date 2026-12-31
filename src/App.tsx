@@ -15,6 +15,7 @@ import { NewHouse } from './ui/NewHouse.tsx';
 import { Search } from './ui/Search.tsx';
 import { type Near, SitesPanel, SiteStory } from './ui/Sites.tsx';
 import { TaxiHud } from './ui/TaxiHud.tsx';
+import { siteOfHash } from './ui/tools.ts';
 import { Tea } from './ui/Tea.tsx';
 
 /** The one panel open on the right. */
@@ -77,7 +78,9 @@ export function App() {
         onMetro: setStop,
         onError: () => setProblem('Часть города не загрузилась. Проверьте интернет и обновите страницу.'),
       });
-      if (location.hash) scene.current.restore(location.hash.slice(1));
+      const linked = siteOfHash(location.hash);
+      if (linked !== null) openSite(linked);
+      else if (location.hash) scene.current.restore(location.hash.slice(1));
     } catch (error) {
       console.error(error);
       setLoading(false);
@@ -89,6 +92,25 @@ export function App() {
     };
   }, []);
 
+  function showSite(s: SiteCard) {
+    scene.current?.flyTo(s.x, s.z, 90 + s.blocks[0] * 7);
+    setSite(s);
+  }
+  /** A link from a feed: the panel of sites with this one open. */
+  async function openSite(id: number) {
+    try {
+      const res = await fetch(`${import.meta.env.BASE_URL}city/sites.json`);
+      if (!res.ok) throw new Error(`sites: HTTP ${res.status}`);
+      const found = ((await res.json()) as SiteCard[]).find(s => s.id === id);
+      if (!found || !scene.current) return;
+      setTool('sites');
+      scene.current.showSites(true);
+      showSite(found);
+    } catch (error) {
+      console.error(error);
+      setProblem('Стройка по ссылке не загрузилась, обновите страницу.');
+    }
+  }
   async function share() {
     const url = `${location.origin}${location.pathname}#${scene.current?.view()}`;
     window.history.replaceState(null, '', url);
@@ -216,10 +238,10 @@ export function App() {
       {(tool === 'tour' || tool === 'lesson') && <Guide key={tool} kind={tool} onStop={showStop} onClose={() => open(null)} />}
       {tool === 'house' && scene.current && <NewHouse scene={scene.current} point={point} date={date} onClose={() => open(null)} />}
       {tool === 'access' && scene.current && <Access scene={scene.current} point={point} onClose={() => open(null)} />}
-      {tool === 'sites' && !site && <SitesPanel near={near} onAll={() => lookAround(null)} onClose={() => open(null)} onFly={s => { scene.current?.flyTo(s.x, s.z, 90 + s.blocks[0] * 7); setSite(s); }} />}
+      {tool === 'sites' && !site && <SitesPanel near={near} onAll={() => lookAround(null)} onClose={() => open(null)} onFly={showSite} />}
       {site && (!tool || tool === 'sites') && <SiteStory site={site} onClose={() => setSite(null)} />}
-      {park && !tool && <ParkCard park={park} onClose={() => setPark(null)} />}
-      {picked && !site && (!tool || tool === 'sites') && <BuildingCard building={picked} onClose={() => scene.current?.select(null)} onFly={() => scene.current?.flyToPicked()} onWalk={() => { toggleMetro(false); open(null); scene.current?.walkToPicked(); }} onNear={name => { const at = scene.current!.wherePicked(); scene.current?.select(null); lookAround({ name, ...at }); }} onInside={() => { scene.current?.pause(true); setInside(picked); }} />}
+      {park && !tool && <ParkCard park={park} at={scene.current!.wherePicked()} onClose={() => setPark(null)} />}
+      {picked && !site && (!tool || tool === 'sites') && <BuildingCard building={picked} at={scene.current!.wherePicked()} onClose={() => scene.current?.select(null)} onFly={() => scene.current?.flyToPicked()} onWalk={() => { toggleMetro(false); open(null); scene.current?.walkToPicked(); }} onNear={name => { const at = scene.current!.wherePicked(); scene.current?.select(null); lookAround({ name, ...at }); }} onInside={() => { scene.current?.pause(true); setInside(picked); }} />}
       {inside && <Suspense><Interior building={inside} onClose={() => { setInside(null); scene.current?.pause(false); }} /></Suspense>}
       {stop && !station && !inside && <button className="to-station" style={{ borderColor: stop.colour }} onClick={() => { scene.current?.pause(true); setStation(stop); }}>Войти на станцию «{stop.name}»</button>}
       {station && <Suspense><Station name={station.name} line={station.line} colour={station.colour} onClose={() => { setStation(null); scene.current?.pause(false); }} /></Suspense>}

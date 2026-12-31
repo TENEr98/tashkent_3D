@@ -161,6 +161,7 @@ export interface SiteCard {
   name: string;
   status: 'building' | 'frozen' | 'stopped' | 'finished';
   customer: string;
+  district?: string;
   contractor: string | null;
   designer: string | null;
   start: string | null;
