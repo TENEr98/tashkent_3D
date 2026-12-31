@@ -81,6 +81,10 @@ bar = lambda lo, hi: rounded(N([(-2.035 - (1.0 - hi) * 0.25, 0.625 - (1.0 - hi) 
 CLUSTER = [('stop', 0.987, 1.048), ('white', 0.936, 0.985), ('white', 0.868, 0.919), ('turn', 0.795, 0.866)]
 VALANCE = rounded(N([(-2.2, 0, 0.392, 0), (-2.16, 0.50, 0.388, 0.03), (-2.15, 0.545, 0.33, 0.01), (-2.2, 0, 0.33, 0)]), step=0.05)
 
+# The reflectors of the headlamp: the middle of the rim, sunk below the glass, and the radius; they look along AHEAD.
+AHEAD = np.array([0.90, 0.42, 0.06])
+BOWLS = [((body.wrap(q) - Car.normals(body.wrap, q) * sunk)[0], radius) for q, radius, sunk in ((np.array(N([(1.885, 0.77, 0.750)])), 0.099, 0.062), (np.array(N([(2.050, 0.68, 0.712)])), 0.041, 0.030))]
+
 
 def arch(x, n):
     a = np.linspace(-0.45, np.pi + 0.45, n)
@@ -325,19 +329,17 @@ def assemble(trim='base', fine=True):
     x = np.linspace(0.36, -1.12, 5)
     car.grid('Rest', [np.column_stack([x, 0 * x + y, body.deck(np.column_stack([x, 0 * x + y]))[:, 2] - 0.03]) for y in (-0.57, -0.25, 0.25, 0.57)], flat('seat'), out=(-0.4, 0, 9))
     # The dash and the shelf reach under the edge of the glass, else the road shines through.
-    def under(x, bend, y):
+    def beneath(x, bend, y):
         x = x - bend * (y / 0.67) ** 2
         return x, y, body.deck(np.array([[x, y]]))[0, 2] - 0.022
     across = np.linspace(-0.70, 0.70, 7)
-    car.grid('Rest', [[under(1.225, 0.27, y), (0.80, y, 1.01), (0.62, y * 0.98, 0.985), (0.58, y * 0.98, 0.70), (0.60, y * 0.98, 0.40)] for y in across], flat('inside'), out=(1.0, 0, 0.4))
-    car.grid('Rest', [[(-1.16, y, 0.40), (-1.20, y, 1.06), under(-1.705, -0.08, y * 0.92)] for y in across], flat('inside'), out=(-1.45, 0, 0.3))
+    car.grid('Rest', [[beneath(1.225, 0.27, y), (0.80, y, 1.01), (0.62, y * 0.98, 0.985), (0.58, y * 0.98, 0.70), (0.60, y * 0.98, 0.40)] for y in across], flat('inside'), out=(1.0, 0, 0.4))
+    car.grid('Rest', [[(-1.16, y, 0.40), (-1.20, y, 1.06), beneath(-1.705, -0.08, y * 0.92)] for y in across], flat('inside'), out=(-1.45, 0, 0.3))
     lean = lambda k: lambda p: p - np.column_stack([p[:, 2] * k, 0 * p[:, 0], 0 * p[:, 0]])
     # Reflectors stand in the dark housing of the headlamp, behind the clear cover.
-    for x, y, z, radius, sunk in ((1.885, 0.77, 0.750, 0.099, 0.062), (2.050, 0.68, 0.712, 0.041, 0.030)):
-        ahead = np.array([0.90, 0.42, 0.06])
-        centre = spot(x, y, z, -sunk)
-        car.bowl('Rest', centre, ahead, radius, radius * 0.85, BOWL, 18 if radius > 0.05 else 12)
-        car.blob('Rest', centre - ahead * radius * 0.50, [0.026 if radius > 0.05 else 0.016] * 3, flat('bulb'), 1, 4, 6, None, True)
+    for centre, radius in BOWLS:
+        car.bowl('Rest', centre, AHEAD, radius, radius * 0.85, BOWL, 18 if radius > 0.05 else 12)
+        car.blob('Rest', centre - AHEAD * radius * 0.50, [0.026 if radius > 0.05 else 0.016] * 3, flat('bulb'), 1, 4, 6, None, True)
     car.blob('Rest', body.deck(np.array([[0.36, 0]]))[0] - [0.05, 0, 0.10], (0.04, 0.22, 0.065), flat('black'), 0.6, 4, 8)
     for x, wide in ((-0.02, 0.48), (-0.98, 0.60)):
         car.blob('Rest', (x, 0.35, 0.82), (0.17, wide, 0.72), flat('seat'), 0.5, 4, 8, lean(0.28), True)
@@ -372,7 +374,7 @@ def assemble(trim='base', fine=True):
         y = np.linspace(y0, y1, 4)
         car.rod('Rest', body.deck(np.column_stack([1.165 - 0.27 * (y / 0.67) ** 2, y])) + [0, 0, 0.012], 0.008, flat('black'), 3)
     for x in (FRONT, REAR):
-        car.plaque('Rest', [(-0.080, 0), (0.080, 0), (0.085, 0.10), (-0.085, 0.10)], (x - 0.345, 0.745, 0.212), (0, 1, 0), (0.30, 0, 0.954), 0.030, flat('black'), mirror=True)
+        car.plaque('Rest', [(-0.080, 0), (0.080, 0), (0.085, 0.10), (-0.085, 0.10)], (x - 0.345, 0.745, 0.205), (0, -1, 0), (0.30, 0, 0.954), 0.020, flat('black'), mirror=True)
     return car
 
 
@@ -386,6 +388,7 @@ if __name__ == '__main__':
         'Body': dict(image=coat.image(), rough=0.36, metal=0.0, coat=0.7), 'Glass': dict(image=panes.image(alpha=VEIL), rough=0.04, alpha=0.5),
         'Rest': trimming, 'Plate': dict(image=plates.image(), rough=0.35), **{name: trimming for name in ('Rack', 'Shades', 'Visors')},
     }
+    print('OWN front', [lit(body, shine(body, c, AHEAD, r * 0.94), 0.012) for c, r in BOWLS], 'tail', [lit(body, bar(lo, hi)[1::3], 0.014) for name, lo, hi in CLUSTER if name != 'white'])
     folder, shown = args[0], args[3] if len(args) > 3 else 'base'
     for trim, name in (('base', 'cobalt'), ('rich', 'cobalt-ltz'), ('taxi', 'cobalt-taxi')):
         for fine in (False, True) if trim != 'rich' else (True,):

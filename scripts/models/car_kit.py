@@ -848,6 +848,29 @@ def lattice(a, b):
     return np.stack([X.ravel(), Y.ravel()], -1)
 
 
+def lit(body, places, out=0.008):
+    """A patch of light for OWN in src/city/models.ts: places on the wrap lifted above the glass, as the game counts them: x, height, side."""
+    q = np.array(places, float)
+    return [[round(float(v), 3) for v in (x, z, y)] for x, y, z in body.wrap(q) + Car.normals(body.wrap, q) * out]
+
+
+def shine(body, centre, ahead, radius, n=10):
+    """Where the light of a bowl() leaves the glass: its rim carried along its axis to the wrap. Places for lit()."""
+    ahead = np.array(ahead, float) / np.linalg.norm(ahead)
+    right = np.cross([0, 0, 1], ahead)
+    right /= np.linalg.norm(right)
+    up = np.cross(ahead, right)
+    s = body.near([centre])[0][0]
+    q = lattice(np.linspace(s - 0.3, s + 0.3, 400), np.linspace(centre[2] - 1.3 * radius, centre[2] + 1.3 * radius, 160))
+    away = body.wrap(q) - centre
+    out = []
+    for a in np.linspace(0, 2 * np.pi, n, endpoint=False):
+        d = away - radius * (np.cos(a) * right + np.sin(a) * up)
+        t = d @ ahead
+        out.append(q[np.argmin(np.linalg.norm(d - t[:, None] * ahead, axis=1) + (t < 0))])
+    return np.array(out)
+
+
 # ---------- parts ----------
 
 def tyre(car, x, y, r, width, rim, atlas, segments):

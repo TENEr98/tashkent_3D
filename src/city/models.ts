@@ -98,37 +98,43 @@ export const cones = (front: number, side: number, y: number) =>
 
 type Corner = [number, number, number];
 /**
- * Lamps of the cars made for this city; the numbers come from their scripts in scripts/models.
- * front: a lit disc for each reflector, [x, height, side, radius, how far it looks outwards]; tail: corners of the red cells,
- * inner top, outer top, outer bottom, inner bottom; third: the brake light behind the rear window; cones: as in headlights().
+ * Lamps of the cars made for this city: x, height and side of the corners of each lit patch, as their scripts in scripts/models
+ * print them. front: the glass before each reflector; tail: the red cells; third: the brake light behind the rear window;
+ * cones: as in headlights().
  */
 export const OWN = {
   cobalt: {
-    front: [[1.905, 0.748, 0.785, 0.092, 0.95], [2.066, 0.712, 0.69, 0.037, 0.6]],
+    front: [
+      [[1.822, 0.731, 0.804], [1.829, 0.783, 0.781], [1.858, 0.823, 0.748], [1.924, 0.827, 0.714], [1.988, 0.793, 0.692], [2.024, 0.74, 0.688], [2.024, 0.684, 0.708], [1.989, 0.649, 0.746], [1.929, 0.647, 0.782], [1.862, 0.678, 0.804]],
+      [[2.026, 0.708, 0.699], [2.025, 0.731, 0.69], [2.036, 0.745, 0.673], [2.052, 0.746, 0.655], [2.069, 0.733, 0.64], [2.08, 0.709, 0.638], [2.081, 0.687, 0.646], [2.071, 0.672, 0.663], [2.055, 0.672, 0.682], [2.037, 0.686, 0.696]],
+    ],
     tail: [
-      [[-2.042, 1.055, 0.656], [-1.887, 1.055, 0.741], [-1.928, 0.992, 0.757], [-2.077, 0.991, 0.654]],
-      [[-2.122, 0.867, 0.621], [-1.996, 0.868, 0.756], [-2.027, 0.797, 0.746], [-2.14, 0.796, 0.599]],
+      [[-2.043, 1.053, 0.658], [-1.89, 1.054, 0.741], [-1.929, 0.993, 0.757], [-2.076, 0.992, 0.656]],
+      [[-2.122, 0.866, 0.622], [-1.998, 0.866, 0.755], [-2.028, 0.798, 0.746], [-2.139, 0.798, 0.601]],
     ],
     third: [-1.56, 1.17],
     cones: [2, 0.74, 0.74],
   },
-} satisfies Record<string, { front: [number, number, number, number, number][]; tail: Corner[][]; third: [number, number]; cones: Corner }>;
+} satisfies Record<string, { front: Corner[][]; tail: Corner[][]; third: [number, number]; cones: Corner }>;
 export type Own = keyof typeof OWN;
 export const OWN_NAMES = Object.keys(OWN) as Own[];
 
-const cells = (name: Own, css: string, out: number) =>
-  [1, -1].flatMap(side => (OWN[name].tail as Corner[][]).map(corners => {
-    const [a, b, c, d] = corners.map(([x, y, z]) => new THREE.Vector3(x - out, y, side * (z + out)));
-    const g = new THREE.BufferGeometry().setFromPoints(side > 0 ? [a, d, c, a, c, b] : [a, c, d, a, b, c]);
+const patches = (cells: Corner[][], css: string, out = 0) =>
+  [1, -1].flatMap(side => cells.map(corners => {
+    const points = corners.map(([x, y, z]) => new THREE.Vector3(x, y, side * z));
+    const middle = points.reduce((sum, p) => sum.add(p), new THREE.Vector3()).divideScalar(points.length);
+    const outward = points[0].clone().sub(middle).cross(points[1].clone().sub(middle)).normalize();
+    // Whatever the order of the corners, the light looks away from the car.
+    if (outward.dot(middle.clone().setY(0)) < 0) {
+      points.reverse();
+      outward.negate();
+    }
+    const g = new THREE.BufferGeometry().setFromPoints(points.flatMap((p, i) => [middle, p, points[(i + 1) % points.length]].map(v => v.clone().addScaledVector(outward, out))));
     g.computeVertexNormals();
     return part(g, css);
   }));
-export const ownLamps = (name: Own) =>
-  mergeGeometries([
-    ...[1, -1].flatMap(side => OWN[name].front.map(([x, y, z, r, turn]) => part(new THREE.CircleGeometry(r, 16).rotateX(-0.25).rotateY(Math.PI / 2 - side * turn).translate(x, y, side * z), '#fff3cf'))),
-    ...cells(name, '#a81710', 0),
-  ]);
-export const ownBrakes = (name: Own) => mergeGeometries([...cells(name, '#ff2a18', 0.004), part(box(0.05, 0.035, 0.3, ...OWN[name].third), '#ff2a18')]);
+export const ownLamps = (name: Own) => mergeGeometries([...patches(OWN[name].front as Corner[][], '#fff3cf'), ...patches(OWN[name].tail as Corner[][], '#a81710')]);
+export const ownBrakes = (name: Own) => mergeGeometries([...patches(OWN[name].tail as Corner[][], '#ff2a18', 0.004), part(box(0.05, 0.035, 0.3, ...OWN[name].third), '#ff2a18')]);
 
 export const bus = () =>
   mergeGeometries([
