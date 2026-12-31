@@ -228,13 +228,18 @@ export class Ways {
         node = this.add(x, z, h);
         if (key) known!.set(key, node);
       }
+      let feels = 1;
       if (last !== null) {
         const [fx, fz] = [this.xs[last], this.zs[last]];
         const parts = Math.ceil(Math.hypot(x - fx, z - fz) / 0.5);
-        // Something may stand between two nodes as well.
-        for (let k = 1; k < parts && last !== null; k++) if (!ok(fx + ((x - fx) * k) / parts, fz + ((z - fz) * k) / parts, h)) nodes.push((last = null));
+        for (let k = 1; k < parts && last !== null; k++) {
+          const [px, pz] = [fx + ((x - fx) * k) / parts, fz + ((z - fz) * k) / parts];
+          // Something may stand between two nodes as well: a wall ends the line, a car on the pavement makes another way welcome.
+          if (!ok(px, pz, h)) nodes.push((last = null));
+          else if (this.ground.at(px, pz) === THING) feels = 1.25;
+        }
       }
-      if (last !== null) this.join(last, node);
+      if (last !== null) this.join(last, node, feels);
       nodes.push((last = node));
     };
     put(line[0], line[1], y(1, 0), true);
