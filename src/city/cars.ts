@@ -20,6 +20,7 @@ export interface Car {
 const COBALT = ['#f4f4f2', '#b9bec2', '#f4f4f2', '#f4f4f2', '#5b6065', '#f4f4f2', '#1b1d1f', '#f4f4f2', '#f4f4f2', '#a89c8c', '#f4f4f2', '#f4f4f2', '#8fb0c6'];
 /** Half of them white; black and dark blue are for those who like it solemn. */
 const GENTRA = ['#f4f4f2', '#15181d', '#f4f4f2', '#aeb3b8', '#f4f4f2', '#1c2740', '#f4f4f2', '#f4f4f2', '#15181d', '#f4f4f2', '#5a4a3f', '#f4f4f2', '#1c2740'];
+const ONIX = ['#f4f4f2', '#b9bec2', '#f4f4f2', '#f4f4f2', '#17181b', '#f4f4f2', '#f4f4f2', '#5b6065', '#f4f4f2', '#1f4f7d', '#f4f4f2', '#8e1424', '#f4f4f2'];
 /** Lighter and gayer than its big sister. The sandy sills of the Best go with pale colours only. */
 const MATIZ = ['#f4f4f2', '#b9bcbd', '#f4f4f2', '#8fa6bd', '#f4f4f2', '#cdc3a8', '#f4f4f2', '#b9bcbd', '#f4f4f2', '#2f4f9a', '#f4f4f2', '#1f8068', '#b9bcbd', '#f4f4f2', '#5d6266', '#f4f4f2', '#8e2a2f'];
 /** What drives in Tashkent, the commonest first. Cobalt, Gentra and Matiz as in the register of January 2022
@@ -38,6 +39,7 @@ export const CARS: Car[] = [
   { model: 'matiz-old', often: 6, size: [3.49, 1.48, 1.5], far: 'matiz-far', own: 'matiz', colours: MATIZ },
   { model: 'tucson', often: 6, size: [4.47, 1.64, 1.85] },
   { model: 'cobalt-taxi', often: 6, size: [4.48, 1.51, 1.74], far: 'cobalt-taxi-far', own: 'cobalt', colour: '#f5b800' },
+  { model: 'onix', often: 6, size: [4.48, 1.47, 1.73], far: 'onix-far', own: 'onix', colours: ONIX },
   { model: 'sportage', often: 5, size: [4.44, 1.77, 1.87] },
   { model: 'landcruiser', often: 4, size: [4.95, 1.89, 2.09] },
   { model: 'v2107', often: 4, size: [4.13, 1.47, 1.57], colour: '#6e392f' },
@@ -50,6 +52,7 @@ export const CARS: Car[] = [
   { model: 'tahoe', often: 3, size: [5.35, 1.91, 2.23] },
   { model: 'niva', often: 3, size: [3.74, 1.87, 1.77], colour: '#3d4a78' },
   { model: 'polo', often: 3, size: [4.38, 1.43, 1.78] },
+  { model: 'onix-premier', often: 3, size: [4.48, 1.47, 1.73], far: 'onix-far', own: 'onixPremier', colours: ONIX },
   { model: 'matiz-taxi', often: 2, size: [3.49, 1.48, 1.5], far: 'matiz-taxi-far', own: 'matiz', colour: '#f4f4f2' },
   { model: 'tesla3', often: 2, size: [4.69, 1.46, 1.91] },
   { model: 'sclass', often: 2, size: [5.12, 1.47, 1.87] },
