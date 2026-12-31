@@ -177,6 +177,17 @@ test('a car on a ramp is as high as the road under it, also behind the top', () 
   assert.ok(highest > 2.5, 'some went over it');
 });
 
+test('a car on a ring of crossings with no way out does not claim road for ever', () => {
+  const net = new Network();
+  const at = (angle: number, r: number) => [Math.cos(angle) * r, Math.sin(angle) * r];
+  const corners = Array.from({ length: 9 }, (_, i) => ((i % 8) * Math.PI) / 4);
+  net.add(road(corners.flatMap(a => at(a, 8)), true, 3.6));
+  for (const a of corners.slice(0, 8)) net.add(road([...at(a, 8), ...at(a, 40)], false, 3.6)); // dead ends, which nobody turns into
+  const cars = new Crowd(net, 'car', 3, seeded());
+  for (let i = 0; i < 200; i++) cars.update(0.05, 0, 0, 100);
+  assert.ok(cars.agents.every(a => a.track.length < 400));
+});
+
 test('one stays on the level one is on, and falls neither off a bridge nor into an underpass', () => {
   const deck = (y: number[], cover?: number[]) => ({ path: makePath([0, 0, 1000, 0], [0, 0], 8, false, false, y), cover });
   assert.equal(footing([deck([60, 60])], 50, 0, 6)!.y, 6);
