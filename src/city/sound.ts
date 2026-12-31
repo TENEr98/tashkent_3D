@@ -167,6 +167,11 @@ export class Sound {
     this.gains.crowd = this.loop(noise(13, t => 0.15 + Math.max(0, wave(t, 23, 13) * wave(t, 37, 13)) * 0.8), 0, 13, new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 1200, Q: 0.6 }));
   }
 
+  /** A bowl is put back on the table at which the listener sits. */
+  clink() {
+    if (this.ctx && this.on && !document.hidden) this.fire('cup');
+  }
+
   private fire(shot: Shot) {
     const list = SHOTS[shot];
     const buffer = this.buffers.get(list[Math.floor(Math.random() * list.length)]);

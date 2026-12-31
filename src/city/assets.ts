@@ -95,6 +95,7 @@ const SOURCES = {
   ticketbooth: { front: '+x', length: 1.52 },
   cafetable: { front: '+x', length: 1.89 },
   topchan: { front: '+z', length: 2.59 },
+  shoes: { front: '+x', length: 0.314 },
   'topchan-mid': { front: '+z', length: 2.62 },
   popcorn: { front: '+x', length: 0.7 },
   bear: { front: '+x', length: 0.77 },

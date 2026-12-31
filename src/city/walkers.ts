@@ -99,6 +99,8 @@ export class Walkers {
   agents: Walker[] = [];
   readonly atlas: Atlas;
   area: Neighbourhood | null = null;
+  /** The visitor's table: its company stays while the visitor does, and no other comes. */
+  guest: { x: number; z: number } | null = null;
   private count: number;
   private free: number[];
   /** The plan of the next neighbourhood in the making, or the list of all places of the city. */
@@ -242,6 +244,7 @@ export class Walkers {
   /** Is there room for a company at the end of a way: behind a door always, elsewhere while nobody has taken the spot. */
   private fits(area: Neighbourhood, { place, tables }: Where, { door, node, seats = [] }: Spot, party: number) {
     if (door) return true;
+    if (this.guest && seats.some(s => Math.hypot(s.x - this.guest!.x, s.z - this.guest!.z) < 1.3)) return false;
     const [x, z] = [area.ways.xs[node], area.ways.zs[node]];
     const there = this.agents.filter(a => !a.spot.door && Math.hypot(a.way.path.p.at(-2)! - x, a.way.path.p.at(-1)! - z) < 0.3).length;
     return !there || place === 'event' || (place === 'stop' ? there < 14 : place === 'bazaar' ? there < 3 : !tables && there + party <= seats.length);
@@ -602,6 +605,7 @@ export class Walkers {
       } else {
         const there = this.settle(area.ways.ground, w, dt);
         // Half of a table drinks while the other half talks, and they change about every minute.
+        if (w.seat && this.guest && Math.hypot(w.seat.x - this.guest.x, w.seat.z - this.guest.z) < 1.3) w.until = Math.max(w.until, clock + 120);
         if (there && w.seat?.motion === 'tea') w.motion = (Math.floor(clock / 80 + (w.seed % 7) / 7) + w.nth) % 2 ? 'tea' : 'teachat';
         if (w.doing === 'board') {
           if (there) this.gone(w);

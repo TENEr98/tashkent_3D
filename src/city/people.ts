@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { firstView } from './assets.ts';
-import { bake, BONES, bytes, type Clips, type Motion, MOTIONS, readClips, type Rig, RIGHT_HAND, skeleton } from './motions.ts';
+import { bake, BONES, bytes, type Clips, FEET, type Motion, MOTIONS, ON_MAT, readClips, type Rig, RIGHT_HAND, skeleton } from './motions.ts';
+import { bowl, china } from './china.ts';
 
 /** Files in public/models/people; a name stands twice when one meets such people more often. */
 export const TOWNSFOLK = [
@@ -23,6 +24,10 @@ const chance = (id: number, salt: number) => {
   const v = Math.sin(id * 127.1 + salt * 311.7) * 43758.5453;
   return v - Math.floor(v);
 };
+
+const height = (id: number) => 0.93 + chance(id, 2) * 0.1;
+const tint = (id: number) => TINTS[Math.floor(chance(id, 3) * TINTS.length)];
+const TAN = new THREE.Color(0.88, 0.77, 0.68);
 
 interface Gait { x: number; z: number; metres: number; moving: number }
 /** Whom they look like, and when they were last about, milliseconds. */
@@ -66,9 +71,14 @@ function pose(material: THREE.Material, poses: { value: THREE.DataTexture }, fra
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>${POSE}`).replace('#include <begin_vertex>', `${lit ? '' : 'mat3x4 posed = posture();'}\nvec3 transformed = vec4(position, 1.0) * posed;`);
     if (lit) shader.vertexShader = shader.vertexShader
       .replace('#include <beginnormal_vertex>', 'mat3x4 posed = posture();\nvec3 objectNormal = normalize(vec4(normal, 0.0) * posed);')
-      .replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb = mix(mix(vec3(1.0), vec3(0.88, 0.77, 0.68), gait.w), vColor.rgb, _cloth.x);');
+      .replace('#include <color_vertex>', `#include <color_vertex>\nvColor.rgb = mix(mix(vec3(1.0), vec3(${TAN.toArray()}), gait.w), vColor.rgb, _cloth.x);${SOCKS}`);
   };
 }
+
+/** Nobody sits on a mat in shoes: the feet of those who do are in dark socks. The two bones of each foot are one after the other. */
+const SOCKS = `
+  if (${ON_MAT.map(m => `abs(floor(gait.y / frames) - ${MOTIONS.indexOf(m as (typeof MOTIONS)[number]) + 1}.0) < 0.5`).join(' || ')})
+    if (${FEET.map(b => `abs(skinIndex.x - ${b + 0.5}) < 0.75`).join(' || ')}) vColor.rgb = vec3(0.07, 0.07, 0.08);`;
 
 let movements: Promise<Clips> | undefined;
 /** Sitting, drinking tea and the like come when somebody first does it. */
@@ -146,9 +156,6 @@ class Look {
   }
 }
 
-/** A tea bowl; its middle at the fingers. */
-const bowl = () => new THREE.LatheGeometry([[0.001, -0.022], [0.02, -0.022], [0.021, -0.014], [0.038, 0.004], [0.047, 0.026], [0.044, 0.026], [0.035, 0.006], [0.001, -0.008]].map(([x, y]) => new THREE.Vector2(x, y)), 18);
-
 const matrix = new THREE.Matrix4();
 const hold = new THREE.Matrix4();
 const position = new THREE.Vector3();
@@ -176,7 +183,7 @@ export class People {
   }
   private serve(look: Look, frame: number, person: THREE.Matrix4) {
     if (!this.bowls) {
-      this.bowls = new THREE.InstancedMesh(bowl(), new THREE.MeshStandardMaterial({ color: '#f3f5f6', roughness: 0.15, side: THREE.DoubleSide }), 60);
+      this.bowls = new THREE.InstancedMesh(bowl(24, true), china(), 60);
       this.bowls.frustumCulled = false;
       this.bowls.count = 0;
       this.group.add(this.bowls);
@@ -220,9 +227,9 @@ export class People {
     const { mesh, frames } = look;
     if (!mesh || mesh.count >= this.capacity) return;
     const i = mesh.count++;
-    const tall = 0.93 + chance(id, 2) * 0.1;
+    const tall = height(id);
     mesh.setMatrixAt(i, matrix.compose(position.set(x, y, z), turn.setFromAxisAngle(up, -heading), size.setScalar(tall)));
-    mesh.setColorAt(i, names === BUILDERS ? PLAIN : TINTS[Math.floor(chance(id, 3) * TINTS.length)]);
+    mesh.setColorAt(i, names === BUILDERS ? PLAIN : tint(id));
     const round = (part: number) => (part % 1) * frames * 0.9999;
     const n = motion === 'stand' ? -1 : MOTIONS.indexOf(motion);
     if (n >= 0) look.learn();
@@ -230,6 +237,11 @@ export class People {
     const frame = round(this.now / 1000 / (doing ? look.rounds![n] : look.idle) + chance(id, 4));
     mesh.geometry.getAttribute('gait').setXYZW(i, round(gait.metres / (look.stride * tall)), doing * frames + frame, gait.moving, chance(id, 5));
     if (doing && motion === 'tea') this.serve(look, frame, matrix);
+  }
+  /** Everything one would know somebody by, for whoever draws them from close by. */
+  like(id: number) {
+    const name = this.face(id);
+    return name && { name, tall: height(id), clothes: tint(id), skin: PLAIN.clone().lerp(TAN, chance(id, 5)) };
   }
   /** Whom somebody looks like, while they are about. */
   face = (id: number) => this.gaits.get(id)?.name;
