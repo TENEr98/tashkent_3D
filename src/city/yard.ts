@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { cyl, flat, lathe, times } from './kit.ts';
+import { cyl, flat, hash, insideOf, lathe, length, times, toBox, toSegment } from './kit.ts';
 import { box, part } from './models.ts';
+import { CELL, cellOrigin, Kind, type Cell, type Road, type Transport } from './types.ts';
 
 // The things of a Tashkent courtyard. Metres, on the ground in the middle of the thing, face +x, length along z.
 
@@ -467,3 +468,454 @@ export const YARD = {
   garden: thing(garden, 2.5),
 } satisfies Record<string, YardThing>;
 export type YardKind = keyof typeof YARD;
+
+// ---------- where they stand ----------
+
+export interface YardPlaced {
+  kind: YardKind;
+  /** Metres of the city, like the doors given to yards(). */
+  x: number;
+  z: number;
+  /** Degrees, where the face looks. */
+  angle: number;
+}
+
+/** One courtyard: the staircase doors that open into it and what stands there. */
+export interface Courtyard {
+  x: number;
+  z: number;
+  doors: number;
+  things: YardPlaced[];
+}
+
+/** What is already on the map and not in the cell: parks.json and Transport.things. */
+export interface Taken {
+  parks?: { p: number[][] }[];
+  things?: Transport['things'];
+}
+
+/** Room on the ground, across (the way it faces) and along; metres. */
+const SPOT: Record<YardKind, [across: number, along: number]> = {
+  linen: [1.45, 5], rack: [0.45, 2.6], swing: [1.6, 3], slide: [0.95, 3.6], sandbox: [2.6, 2.6], ladder: [1.05, 3.25],
+  domino: [2, 1.8], seat: [0.6, 1.8], swan: [3, 1.6], garage: [6.05, 3.2], bins: [2, 5], booth: [4, 5], pipe: [0.3, 7.05], garden: [2.4, 5],
+};
+/** A yard may do without some of these, so that the next one differs; they come back when it would have too little. */
+const OPTIONAL: YardKind[] = ['slide', 'ladder', 'swing', 'rack', 'domino', 'swan', 'sandbox'];
+/** From a wall to anything, and half of the free strip before a door. */
+const WALL = 1.5;
+const STRIP = 1;
+/** Roads of the next cell may reach over the edge. */
+const EDGE = 4;
+const SQUARE = 16;
+const ACROSS = Math.ceil(CELL / SQUARE);
+/** No thing reaches further from its middle than this, so an obstacle is remembered that far around. */
+const ROOM = 3.7;
+
+interface Segment { ax: number; az: number; bx: number; bz: number; half: number; soft?: true }
+interface Square { segments: Segment[]; points: number[] }
+/** A door: the point 2 m before it and the way the wall looks. */
+interface Door { x: number; z: number; nx: number; nz: number }
+/** The doors of one wall. */
+interface Front { x: number; z: number; nx: number; nz: number; from: number; to: number; doors: Door[] }
+
+/**
+ * Courtyards of one cell, key as in cellKey. `doors` (of staircases, others are stepped round): x, z pairs in metres of the city.
+ * `mains`: every road that may reach in from outside, in decimetres of this cell. A road belongs to the cell it begins in, so
+ * without the streets and paths of the neighbours things end up on them.
+ */
+export function plan(cell: Cell, key: string, doors: number[], mains: Road[] = [], taken: Taken = {}): Courtyard[] {
+  const [ox, oz] = cellOrigin(key);
+  const near: number[] = [];
+  for (let i = 0; i < doors.length; i += 2) {
+    const x = doors[i] - ox, z = doors[i + 1] - oz;
+    if (x > -10 && z > -10 && x < CELL + 10 && z < CELL + 10) near.push(x, z);
+  }
+
+  const houses = cell.buildings.map(b => {
+    const rings = [b.p, ...(b.o ?? [])];
+    const box = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < b.p.length; i += 2) {
+      box[0] = Math.min(box[0], b.p[i] / 10);
+      box[1] = Math.min(box[1], b.p[i + 1] / 10);
+      box[2] = Math.max(box[2], b.p[i] / 10);
+      box[3] = Math.max(box[3], b.p[i + 1] / 10);
+    }
+    return { b, rings, box, yard: b.k === Kind.block && (b.l ?? Math.round(b.h / 30)) >= 3 };
+  });
+
+  // Which wall each door belongs to: the one it is 2 m in front of.
+  const fronts = new Map<string, Front>();
+  const before: Door[] = [];
+  const alone: number[] = [];
+  for (let n = 0; n < near.length; n += 2) {
+    const x = near[n], z = near[n + 1];
+    let found = false;
+    for (let h = 0; h < houses.length && !found; h++) {
+      const { b, box, yard } = houses[h];
+      if (b.k === Kind.house || x < box[0] - 3 || z < box[1] - 3 || x > box[2] + 3 || z > box[3] + 3) continue;
+      const p = b.p;
+      for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+        const ax = p[j] / 10, az = p[j + 1] / 10, dx = p[i] / 10 - ax, dz = p[i + 1] / 10 - az;
+        const size = length(dx, dz);
+        if (size <= 14) continue;
+        const t = ((x - ax) * dx + (z - az) * dz) / (size * size);
+        const off = ((x - ax) * dz - (z - az) * dx) / size;
+        if (t < 0 || t > 1 || Math.abs(Math.abs(off) - 2) > 0.15) continue;
+        const s = Math.sign(off);
+        const door = { x, z, nx: (s * dz) / size, nz: (-s * dx) / size };
+        if (insideOf(houses[h].rings, x, z)) continue;
+        before.push(door);
+        found = true;
+        if (!yard) break;
+        const id = `${h} ${j}`;
+        let front = fronts.get(id);
+        if (!front) fronts.set(id, (front = { x: 0, z: 0, nx: door.nx, nz: door.nz, from: 0, to: 0, doors: [] }));
+        front.doors.push(door);
+        break;
+      }
+    }
+    if (!found) alone.push(x, z);
+  }
+  for (const f of fronts.values()) {
+    for (const d of f.doors) {
+      f.x += d.x / f.doors.length;
+      f.z += d.z / f.doors.length;
+    }
+    const along = f.doors.map(d => (d.z - f.z) * f.nx - (d.x - f.x) * f.nz);
+    f.from = Math.min(...along);
+    f.to = Math.max(...along);
+  }
+
+  // Walls that look into the same space make one yard; the longest wall begins it.
+  const left = [...fronts.values()].sort((a, b) => b.doors.length - a.doors.length || a.x - b.x || a.z - b.z);
+  const groups: Front[][] = [];
+  while (left.length) {
+    const seed = left.shift()!;
+    const group = [seed];
+    for (let i = 0; i < left.length; i++) {
+      const f = left[i];
+      const dx = f.x - seed.x, dz = f.z - seed.z;
+      const ahead = dx * seed.nx + dz * seed.nz, aside = dz * seed.nx - dx * seed.nz;
+      const facing = f.nx * seed.nx + f.nz * seed.nz;
+      const same = facing > 0.7 ? Math.abs(ahead) < 10 && Math.abs(aside) < 55 : facing < -0.7 ? ahead > 0 && ahead < 60 && Math.abs(aside) < 40 : ahead > -5 && length(dx, dz) < 40;
+      if (same || length(dx, dz) < 45) group.push(...left.splice(i--, 1));
+    }
+    groups.push(group);
+  }
+
+  // What is in the way, by squares; only those near a yard are filled.
+  const grid = new Array<Square | undefined>(ACROSS * ACROSS);
+  const index = (v: number) => Math.max(0, Math.min(ACROSS - 1, Math.floor(v / SQUARE)));
+  const over = (x0: number, z0: number, x1: number, z1: number, add: (s: Square) => void) => {
+    for (let i = index(x0), i1 = index(x1); i <= i1; i++) {
+      for (let j = index(z0), j1 = index(z1); j <= j1; j++) {
+        const s = grid[i * ACROSS + j];
+        if (s) add(s);
+      }
+    }
+  };
+  for (const g of groups) {
+    for (const f of g) {
+      for (let i = index(f.x - 64), i1 = index(f.x + 64); i <= i1; i++) {
+        for (let j = index(f.z - 64), j1 = index(f.z + 64); j <= j1; j++) grid[i * ACROSS + j] ??= { segments: [], points: [] };
+      }
+    }
+  }
+  const segment = (ax: number, az: number, bx: number, bz: number, half: number, soft?: true) => {
+    const s: Segment = { ax, az, bx, bz, half, soft };
+    const r = half + ROOM;
+    // Only the squares it really passes near: a long slanting wall has a huge box around it.
+    // Most of what reaches in from the squares around does not.
+    if (Math.max(ax, bx) < -r || Math.max(az, bz) < -r || Math.min(ax, bx) > CELL + r || Math.min(az, bz) > CELL + r) return;
+    const far = r + SQUARE * 0.71;
+    for (let i = index(Math.min(ax, bx) - r), i1 = index(Math.max(ax, bx) + r); i <= i1; i++) {
+      for (let j = index(Math.min(az, bz) - r), j1 = index(Math.max(az, bz) + r); j <= j1; j++) {
+        const q = grid[i * ACROSS + j];
+        if (q && toSegment((i + 0.5) * SQUARE, (j + 0.5) * SQUARE, ax, az, bx, bz) <= far) q.segments.push(s);
+      }
+    }
+  };
+  const point = (x: number, z: number, r: number) => {
+    if (x > -20 && z > -20 && x < CELL + 20 && z < CELL + 20) over(x - r - ROOM, z - r - ROOM, x + r + ROOM, z + r + ROOM, q => q.points.push(x, z, r));
+  };
+  const line = (p: number[], half: number, closed = false, soft?: true) => {
+    for (let i = closed ? 0 : 2, j = closed ? p.length - 2 : 0; i < p.length; j = i, i += 2) segment(p[j] / 10, p[j + 1] / 10, p[i] / 10, p[i + 1] / 10, half, soft);
+  };
+
+  const roads = [...cell.roads, ...mains];
+  // `soft` is what the gas pipe may pass over: ways, not houses or places.
+  for (const road of roads) line(road.p, road.w / 20, false, true);
+  for (const p of cell.pavements) line(p, 1.2, false, true);
+  for (const w of cell.waterways) line(w.p, w.w / 20);
+  for (const { rings } of houses) for (const r of rings) line(r, WALL, true);
+  const closed: number[][][] = cell.areas.filter(a => a.k !== 'green').map(a => [a.p, ...(a.o ?? [])]);
+  // Parks of the whole city come in.
+  for (const park of taken.parks ?? []) closed.push(park.p.map(r => r.map((v, i) => v - (i % 2 ? oz : ox) * 10)));
+  const grounds = closed.flatMap(rings => {
+    const box = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const ring of rings) {
+      for (let i = 0; i < ring.length; i += 2) {
+        box[0] = Math.min(box[0], ring[i] / 10);
+        box[1] = Math.min(box[1], ring[i + 1] / 10);
+        box[2] = Math.max(box[2], ring[i] / 10);
+        box[3] = Math.max(box[3], ring[i + 1] / 10);
+      }
+    }
+    return box[0] < CELL && box[1] < CELL && box[2] > 0 && box[3] > 0 ? [{ rings, box }] : [];
+  });
+  for (const { rings } of grounds) for (const r of rings) line(r, 0.2, true);
+  for (let i = 0; i < cell.parked.length; i += 3) {
+    const x = cell.parked[i] / 10, z = cell.parked[i + 1] / 10, a = (cell.parked[i + 2] * Math.PI) / 180;
+    const dx = Math.cos(a) * 1.35, dz = Math.sin(a) * 1.35;
+    segment(x - dx, z - dz, x + dx, z + dz, 0.95);
+  }
+  for (const d of before) segment(d.x - d.nx * 2, d.z - d.nz * 2, d.x + d.nx * 4, d.z + d.nz * 4, STRIP);
+  for (let i = 0; i < alone.length; i += 2) point(alone[i], alone[i + 1], 2.5);
+  for (let i = 0; i < cell.trees.length; i += 2) point(cell.trees[i] / 10, cell.trees[i + 1] / 10, 0.35);
+  for (let i = 0; i < cell.lamps.length; i += 3) point(cell.lamps[i] / 10, cell.lamps[i + 1] / 10, 0.4);
+  for (const [kind, room] of [['playground', 0], ['bench', 1.2]] as const) {
+    const list = taken.things?.[kind] ?? [];
+    for (let i = 0; i < list.length; i += 4) point(list[i] - ox, list[i + 1] - oz, room || list[i + 3] / 14 + 1);
+  }
+
+  /** Whether a rectangle of the ground with its face along (fx, fz) is free. */
+  function free(x: number, z: number, fx: number, fz: number, across: number, along: number, above: boolean) {
+    const a = across / 2, b = along / 2;
+    const reach = length(a, b);
+    if (x - reach < EDGE || z - reach < EDGE || x + reach > CELL - EDGE || z + reach > CELL - EDGE) return false;
+    const q = grid[index(x) * ACROSS + index(z)];
+    if (!q) return false;
+    const p = q.points;
+    for (let i = 0; i < p.length; i += 3) {
+      const dx = p[i] - x, dz = p[i + 1] - z;
+      if (length(Math.max(0, Math.abs(dx * fx + dz * fz) - a), Math.max(0, Math.abs(dz * fx - dx * fz) - b)) < p[i + 2]) return false;
+    }
+    for (const s of q.segments) {
+      if (above && s.soft) continue;
+      if (toSegment(x, z, s.ax, s.az, s.bx, s.bz) > s.half + reach + 0.05) continue;
+      const ax = s.ax - x, az = s.az - z, bx = s.bx - x, bz = s.bz - z;
+      if (toBox(ax * fx + az * fz, az * fx - ax * fz, bx * fx + bz * fz, bz * fx - bx * fz, a, b) < s.half + 0.03) return false;
+    }
+    return true;
+  }
+  const within = (h: { rings: number[][]; box: number[] }, x: number, z: number) => x > h.box[0] && x < h.box[2] && z > h.box[1] && z < h.box[3] && insideOf(h.rings, x, z);
+  /** Stretches of the drives: ends, half width, whether it is a small street. */
+  const drives: [ax: number, az: number, bx: number, bz: number, half: number, street: boolean][] = [];
+  for (const { p, w, c } of roads) {
+    if (c < 2) for (let i = 2; i < p.length; i += 2) drives.push([p[i - 2] / 10, p[i - 1] / 10, p[i] / 10, p[i + 1] / 10, w / 20, c === 0]);
+  }
+  const result: Courtyard[] = [];
+  const signatures: { x: number; z: number; list: string }[] = [];
+  for (const group of groups) {
+    const all = group.flatMap(f => f.doors);
+    const main = group[0];
+    const gx = Math.round((ox + main.x) * 10), gz = Math.round((oz + main.z) * 10);
+    let salt = 0;
+    const random = () => hash(gx, gz, salt++);
+    // The middle of the space: between facing walls, else some steps from the doors.
+    const facing = group.find(f => f.nx * main.nx + f.nz * main.nz < -0.7);
+    const gap = facing ? (facing.x - main.x) * main.nx + (facing.z - main.z) * main.nz : 26;
+    const out = Math.max(5, Math.min(18, gap / 2));
+    const mid = { x: main.x + main.nx * out, z: main.z + main.nz * out };
+    const tx = -main.nz, tz = main.nx;
+    const things: YardPlaced[] = [];
+    const count = (kind: YardKind) => things.filter(t => t.kind === kind).length;
+
+    // Walls round the yard, four numbers each.
+    const walls: number[] = [];
+    const round = (h: { box: number[] }) => h.box[0] < mid.x + 70 && h.box[2] > mid.x - 70 && h.box[1] < mid.z + 70 && h.box[3] > mid.z - 70;
+    // Nothing of the yard stands further off, so the rest of the cell is not asked about.
+    const walled = houses.filter(round);
+    const local = [...walled, ...grounds.filter(round)];
+    const covered = (x: number, z: number) => local.some(h => within(h, x, z));
+    for (const h of walled) {
+      const p = h.b.p;
+      for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) walls.push(p[j] / 10, p[j + 1] / 10, p[i] / 10, p[i + 1] / 10);
+    }
+    /** No house between the door and the place: then it is the same yard. */
+    function seen(d: Door, x: number, z: number) {
+      const ax = d.x, az = d.z, ux = x - ax, uz = z - az;
+      if (ux * ux + uz * uz > 4900) return false;
+      for (let i = 0; i < walls.length; i += 4) {
+        const cx = walls[i] - ax, cz = walls[i + 1] - az, ex = walls[i + 2] - ax, ez = walls[i + 3] - az;
+        if (ux * cz - uz * cx > 0 === ux * ez - uz * ex > 0) continue;
+        const wx = ex - cx, wz = ez - cz;
+        if (wx * -cz - wz * -cx > 0 !== wx * (uz - cz) - wz * (ux - cx) > 0) return false;
+      }
+      return true;
+    }
+    // Three doors are enough to ask: trying all of a long house costs much and finds little more.
+    const lookout = [all[0], all[all.length >> 1], all[all.length - 1]];
+    const fits = (kind: YardKind, x: number, z: number, fx: number, fz: number, from: Door[] = lookout) => {
+      const [across, along] = SPOT[kind];
+      return free(x, z, fx, fz, across, along, false) && !covered(x, z) && from.some(d => seen(d, x, z));
+    };
+    const stand = (kind: YardKind, x: number, z: number, fx: number, fz: number) => {
+      const [a, b] = [SPOT[kind][0] / 2, SPOT[kind][1] / 2];
+      const corner = (u: number, v: number) => [x + u * fx - v * fz, z + u * fz + v * fx];
+      const corners = [corner(a, b), corner(-a, b), corner(-a, -b), corner(a, -b)];
+      // The next things keep a step away; the spine keeps small ones from landing inside a big one.
+      const spine = Math.abs(a - b), narrow = Math.min(a, b);
+      const [sx, sz] = a > b ? [fx * spine, fz * spine] : [-fz * spine, fx * spine];
+      segment(x - sx, z - sz, x + sx, z + sz, narrow);
+      for (let i = 0; i < 4; i++) segment(corners[i][0], corners[i][1], corners[(i + 1) % 4][0], corners[(i + 1) % 4][1], 0.4);
+      things.push({ kind, x: ox + x, z: oz + z, angle: Math.round((Math.atan2(fz, fx) * 1800) / Math.PI) / 10 });
+    };
+    /** The nearest free place around a wish, turned along the yard one way or the other. */
+    const around = (kind: YardKind, x: number, z: number, radius: number) => {
+      const turn = random() < 0.5;
+      for (let r = 0; r <= radius; r += 2.5) {
+        const steps = Math.max(1, Math.round((r * Math.PI * 2) / 3.5));
+        const start = random() * Math.PI * 2;
+        for (let i = 0; i < steps; i++) {
+          const a = start + (i / steps) * Math.PI * 2;
+          const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+          for (let k = 0; k < 2; k++) {
+            const flip = (k === 0) === turn;
+            const fx = flip ? main.nx : tx, fz = flip ? main.nz : tz;
+            if (!fits(kind, px, pz, fx, fz)) continue;
+            stand(kind, px, pz, fx, fz);
+            return true;
+          }
+        }
+      }
+      return false;
+    };
+
+    // Seats by the doors, backs to the wall.
+    let seats = 0;
+    for (const d of all) {
+      if (seats >= 4 || random() > 0.6) continue;
+      const side = random() < 0.5 ? 1 : -1;
+      for (const s of [side, -side]) {
+        const x = d.x - d.nz * s * 2.45, z = d.z + d.nx * s * 2.45;
+        if (!fits('seat', x, z, d.nx, d.nz, [d])) continue;
+        stand('seat', x, z, d.nx, d.nz);
+        seats++;
+        break;
+      }
+    }
+    // Front gardens under the windows between the doors.
+    for (const d of all) {
+      for (const s of [1, -1]) {
+        if (count('garden') >= 3 || random() > 0.5) continue;
+        for (const step of [7, 10.5, 4.8]) {
+          const x = d.x - d.nz * s * step + d.nx * 0.8, z = d.z + d.nx * s * step + d.nz * 0.8;
+          if (!fits('garden', x, z, d.nx, d.nz, [d])) continue;
+          stand('garden', x, z, d.nx, d.nz);
+          break;
+        }
+      }
+    }
+
+    if (all.length < 3) {
+      if (!things.length) continue;
+      result.push({ x: ox + mid.x, z: oz + mid.z, doors: all.length, things });
+      continue;
+    }
+
+    // Garages, bins, the booth and the pipe stand by the way in.
+    // Looked for only if something is wanted there: most of the work of a yard is here.
+    type Way = [x: number, z: number, ux: number, uz: number, half: number, street: boolean];
+    let found: Way[] | undefined;
+    const nearWays = () => {
+      if (found) return found;
+      const ways: Way[] = [];
+    for (let n = 0; n < drives.length; n++) {
+      const d = drives[n];
+      const ax = d[0], az = d[1], bx = d[2], bz = d[3];
+      // By the sides of its box first: nearly all roads are far off.
+      if ((ax < mid.x - 55 && bx < mid.x - 55) || (ax > mid.x + 55 && bx > mid.x + 55) || (az < mid.z - 55 && bz < mid.z - 55) || (az > mid.z + 55 && bz > mid.z + 55)) continue;
+      const half = d[4], street = d[5];
+      const size = length(bx - ax, bz - az);
+      for (let at = 1; at < size; at += 3) {
+        const x = ax + ((bx - ax) * at) / size, z = az + ((bz - az) * at) / size;
+        if (length(x - mid.x, z - mid.z) < 55) ways.push([x, z, (bx - ax) / size, (bz - az) / size, half, street]);
+      }
+    }
+    const off = (w: Way) => (w[0] - mid.x) ** 2 + (w[1] - mid.z) ** 2;
+      return (found = ways.sort((a, b) => off(a) - off(b)));
+    };
+    const byWay = (kind: YardKind, rows: number, least: number) => {
+      for (const [x, z, ux, uz, half] of nearWays()) {
+        for (const s of [1, -1]) {
+          // Face to the road, a little off it.
+          const fx = uz * s, fz = -ux * s;
+          const off = half + SPOT[kind][0] / 2 + 0.3;
+          const row: [number, number][] = [];
+          for (let i = 0; i < rows; i++) {
+            const px = x - fx * off + ux * i * (SPOT[kind][1] + 0.12), pz = z - fz * off + uz * i * (SPOT[kind][1] + 0.12);
+            if (!fits(kind, px, pz, fx, fz)) break;
+            row.push([px, pz]);
+          }
+          if (row.length < least) continue;
+          for (const [px, pz] of row) stand(kind, px, pz, fx, fz);
+          return true;
+        }
+      }
+      return false;
+    };
+    if (random() < 0.55) byWay('garage', 3 + Math.floor(random() * 4), 3);
+    if (random() < 0.8) byWay('bins', 1, 1);
+    if (random() < 0.25) byWay('booth', 1, 1);
+    if (random() < 0.4) {
+      for (const [x, z, ux, uz, half, street] of nearWays()) {
+        // The posts stand clear of the way and of all else; the pipe itself crosses it.
+        if (!street || half > 2.9) continue;
+        const posts = [-3.42, 3.42].map(v => [x - v * uz, z + v * ux]);
+        if (!posts.every(([px, pz]) => free(px, pz, ux, uz, 0.35, 0.3, false) && !covered(px, pz))) continue;
+        if (!free(x, z, ux, uz, ...SPOT.pipe, true) || !lookout.some(d => seen(d, x, z))) continue;
+        for (const [px, pz] of posts) segment(px - ux * 0.15, pz - uz * 0.15, px + ux * 0.15, pz + uz * 0.15, 0.5);
+        things.push({ kind: 'pipe', x: ox + x, z: oz + z, angle: Math.round((Math.atan2(uz, ux) * 1800) / Math.PI) / 10 });
+        break;
+      }
+    }
+
+    // The children's things together in the middle, grown-ups' beside them.
+    const skip = new Set<YardKind>();
+    for (let i = 0; i < 2; i++) skip.add(OPTIONAL[Math.floor(random() * OPTIONAL.length)]);
+    const end = (s: number) => {
+      const at = (s > 0 ? main.to : main.from) + s * 8;
+      return [main.x + tx * at + main.nx * 6, main.z + tz * at + main.nz * 6] as const;
+    };
+    const side = random() < 0.5 ? 1 : -1;
+    const wishes: [YardKind, number, number][] = [
+      ['swing', mid.x, mid.z],
+      ['sandbox', mid.x + tx * 4 * side, mid.z + tz * 4 * side],
+      ['slide', mid.x - tx * 4 * side, mid.z - tz * 4 * side],
+      ['ladder', mid.x + tx * 8 * side, mid.z + tz * 8 * side],
+      ['domino', mid.x - tx * 11 * side, mid.z - tz * 11 * side],
+      ['linen', ...end(side)],
+      ['rack', ...end(-side)],
+    ];
+    if (random() < 0.45) wishes.push(['swan', main.doors[0].x + main.nx * 5, main.doors[0].z + main.nz * 5]);
+    const skipped: typeof wishes = [];
+    for (const wish of wishes) {
+      if (skip.has(wish[0])) skipped.push(wish);
+      else around(...wish, 18);
+    }
+    const kinds = () => new Set(things.map(t => t.kind)).size;
+    for (const wish of skipped) if (kinds() < 6) around(...wish, 18);
+    // A small or crowded yard: whatever still finds a place.
+    for (const kind of ['seat', 'rack', 'domino', 'sandbox', 'linen', 'swing', 'garden'] as const) if (kinds() < 5 && !count(kind)) around(kind, mid.x, mid.z, 30);
+
+    // Not the same set as the yard next door.
+    const list = () => things.map(t => t.kind).sort().join();
+    const now = list();
+    if (signatures.some(s => s.list === now && length(s.x - mid.x, s.z - mid.z) < 120)) {
+      const extra = skipped.find(w => !count(w[0]));
+      if (!extra || !around(...extra, 18)) {
+        const spare = things.findIndex((t, i) => things.findIndex(o => o.kind === t.kind) !== i);
+        if (spare >= 0) things.splice(spare, 1);
+        else around('seat', mid.x, mid.z, 30);
+      }
+    }
+    if (!things.length) continue;
+    signatures.push({ x: mid.x, z: mid.z, list: list() });
+    result.push({ x: ox + mid.x, z: oz + mid.z, doors: all.length, things });
+  }
+  return result;
+}
+
+/** The things of all courtyards of one cell, see plan(). */
+export const yards = (cell: Cell, key: string, doors: number[], mains?: Road[], taken?: Taken): YardPlaced[] => plan(cell, key, doors, mains, taken).flatMap(y => y.things);
