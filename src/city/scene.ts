@@ -1320,6 +1320,12 @@ export class CityScene {
     this.flyTo(x, z, 320);
   }
 
+  /** The person on foot or behind the wheel, else the middle of the view; null from too high to be anywhere. */
+  whereAmI(): { x: number; z: number } | null {
+    if (this.mode !== 'fly') return this.player.body;
+    return this.camera.position.distanceTo(this.controls.target) < 1500 ? this.controls.target : null;
+  }
+
   /** Where the building last clicked stands. */
   wherePicked() {
     return { ...this.picked };
