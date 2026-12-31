@@ -1350,6 +1350,9 @@ export class CityScene {
   restore(view: string) {
     const n = view.split(',').map(Number);
     if (n.length !== 5 || !n.every(Number.isFinite)) return;
+    if (this.mode !== 'fly') this.setMode('fly');
+    // A flight still under way would carry the camera off again.
+    this.flight = null;
     this.controls.target.set(n[0], 0, n[1]);
     this.camera.position.set(n[2], Math.max(5, n[3]), n[4]);
     this.redraw();
