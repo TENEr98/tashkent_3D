@@ -148,6 +148,13 @@ const RULES: Rule[] = [
   comes('student', 'cafe', 'home', [[12, 18, 22, 0.3]], { via: RIDE, party: [2, 4] }),
   goes('clerk', 'cafe', 'home', [[12.5, 14, 16, 0.3], [18.5, 21, 23.3, 0.5]], { via: RIDE, party: [1, 3] }),
 
+  // A teahouse, for one seat: friends come together, at noon and in the evening.
+  comes('pensioner', 'teahouse', 'home', [[10.8, 12.3, 14, 0.18], [17, 19, 22, 0.16]], { party: [2, 5] }),
+  comes('worker', 'teahouse', 'plant', [[11, 12.7, 14, 0.14], [17, 19.5, 22, 0.14]], { party: [2, 5], via: RIDE }),
+  comes('clerk', 'teahouse', 'work', [[11.5, 12.8, 14, 0.08]], { ...WORK, party: [2, 4], via: RIDE }),
+  goes('pensioner', 'teahouse', 'home', [[11.6, 13.4, 15.5, 0.17], [18, 20.5, 23.4, 0.16]], { party: [2, 4] }),
+  goes('worker', 'teahouse', 'home', [[11.8, 13.6, 15.5, 0.14], [18, 21, 23.4, 0.14]], { party: [2, 4], via: RIDE }),
+
   // Sights and rest.
   comes('tourist', 'sight', 'hotel', [[8.5, 11, 19, 0.7]], { via: RIDE, party: [1, 3] }),
   goes('tourist', 'hotel', 'sight', [[8, 10, 14, 0.25]], { via: RIDE, party: [1, 3] }),
@@ -176,14 +183,6 @@ const RULES: Rule[] = [
 /** Under the open sky: the heat of a summer afternoon keeps people away until the sun is down, and so does the winter all day. */
 const OUTDOORS: readonly Place[] = ['teahouse', 'park', 'playground'];
 const mild = (place: Place, { hour, month }: When) => (!OUTDOORS.includes(place) ? 1 : month > 5 && month < 9 ? (hour > 19.5 ? 1.9 : hour > 14 ? 0.6 : 1) : place !== 'teahouse' && (month < 3 || month > 11) ? 0.4 : 1);
-/** Those who come to a teahouse and leave it, for one seat. Friends come together, for dinner or in the evening. */
-RULES.push(
-  comes('pensioner', 'teahouse', 'home', [[10.8, 12.3, 14, 0.18], [17, 19, 22, 0.16]], { party: [2, 5] }),
-  comes('worker', 'teahouse', 'plant', [[11, 12.7, 14, 0.14], [17, 19.5, 22, 0.14]], { party: [2, 5], via: RIDE }),
-  comes('clerk', 'teahouse', 'work', [[11.5, 12.8, 14, 0.08]], { ...WORK, party: [2, 4], via: RIDE }),
-  goes('pensioner', 'teahouse', 'home', [[11.6, 13.4, 15.5, 0.17], [18, 20.5, 23.4, 0.16]], { party: [2, 4] }),
-  goes('worker', 'teahouse', 'home', [[11.8, 13.6, 15.5, 0.14], [18, 21, 23.4, 0.14]], { party: [2, 4], via: RIDE }),
-);
 const OF = new Map<Place, Rule[]>();
 for (const r of RULES) OF.set(r.at, [...(OF.get(r.at) ?? []), r]);
 
@@ -222,6 +221,8 @@ export interface Errand {
   far: Place[];
   /** How many go together. */
   party: number;
+  /** What the occasion is called, for those who go to one or come from it. */
+  words?: Occasion['words'];
 }
 /** What brings somebody here or takes them away at this hour; null when nothing does. */
 export function errand(at: Place, now: When, seed: number): Errand | null {
@@ -235,9 +236,9 @@ export function errand(at: Place, now: When, seed: number): Errand | null {
 }
 
 /** Where to after a rest, a visit or a wait in vain. */
-export const homeward = ({ who, to, party }: Errand, now: When): Errand => {
+export const homeward = ({ who, to, party, words }: Errand, now: When): Errand => {
   const home: Place = who === 'tourist' ? 'hotel' : 'home';
-  return { who, from: to, to: home, out: true, far: [home, ...RIDE.filter(p => isOpen(p, now)), ...(home === 'hotel' ? [] : ['shop' as const])], party };
+  return { who, from: to, to: home, out: true, far: [home, ...RIDE.filter(p => isOpen(p, now)), ...(home === 'hotel' ? [] : ['shop' as const])], party, words };
 };
 
 /** Seconds spent in the open at the end of the way; null for those who go in. */
@@ -264,7 +265,7 @@ export interface Occasion {
 export type Stand = 'circle' | 'row' | 'crowd';
 /** Metres ahead and to the right of the middle, and where to look, radians from ahead, for number i of n. */
 export function formation(stand: Stand, i: number, n: number): [ahead: number, aside: number, turn: number] {
-  if (stand === 'row') return [0, (i - (n - 1) / 2) * 0.75, 0];
+  if (stand === 'row') return [-Math.floor(i / 10) * 0.9, ((i % 10) - (Math.min(n, 10) - 1) / 2) * 0.75, 0];
   if (stand === 'crowd') {
     const [r, a] = [0.9 * Math.sqrt(i + 0.5), i * 2.4];
     return [Math.cos(a) * r, Math.sin(a) * r, 0];
@@ -336,13 +337,14 @@ const ROLE: Record<Role, [him: string, her: string]> = {
 export const roleName = (who: Role, her: boolean, child = false) => (child ? 'Ребёнок' : ROLE[who][Number(her)]);
 
 /** What the card says somebody does: `end` is where the walk itself ends. */
-export function phrase({ from, to, party, who }: Errand, end: Place, doing: 'walk' | 'wait' | 'stay' | 'talk', child = false) {
-  const whole = `${WORDS[from][1]} ${WORDS[to][0]}`;
+export function phrase({ from, to, party, who, words }: Errand, end: Place, doing: 'walk' | 'wait' | 'stay' | 'talk', child = false) {
+  const [there, back] = [words && to === 'event' ? words[0] : WORDS[to][0], words && from === 'event' ? words[2] : WORDS[from][1]];
+  const whole = `${back} ${there}`;
   if (doing === 'talk') return `Встретил знакомых по дороге ${whole}`;
-  if (doing === 'wait') return `${HERE.stop}, едет ${WORDS[to][0]}`;
-  if (doing === 'stay') return HERE[end] ?? 'Остановился';
+  if (doing === 'wait') return `${HERE.stop}, едет ${there}`;
+  if (doing === 'stay') return words && end === 'event' ? words[1][0].toUpperCase() + words[1].slice(1) : (HERE[end] ?? 'Остановился');
   const along = child ? 'со взрослым ' : party < 2 ? '' : who === 'parent' ? 'с ребёнком ' : to === 'teahouse' || from === 'teahouse' ? 'с друзьями ' : 'в компании ';
-  return end === to || !RIDE.includes(end) ? `Идёт ${along}${to === 'teahouse' ? WORDS[to][0] : whole}` : `Идёт ${along}${from === 'home' ? '' : `${WORDS[from][1]} `}${WORDS[end][0]}, дальше ${WORDS[to][0]}`;
+  return end === to || !RIDE.includes(end) ? `Идёт ${along}${to === 'teahouse' ? there : whole}` : `Идёт ${along}${from === 'home' ? '' : `${back} `}${WORDS[end][0]}, дальше ${there}`;
 }
 
 /** Which of the models of people.ts such a person may look like. */

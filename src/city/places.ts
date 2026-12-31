@@ -286,8 +286,10 @@ export class Neighbourhood {
       for (let i = 0; i < t.entrances.length; i += 3) {
         const [x, z, degrees] = t.entrances.slice(i, i + 3);
         const [c, s] = [Math.cos(degrees * RAD), Math.sin(degrees * RAD)];
+        if (!near(x, z)) continue;
         const steps = atlas.pits[i / 3] ? [[-3.4, 0], [3.8, -3.8]] : [[-2.8, 0]];
-        this.add('metro', 600, x, z, this.spot(x - c * 4.6, z - s * 4.6, { door: true, tail: steps.flatMap(([u, y]) => [x + c * u, z + s * u, y]) }));
+        const [[station]] = nearestFirst(t.metro.flatMap(l => l.stops).map(([name, sx, sz]) => [sx, sz, name] as const), x, z).map(m => [m[2]]);
+        this.add('metro', 600, x, z, this.spot(x - c * 4.6, z - s * 4.6, { door: true, tail: steps.flatMap(([u, y]) => [x + c * u, z + s * u, y]) }), `станция «${station}»`);
       }
       for (const kind of ['bench', 'playground'] as const) {
         const list = t.things[kind] ?? [];

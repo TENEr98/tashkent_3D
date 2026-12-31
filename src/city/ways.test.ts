@@ -95,3 +95,20 @@ test('pupils leave their homes, walk round a kiosk, and go in at the school', ()
   }
   assert.ok(pupils > 0 && came > 3, `${came} came`);
 });
+
+test('guests of an occasion come, stand around and are told of in its words', () => {
+  const people = new Walkers(60);
+  people.set('0_0', quarter);
+  people.learn({ occasions: [{ x: 150, z: 245, from: 18, to: 22, guests: 12, who: ['clerk', 'pensioner'], stand: 'crowd', walk: 'party', words: ['на свадьбу', 'на свадьбе', 'со свадьбы'] }] });
+  const eye: Eye = { x: 200, z: 200, clock: 17.45 * 3600, month: 10, rest: false };
+  let coming = false;
+  for (let t = 0; t < 2700; t += 0.1) {
+    eye.clock += 0.1;
+    people.update(0.1, eye, 160, { signals: null, cars: [], buses: [] }, 20);
+    coming ||= people.agents.some(w => /на свадьбу/.test(people.about(w).text));
+  }
+  const guests = people.agents.filter(w => w.end.event && w.doing === 'stay');
+  assert.ok(coming && guests.length >= 8, `${guests.length} came`);
+  assert.equal(people.about(guests[0]).text, 'На свадьбе');
+  guests.forEach((a, i) => guests.slice(i + 1).forEach(b => assert.ok(Math.hypot(a.post.x - b.post.x, a.post.z - b.post.z) > 0.4)));
+});
