@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Weather } from '../weather.ts';
-import { air, awake, HAZE, health, LAMPS, LampLight, relate, skyAt } from './air.ts';
+import { air, awake, HAZE, health, LAMPS, LampLight, relate, skyAt, TRADING } from './air.ts';
 import { Actors } from './actors.ts';
 import { loadModel, loadModels, type Model, photo, type Stand, standIn } from './assets.ts';
 import { carOf, colourOf } from './cars.ts';
@@ -12,9 +12,11 @@ import { arena, card, clearThings, footprint, type Landmark, LANDMARKS, openTree
 import * as models from './models.ts';
 import { pitch } from './pitch.ts';
 import { type Command, commandFor, type Mode, Player } from './player.ts';
+import { ROOM_FUNCTIONS, ROOM_PIXEL } from './rooms.ts';
 import { type Block, sunMinutes } from './shade.ts';
 import { Taxi, type TaxiState } from './taxi.ts';
 import { Fountains, SEASON } from './fountains.ts';
+import { NewYear } from './newyear.ts';
 import { type Hearing, toLine } from './sound.ts';
 import { Parks } from './parks.ts';
 import { type Park, parkAt, type ParksData } from './parks-layout.ts';
@@ -69,7 +71,7 @@ export interface SceneEvents {
   onError(): void;
 }
 /** Vertex shader values shared by every wall in the city. */
-const shared = { upTo: { value: 254 }, history: { value: 0 }, snow: { value: 0 }, /** Lit share of windows, brightness of shops, and of whatever burns all night. */ lit: { value: 0 }, shops: { value: 0 }, dusk: { value: 0 }, now: { value: 0 } };
+const shared = { upTo: { value: 254 }, history: { value: 0 }, snow: { value: 0 }, /** Lit share of windows, brightness of shops, and of whatever burns all night. */ lit: { value: 0 }, shops: { value: 0 }, clock: { value: 0 }, dusk: { value: 0 }, now: { value: 0 } };
 
 const css = (value: string) => new THREE.Color(value);
 
@@ -206,22 +208,27 @@ function withYears<T extends THREE.Material>(material: T, windows?: { value: num
     Object.assign(shader.uniforms, shared, windows && { lit: windows, homes: { value: windows === shared.lit ? 1 : 0 } });
     if (windows) {
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float lit, homes, now;\nfloat luck(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }')
+        .replace('#include <common>', '#include <common>\nuniform float lit, homes, now;\nfloat luck(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }' + ROOM_FUNCTIONS)
         // The picture has all windows lit; the hour decides who is awake, always the same people first. Two or three windows
         // are one flat, some of its rooms are dark, and one end of a house may be livelier than the other.
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           vec2 pane = floor(vEmissiveMapUv * 8.0), flat_ = vec2(floor((pane.x + mod(pane.y, 2.0)) / 2.5), pane.y);
-          totalEmissiveRadiance *= step(luck(flat_ + 17.0), lit * (0.55 + 0.9 * luck(floor(vEmissiveMapUv.xx) + 3.0))) * step(luck(pane), 0.72) * (0.6 + 0.6 * luck(pane + 31.0));
+          float paneOn = step(luck(flat_ + 17.0), lit * (0.55 + 0.9 * luck(floor(vEmissiveMapUv.xx) + 3.0))) * step(luck(pane), 0.72) * (0.6 + 0.6 * luck(pane + 31.0));
+          // Somebody watches television.
+          vec3 screen = homes > 0.5 && luck(pane + 9.0) < 0.07 ? vec3(0.45, 0.7, 1.25) * (0.55 + 0.6 * luck(vec2(floor(now * 3.0 + luck(pane) * 9.0), pane.x))) : vec3(1.0);
+          totalEmissiveRadiance *= paneOn * screen;
           // Staircases burn all night, one over the other.
           if (homes > 0.5 && mod(pane.x, 7.0) == 3.0 && pane.y > 0.0) totalEmissiveRadiance = emissive * vec3(0.62, 0.55, 0.36) * dot(emissiveColor.rgb, vec3(0.5)) * step(0.12, luck(pane.xx));
-          // Somebody watches television.
-          if (homes > 0.5 && luck(pane + 9.0) < 0.07) totalEmissiveRadiance *= vec3(0.45, 0.7, 1.25) * (0.55 + 0.6 * luck(vec2(floor(now * 3.0 + luck(pane) * 9.0), pane.x)));`);
+          ${ROOM_PIXEL}`)
+        // Panes mirror the sky, the more the flatter one looks at them.
+        .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+          material.specularColor = material.specularColorBlended = mix(material.specularColorBlended, vec3(0.12), glazed);`);
     }
     if (material.name === 'trim') {
-      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vShop;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvShop = uv.x;');
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vShop;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvShop = uv;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float shops, dusk; varying float vShop;')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += shops * (vShop > 0.75 ? vec3(0.95, 0.78, 0.5) * 0.7 : vShop > 0.4 ? vColor.rgb * 1.6 : vec3(0.0)) + (vShop > 0.2 && vShop < 0.4 ? vec3(2.2, 1.7, 1.0) * dusk : vec3(0.0));');
+        .replace('#include <common>', `#include <common>\nuniform float shops, dusk, clock; varying vec2 vShop;\n${TRADING}`)
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += shops * trading(vShop.y, clock) * (vShop.x > 0.75 ? vec3(0.95, 0.78, 0.5) * 0.7 : vShop.x > 0.4 ? vColor.rgb * 1.6 : vec3(0.0)) + (vShop.x > 0.2 && vShop.x < 0.4 ? vec3(2.2, 1.7, 1.0) * dusk : vec3(0.0));');
     }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float year;\nuniform float upTo, history, snow;')
@@ -297,6 +304,7 @@ export class CityScene {
   private environment: THREE.WebGLRenderTarget | null = null;
   private fog = new THREE.Fog('#fff', 1, 2);
   private falling = precipitation();
+  private newYear = new NewYear();
   private dim: THREE.Mesh;
   private abort = new AbortController();
   private observer: ResizeObserver;
@@ -526,7 +534,7 @@ export class CityScene {
     this.dim.frustumCulled = false;
     this.dim.renderOrder = 50;
     this.dim.visible = false;
-    this.scene.add(plane, this.dome, this.sun, this.sun.target, this.wide, this.wide.target, this.sky, this.actors.group, this.falling, this.dim, this.stars.group, this.dressing.group, this.company.group);
+    this.scene.add(plane, this.dome, this.sun, this.sun.target, this.wide, this.wide.target, this.sky, this.actors.group, this.falling, this.dim, this.stars.group, this.dressing.group, this.company.group, this.newYear.group);
     this.actors.absent = this.company.has;
     this.company.clink = () => this.events.onClink();
 
@@ -1013,6 +1021,14 @@ export class CityScene {
     if (waiting !== this.loading) this.events.onLoading((this.loading = waiting));
   }
 
+  private strip(wall: THREE.Mesh) {
+    const own = wall.userData.own as THREE.Mesh | undefined;
+    if (!own) return;
+    own.removeFromParent();
+    own.geometry.dispose();
+    wall.userData.own = undefined;
+  }
+
   /** Swaps typical blocks near the viewer for models with photographed walls; by night their own lit windows look better. */
   private exchange(distance: (key: string) => number) {
     if (Object.keys(this.series).length < 3) return;
@@ -1121,9 +1137,22 @@ export class CityScene {
       }
     }
     let budget = 1;
+    const { x, z } = this.controls.target;
     for (const wall of this.pickable) {
       const group = wall.parent!;
       const trim = wall.userData.trim as THREE.Mesh | undefined;
+      // By day typical blocks are photographed models; when these are gone, in the dark, they need balconies, doors and shops of their own.
+      const gap = () => {
+        const [cx, cz] = cellOrigin(group.userData.key);
+        return Math.hypot(Math.max(0, Math.abs(cx + CELL / 2 - x) - CELL / 2), Math.max(0, Math.abs(cz + CELL / 2 - z) - CELL / 2));
+      };
+      const bare = !!trim && !wall.userData.stands && gap() < (wall.userData.own ? 330 : 250);
+      if (!bare) this.strip(wall);
+      else if (!wall.userData.own && budget) {
+        budget--;
+        group.add((wall.userData.own = Object.assign(new THREE.Mesh(detailGeometry((wall.userData.list as Building[]).filter(b => standIn(b))), this.trim), { castShadow: true, receiveShadow: true, customDepthMaterial: this.wallDepth })));
+        this.redraw();
+      }
       const wanted = this.camera.position.y < (trim ? 900 : 700) && wall.material === this.walls && distance(group.userData.key) < (this.light ? 600 : 1000) * (trim ? 1.3 : 1);
       if (wanted && !trim && budget) {
         budget--;
@@ -1148,6 +1177,7 @@ export class CityScene {
         }
         this.redraw();
       } else if (!wanted && trim) {
+        this.strip(wall);
         group.remove(trim, wall.userData.foot);
         (wall.userData.foot as THREE.Mesh).geometry.dispose();
         if (this.lampCells.delete(`${group.userData.key} doors`)) this.lampVersion++;
@@ -1247,6 +1277,7 @@ export class CityScene {
     if (this.followed && now - this.followedAt > 400) this.follow(this.followed, now);
     if (this.fountains?.update(now, view, this.breeze.value)) this.dirty = true;
     if (this.parks?.update(now, view)) this.dirty = true;
+    if (this.newYear.update(now, view)) this.dirty = true;
     // Moving shadows at a third of the frame rate look just as good.
     if (this.actors.close && ++this.beat % 3 === 0) this.sun.shadow.needsUpdate = true;
     if (this.falling.visible) {
@@ -1275,7 +1306,7 @@ export class CityScene {
     this.shade(distance);
     // Lamps stand only in the blocks that are loaded: from high up the avenues shine by themselves.
     this.avenue.emissiveIntensity = this.night * 0.035 * THREE.MathUtils.smoothstep(distance, 1200, 4000);
-    if (this.bulb.visible) this.lampLight.update(this.renderer, target.x, target.z, distance, now, this.lampVersion, shared.shops.value, this.lampCells.values());
+    if (this.bulb.visible) this.lampLight.update(this.renderer, target.x, target.z, distance, now, this.lampVersion, shared.shops.value, this.hour, this.lampCells.values());
     this.renderer.render(this.scene, this.camera);
     this.actors.shades(true);
   }
@@ -1710,7 +1741,8 @@ export class CityScene {
     const evening = 1 - THREE.MathUtils.smoothstep(height, -0.08, 0.14);
     this.walls.emissiveIntensity = evening * 1.6;
     this.glass.emissiveIntensity = evening * 1.3;
-    shared.shops.value = shops * evening;
+    shared.shops.value = evening;
+    shared.clock.value = this.hour;
     shared.dusk.value = THREE.MathUtils.smoothstep(evening, 0.3, 0.9);
     air.airLamps.value.w = THREE.MathUtils.smoothstep(evening, 0.45, 1) * 2.1;
     this.bulb.visible = evening > 0.45;
@@ -1721,6 +1753,7 @@ export class CityScene {
     const month = Number(this.date.slice(5, 7));
     this.fountains?.setMoment(month, night);
     this.parks?.setMoment(month, night);
+    this.newYear.setMoment(this.date, this.hour, night);
     this.leaves.color.set(month >= 4 && month <= 9 ? '#ffffff' : month >= 10 && month <= 11 ? '#ffc06a' : month === 3 ? '#eef0c4' : '#ffe3c8');
     this.leaves.alphaTest = month === 12 || month <= 2 ? 0.8 : 0.35; // thin winter crowns
     const grass = month >= 4 && month <= 10 ? '#a9c987' : '#b5a67c';
