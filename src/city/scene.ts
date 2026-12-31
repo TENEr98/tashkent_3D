@@ -1402,6 +1402,12 @@ export class CityScene {
     this.seat = { table, from, since: performance.now() };
     Object.assign(this.player.body, { heading: table.angle, speed: 0, y: 0 });
     this.player.pitch = -0.24;
+    if (this.camera.aspect < 1) {
+      // A phone held upright is a narrow window: wider, and a little towards the host.
+      this.player.body.heading -= 0.28;
+      this.camera.fov = 80;
+      this.camera.updateProjectionMatrix();
+    }
     this.company.lay(table, performance.now() / 1000);
     this.actors.guest = table;
     this.events.onTable((this.offered = null));
@@ -1415,6 +1421,8 @@ export class CityScene {
     Object.assign(this.player.body, { x, z, heading: this.seat.table.angle });
     this.player.pitch = 0.05;
     this.player.held.clear();
+    this.camera.fov = 65;
+    this.camera.updateProjectionMatrix();
     this.seat = null;
     this.company.lay(null);
     this.actors.guest = null;

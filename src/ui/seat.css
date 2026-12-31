@@ -12,7 +12,9 @@
 @keyframes seat-talk { 0%, 100% { opacity: 0; } 8%, 88% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .seat .talk span { animation: none; } .seat .rest { transition: none; } }
 @media (max-width: 700px) {
-  .seat { bottom: 100px; }
+  .seat { bottom: calc(var(--shelf) + 6px); }
+  /* Below are the arrows and the clock. */
+  .ask-tea { bottom: auto; top: 76px; }
   .seat-buttons { flex-wrap: wrap; justify-content: center; }
   .seat button { padding: 11px 14px; }
 }

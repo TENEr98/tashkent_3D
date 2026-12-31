@@ -205,14 +205,16 @@ export class Sitter {
     for (const [name, by] of [['Spine1', 0.1], ['Head', 0.24]] as const) this.turnBy(this.bone[name], P.setFromAxisAngle(axis, -by * share));
   }
 
-  /** Brings a hand to a place in the city, `share` of the way from where it is; the elbow stays low and a little out. */
-  private reach(side: Side, at: THREE.Vector3, turn: THREE.Quaternion, share: number) {
+  /** Where an elbow likes to be: low and a little out, and lifted aside when one drinks; `raised` from 0 to 1. */
+  private ease = (side: Side, shoulder: THREE.Vector3, raised: number) => this.from(0.02 + 0.08 * raised, -0.25 + 0.27 * raised, (0.16 + 0.2 * raised) * (side === 'R' ? 1 : -1)).add(shoulder);
+  /** Brings a hand to a place in the city, `share` of the way from where it is. */
+  private reach(side: Side, at: THREE.Vector3, turn: THREE.Quaternion, share: number, raised = 0) {
     const [upper, fore, hand] = ['UpperArm', 'Forearm', 'Hand'].map(n => this.bone[`${side}_${n}`]);
     const [shoulder, elbow, wrist] = ['UpperArm', 'Forearm', 'Hand'].map(n => this.spot(`${side}_${n}`));
     const palm = hand.getWorldQuaternion(new THREE.Quaternion()).slerp(turn, share);
     const goal = wrist.clone().lerp(at, share);
     goal.y += Math.sin(Math.PI * share) * 0.05; // over the edge of the table, not through it
-    const hint = elbow.clone().lerp(this.from(0.02, -0.25, side === 'R' ? 0.16 : -0.16).add(shoulder), share * 0.8);
+    const hint = elbow.clone().lerp(this.ease(side, shoulder, raised), share * 0.8);
     const bent = bend(shoulder, goal, shoulder.distanceTo(elbow), elbow.distanceTo(wrist), hint, new THREE.Vector3());
     this.turnBy(upper, P.setFromUnitVectors(A.copy(elbow).sub(shoulder).normalize(), B.copy(bent).sub(shoulder).normalize()));
     this.spot(`${side}_Hand`, wrist);
@@ -229,11 +231,19 @@ export class Sitter {
     this.bone[`${side}_Hand`].updateMatrixWorld(true);
   }
 
-  /** The turn about the upright that lets the hand take a thing at `at` with a straight wrist. `out`: how far the elbow is lifted aside, 0 to 1. */
-  facing(grip: Grip, at: THREE.Vector3, out = 0) {
-    const elbow = this.shoulder('R').add(this.from(0.12 + 0.08 * out, 0, 0.1 + 0.06 * out, B));
-    const hand = A.set(1, 0, 0).applyQuaternion(P.copy(grip.turn).invert());
-    return new THREE.Quaternion().setFromAxisAngle(UP, Math.atan2(hand.z, hand.x) - Math.atan2(at.z - elbow.z, at.x - elbow.x));
+  /** The turn about the upright that lets the hand take a thing at `at` with the straightest wrist. */
+  facing(grip: Grip, at: THREE.Vector3, raised = 0) {
+    const fingers = new THREE.Vector3(1, 0, 0).applyQuaternion(P.copy(grip.turn).invert());
+    const [shoulder, was, hand] = ['UpperArm', 'Forearm', 'Hand'].map(n => this.spot(`R_${n}`));
+    const [a, b] = [shoulder.distanceTo(was), was.distanceTo(hand)];
+    const elbow = shoulder.clone().add(this.from(0.12, 0, 0.1));
+    const turn = new THREE.Quaternion();
+    // The elbow depends on the wrist, and the wrist on where the elbow is: a few rounds bring them together.
+    for (let i = 0; i < 4; i++) {
+      turn.setFromAxisAngle(UP, Math.atan2(fingers.z, fingers.x) - Math.atan2(at.z - elbow.z, at.x - elbow.x));
+      bend(shoulder, this.wrist(grip, at, turn).at, a, b, this.ease('R', shoulder, raised), elbow);
+    }
+    return turn;
   }
   /** Where the wrist is when the hand holds a thing that stands `at` and is turned `turn`. */
   wrist(grip: Grip, at: THREE.Vector3, turn: THREE.Quaternion, open = 0) {
@@ -241,11 +251,11 @@ export class Sitter {
     return { palm, at: at.clone().sub(A.copy(grip.at).multiplyScalar((this.size * this.group.scale.x) / 100).applyQuaternion(palm)).sub(A.set(0, open, 0).applyQuaternion(palm)) };
   }
   /** The right hand takes a thing: `arm` is how far it is on the way to it, `close` how firmly the fingers hold. */
-  hold(grip: Grip, at: THREE.Vector3, turn: THREE.Quaternion, arm: number, close: number) {
+  hold(grip: Grip, at: THREE.Vector3, turn: THREE.Quaternion, arm: number, close: number, raised = 0) {
     if (arm <= 0) return;
     // It comes from the side, with room for the fingers.
     const wrist = this.wrist(grip, at, turn, 0.045 * (1 - close));
-    this.reach('R', wrist.at, wrist.palm, arm);
+    this.reach('R', wrist.at, wrist.palm, arm, raised);
     this.shape('R', this.moves.grips.flat.R, arm * (1 - close) * 0.5);
     this.shape('R', grip.fingers, close);
   }

@@ -21,11 +21,11 @@ interface Mate {
   thirst: number;
 }
 
-/** Black tea: dark over the bottom, amber and clear where it is shallow. */
-const brew = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.03, transparent: true });
-const tinted = (shape: THREE.BufferGeometry, tone: (i: number) => number[]) =>
-  shape.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: shape.getAttribute('position').count }, (_, i) => tone(i)).flat(), 4));
-const pool = () => tinted(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), i => (i ? [0.72, 0.3, 0.05, 0.6] : [0.24, 0.062, 0.01, 0.95]));
+/** Black tea takes the blue and the green out of whatever is seen through it: amber where it is shallow, dark over the bottom. */
+const brew = new THREE.MeshBasicMaterial({ vertexColors: true, blending: THREE.MultiplyBlending, premultipliedAlpha: true, toneMapped: false, fog: false, transparent: true });
+const tinted = (shape: THREE.BufferGeometry, tone: (i: number) => string) =>
+  shape.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: shape.getAttribute('position').count }, (_, i) => new THREE.Color(tone(i)).toArray()).flat(), 3));
+const pool = () => tinted(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), i => (i ? '#eeb060' : '#a8480f'));
 
 /** The ball the inside of a bowl is a part of, and how high the tea stands in it. */
 const ROUND = { middle: 0.0379, radius: 0.0488 };
@@ -70,7 +70,7 @@ export class Company {
   private shape = bowl(48);
   private own = new Bowl(this.shape);
   private pot = new THREE.Mesh(teapot(), china());
-  private stream = new THREE.Mesh(tinted(new THREE.CylinderGeometry(0.0032, 0.0022, 1, 8).translate(0, -0.5, 0), () => [0.6, 0.22, 0.04, 0.85]), brew);
+  private stream = new THREE.Mesh(tinted(new THREE.CylinderGeometry(0.0032, 0.0022, 1, 8).translate(0, -0.5, 0), () => '#d98a35'), brew);
   private steam = steam();
   private known = new Map<string, Sitter | null>();
   private mates: Mate[] = [];
@@ -186,7 +186,7 @@ export class Company {
     // Tipped towards the one who drinks, whichever way the hand holds it.
     const face = lips.clone().sub(who.eyes).setY(0).normalize();
     turn.premultiply(new THREE.Quaternion().setFromAxisAngle(face.cross(Y).normalize(), tip * 0.58));
-    who.hold(who.moves.grips.bowl, at, turn, arm, hold);
+    who.hold(who.moves.grips.bowl, at, turn, arm, hold, lift);
     cup.level = before - (FULL / 3) * drunk;
     if (drunk === 1 && lift === 0 && cup.raised) this.clink();
     cup.raised = lift > 0;
@@ -317,7 +317,7 @@ export class Company {
     const stands = who.facing(grip, home);
     const spout = new THREE.Vector3(...SPOUT);
     const above = own.home.clone().add(new THREE.Vector3(0, 0.115, 0));
-    const turned = who.facing(grip, above, 0.4);
+    const turned = who.facing(grip, above);
     const pours = turned.clone().multiply(new THREE.Quaternion().setFromAxisAngle(Z, -0.72 * tip));
     pot.quaternion.copy(stands).slerp(pours, over);
     pot.position.lerp(above.clone().sub(spout.clone().applyQuaternion(pours)), over);
