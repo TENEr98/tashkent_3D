@@ -282,14 +282,14 @@ export class Walkers {
     const { path } = way;
     let s = late * pace;
     if (s > path.length && (b.door || late > path.length / pace + rest)) return;
-    if (late) {
+    const away = ({ x, z }: { x: number; z: number }) => Math.hypot(x - eye.x, z - eye.z);
+    // They come from beyond the picture.
+    if (!late && away(along(path, 0)) > reach) while (s < path.length && away(along(path, s)) > reach - 4) s += 3;
+    if (s) {
+      // Nobody is met in the middle of a road: a car may stand there.
+      for (const c of way.crossings) if (s > c.from - 1.3 && s < c.to + e.party * 0.5) s = c.to + e.party * 0.5;
       const at = along(path, s);
-      if (!this.hidden(at.x, at.z) || Math.hypot(at.x - eye.x, at.z - eye.z) > reach) return;
-    } else if (Math.hypot(along(path, 0).x - eye.x, along(path, 0).z - eye.z) > reach) {
-      // They come from beyond the picture.
-      let at = along(path, 0);
-      while (s < path.length && Math.hypot(at.x - eye.x, at.z - eye.z) > reach - 4) at = along(path, (s += 3));
-      if (s >= path.length || !this.hidden(at.x, at.z)) return;
+      if ((!late && s >= path.length) || !this.hidden(at.x, at.z) || away(at) > reach) return;
     }
     // Whom the rule calls far away is in fact what there is nearby: a bench instead of a park.
     const near = [from.place, end.place].map(p => (RIDE.includes(p) || p === 'home' ? null : p));
@@ -390,14 +390,16 @@ export class Walkers {
     }
     return true;
   }
-  /** A car has stopped right where one is about to step. */
+  /** A car is right where one is about to step. One that waits for them does not count, or both would wait for ever. */
   private barred(w: Walker, cars: Iterable<Body>) {
-    const [x, z] = [w.x + Math.cos(w.heading) * 0.9, w.z + Math.sin(w.heading) * 0.9];
+    const [ux, uz] = [Math.cos(w.heading) * 0.9, Math.sin(w.heading) * 0.9];
     for (const c of cars) {
-      const [dx, dz] = [x - c.x, z - c.z];
+      const [dx, dz] = [w.x - c.x, w.z - c.z];
       if (Math.abs(dx) > 6 || Math.abs(dz) > 6 || Math.abs((c.y ?? 0) - w.y) > 2) continue;
       const [fx, fz] = [Math.cos(c.heading), Math.sin(c.heading)];
-      if (Math.abs(dx * fx + dz * fz) < 2.6 + (c.long ?? 0) && Math.abs(dz * fx - dx * fz) < 1.2) return true;
+      const [ahead, aside] = [dx * fx + dz * fz, dz * fx - dx * fz];
+      if (c.speed < 0.1 && ahead > 0 && Math.abs(aside) < 1.9) continue; // see Neighbours.gap
+      if (Math.abs(ahead + ux * fx + uz * fz) < 2.6 + (c.long ?? 0) && Math.abs(aside + uz * fx - ux * fz) < 1.2) return true;
     }
     return false;
   }

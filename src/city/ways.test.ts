@@ -68,32 +68,36 @@ test('no way is longer than the shortest one by more than a quarter', () => {
   }
 });
 
-test('pupils leave their homes, walk round a kiosk, and go in at the school', () => {
+test('pupils leave their homes, walk round a kiosk, pass a car that waits for them, and go in at the school', () => {
   const people = new Walkers(60);
   people.set('0_0', quarter);
   // A kiosk takes most of the pavement they walk along.
   const kiosk = { kind: 'kiosk', x: 170, z: 208.6, angle: -90 } as const;
   people.dress('0_0', [kiosk]);
+  // It has turned halfway over the zebra and stands.
+  const car = { x: 202, z: 205, heading: (-3 * Math.PI) / 4, speed: 0 };
   const eye: Eye = { x: 200, z: 200, clock: 7.6 * 3600, month: 10, rest: false };
-  let [pupils, came] = [0, 0];
+  let [pupils, came, crossed] = [0, 0, 0];
   let before = new Map<number, { x: number; z: number }>();
   for (let t = 0; t < 420; t += 0.1) {
     eye.clock += 0.1;
-    people.update(0.1, eye, 160, { signals: null, cars: [], buses: [] }, 20);
+    people.update(0.1, eye, 160, { signals: null, cars: [car], buses: [] }, 20);
     const now = new Map(people.agents.map(w => [w.id, w]));
+    if (!before.size) for (const w of now.values()) assert.ok(Math.abs(w.z - 200) > 6.7, 'met in the middle of the road');
     if (t > 5) {
       for (const [id, w] of now) if (!before.has(id)) assert.ok(people.area!.ways.ground.at(w.x, w.z) === WALL || Math.hypot(w.x - 200, w.z - 200) > 160, 'out of nowhere');
       for (const [id, p] of before) if (!now.has(id) && p.x > 258 && p.x < 292 && p.z < 175) came++;
     }
     for (const w of now.values()) {
       if (w.who === 'schoolchild' && w.errand.to === 'school') pupils++;
+      if (before.get(w.id)?.z! > 200 && w.z <= 200) crossed++;
       const deep = Math.abs(w.z - 200) < 6.7;
       assert.ok(!deep || Math.abs(w.x - 200) < 3.2, `on the avenue at ${w.x}, ${w.z}`);
       assert.ok(Math.abs(w.x - kiosk.x) > 1.3 || Math.abs(w.z - kiosk.z) > 0.95, `through the kiosk at ${w.x}, ${w.z}`);
     }
     before = new Map([...now].map(([id, w]) => [id, { x: w.x, z: w.z }]));
   }
-  assert.ok(pupils > 0 && came > 3, `${came} came`);
+  assert.ok(pupils > 0 && came > 3 && crossed > 20, `${came} came, ${crossed} crossed`);
 });
 
 test('guests of an occasion come, stand around and are told of in its words', () => {
