@@ -49,7 +49,10 @@ export class Trees {
   readonly group = new THREE.Group();
   private plots = new Map<string, Plot>();
   private shared: Shared;
-  /** Most full and most simple models at a time, and how far the full ones go, metres. */
+  /**
+   * Most full and most simple models at a time, and how far the full ones go, metres.
+   * shortcut: the thickest wood of the city needs 1600 simple models; plant it thicker and the farthest will be missing.
+   */
   private most: { full: number; simple: number; near: number };
   private size: number;
   private near: THREE.BatchedMesh | null = null;
@@ -66,7 +69,7 @@ export class Trees {
 
   constructor(time: { value: number }, breeze: { value: THREE.Vector2 }, sunWay: THREE.Vector3, light: boolean) {
     this.light = light;
-    this.most = light ? { full: 16, simple: 260, near: 28 } : { full: 60, simple: 1400, near: 46 };
+    this.most = light ? { full: 16, simple: 800, near: 28 } : { full: 60, simple: 2000, near: 46 };
     this.size = light ? 64 : 128;
     this.shared = {
       time, breeze, near: { value: 0.01 }, reach: { value: light ? 6 : 9.5 }, snow: { value: 0 }, eye: { value: new THREE.Vector3() }, sunWay: { value: sunWay },
@@ -242,7 +245,6 @@ export class Trees {
     const edge = Math.max(this.wanted, this.shared.near.value);
     this.hand(this.near, stands.filter(s => s.away < edge + STEP).slice(0, full));
     const rest = stands.filter(s => s.away > Math.min(this.wanted, this.shared.near.value) * 0.82 - STEP);
-    if (rest.length > simple) console.warn(`${rest.length} trees near by, only ${simple} drawn`);
     this.hand(this.middle, rest.slice(0, simple));
   }
 

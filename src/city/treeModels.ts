@@ -74,7 +74,7 @@ export function treeGeometry({ kind, height, clear, radius, limbs, twigs }: Mode
         const a = (j / sides) * 2 * Math.PI;
         n.copy(u).multiplyScalar(Math.cos(a)).addScaledVector(v, Math.sin(a));
         // Roots spread from the foot of the trunk.
-        const wide = number ? r : r * (1 + Math.exp(-y / 0.35) * (0.4 + 0.25 * Math.cos(a * 5 + kind)));
+        const wide = number ? r : r * (1 + Math.exp(-y / 0.35) * (0.28 + 0.2 * Math.cos(a * 5 + kind)));
         position.push(x + n.x * wide, y + n.y * wide - (number || i ? 0 : 0.15), z + n.z * wide);
         normal.push(n.x * 127, n.y * 127, n.z * 127, 0);
         uv.push((j / sides) * around, along / BARK);

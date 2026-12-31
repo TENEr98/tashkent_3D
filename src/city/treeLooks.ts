@@ -134,6 +134,9 @@ const CARD_PLACE = `
   int number = int(look.y * 255.0 + 0.5);
   vec3 shape = shapes[number] * vec3(spot.z, spot.w, spot.w);
   vec3 base = vec3(spot.x, 0.0, spot.y);
+  // Most of the city is out of the picture: no more work for those trees.
+  vec4 middle = projectionMatrix * viewMatrix * vec4(base + vec3(0.0, shape.y * 0.5, 0.0), 1.0);
+  if (any(greaterThan(abs(middle.xy), middle.ww + shape.y * vec2(projectionMatrix[0][0], projectionMatrix[1][1])))) { ${CLIPPED} return; }
   // The sun looks from everywhere the same way.
   vec3 to = projectionMatrix[2][3] == 0.0 ? vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]) : normalize(cameraPosition - base - vec3(0.0, shape.y * 0.5, 0.0));
   float slope = asin(clamp(to.y, 0.0, 0.9995));
@@ -186,15 +189,20 @@ const swap = (text: string, pairs: [from: string, to: string][]) => pairs.reduce
   return all.replace(from, () => to);
 }, text);
 
-/** Leaves let light through: they shine when the sun is behind them, and are never quite dark on the far side. */
-const LEAF_LIGHT = THREE.ShaderChunk.lights_lambert_pars_fragment.replace(
-  /float dotNL[\s\S]+?BRDF_Lambert\( material\.diffuseColor \);/,
-  `float facing = dot(geometryNormal, directLight.direction);
-  float through = pow(saturate(-dot(geometryViewDir, directLight.direction)), 4.0);
-  vec3 irradiance = directLight.color * (leafy > 0.5 ? vec3(saturate(facing * 0.78 + 0.22)) + vec3(1.0, 1.1, 0.35) * (through * 0.8 + 0.12 * saturate(-facing)) : vec3(saturate(facing)));
-  reflectedLight.directDiffuse += irradiance * BRDF_Lambert(material.diffuseColor);`,
-);
-if (!LEAF_LIGHT.includes('through')) throw new Error('three.js has changed its Lambert light');
+/** Leaves let light through: they shine when the sun is behind them, and are never quite dark on the far side. `sun`: how much reaches a leaf from the front and through it. */
+const leafLight = (sun: string) => {
+  const chunk = THREE.ShaderChunk.lights_lambert_pars_fragment.replace(
+    /float dotNL[\s\S]+?BRDF_Lambert\( material\.diffuseColor \);/,
+    `float facing = dot(geometryNormal, directLight.direction);
+    float through = pow(saturate(-dot(geometryViewDir, directLight.direction)), 4.0);
+    reflectedLight.directDiffuse += directLight.color * (${sun}) * BRDF_Lambert(material.diffuseColor);`,
+  );
+  if (!chunk.includes('through')) throw new Error('three.js has changed its Lambert light');
+  return chunk;
+};
+const MODEL_SUN = 'leafy > 0.5 ? vec3(saturate(facing * 0.78 + 0.22)) + vec3(1.0, 1.1, 0.35) * (through * 0.8 + 0.12 * saturate(-facing)) : vec3(saturate(facing))';
+/** Fitted so that a picture is as bright as the model it was taken from, wherever the sun and the viewer are. */
+const CARD_SUN = 'vec3(saturate(facing * 0.72 + 0.28)) * 0.48 + vec3(1.0, 1.1, 0.35) * (through * 0.27 + 0.12 * saturate(-facing))';
 const BOTH_SIDES = THREE.ShaderChunk.normal_fragment_begin.replace(/float faceDirection = [^;]+;/, 'float faceDirection = 1.0;');
 
 /** `full`: the models close by, which also have rough bark. */
@@ -212,7 +220,7 @@ export function modelLooks(shared: Shared, map: THREE.Texture, full: boolean) {
     ]);
     shader.fragmentShader = swap(shader.fragmentShader, [
       ['#include <common>', `#include <common>\nfloat leafy;\n${PAINT}\n${DITHER}\nvarying vec4 vTwig;\nvarying vec2 vPicture, vShow;`],
-      ['#include <lights_lambert_pars_fragment>', LEAF_LIGHT],
+      ['#include <lights_lambert_pars_fragment>', leafLight(MODEL_SUN)],
       ['#include <logdepthbuf_fragment>', ''],
       ['#include <map_fragment>', `
         float dither = ditherAt(gl_FragCoord.xy);
@@ -272,15 +280,15 @@ export function cardLooks(shared: Shared) {
       ['#include <worldpos_vertex>', 'vec4 worldPosition = vec4(stands + sunWay * shape.x * 1.3, 1.0);'],
     ]);
     shader.fragmentShader = swap(shader.fragmentShader, [
-      ['#include <common>', `#include <common>\nconst float leafy = 1.0;\n${CARD_LOOK}\n${DITHER}`],
-      ['#include <lights_lambert_pars_fragment>', LEAF_LIGHT],
+      ['#include <common>', `#include <common>\n${CARD_LOOK}\n${DITHER}`],
+      ['#include <lights_lambert_pars_fragment>', leafLight(CARD_SUN)],
       ['#include <logdepthbuf_fragment>', ''],
       ['#include <map_fragment>', `
         float dither = ditherAt(gl_FragCoord.xy);
         if (dither > vShow.y) discard;
         vec4 seen = viewOf(ditherAt(gl_FragCoord.xy + 31.7), ditherAt(gl_FragCoord.yx + 11.3));
         if (seen.a < 0.06) discard;
-        diffuseColor = vec4(seen.rgb / seen.a * (0.84 + 0.32 * vSeed) * vec3(0.94 + 0.12 * fract(vSeed * 7.0), 1.0, 1.0), mix(min(1.0, seen.a * 1.25), smoothstep(0.3, 0.75, seen.a), blown));
+        diffuseColor = vec4(seen.rgb / seen.a * (0.84 + 0.32 * vSeed) * vec3(0.94 + 0.12 * fract(vSeed * 7.0), 1.0, 0.92), mix(min(1.0, seen.a * 1.25), smoothstep(0.3, 0.75, seen.a), blown));
         if (diffuseColor.a < 0.03) discard;`],
       ['#include <normal_fragment_begin>', `
         // As round as a crown.
@@ -333,8 +341,9 @@ export const filmLook = (shared: Shared, map: THREE.Texture) => new THREE.Shader
       float layer = floor(vTwig.x + 0.5);
       vec4 texel = texture(pictures, vec3(vPicture, layer));
       if (layer > 5.5 && texel.a * (layer > 11.5 && layer != 16.0 ? 1.9 : 1.25) < 0.5) discard;
-      // Light that does not reach the inside of a crown is painted on.
-      float up = normalize(vUp).y, shade = mix(1.0, 0.25 + 0.75 * vTwig.y, season[int(mod(layer, 6.0) + 0.5)].x) * (0.8 + 0.35 * up) * (0.85 + 0.3 * fract(vTwig.z * 5.3));
+      // A picture knows nothing of the shadows inside a crown, so they are painted on: some twigs are lit, others not, the fewer the deeper they sit.
+      float up = normalize(vUp).y, mine = fract(vTwig.z * 5.3), lit = smoothstep(mine - 0.15, mine + 0.15, 0.85 * pow(vTwig.y, 0.28));
+      float shade = mix(1.0, mix(0.22, 1.15, lit) * (1.0 + 0.1 * up), season[int(mod(layer, 6.0) + 0.5)].x);
       gl_FragColor = vec4(paint(texel.rgb, layer, vTwig.y, vTwig.z, up) * shade, 1.0);
     }`,
 });

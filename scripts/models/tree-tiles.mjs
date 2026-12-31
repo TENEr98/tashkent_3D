@@ -14,7 +14,7 @@ export function dice(seed) {
     return b + (a - b) * (((t ^ (t >>> 14)) >>> 0) / 4294967296);
   };
 }
-const { min, max, floor } = Math;
+const { min, max, floor, round } = Math;
 const clamp = (v, a = 0, b = 1) => min(b, max(a, v));
 
 async function pixels(file, w, h) {
@@ -24,8 +24,8 @@ async function pixels(file, w, h) {
   return { data, w: info.width, h: info.height, n: info.channels };
 }
 
-/** Every leaf of a photographed set on its own, turned so that it grows upwards from the middle of the lower edge. */
-async function leaves(folder, id, grows, wanted) {
+/** Every leaf of a photographed set on its own, or only the `wanted` ones, turned so that it grows upwards from the middle of the lower edge. */
+async function leaves(folder, id, grows, wanted, inset = 3) {
   const colour = await pixels(`${folder}/${id}/LeafSet${id}_1K-PNG_Color.png`);
   const { w, h } = colour;
   const mask = await pixels(`${folder}/${id}/LeafSet${id}_1K-PNG_Opacity.png`, w, h);
@@ -54,11 +54,17 @@ async function leaves(folder, id, grows, wanted) {
       const [u, v] = grows === 'up' ? [x, y] : grows === 'right' ? [bw - 1 - y, x] : [y, bh - 1 - x];
       const i = (box[1] + v) * w + box[0] + u;
       for (let c = 0; c < 3; c++) rgba[(y * sw + x) * 4 + c] = (colour.data[i * colour.n + c] / 255) ** 2.2;
-      rgba[(y * sw + x) * 4 + 3] = mask.data[i * mask.n] / 255;
+      // Cut a little inside the outline: the paper the leaf lay on shines through along it.
+      let covered = 255;
+      for (let k = 0; k < 12; k++) {
+        const [cu, cv] = [box[0] + u + round(inset * Math.cos(k * 0.5236)), box[1] + v + round(inset * Math.sin(k * 0.5236))];
+        covered = cu < 0 || cv < 0 || cu >= w || cv >= h ? 0 : min(covered, mask.data[(cv * w + cu) * mask.n]);
+      }
+      rgba[(y * sw + x) * 4 + 3] = covered / 255;
     }
     found.push({ w: sw, h: sh, rgba, x: box[0], y: box[1] });
   }
-  found.sort((a, b) => Math.round((a.y - b.y) / 200) || a.x - b.x);
+  found.sort((a, b) => round((a.y - b.y) / 200) || a.x - b.x);
   return wanted ? wanted.map(i => found[i]) : found;
 }
 
@@ -84,7 +90,7 @@ function planeLeaf(skin, random) {
     if (py < 0 && py > -0.42 && Math.abs(px - py * py * 0.25) < 0.012) { inside = 1; vein = 1; } // the stalk
     if (!inside) continue;
     // A piece of real leaf without its stalk.
-    const [u, v] = [Math.round(skin.w * (0.5 + px * 0.24)), Math.round(skin.h * (0.42 - py * 0.22))];
+    const [u, v] = [round(skin.w * (0.5 + px * 0.24)), round(skin.h * (0.42 - py * 0.22))];
     const i = (clamp(v, 0, skin.h - 1) * skin.w + clamp(u, 0, skin.w - 1)) * 4;
     const pale = [0.42, 0.5, 0.12];
     for (let c = 0; c < 3; c++) rgba[(y * w + x) * 4 + c] = skin.rgba[i + c] * (1 - vein * 0.6) + pale[c] * vein * 0.6;
@@ -170,9 +176,18 @@ class Tile {
   }
   /** Photographs are lit and developed in every way: brings the mean colour to that of the real thing. */
   even(mean) {
+    const { rgba } = this;
     const sum = [0, 0, 0, 0];
-    for (let i = 0; i < this.rgba.length; i++) sum[i % 4] += this.rgba[i];
-    for (let i = 0; i < this.rgba.length; i++) if (i % 4 < 3) this.rgba[i] *= (mean[i % 4] * sum[3]) / sum[i % 4];
+    for (let i = 0; i < rgba.length; i++) sum[i % 4] += rgba[i];
+    const light = (r, g, b) => 0.28 * r + 0.62 * g + 0.1 * b;
+    const all = light(...sum) / sum[3];
+    for (let i = 0; i < rgba.length; i += 4) {
+      const a = rgba[i + 3];
+      if (!a) continue;
+      const own = light(rgba[i], rgba[i + 1], rgba[i + 2]) / all;
+      // Mostly by its lightness: leaves have next to no blue, and pale veins would shine in it.
+      for (let c = 0; c < 3; c++) rgba[i + c] = mean[c] * (0.7 * own + 0.3 * min(2 * a, (rgba[i + c] * sum[3]) / sum[c]));
+    }
     return this;
   }
   /** Straight colours in sRGB with the colours of the edge spread outwards, or leaves would get dark rims. */
@@ -210,14 +225,14 @@ class Tile {
     }
     const bytes = Buffer.alloc(size * size * 4);
     for (let i = 0; i < size * size; i++) {
-      for (let c = 0; c < 3; c++) bytes[i * 4 + c] = Math.round(255 * clamp(known[i] ? out[i * 4 + c] : mean[c] / mean[3]) ** (1 / 2.2));
-      bytes[i * 4 + 3] = Math.round(255 * clamp(out[i * 4 + 3]));
+      for (let c = 0; c < 3; c++) bytes[i * 4 + c] = round(255 * clamp(known[i] ? out[i * 4 + c] : mean[c] / mean[3]) ** (1 / 2.2));
+      bytes[i * 4 + 3] = round(255 * clamp(out[i * 4 + 3]));
     }
     return bytes;
   }
   /** The whole picture as a sprite whose twig grows upwards. */
   sprite() {
-    const size = Math.round(this.n * 1.42);
+    const size = round(this.n * 1.42);
     const rgba = new Float32Array(size * size * 4);
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
       const [px, py] = [(x + 0.5 - size / 2) * Math.SQRT1_2, (size - y - 0.5) * Math.SQRT1_2];
@@ -250,7 +265,7 @@ function twig(tile, { colour, width, sides, spread, reach, wiggle = 0.05, finer 
     }
     for (const [px, py, t, along] of place) each?.(px, py, t, along, depth);
     if (depth >= 1 + finer || place.length < 2) return;
-    const count = Math.round(sides * (depth ? 0.6 : 1));
+    const count = round(sides * (depth ? 0.6 : 1));
     for (let i = 0; i < count; i++) {
       const at = 0.12 + (0.8 * (i + random(0.7))) / count;
       const [px, py, t] = place[min(place.length - 1, floor(at * pieces))];
@@ -279,9 +294,9 @@ async function bark(folder, name, size, { mean: wanted, crop = null, contrast = 
     for (let c = 0; c < 3; c++) {
       const v = (data[i * info.channels + c] / 255) ** 2.2;
       const even = v * (1 - calm) + mean[c] * calm;
-      out[i * 4 + c] = Math.round(255 * clamp(((mean[c] + (even - mean[c]) * contrast) / mean[c]) * wanted[c] * ao * 1.2) ** (1 / 2.2));
+      out[i * 4 + c] = round(255 * clamp(((mean[c] + (even - mean[c]) * contrast) / mean[c]) * wanted[c] * ao * 1.2) ** (1 / 2.2));
     }
-    out[i * 4 + 3] = Math.round((255 * (height.data[i * height.info.channels] - low)) / max(1, high - low));
+    out[i * 4 + 3] = round((255 * (height.data[i * height.info.channels] - low)) / max(1, high - low));
   }
   return out;
 }

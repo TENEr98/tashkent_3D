@@ -145,6 +145,7 @@ export function plant(key: string, cell: Cell, trees: Points, mains: Road[]): Gr
       kind = pick(near > 0 ? HOUSES : BLOCKS, luck(3));
     }
     let variant = Math.floor(luck(5) * 3);
+    if (road.tag >= 0 && luck(11) < 0.5) variant = 2; // streets have younger trees than parks
     // No crown goes through a wall: where there is little room something narrower grows, or something smaller.
     if (TREES[kind].radius[variant] > room) {
       const slim = road.tag >= 0 || luck(6) < 0.25;

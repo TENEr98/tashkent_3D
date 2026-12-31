@@ -41,7 +41,7 @@ export const SPECIES = {
   },
   poplar: {
     bark: ['tree_bark_03', { crop: { left: 260, top: 0, width: 512, height: 1024 }, mean: [0.165, 0.16, 0.13] }],
-    leaf: { sets: [['004', 'up', [0, 1, 2, 5]]], seed: 2, count: 62, long: 0.19, wide: 0.26, mean: [0.085, 0.152, 0.042], twig: { colour: [0.2, 0.18, 0.13], width: 0.012, sides: 9, spread: 0.75, reach: 0.6 } },
+    leaf: { sets: [['004', 'up', [0, 1, 2, 5]]], seed: 2, count: 62, long: 0.19, wide: 0.26, mean: [0.08, 0.138, 0.044], twig: { colour: [0.2, 0.18, 0.13], width: 0.012, sides: 9, spread: 0.75, reach: 0.6 } },
     girth: [0.34, 0.4, 0.28], clear: [1.6, 1.9, 1.3], seeds: [5, 18, 63], cards: 2900, twig: 0.85, flat: 0, droop: -0.35,
     crown: t => min(1, 0.55 + t * 2.2) * (t > 0.45 ? 1 - ((t - 0.45) / 0.57) ** 2.2 : 1),
     ez: { levels: 2, length: [46, 13, 5], radius: [0.85, 0.34, 0.55], children: [44, 4], angle: [0, 30, 26], start: [0, 0.03, 0.25], gnarliness: [0.015, 0.05, 0.08], taper: [0.72, 0.75, 0.8], sections: [16, 6, 3], force: 0.02 },
@@ -65,7 +65,7 @@ export const SPECIES = {
   },
   spruce: {
     bark: ['pine_bark', { mean: [0.165, 0.135, 0.115], calm: 0.25 }],
-    leaf: { sets: [['019', 'left']], seed: 5, count: 30, long: 0.36, wide: 0.1, open: 0.3, half: 0.42, mean: [0.06, 0.102, 0.068], evergreen: true, twig: { colour: [0.12, 0.08, 0.05], width: 0.014, sides: 15, spread: 0.62, reach: 0.5 } },
+    leaf: { sets: [['019', 'left', null, 0]], seed: 5, count: 30, long: 0.36, wide: 0.1, open: 0.3, half: 0.42, mean: [0.06, 0.102, 0.068], evergreen: true, twig: { colour: [0.12, 0.08, 0.05], width: 0.014, sides: 15, spread: 0.62, reach: 0.5 } },
     girth: [0.19, 0.24, 0.15], clear: [0.35, 0.5, 0.25], seeds: [9, 21, 34], cards: 2900, twig: 0.95, flat: 0.8, droop: 0.22, evergreen: true,
     crown: t => max(0.04, (1 - t) ** 0.86) * (t < 0.06 ? 0.8 + t * 3.3 : 1),
     ez: { levels: 2, length: [32, 11, 5], radius: [0.6, 0.16, 0.5], children: [104, 4], angle: [0, 86, 48], start: [0, 0.01, 0.12], gnarliness: [0.01, 0.02, 0.04], taper: [0.9, 0.8, 0.8], sections: [14, 5, 2], force: -0.0012 },
@@ -161,7 +161,7 @@ export function grow(name, n) {
   const lift = y => {
     if (y < low) return (y / low) * foot;
     const t = (y - low) / (high - low);
-    return foot + (t > 1 ? 1 + (t - 1) * 0.3 : t * 0.3 + spread(y) * 0.7) * (H - foot - kind.twig * 0.35);
+    return foot + (t > 1 ? 1 + (t - 1) * 0.1 : t * 0.45 + spread(y) * 0.55) * (H - foot - kind.twig * 0.35);
   };
   const thick = girth / trunk[0].radius;
   const phase = [random(6.28), random(6.28), random(6.28)];
