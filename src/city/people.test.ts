@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { test } from 'node:test';
-import { BUILDERS, pace, TOWNSFOLK, waiting } from './people.ts';
+import { BUILDERS, dressed, pace, TOWNSFOLK, waiting } from './people.ts';
 
 test('steps follow the ground covered, and whoever stands stops stepping', () => {
   const gait = { x: 0, z: 0, metres: 0, moving: 0 };
@@ -11,6 +11,11 @@ test('steps follow the ground covered, and whoever stands stops stepping', () =>
   assert.ok(Math.abs(gait.metres - 3.5) < 1e-9 && gait.moving < 0.01);
   pace(gait, 200, 0, 0.05); // taken to another street
   assert.ok(Math.abs(gait.metres - 3.5) < 1e-9);
+});
+
+test('there is somebody to meet in every month, and nobody in a T-shirt in January', () => {
+  assert.equal(dressed(7).length, TOWNSFOLK.length);
+  assert.ok(new Set(dressed(1)).size > 10 && !dressed(1).includes('f01'));
 });
 
 test('every person has a model, and those at a stop do not stand inside one another', () => {

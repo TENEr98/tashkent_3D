@@ -14,12 +14,12 @@ interface Source {
   length?: number;
   /** Materials with thousands of triangles nobody can see. */
   skip?: string[];
-  /** Material to bleach, so that every car can have its own colour. */
-  paint?: string;
 }
 const SOURCES = {
-  nexia: { front: '+z', length: 4.48, paint: 'Body' },
-  damas: { front: '-x', length: 3.5 },
+  nexia: { front: '+x', length: 4.48 },
+  damas: { front: '+x', length: 3.5 },
+  police: { front: '+x', length: 4.48 },
+  ambulance: { front: '+x', length: 6.6 },
   aveo: { front: '+x', length: 4.31 },
   tico: { front: '+x', length: 3.34 },
   k5: { front: '+x', length: 4.91 },
@@ -83,29 +83,6 @@ const SOURCES = {
 } satisfies Record<string, Source>;
 export type ModelName = keyof typeof SOURCES;
 
-/** Keeps light and dark, drops the colour of the paint. */
-function bleach(map: THREE.Texture) {
-  const image = map.image as ImageBitmap;
-  const canvas = document.createElement('canvas');
-  [canvas.width, canvas.height] = [image.width, image.height];
-  const c = canvas.getContext('2d')!;
-  c.drawImage(image, 0, 0);
-  const pixels = c.getImageData(0, 0, canvas.width, canvas.height);
-  const { data } = pixels;
-  for (let i = 0; i < data.length; i += 4) {
-    const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
-    // The original is blue: bluish pixels are paint, grey ones are rubber, lamps and trim.
-    const paint = Math.max(0, Math.min(1, (b - r + 3) / 10));
-    const grey = (r + g + b) / 3;
-    for (let k = 0; k < 3; k++) data[i + k] = data[i + k] * (1 - paint) + Math.min(250, 195 + grey * 0.55) * paint;
-  }
-  c.putImageData(pixels, 0, 0);
-  const clean = map.clone();
-  clean.source = new THREE.TextureSource(canvas);
-  clean.needsUpdate = true;
-  return clean;
-}
-
 export async function loadModel(name: ModelName): Promise<Model> {
   const source: Source = SOURCES[name];
   const { scene } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/${name}.glb`);
@@ -132,10 +109,6 @@ export async function loadModel(name: ModelName): Promise<Model> {
     let m = material as THREE.MeshStandardMaterial;
     // Scans come unlit; here they must follow the sun and the night.
     if (material instanceof THREE.MeshBasicMaterial) m = new THREE.MeshStandardMaterial({ name: material.name, map: material.map, roughness: 0.9 });
-    if (m.name === source.paint && m.map) {
-      m.map = bleach(m.map);
-      Object.assign(m, { metalness: 0.05, metalnessMap: null, roughness: 0.38, roughnessMap: null });
-    }
     // See-through walls are drawn in a changing order and blink: cut holes instead.
     if (name.startsWith('block')) Object.assign(m, { transparent: false, depthWrite: true, alphaTest: m.transparent ? 0.5 : 0 });
     if (m.map) m.map.anisotropy = 4;

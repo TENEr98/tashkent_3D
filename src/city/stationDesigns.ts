@@ -114,7 +114,7 @@ export const DESIGNS: Record<string, Design> = {
   },
   'Миллий Бог': {
     latin: "MILLIY BOG'",
-    columns: { sides: 4, step: 6.25, rings: [[0, 0.55, '#c99a62'], [4.6, 0.55, '#d3a970']] },
+    columns: { sides: 4, step: 6.25, rings: [[0, 0.55, '#c8a57c'], [4.6, 0.55, '#c8a57c']] },
     ceiling: { kind: 'beams', css: '#e2e2de', cornice: 'lattice' },
     wall: { stone: ['#7d4a42', '#8a544a', '#70423b'], plinth: BLACK, letters: '#d9b36a' },
     floor: { pattern: 'zigzag', colours: ['#9a9a90', '#2b2c2e', '#7f8078'] },

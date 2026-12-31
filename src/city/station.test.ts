@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { CYCLE, groundAt, type Post, TRACKS, trainAt } from './station.ts';
 import { DESIGNS, OWN_DESIGN } from './stationDesigns.ts';
+import { entrance, ENTRANCES, entranceKind, PITS } from './stationEntrances.ts';
 import type { Transport } from './types.ts';
 
 const { metro } = JSON.parse(readFileSync(new URL('../../public/city/transport.json', import.meta.url), 'utf8')) as Transport;
@@ -48,4 +49,19 @@ test('one walks on the platform and up the stairs, not onto the rails or through
   assert.equal(groundAt(sides, [], 0, 0), null, 'tracks lie in the middle');
   assert.equal(groundAt(sides, [], 0, -6), 0);
   assert.equal(groundAt({ ceiling: { kind: 'canopy', closed: false } }, [], 51, 0), null, 'the porch is shut');
+});
+
+test('entrances fit the ground they were given, and only those on the viaduct lead up', () => {
+  const { entrances } = JSON.parse(readFileSync(new URL('../../public/city/transport.json', import.meta.url), 'utf8')) as Transport;
+  const count = Object.fromEntries(ENTRANCES.map(kind => [kind, 0]));
+  for (let i = 0; i < entrances.length; i += 3) count[entranceKind(metro, entrances[i], entrances[i + 1])]++;
+  assert.ok(ENTRANCES.every(kind => count[kind] > 0), JSON.stringify(count));
+  for (const kind of ENTRANCES) {
+    const g = entrance[kind]();
+    g.computeBoundingBox();
+    const { min, max } = g.boundingBox!;
+    assert.ok(min.x > -5 && max.x < 5 && min.z > -2.6 && max.z < 3.1, kind);
+    assert.equal(min.y < -3, PITS.has(kind), kind);
+  }
+  assert.equal(entranceKind(metro, ...(metro[3].stops[11].slice(1) as [number, number])), 'house');
 });

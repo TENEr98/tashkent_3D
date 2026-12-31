@@ -6,6 +6,9 @@ export const TOWNSFOLK = [
   'm02', 'f02', 'm08', 'f01', 'b06', 'f06', 'm14', 'f05', 'm03', 'f11', 'm11', 'g02', 'm17', 'f08', 'b01', 'bf3',
   'm10', 'f15', 'k01', 'f14', 'm05', 'm08', 'g01', 'f06', 'm02', 'f11', 'm15', 'f05', 'b06',
 ] as const;
+/** Bare arms or a thin shirt: not for the cold months. */
+const SUMMERY: readonly string[] = ['m08', 'm11', 'm14', 'm15', 'b06', 'f01', 'f02', 'f08', 'f11', 'g01'];
+export const dressed = (month: number) => (month > 3 && month < 11 ? TOWNSFOLK : TOWNSFOLK.filter(name => !SUMMERY.includes(name)));
 export const BUILDERS = ['w06', 'w07', 'w08'] as const;
 type Name = (typeof TOWNSFOLK)[number] | (typeof BUILDERS)[number];
 
@@ -110,7 +113,8 @@ export class People {
   group = new THREE.Group();
   private looks = new Map<Name, Look>();
   private gaits = new Map<number, Gait>();
-  private names: readonly Name[];
+  /** Who is about; may change with the season. */
+  names: readonly Name[];
   private capacity: number;
   private now = 0;
   private dt = 0;
