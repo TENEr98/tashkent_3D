@@ -380,7 +380,7 @@ export class Actors {
     }, error => console.error('no shoes by the topchans', error));
     this.workers = new People(BUILDERS, 140);
     const { material } = this.solid;
-    this.real = { bus: new Closeup('bus', 60), metro: new Closeup('metro', light ? 16 : 90), ambulance: new Closeup('ambulance', 260), police: new Closeup('police', 260), engine: new Closeup('engine', 160), ...(Object.fromEntries([...new Set(LORRIES)].map(k => [k, new Closeup(k, 60)])) as Record<(typeof LORRIES)[number], Closeup>) };
+    this.real = { bus: new Closeup('bus', 60), metro: new Closeup('carriage', light ? 16 : 90), ambulance: new Closeup('ambulance', 260), police: new Closeup('police', 260), engine: new Closeup('engine', 160), ...(Object.fromEntries([...new Set(LORRIES)].map(k => [k, new Closeup(k, 60)])) as Record<(typeof LORRIES)[number], Closeup>) };
     this.fleet = {
       cars: new Fleet(models.car(), material, this.cars.agents.length + 1200, ['#ffffff']),
       /** Never drawn: lends its places to the lamps of the cars that are close. */
