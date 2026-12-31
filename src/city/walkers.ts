@@ -7,7 +7,7 @@ import { type Atlas, FAR, know, Neighbourhood, type Seat, type Spot, type Where 
 import type { Placed } from './street.ts';
 import { type Body, nearestOn, Neighbours, Service, type Signals } from './traffic.ts';
 import type { Transport } from './types.ts';
-import { type Crossing, type Ground, LANE, PAVED, type Quarter, ROAD, SIDES, THING, WALL, type Way } from './ways.ts';
+import { type Crossing, type Ground, LANE, PAVED, type Quarter, SIDES, THING, type Way } from './ways.ts';
 
 export interface Walker extends Body {
   id: number;
@@ -55,8 +55,8 @@ interface Trip { at: number; where: Where; seed: number; /** Set for those who s
 
 /** The point they walk towards keeps so far ahead. */
 const LEAD = 0.8;
-/** How much it matters that there is room in this metre and in the next ones. */
-const AHEAD = [2, 4, 4, 3, 2];
+/** How much it matters that there is room in this metre and in the next ones: nobody weaves in and out between parked cars. */
+const AHEAD = [2, 4, 4, 3, 2, 1.5, 1.2, 1, 0.8, 0.6];
 /** Errands are given out for so many seconds at once. */
 const SLOT = 30;
 const BUS_SPEED = 8.5;
@@ -90,7 +90,7 @@ function turnTo(body: Body, heading: number, most: number) {
 /** Height of what one stands on; under a shelter or on a mat it is what it was. */
 function floor(ground: Ground, x: number, z: number, now: number) {
   const what = ground.at(x, z);
-  return what === PAVED ? KERB : what === THING || what === WALL ? now : 0;
+  return what === PAVED ? KERB : what >= THING ? now : 0;
 }
 const when = (clock: number, { rest, month }: Eye): When => ({ hour: (((clock / 3600) % 24) + 24) % 24, rest, month });
 
@@ -226,8 +226,10 @@ export class Walkers {
       }
     }
     this.due.sort((a, b) => b.at - a.at);
-    // Whoever left last is surely still on the way.
-    this.late.sort((a, b) => a.at - b.at);
+    // Those who sit for an hour come first, or there would be no places left for them, and of them whoever came first.
+    // Of the others whoever left last: they are surely still on the way.
+    const sits = ({ where }: Trip) => Number(where.place === 'teahouse' || !!where.event);
+    this.late.sort((a, b) => sits(a) - sits(b) || (sits(a) ? b.at - a.at : a.at - b.at));
   }
 
   private hidden = (x: number, z: number) => Math.hypot(x - this.seen.x, z - this.seen.z) > this.seen.radius;
@@ -237,7 +239,7 @@ export class Walkers {
     if (door) return true;
     const [x, z] = [area.ways.xs[node], area.ways.zs[node]];
     const there = this.agents.filter(a => !a.spot.door && Math.hypot(a.way.path.p.at(-2)! - x, a.way.path.p.at(-1)! - z) < 0.3).length;
-    return !there || (place === 'stop' ? there < 14 : !tables && there + party <= seats.length);
+    return !there || (place === 'stop' ? there < 14 : place === 'bazaar' ? there < 3 : !tables && there + party <= seats.length);
   }
 
   /** Sends a company on its way: from a door, off a bus, or, when they left long ago, from where they have got to. */
@@ -329,10 +331,12 @@ export class Walkers {
       while (taken.has(place)) place++;
       return void Object.assign(w, { nth: place, lead: null, motion: idle < 0.3 ? 'phone' : 'stand', post: post(-0.1 + chance(w.seed, 15) * 0.5, (place % 2 ? 1 : -1) * Math.ceil(place / 2) * 0.8, (chance(w.seed, 16) - 0.5) * 1.4) });
     }
-    const [ahead, aside, turn] = company > 1 ? formation(end.event?.stand ?? 'circle', w.nth, company) : [0, 0, 0];
+    // A company stands in a ring; whoever comes alone finds a place beside those who are there.
+    const ring = company > 1 && end.place !== 'bazaar';
+    const [ahead, aside, turn] = ring ? formation(end.event?.stand ?? 'circle', w.nth, company) : [0, [0, 0.75, -0.75, 1.5, -1.5].find(a => !others.some(o => Math.hypot(o.post.x - post(0, a, 0).x, o.post.z - post(0, a, 0).z) < 0.5)) ?? 0, 0];
     let place = post(ahead, aside, turn);
-    if ([LANE, ROAD, THING, WALL].includes(area.ways.ground.at(place.x, place.z))) place = post(0, 0, 0);
-    Object.assign(w, { post: place, motion: company > 1 && !end.event ? (idle < 0.6 ? 'talk' : 'stand') : idle < 0.2 ? 'phone' : 'stand' });
+    if (area.ways.ground.at(place.x, place.z) >= LANE) place = post(0, 0, 0);
+    Object.assign(w, { post: place, motion: ring && !end.event ? (idle < 0.6 ? 'talk' : 'stand') : idle < 0.2 ? 'phone' : 'stand' });
   }
 
   /** After a rest or a visit home, with those they came with; or on to where they were going, when the plan has moved with the viewer. */
@@ -428,7 +432,7 @@ export class Walkers {
       if (ahead < -0.4 || ahead > 3.2 || Math.abs(aside) > 1.8) continue;
       const same = fx * Math.cos(o.heading) + fz * Math.sin(o.heading) > 0.3;
       if (ahead > 0.1 && ahead < 0.75 && Math.abs(aside) < 0.4) {
-        if (o.waited && o.doing === 'walk' && crossing && here > crossing.from - 4) wanted = 0; // the queue at a kerb
+        if (o.waited && o.doing === 'walk' && crossing && here > crossing.from - 4) [wanted, w.waited] = [0, w.waited || dt]; // the queue at a kerb
         else if (same || o.speed < 0.1) wanted = Math.min(wanted, Math.max(0.35, o.speed));
       }
       // Who goes the same way as fast is nobody's hindrance.
@@ -442,8 +446,11 @@ export class Walkers {
       for (const o of others) cost += (Math.max(0, 0.6 - Math.abs(side - o.at)) * 6) / (0.6 + Math.max(0, o.ahead));
       if (cost < least) [best, least] = [side, cost];
     });
-    const shift = 0.8 * dt * Math.min(1, w.speed + 0.15);
-    w.aside += Math.max(-shift, Math.min(shift, best - w.aside));
+    const shift = dt * Math.min(1, w.speed + 0.15);
+    const aside = w.aside + Math.max(-shift, Math.min(shift, best - w.aside));
+    // Not before one has passed what stands beside.
+    const open = (side: number) => (free[metre] ?? 1 << 5) & (1 << (Math.round(side * 5) + 5));
+    if (open(aside) || !open(w.aside)) w.aside = aside;
 
     w.speed += Math.max(-4 * dt, Math.min(2.5 * dt, wanted - w.speed));
     let [x, z, left] = [0, 0, 0];

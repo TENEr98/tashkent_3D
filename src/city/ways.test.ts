@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { Building, Cell } from './types.ts';
 import { Kind } from './types.ts';
 import { type Eye, Walkers } from './walkers.ts';
-import { LANE, PAVED, ROAD, WALL, wayAlong, Ways } from './ways.ts';
+import { LANE, PAVED, ROAD, WALL, Ways } from './ways.ts';
 
 const block = (x: number, z: number, more: Partial<Building> = {}): Building => ({ p: [x, z, x + 300, z, x + 300, z + 120, x, z + 120], h: 150, k: Kind.block, ...more });
 /**
@@ -30,7 +30,7 @@ test('the plan knows what is street, pavement and wall', () => {
 });
 
 test('an avenue is crossed on the zebra, however far it is', () => {
-  const way = wayAlong(ways.ground, line(ways.find(nearest(130, 191.8), nearest(130, 208.2))!));
+  const way = ways.way(line(ways.find(nearest(130, 191.8), nearest(130, 208.2))!));
   assert.deepEqual(way.crossings.map(c => c.main), [true]);
   const { p } = way.path;
   for (let i = 2; i < p.length; i += 2) if ((p[i - 1] - 200) * (p[i + 1] - 200) <= 0) assert.ok(Math.abs(p[i] - 200) < 3 && Math.abs(p[i - 2] - 200) < 3);
@@ -38,7 +38,7 @@ test('an avenue is crossed on the zebra, however far it is', () => {
 
 test('a lane is crossed straight and people keep to its edge', () => {
   const nodes = ways.find(nearest(98, 330), nearest(102, 330))!;
-  const way = wayAlong(ways.ground, line(nodes));
+  const way = ways.way(line(nodes));
   assert.ok(way.path.length < 40 && way.crossings.length === 1 && !way.crossings[0].main);
   assert.ok(way.crossings[0].to - way.crossings[0].from < 5.5);
 });

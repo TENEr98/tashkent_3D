@@ -4,7 +4,7 @@ import { type Park, type ParksData, type Prop, reach } from './parks-layout.ts';
 import type { Motion } from './motions.ts';
 import { type Placed, PLACING } from './street.ts';
 import type { Building, SearchEntry, Transport } from './types.ts';
-import { FREE, type Ground, LANE, PAVED, type Quarter, ROAD, THING, WALL, WATER, type Way, wayAlong, Ways } from './ways.ts';
+import { FREE, type Ground, LANE, MODEL, PAVED, type Quarter, ROAD, THING, TRUNK, WALL, WATER, type Way, Ways } from './ways.ts';
 
 /** Where a walk begins or ends: a node of the ways and the last steps from it, x, z, y by turns. */
 export interface Spot { node: number; tail: number[]; /** Whoever comes here is seen no more. */ door: boolean; /** Where those who stay look, radians. */ turn: number; seats?: Seat[] }
@@ -141,7 +141,8 @@ export class Neighbourhood {
   }
   /** One spot, or none when there is no way to it. */
   private spot(x: number, z: number, rest: Partial<Spot> = {}, far = 32): Spot[] {
-    if (!this.near(x, z) || [WATER, LANE, ROAD, WALL].includes(this.ways.ground.at(x, z))) return [];
+    const here = this.ways.ground.at(x, z);
+    if (!this.near(x, z) || (here >= WATER && here !== THING)) return [];
     const node = this.ways.add(x, z);
     return this.ways.tie(node, far, 3) ? [{ node, tail: [], door: false, turn: 0, ...rest }] : [];
   }
@@ -212,7 +213,7 @@ export class Neighbourhood {
       for (const tea of [...houses.filter(h => h.use?.place === 'teahouse').map(h => ({ of: h as object, name: h.b.n, x: h.x, z: h.z, house: h })), ...points.filter(p => p.place === 'teahouse').map(p => ({ of: p as object, ...p }))]) {
         const tables = this.seat(tea.house ? nearestFirst(this.doors(tea.house), tea.x, tea.z) : [], tea.x, tea.z).map(s => ({ ...s, name: tea.name }));
         seats.set(tea.of, tables);
-        for (const { x, z, angle } of tables) ground.box(x, z, angle, [-1.3, 1.3, -1.5, 1.5], THING);
+        for (const { x, z, angle } of tables) ground.stand(x, z, angle, [-1.3, 1.3, -1.5, 1.5]);
         this.tables.push(...tables);
       }
     }, t?.entrances ?? []);
@@ -222,7 +223,7 @@ export class Neighbourhood {
         const at = placed(x, z, angle);
         // Up over the edge of the open side, beside the table.
         const mats = MATS.map(([ahead, aside, turn, y]): Seat => ({ x: at(ahead, aside)[0], z: at(ahead, aside)[1], y, turn: angle + turn, motion: 'tea', steps: [...at(1.55, aside * 0.95), 0, ...at(1.1, aside * 0.95), 0.55] }));
-        return this.spot(...at(1.8, 0), { turn: angle + Math.PI, seats: mats });
+        return this.spot(...at(2.2, 0), { turn: angle + Math.PI, seats: mats });
       });
       if (!tables.length) return;
       // Some stand under the open sky and have no door at all.
@@ -253,7 +254,7 @@ export class Neighbourhood {
       if (kind) this.add(kind, usual(kind) * 2, x, z, door, name);
       const angle = Math.atan2(fz, fx);
       const away = Math.max(wall, r * 0.5) + 7;
-      if (kind === 'bazaar' && !wall) this.add(kind, usual(kind) * 2, x, z, this.stalls(x, z), name);
+      if (kind === 'bazaar' && !wall) this.add(kind, usual(kind) * 2, x, z, this.stalls(atlas.models.find(m => m.x === x && m.z === z)?.points ?? []), name);
       this.add('sight', 60, x, z, [-0.5, -0.2, 0.1, 0.4].flatMap(a => this.spot(x + Math.cos(angle + a) * away, z + Math.sin(angle + a) * away, { turn: angle + a + Math.PI }, 60)), name);
     }
     for (const event of atlas.occasions) {
@@ -304,25 +305,33 @@ export class Neighbourhood {
       if (this.lawns(park)) yield;
     }
     this.edge = ways.xs.flatMap((x, i) => (Math.max(Math.abs(x - ways.x), Math.abs(ways.zs[i] - ways.z)) > ways.half - 24 ? [i] : []));
-    ways.settle();
+    yield* ways.bridge();
+    // From a walled yard nobody gets anywhere: only what is on the largest part of the ways counts.
+    for (const [kind, list] of this.kinds) this.kinds.set(kind, list.filter(p => {
+      const main = p.spots.map(s => ways.island(s.node)).reduce((a, b) => (b.size > a.size ? b : a));
+      const there = (s: Spot) => ways.connected(s.node, main.id);
+      [p.spots, p.tables] = [p.spots.filter(there), p.tables?.filter(there)];
+      return main.size > 150;
+    }));
+    this.places = [...this.kinds.values()].flat();
   }
 
   /** Whatever else nobody walks through: shelters, posts, monuments, rides, building sites, stadiums, stairs of the metro. */
   private paint(ground: Ground, { transport: t, parks, things, models }: Atlas) {
     const { near } = this;
-    for (const { points = [] } of models) for (let i = 0; i < points.length; i += 2) if (ground.at(points[i], points[i + 1]) < THING) ground.dot(points[i], points[i + 1], THING);
+    for (const { points = [] } of models) for (let i = 0; i < points.length; i += 2) if (ground.at(points[i], points[i + 1]) < WALL) ground.dot(points[i], points[i + 1], MODEL);
     for (const { kind, x, z, angle } of [...things.values()].flat()) {
       if (kind === 'grate' || !near(x, z)) continue;
       const [along, across] = PLACING[kind];
-      ground.box(x, z, angle * RAD, [-across / 2, across / 2, -along / 2, along / 2], THING);
+      ground.stand(x, z, angle * RAD, [-across / 2, across / 2, -along / 2, along / 2]);
     }
     if (!t) return;
-    for (let i = 0; i < t.posts.length; i += 3) ground.post(t.posts[i], t.posts[i + 1]);
-    for (let i = 0; i < t.busStops.length; i += 3) if (near(t.busStops[i], t.busStops[i + 1])) ground.box(t.busStops[i], t.busStops[i + 1], t.busStops[i + 2] * RAD, [-0.8, 0, -2.1, 2.1], THING);
+    for (let i = 0; i < t.posts.length; i += 3) ground.stand(t.posts[i], t.posts[i + 1], 0, TRUNK);
+    for (let i = 0; i < t.busStops.length; i += 3) if (near(t.busStops[i], t.busStops[i + 1])) ground.stand(t.busStops[i], t.busStops[i + 1], t.busStops[i + 2] * RAD, [-0.8, 0, -2.1, 2.1]);
     for (const [kind, list] of Object.entries(t.things)) for (let i = 0; i < list.length; i += 4) {
       const [x, z, degrees, size] = list.slice(i, i + 4);
       if (!near(x, z)) continue;
-      if (kind === 'bench') ground.box(x, z, degrees * RAD, [-0.3, 0.25, -0.9, 0.9], THING);
+      if (kind === 'bench') ground.stand(x, z, degrees * RAD, [-0.3, 0.25, -0.9, 0.9]);
       else if (/^(statue|bust|obelisk|stele|sculpture|rider|flame|pumps)$/.test(kind)) ground.disc(x, z, Math.min(3, 0.5 + size / 40), WALL);
     }
     for (const [kind, list] of Object.entries(parks?.props ?? {}) as [Prop, number[]][]) {
@@ -366,14 +375,14 @@ export class Neighbourhood {
     return found;
   }
 
-  /** A bazaar under the open sky has no door: its buyers stand at the counters. */
-  private stalls(x: number, z: number) {
+  /** A bazaar under the open sky has no door: its buyers stand at the counters of its model. */
+  private stalls(counters: number[]) {
     const { ground } = this.ways;
     const spots: Spot[] = [];
-    for (let i = -28; i <= 28; i++) for (let j = -28; j <= 28; j++) {
-      const [px, pz] = [x + i * 2, z + j * 2];
-      const turn = Math.floor(chance(i * 97 + j, 24) * 8) * (Math.PI / 4);
-      if (spots.length < 60 && chance(i * 97 + j, 25) < 0.6 && ground.at(px, pz) <= PAVED && ground.at(px + Math.cos(turn) * 0.8, pz + Math.sin(turn) * 0.8) === THING) spots.push(...this.spot(px, pz, { turn }));
+    for (let i = 0; i < counters.length && spots.length < 110; i += 2) {
+      const [x, z, turn] = [counters[i], counters[i + 1], Math.floor(chance(i, 24) * 16) * (Math.PI / 8)];
+      const [px, pz] = [x - Math.cos(turn) * 0.75, z - Math.sin(turn) * 0.75];
+      if (chance(i, 25) < 0.06 && ground.at(px, pz) <= PAVED && spots.every(s => Math.hypot(this.ways.xs[s.node] - px, this.ways.zs[s.node] - pz) > 1.2)) spots.push(...this.spot(px, pz, { turn }));
     }
     return spots;
   }
@@ -437,7 +446,7 @@ export class Neighbourhood {
     for (let i = from.tail.length - 3; i >= 0; i -= 3) points.push(from.tail[i], from.tail[i + 1], from.tail[i + 2]);
     for (const n of ways.straighten(nodes)) points.push(ways.xs[n], ways.zs[n], ways.ys[n]);
     points.push(...to.tail);
-    return points.length > 3 ? wayAlong(ways.ground, points) : null;
+    return points.length > 3 ? ways.way(points) : null;
   }
 }
 
