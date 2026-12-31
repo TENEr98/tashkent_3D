@@ -12,9 +12,9 @@ export interface Car {
 /** What drives in Tashkent, the commonest first. An estimate by eye: there are no open statistics by model. */
 export const CARS: Car[] = [
   { model: 'nexia', often: 34, size: [4.48, 1.39, 1.66] },
-  { model: 'damas', often: 16, size: [3.5, 1.9, 1.4], colour: '#f1f2f2' },
+  { model: 'damas', often: 16, size: [3.5, 1.9, 1.4] },
   { model: 'aveo', often: 26, size: [4.31, 1.43, 1.69], colour: '#eef0f0' },
-  { model: 'tico', often: 10, size: [3.34, 1.25, 1.54], colour: '#2b7f95' },
+  { model: 'tico', often: 10, size: [3.34, 1.25, 1.54] },
   { model: 'k5', often: 8, size: [4.91, 1.48, 1.97] },
   { model: 'tucson', often: 6, size: [4.47, 1.64, 1.85] },
   { model: 'sportage', often: 5, size: [4.44, 1.77, 1.87] },

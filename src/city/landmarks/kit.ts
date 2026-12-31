@@ -183,7 +183,16 @@ export function arcade(m: Model, x0: number, x1: number, y: number, h: number, z
   const step = (x1 - x0) / n;
   const holes = Array.from({ length: n }, (_, i) => arch(step * share, h * 0.84, undefined, round).map(([a, b]): XZ => [x0 + (i + 0.5) * step + a, b + h * 0.02]));
   m.panel(wall, [[x0, 0], [x1, 0], [x1, h], [x0, h]], deep, 0, y, z - deep, holes);
-  m.box(back, x1 - x0, h, 0.1, (x0 + x1) / 2, y, z - deep);
+  // A lattice needs darkness behind it, a blind niche a window of its own under a glazed tympanum.
+  m.box(back === 'lattice' ? 'dark' : back, x1 - x0, h, 0.1, (x0 + x1) / 2, y, z - deep);
+  if (back === 'lattice') m.box('lattice', x1 - x0, h * 0.86, 0.02, (x0 + x1) / 2, y, z - deep + 0.12);
+  if (back !== 'brick' || step < 3 || h < 5) return;
+  for (let i = 0; i < n; i++) {
+    const [x, w] = [x0 + (i + 0.5) * step, step * share];
+    m.panel('tile', arch(w * 0.98, h * 0.84).map(([a, b]): XZ => [a, Math.max(b, h * 0.6)]), 0.08, x, y + h * 0.02, z - deep + 0.05);
+    m.panel('dark', arch(w * 0.5, h * 0.42), 0.06, x, y + h * 0.14, z - deep + 0.05);
+    m.panel('lattice', arch(w * 0.5, h * 0.42), 0.02, x, y + h * 0.14, z - deep + 0.14);
+  }
 }
 
 export function minaret(m: Model, x: number, z: number, h: number, r: number, { wall = 'glazed' as Look, cap = 'turquoise' as Look, y = 0 } = {}) {

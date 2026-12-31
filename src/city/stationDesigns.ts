@@ -114,7 +114,7 @@ export const DESIGNS: Record<string, Design> = {
   },
   'Миллий Бог': {
     latin: "MILLIY BOG'",
-    columns: { sides: 4, step: 6.25, rings: [[0, 0.55, '#c99a62'], [4.6, 0.55, '#d3a970']] },
+    columns: { sides: 4, step: 6.25, rings: [[0, 0.55, '#c8a57c'], [4.6, 0.55, '#c8a57c']] },
     ceiling: { kind: 'beams', css: '#e2e2de', cornice: 'lattice' },
     wall: { stone: ['#7d4a42', '#8a544a', '#70423b'], plinth: BLACK, letters: '#d9b36a' },
     floor: { pattern: 'zigzag', colours: ['#9a9a90', '#2b2c2e', '#7f8078'] },
@@ -139,7 +139,7 @@ export const DESIGNS: Record<string, Design> = {
   'Мустакиллик майдони': {
     latin: 'MUSTAQILLIK MAYDONI',
     columns: { sides: 8, step: 6.25, rings: [[0, 0.5, '#bfc1be'], [3.7, 0.46, '#e4e4e0'], [4.3, 0.75, '#f0f0ec'], [4.7, 0.75, '#f0f0ec'], [5.2, 1.5, '#f4f4f0']] },
-    ceiling: { kind: 'domes', css: '#d3d3cd', dome: 'star', domeCss: '#f2f1ea', spring: 5, rise: 0.25 },
+    ceiling: { kind: 'domes', css: '#d3d3cd', dome: 'plain', domeCss: '#f2f1ea', spring: 5, rise: 0.25 },
     wall: { stone: PEACH, plinth: '#5a3a34', letters: '#6a5030' },
     floor: { pattern: 'stars', colours: ['#a9a8a4', '#5a4a46', '#8a5a4c'] },
     lamps: 'crystal', light: 1.1, source: commons('Mustaqillik maydoni (Tashkent Metro)'), sure: true,

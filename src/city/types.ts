@@ -49,8 +49,8 @@ export interface Road {
   open?: (0 | 1)[];
   /** Where a raised or sunk road has no parapet, because others join it: 0 left or 1 right, from, to, decimetres along the road. */
   rim?: number[];
-  /** Part of an underpass that has a ceiling: from, to, decimetres along the road. */
-  cover?: [from: number, to: number];
+  /** Parts of an underpass that have a ceiling: from, to, from, to, ... decimetres along the road. */
+  cover?: number[];
   /** Width, decimetres. */
   w: number;
   /** 0 street, 1 avenue (has a centre line), 2 railway, 3 footpath, 4 runway or taxiway. */
@@ -94,7 +94,9 @@ export interface Cell {
   tapers?: Points;
   /** Guard rails of fast roads. */
   guards?: Points[];
-  /** Kerbs around the islands of roundabouts. */
+  /** Asphalt in the middle of crossings of two avenues. */
+  middles?: Points[];
+  /** Kerbs around islands, medians and verges. */
   kerbs?: Points[];
   /** Parapets of level bridges over water. */
   spans?: Points[];
@@ -205,6 +207,8 @@ export interface Transport {
   queues: number[];
   /** Traffic lights: x, z, direction of the road in degrees, width in decimetres, 1 when it is the crossing itself. */
   signals: number[];
+  /** Their posts: x, z, direction in degrees of the traffic they are for. */
+  posts: number[];
 }
 
 /** walk.json: pieces of path between junctions, decimetres from the city centre, with flags of WALK. */

@@ -63,6 +63,19 @@ const majolica = (ground = '#1d3f7c', main = '#2f9fae', dot = '#d8b25a') => canv
   }
 }, [1.6, 1.6]);
 
+/** Slabs of grey granite with darker joints and a lighter strip every few metres. */
+const slabs = () => canvas(512, 512, c => {
+  const random = dice(7);
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+    const v = (x === 0 || y === 0 ? 205 : 172) + random() * 16;
+    c.fillStyle = `rgb(${v},${v - 4},${v - 13})`;
+    c.fillRect(x * 64, y * 64, 64, 64);
+    c.strokeStyle = 'rgba(70,64,56,.45)';
+    c.lineWidth = 2;
+    c.strokeRect(x * 64, y * 64, 64, 64);
+  }
+}, [8, 8]);
+
 /** A frieze that reads as an inscription from the ground; it is ornament, not text. */
 const frieze = () => canvas(512, 128, c => {
   const random = dice(19);
@@ -187,7 +200,17 @@ type Params = THREE.MeshStandardMaterialParameters;
 const look = (name: '' | 'flood' | 'lit' | 'crown', p: Params) => {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.85, ...p });
   m.name = name;
-  if (name === 'flood') Object.assign(m, { emissive: new THREE.Color(p.color ?? '#fff').multiply(new THREE.Color('#ffdcb4')), emissiveMap: p.map ?? null, emissiveIntensity: 0 });
+  if (name !== 'flood') return m;
+  Object.assign(m, { emissive: new THREE.Color(p.color ?? '#fff').multiply(new THREE.Color('#ffdcb4')), emissiveMap: p.map ?? null, emissiveIntensity: 0 });
+  // Lamps stand at the foot of the wall: cones of light that fade with height. Glazed domes have lamps of their own.
+  const fade = (p.roughness ?? 1) < 0.3 ? 'float wash = 0.4;' : `
+    float cone = 0.5 + 0.5 * cos((place.x + place.z) * 1.3);
+    float wash = (0.55 + 0.6 * cone) * exp(-place.y / (4.0 + 5.0 * cone)) + 0.1 * exp(-place.y / 40.0);`;
+  m.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 place;').replace('#include <begin_vertex>', '#include <begin_vertex>\nplace = (modelMatrix * vec4(position, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 place;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n{ ${fade} totalEmissiveRadiance *= wash; }`);
+  };
+  m.customProgramCacheKey = () => fade;
   return m;
 };
 
@@ -211,6 +234,7 @@ const make = () => {
     sand: look('flood', { color: '#c4a677' }),
     concrete: look('flood', { color: '#b9b5ac' }),
     paving: look('', { color: '#c9c2b4', roughness: 0.95 }),
+    slabs: look('', { map: slabs(), roughness: 0.85 }),
     granite: look('', { color: '#4b3f3c', roughness: 0.35 }),
     redGranite: look('', { color: '#7a4438', roughness: 0.35 }),
     dark: look('', { color: '#1b1d1f', roughness: 0.6 }),
@@ -220,7 +244,7 @@ const make = () => {
     gold: look('flood', { color: '#e0ae3c', metalness: 0.85, roughness: 0.25 }),
     bronze: look('', { color: '#5f5236', metalness: 0.65, roughness: 0.45 }),
     steel: look('', { color: '#aeb5b9', metalness: 0.75, roughness: 0.32 }),
-    mast: look('flood', { color: '#a5adb2', metalness: 0.5, roughness: 0.4 }),
+    mast: look('flood', { color: '#a5adb2', metalness: 0.5, roughness: 0.29 }),
     roof: look('', { color: '#8f9794', metalness: 0.3, roughness: 0.6 }),
     redRoof: look('', { color: '#a34f3b', roughness: 0.7 }),
     greenRoof: look('', { color: '#3f7a63', roughness: 0.55 }),

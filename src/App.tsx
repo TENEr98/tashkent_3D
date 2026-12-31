@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Command, Mode } from './city/player.ts';
-import { CityScene, type Spot, type TaxiView } from './city/scene.ts';
+import { CityScene, type MetroStop, type Spot, type TaxiView } from './city/scene.ts';
 import type { Building, SiteCard } from './city/types.ts';
 import type { Stop } from './content/tours.ts';
 import { Access } from './ui/Access.tsx';
@@ -13,6 +13,7 @@ import { type Asked, Moment } from './ui/Moment.tsx';
 import { NewHouse } from './ui/NewHouse.tsx';
 import { Search } from './ui/Search.tsx';
 import { type Near, SitesPanel, SiteStory } from './ui/Sites.tsx';
+import { Station } from './ui/Station.tsx';
 import { TaxiHud } from './ui/TaxiHud.tsx';
 
 /** The one panel open on the right. */
@@ -40,6 +41,8 @@ export function App() {
   const [mode, setMode] = useState<Mode>('fly');
   const [speed, setSpeed] = useState(0);
   const [metro, setMetro] = useState(false);
+  const [stop, setStop] = useState<MetroStop | null>(null);
+  const [station, setStation] = useState<MetroStop | null>(null);
   const [tool, setTool] = useState<Tool | null>(null);
   const [more, setMore] = useState(false);
   const [near, setNear] = useState<Near | null>(null);
@@ -63,6 +66,7 @@ export function App() {
         onSpeed: setSpeed,
         onPoint: setPoint,
         onTaxi: setTaxi,
+        onMetro: setStop,
         onError: () => setProblem('Часть города не загрузилась. Проверьте интернет и обновите страницу.'),
       });
       if (location.hash) scene.current.restore(location.hash.slice(1));
@@ -208,6 +212,8 @@ export function App() {
       {site && (!tool || tool === 'sites') && <SiteStory site={site} onClose={() => setSite(null)} />}
       {picked && !site && (!tool || tool === 'sites') && <BuildingCard building={picked} onClose={() => scene.current?.select(null)} onFly={() => scene.current?.flyToPicked()} onWalk={() => { toggleMetro(false); open(null); scene.current?.walkToPicked(); }} onNear={name => { const at = scene.current!.wherePicked(); scene.current?.select(null); lookAround({ name, ...at }); }} onInside={() => { scene.current?.pause(true); setInside(picked); }} />}
       {inside && <Interior building={inside} onClose={() => { setInside(null); scene.current?.pause(false); }} />}
+      {stop && !station && !inside && <button className="to-station" style={{ borderColor: stop.colour }} onClick={() => { scene.current?.pause(true); setStation(stop); }}>Войти на станцию «{stop.name}»</button>}
+      {station && <Station name={station.name} line={station.line} colour={station.colour} onClose={() => { setStation(null); scene.current?.pause(false); }} />}
       <Moment asked={asked} onChange={(day, hour, weather) => { setDate(day); scene.current?.setMoment(day, hour, weather); }} onHaze={on => scene.current?.setHaze(on)} />
       <div className="status" role="status">{loading && !problem && 'Строим город…'}</div>
       {problem && (

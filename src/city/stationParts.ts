@@ -83,8 +83,8 @@ export const LAMPS: Record<Lamp, { step: number; build(kit: Kit, x: number, top:
   // Mustaqillik maydoni: a cascade of glass prisms on brass rods, small ones over the tracks.
   crystal: { step: 6.25, build(kit, x, top, side) {
     kit.add('metal', new THREE.CylinderGeometry(0.5, 0.42, 0.14, 20).translate(x, top + 0.3, 0), '#b08a48');
-    around(18, 1, (dx, dz, i) => {
-      const [r, y] = [0.25 + (i % 3) * 0.2, top - 0.35 - ((i * 7) % 18) * 0.1];
+    around(30, 1, (dx, dz, i) => {
+      const [r, y] = [0.2 + (i % 4) * 0.18, top - 0.35 - ((i * 7) % 18) * 0.1];
       const [px, pz] = [x + dx * r, dz * r];
       rod(kit, px, pz, y + 0.2, top + 0.3, 0.012, '#b08a48');
       kit.add('glow', new THREE.CylinderGeometry(0.075, 0.075, 0.34, 6).translate(px, y, pz), i % 3 ? '#fff6dc' : '#ffe6b0');

@@ -7,8 +7,11 @@ export interface Way {
   layer: number;
   rail: boolean;
   minor?: boolean;
-  /** A road tunnel: goes under whatever is above it. */
+  steps?: boolean;
+  /** A road tunnel or cutting: goes under whatever is above it. */
   tunnel?: boolean;
+  /** A cutting: deep only near what crosses it. */
+  cutting?: boolean;
   /** Carriageway: half its width, and whether it is a slip road. */
   half?: number;
   link?: boolean;
@@ -20,6 +23,8 @@ const LEVEL = 6.2; // clear height under a road bridge plus the deck
 const DEPTH = 5.8;
 export const COVERED = 5;
 const RAMP = 95;
+/** Least difference between two road surfaces one above the other. */
+const ROOM = 5.4;
 const STEP = 6;
 const key = (p: Pt) => `${Math.round(p[0] * 10)},${Math.round(p[1] * 10)}`;
 const SQUARE = 60;
@@ -67,7 +72,7 @@ class Graph {
     this.next[b].push({ to: a, length, slope });
   }
   /** Lets every height fall off along the lines at their slopes, from the highest point down. */
-  spread(start: Map<number, number>) {
+  spread(start: Map<number, number>, steep?: number) {
     const height = new Float64Array(this.points.length);
     const shelves: number[][] = [];
     const raise = (id: number, h: number) => {
@@ -80,7 +85,7 @@ class Graph {
       const list = shelves[shelf] ?? [];
       for (let id = list.pop(); id !== undefined; id = list.pop()) {
         if (Math.floor(height[id] * 20) !== shelf) continue;
-        for (const { to, length, slope } of this.next[id]) raise(to, height[id] - slope * length);
+        for (const { to, length, slope } of this.next[id]) raise(to, height[id] - (length ? (steep ?? slope) : 0) * length);
       }
     }
     return height;
@@ -132,35 +137,42 @@ export function liftWays(ways: Way[]): Map<number, Lifted> {
       else nodes.set(key(p), [{ way, i }]);
     });
   }
-  /** Points where a way crosses others that it shares no point with. */
+  /** Points where a way crosses others between their points. */
   const meets = (way: Way, fits: (other: Way) => boolean) => way.line.slice(1).flatMap((b, i) => {
     const a = way.line[i];
-    const hits: Pt[] = [];
+    const hits: { p: Pt; other: Way }[] = [];
     each(a, b, k => {
       for (const [other, c, d] of squares.get(k)!) {
         if (other === way || !fits(other) || !crosses(a, b, c, d)) continue;
         const [u, v] = [[b[0] - a[0], b[1] - a[1]], [d[0] - c[0], d[1] - c[1]]];
         const t = ((c[0] - a[0]) * v[1] - (c[1] - a[1]) * v[0]) / (u[0] * v[1] - u[1] * v[0]);
-        hits.push([a[0] + u[0] * t, a[1] + u[1] * t]);
+        hits.push({ p: [a[0] + u[0] * t, a[1] + u[1] * t], other });
       }
     });
     return hits;
   });
 
   const high = new Map<Way, number>();
-  for (const way of ways) if (way.bridge && way.layer > 0 && meets(way, o => !o.tunnel && o.layer < way.layer).length) high.set(way, Math.min(way.layer, 3) * LEVEL);
+  const path = (way: Way) => !!way.minor && !way.half;
+  // One level above the highest road it really crosses: layer 3 in the map often means no more than "above layer 2 somewhere".
+  for (const way of ways.filter(w => w.bridge && w.layer > 0).sort((a, b) => a.layer - b.layer)) {
+    let top = 0;
+    // Flights of a footbridge cross each other lower down: these do not count.
+    meets(way, o => !o.tunnel && o.layer < way.layer && !(path(way) && path(o))).forEach(({ other }) => (top = Math.max(top, (high.get(other) ?? 0) + LEVEL)));
+    if (top) high.set(way, Math.min(top, 3 * LEVEL));
+  }
   // A long flyover is split into many ways; those over nothing are still up in the air.
   const queue = [...high.keys()];
   for (let way = queue.pop(); way; way = queue.pop()) {
     for (const end of [way.line[0], way.line.at(-1)!]) {
       for (const { way: next } of nodes.get(key(end))!) {
         if (!next.bridge || next.layer < 1 || high.has(next)) continue;
-        high.set(next, Math.min(next.layer, 3) * LEVEL);
+        high.set(next, Math.min(next.layer * LEVEL, high.get(way)!));
         queue.push(next);
       }
     }
   }
-  const slope = (way: Way) => (way.rail ? 0.03 : way.minor ? 0.14 : way.link ? 0.07 : 0.055);
+  const slope = (way: Way) => (way.rail ? 0.03 : way.steps ? 0.5 : way.minor ? 0.14 : way.link ? 0.07 : 0.055);
 
   // Which ways can be reached at all, on the points of the map and with a gentler slope to be sure.
   const coarse = new Graph();
@@ -217,6 +229,22 @@ export function liftWays(ways: Way[]): Map<number, Lifted> {
     }
   }
   const height = graph.spread(start);
+  // A road that passes under a bridge keeps low there, even if it is a ramp itself: the climb begins after the bridge.
+  const lower = (way: Way, o: Way) => !o.tunnel && o.layer < way.layer && !(path(way) && path(o));
+  const spots = (way: Way, fits: (o: Way) => boolean, value: (o: Way) => number) => meets(way, fits).map(({ p, other }) => {
+    const line = fine.get(way)!;
+    return [graph.id(line.reduce((best, q) => (between(q, p) < between(best, p) ? q : best))), value(other)] as const;
+  });
+  const HIGHEST = 100;
+  const caps = new Map<number, number>();
+  const musts = new Map<number, number>();
+  for (const way of raised) {
+    for (const [id, h] of spots(way, o => high.has(o) && lower(o, way), o => HIGHEST - Math.max(0, high.get(o)! - ROOM))) caps.set(id, Math.max(h, caps.get(id) ?? 0));
+    if (high.has(way)) for (const [id] of spots(way, o => lower(way, o), () => 0)) musts.set(id, high.get(way)!);
+  }
+  const cap = graph.spread(caps, 0.075);
+  const must = graph.spread(musts, 0.11);
+  for (let id = 0; id < height.length; id++) if (cap[id]) height[id] = Math.max(must[id], Math.min(height[id], HIGHEST - cap[id]));
   // The two directions of an avenue often overlap a little on the map: side by side they climb together.
   const beside: { id: number; a: number; b: number; t: number }[] = [];
   const near = new Map<string, [Way, Pt, Pt][]>();
@@ -252,7 +280,7 @@ export function liftWays(ways: Way[]): Map<number, Lifted> {
   graph.smooth(height, 10, h => {
     settle(h);
     for (const id of pinned) h[id] = 0;
-    for (const [id, least] of start) h[id] = Math.max(h[id], least - 0.4);
+    for (const [id, least] of musts) h[id] = Math.max(h[id], least - 0.3);
   });
 
   const result = new Map<number, Lifted>();
@@ -260,12 +288,12 @@ export function liftWays(ways: Way[]): Map<number, Lifted> {
     if (y.some(h => Math.abs(h) >= 0.05)) result.set(way.id, { line, y: y.map(h => (Math.abs(h) < 0.05 ? 0 : h)) });
   };
   for (const [way, line] of fine) put(way, line, line.map(p => height[graph.id(p)]));
-  for (const [way, { line, y }] of sinkWays(ways.filter(w => w.half), nodes, way => meets(way, o => !o.tunnel && o.layer > way.layer && !o.bridge))) if (!result.has(way.id)) put(way, line, y);
+  for (const [way, { line, y }] of sinkWays(ways.filter(w => w.half), nodes, way => meets(way, o => !o.tunnel && o.layer > way.layer && !high.has(o)))) if (!result.has(way.id)) put(way, line, y);
   return result;
 }
 
 /** Underpasses: the ramps begin where the road is last joined by another one, and go down as steeply as the first crossing demands. */
-function sinkWays(ways: Way[], nodes: Map<string, { way: Way; i: number }[]>, crossed: (way: Way) => Pt[]) {
+function sinkWays(ways: Way[], nodes: Map<string, { way: Way; i: number }[]>, crossed: (way: Way) => { p: Pt }[]) {
   const graph = new Graph();
   const lines = new Map<Way, Pt[]>();
   const fine = (way: Way) => lines.get(way) ?? lines.set(way, sampled(way.line)).get(way)!;
@@ -274,7 +302,7 @@ function sinkWays(ways: Way[], nodes: Map<string, { way: Way; i: number }[]>, cr
   for (const way of ways) {
     if (!way.tunnel) continue;
     const own = graph.line(fine(way), 1);
-    for (const p of crossed(way)) covers.push({ p, id: own[0] });
+    for (const { p } of crossed(way)) covers.push({ p, id: own[0] });
     for (const mouth of [way.line[0], way.line.at(-1)!]) {
       let now = way;
       let line = key(way.line[0]) === key(mouth) ? [...fine(way)].reverse() : fine(way);
@@ -304,6 +332,12 @@ function sinkWays(ways: Way[], nodes: Map<string, { way: Way; i: number }[]>, cr
   const FAR = 2000;
   const height = graph.spread(new Map([...level.keys()].map(id => [id, FAR])));
   const steep = new Float64Array(graph.points.length);
+  /** Points from which the road may rise again at once: all but those near a crossing of a cutting. */
+  const open = new Set([...lines.keys()].filter(w => w.cutting).flatMap(w => fine(w).map(p => graph.find(p)!)));
+  const nearCover = graph.spread(new Map(covers.map(({ p, id }) => {
+    const all = [...lines].filter(([w]) => graph.find(fine(w)[0]) === id).flatMap(([w]) => fine(w));
+    return [graph.id(all.reduce((best, q) => (between(q, p) < between(best, p) ? q : best))), FAR] as const;
+  })));
   graph.points.forEach((_, first) => {
     if (steep[first]) return;
     const whole = [first];
@@ -315,13 +349,15 @@ function sinkWays(ways: Way[], nodes: Map<string, { way: Way; i: number }[]>, cr
     const tops = whole.filter(id => level.has(id)).map(id => graph.points[id]);
     const room = Math.min(FAR, ...covers.filter(c => seen.has(c.id)).flatMap(c => tops.map(t => between(t, c.p))));
     const s = Math.min(0.15, Math.max(DEPTH / RAMP, DEPTH / Math.max(1, room - 8)));
-    for (const id of whole) steep[id] = s;
+    // No room to get under anything: it stays level.
+    for (const id of whole) steep[id] = room < 25 ? 1e-9 : s;
   });
   // A parabola at both ends of the slope instead of kinks.
   const depth = (p: Pt) => {
     const id = graph.find(p);
     if (id === undefined) return 0;
-    const t = Math.min(1, ((FAR - height[id]) * steep[id]) / DEPTH);
+    const away = Math.min(FAR - height[id], open.has(id) ? RAMP + 25 - (FAR - nearCover[id]) : FAR);
+    const t = Math.max(0, Math.min(1, (away * steep[id]) / DEPTH));
     return DEPTH * (t < 0.15 ? (t * t) / 0.255 : t > 0.85 ? 1 - ((1 - t) * (1 - t)) / 0.255 : (t - 0.075) / 0.85);
   };
   return new Map([...lines].map(([way, line]) => [way, { line, y: line.map(p => -depth(p)) }]));

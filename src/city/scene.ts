@@ -5,7 +5,8 @@ import type { Weather } from '../weather.ts';
 import { Actors } from './actors.ts';
 import { loadModel, type Model, photo, type Stand, standIn } from './assets.ts';
 import { carOf, colourOf } from './cars.ts';
-import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, fenceGeometry, frontOf, goreGeometry, holeGeometry, kerbGeometry, markingGeometry, panelGeometry, pavementGeometry, PAVEMENT, pitGeometry, railGeometry, ribbonGeometry, signGeometry, spanGeometry, stopGeometry, trackGeometry, worksGeometry, YEAR_ZERO } from './geometry.ts';
+import { worn } from './asphalt.ts';
+import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, fenceGeometry, frontOf, goreGeometry, holeGeometry, kerbGeometry, markingGeometry, middleGeometry, panelGeometry, pavementGeometry, PAVEMENT, pitGeometry, railGeometry, ribbonGeometry, roadGeometry, signGeometry, spanGeometry, stainGeometry, stopGeometry, trackGeometry, worksGeometry, YEAR_ZERO } from './geometry.ts';
 import { arena, card, clearThings, type Landmark, LANDMARKS, openTrees, plain } from './landmarks/index.ts';
 import * as models from './models.ts';
 import { pitch } from './pitch.ts';
@@ -23,6 +24,8 @@ import { freeSpot, type Obstacles, obstacles, openHeading } from './walk.ts';
 export interface Spot { x: number; y: number; z: number }
 /** The game with the way to the target: metres, and degrees to the right of where the car is heading. */
 export type TaxiView = TaxiState & { distance: number; turn: number };
+/** A metro station as transport.json gives it. */
+export interface MetroStop { name: string; line: string; colour: string; x: number; z: number }
 /** A building that does not exist yet. */
 export interface Plan { x: number; z: number; floors: number; length: number; width: number; angle: number }
 
@@ -36,6 +39,8 @@ export interface SceneEvents {
   /** An answer to `ask`: where the visitor clicked, and height above the ground. */
   onPoint(point: Spot): void;
   onTaxi(state: TaxiView | null): void;
+  /** The station one can go into from here: its entrance is at hand, or the metro map shows it. */
+  onMetro(stop: MetroStop | null): void;
   onError(): void;
 }
 /** Vertex shader values shared by every wall in the city. */
@@ -314,9 +319,10 @@ export class CityScene {
   private dashes = this.flat('#eeece4', { map: textures.dashes(), transparent: true });
   private path = this.flat('#cdbfa8');
   private street = this.flat('#ffffff', { map: photo('street.jpg'), emissive: '#ffb765', emissiveIntensity: 0 });
-  private avenue = this.flat('#8f9092', { map: photo('street.jpg'), emissive: '#ffa64d', emissiveIntensity: 0 });
+  private avenue = worn(this.flat('#8f9092', { map: photo('street.jpg'), emissive: '#ffa64d', emissiveIntensity: 0 }));
+  private stains = this.flat('#ffffff', { map: textures.stains(), transparent: true });
   private runway = this.flat('#4a4c4f');
-  private deck = new THREE.MeshStandardMaterial({ color: '#8f9092', map: this.avenue.map, roughness: 0.95 });
+  private deck = worn(new THREE.MeshStandardMaterial({ color: '#8f9092', map: this.avenue.map, roughness: 0.95 }));
   private gravel = new THREE.MeshStandardMaterial({ color: '#8f877b', roughness: 1 });
   private deckPath = new THREE.MeshStandardMaterial({ color: '#cdbfa8', roughness: 0.95 });
   private chevrons = this.flat('#ffffff', { map: textures.chevrons(), transparent: true });
@@ -362,6 +368,8 @@ export class CityScene {
     this.ground.map!.repeat.set(120_000 / 16, 120_000 / 16);
     this.bank.map!.repeat.set(1 / 8, 1 / 8);
     this.plaza.map!.repeat.set(4, 4);
+    // The photographed pavers are brown; the squares of the city are light granite.
+    this.plaza.color.setRGB(2.9, 3.6, 4.3);
     for (const m of [this.avenue, this.street]) m.map!.repeat.set(1 / 8, 1 / 8); // a cell is a whole number of repeats
     this.dashes.map!.repeat.set(1, 1 / 9);
     this.ballast.map!.repeat.set(1, 1 / 2.4);
@@ -417,7 +425,8 @@ export class CityScene {
     this.reflected.add(new THREE.Mesh(this.dome.geometry, this.dome.material));
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.setScalar(this.light ? 2048 : 4096);
-    this.sun.shadow.bias = -0.0003;
+    // A share of the 9 km depth: 18 cm. Ten times more and nobody shorter than a bus had a shadow.
+    this.sun.shadow.bias = -0.00002;
     // Darkens the city behind the metro map.
     this.dim = new THREE.Mesh(
       new THREE.PlaneGeometry(2, 2),
@@ -504,6 +513,8 @@ export class CityScene {
       }
       clearThings(transport);
       this.actors.setTransport(transport, cards);
+      this.metro = transport.metro.flatMap(line => line.stops.map(([name, x, z]) => ({ name, line: line.name, colour: line.colour, x, z })));
+      this.metroDoors = transport.entrances;
       this.fountains = new Fountains(transport.fountains);
       this.scene.add(this.fountains.group);
       this.placePins(cards);
@@ -559,7 +570,7 @@ export class CityScene {
     const roads = (c: number, material: THREE.Material, order: number) => {
       const list = cell.roads.filter(r => r.c === c && !r.y);
       if (!list.length) return;
-      add(mergeGeometries([ribbonGeometry(list), capGeometry(list)]), material, order);
+      add(c < 2 ? roadGeometry(list) : mergeGeometries([ribbonGeometry(list), capGeometry(list)]), material, order);
     };
     areas('green', this.green, -19);
     // Fields of odd shape keep a plain patch of grass; the others are laid over it.
@@ -657,6 +668,9 @@ export class CityScene {
     if (dashed.index!.count) add(dashed, this.dashes, -9);
     if (cell.tapers) add(tapers.surface, this.avenue, -10);
     if (cell.corners) add(cornerGeometry(cell.corners).surface, this.avenue, -11);
+    if (cell.middles) add(middleGeometry(cell.middles), this.avenue, -10.5);
+    const stains = stainGeometry(cell.stops ?? []);
+    if (stains.index!.count) add(stains, this.stains, -9.5);
     if (cell.arrows) add(arrowGeometry(cell.arrows), this.arrows, -8);
     const gores = cell.gores?.filter(g => !g.y);
     if (!gores?.length) return;
@@ -674,8 +688,7 @@ export class CityScene {
     if (!up.length) return;
     for (const [list, look] of [[up.filter(r => r.c < 2), this.deck], [up.filter(r => r.c === 2), this.gravel], [up.filter(r => r.c === 3), this.deckPath]] as const) {
       if (!list.length) continue;
-      add(deckGeometry(list), look, 0).castShadow = true;
-      add(capGeometry(list), look, 0);
+      add(look === this.deck ? roadGeometry(list) : mergeGeometries([deckGeometry(list), capGeometry(list)]), look, 0).castShadow = true;
     }
     const pits = pitGeometry(up);
     if (pits.index!.count) add(pits, models.PIT, -2);
@@ -1006,6 +1019,7 @@ export class CityScene {
     if (now - this.valetAt > 400) {
       this.valetAt = now;
       this.valet(target.x, target.z, distance < 260);
+      this.findMetro(target.x, target.z);
     }
     if (this.actors.update(dt, now, view, visitor)) this.dirty = true;
     if (this.fountains?.update(now, view, this.breeze.value)) this.dirty = true;
@@ -1194,6 +1208,23 @@ export class CityScene {
     this.events.onMode(mode);
   }
 
+  private metro: MetroStop[] = [];
+  private metroDoors: number[] = [];
+  private metroSaid: MetroStop | null = null;
+  private nearestStop(x: number, z: number) {
+    return this.metro.reduce<MetroStop | null>((best, s) => (best && Math.hypot(best.x - x, best.z - z) <= Math.hypot(s.x - x, s.z - z) ? best : s), null);
+  }
+  private findMetro(x: number, z: number) {
+    let stop: MetroStop | null = null;
+    if (this.mode === 'fly') stop = this.actors.metro.visible ? this.nearestStop(x, z) : null;
+    else if (this.mode === 'walk') {
+      const { body } = this.player;
+      const doors = this.metroDoors;
+      for (let i = 0; i < doors.length; i += 3) if (Math.hypot(doors[i] - body.x, doors[i + 1] - body.z) < 14) stop = this.nearestStop(doors[i], doors[i + 1]);
+    }
+    if (stop !== this.metroSaid) this.events.onMetro((this.metroSaid = stop));
+  }
+
   showMetro(on: boolean) {
     this.actors.metro.visible = this.dim.visible = on;
     this.dirty = true;
@@ -1231,7 +1262,7 @@ export class CityScene {
       const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
       if (m?.name === 'lit') m.emissiveIntensity = this.night * 0.9;
       if (m?.name === 'crown') m.emissiveIntensity = 0.15 + this.night * 1.6;
-      if (m?.name === 'flood') m.emissiveIntensity = this.night * 0.22;
+      if (m?.name === 'flood') m.emissiveIntensity = this.night * 0.85;
     });
   }
   private relight() {
@@ -1490,6 +1521,12 @@ export class CityScene {
         this.events.onPoint({ x: hit.point.x + n.x * 0.4, y: hit.point.y, z: hit.point.z + n.z * 0.4 });
       } else if (ground) this.events.onPoint({ x: ground.x, y: 0, z: ground.z });
       return;
+    }
+    if (this.actors.metro.visible) {
+      // On the map of the metro a click means a station, not the house under it.
+      const ground = this.ray(e).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0)), new THREE.Vector3());
+      const stop = ground && this.nearestStop(ground.x, ground.z);
+      if (stop && Math.hypot(stop.x - ground.x, stop.z - ground.z) < Math.max(60, this.camera.position.distanceTo(ground) * 0.03)) return this.flyTo(stop.x, stop.z, 700);
     }
     const site = this.pickSite(this.ray(e));
     for (const hit of this.ray(e).intersectObjects(this.pickable, false)) {
