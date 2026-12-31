@@ -21,6 +21,7 @@ const COBALT = ['#f4f4f2', '#b9bec2', '#f4f4f2', '#f4f4f2', '#5b6065', '#f4f4f2'
 /** Half of them white; black and dark blue are for those who like it solemn. */
 const GENTRA = ['#f4f4f2', '#15181d', '#f4f4f2', '#aeb3b8', '#f4f4f2', '#1c2740', '#f4f4f2', '#f4f4f2', '#15181d', '#f4f4f2', '#5a4a3f', '#f4f4f2', '#1c2740'];
 const ONIX = ['#f4f4f2', '#b9bec2', '#f4f4f2', '#f4f4f2', '#17181b', '#f4f4f2', '#f4f4f2', '#5b6065', '#f4f4f2', '#1f4f7d', '#f4f4f2', '#8e1424', '#f4f4f2'];
+const SPARK = ['#f4f4f2', '#f4f4f2', '#3f4348', '#f4f4f2', '#f4f4f2', '#8a949c', '#f4f4f2', '#f4f4f2', '#a3121f', '#f4f4f2', '#f4f4f2', '#c3c7ca', '#f4f4f2', '#f4f4f2', '#23508f', '#f4f4f2', '#f4f4f2'];
 /** Lighter and gayer than its big sister. The sandy sills of the Best go with pale colours only. */
 const MATIZ = ['#f4f4f2', '#b9bcbd', '#f4f4f2', '#8fa6bd', '#f4f4f2', '#cdc3a8', '#f4f4f2', '#b9bcbd', '#f4f4f2', '#2f4f9a', '#f4f4f2', '#1f8068', '#b9bcbd', '#f4f4f2', '#5d6266', '#f4f4f2', '#8e2a2f'];
 /** What drives in Tashkent, the commonest first. Cobalt, Gentra and Matiz as in the register of January 2022
@@ -32,9 +33,11 @@ export const CARS: Car[] = [
   { model: 'aveo', often: 22, size: [4.31, 1.43, 1.69], colour: '#eef0f0' },
   { model: 'cobalt-ltz', often: 18, size: [4.48, 1.51, 1.74], far: 'cobalt-far', own: 'cobalt', colours: COBALT },
   { model: 'gentra-ltz', often: 18, size: [4.51, 1.44, 1.73], far: 'gentra-far', own: 'gentra', colours: GENTRA },
+  { model: 'spark', often: 18, size: [3.64, 1.51, 1.6], far: 'spark-far', own: 'spark', colours: SPARK },
   { model: 'damas', often: 14, size: [3.5, 1.9, 1.4] },
   { model: 'matiz', often: 10, size: [3.49, 1.48, 1.5], far: 'matiz-far', own: 'matiz', colours: MATIZ },
   { model: 'tico', often: 8, size: [3.34, 1.25, 1.54] },
+  { model: 'spark-ltz', often: 8, size: [3.64, 1.51, 1.6], far: 'spark-far', own: 'spark', colours: SPARK },
   { model: 'k5', often: 7, size: [4.91, 1.48, 1.97] },
   { model: 'matiz-old', often: 6, size: [3.49, 1.48, 1.5], far: 'matiz-far', own: 'matiz', colours: MATIZ },
   { model: 'tucson', often: 6, size: [4.47, 1.64, 1.85] },
