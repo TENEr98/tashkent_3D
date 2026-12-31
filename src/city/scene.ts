@@ -957,7 +957,8 @@ export class CityScene {
     yield* this.yards.prepare(yard);
     const plots = this.tiles(lots, ox, oz);
     yield;
-    const afar = lots.length ? wallsAfar(lots, this.plaster) : undefined;
+    // A handful of yards among big houses is not worth a mesh of its own.
+    const afar = lots.length > 30 ? wallsAfar(lots, this.plaster) : undefined;
     yield;
     const boxes = [...street, ...yard].flatMap(({ kind, x, z, angle }) => (SOLID[kind] ? [rect(x - ox, z - oz, angle, SOLID[kind])] : []));
     const fences = obstacles(ox, oz, [...walls(lots).map(wall), ...boxes]);
@@ -1024,9 +1025,9 @@ export class CityScene {
   }
   /** The nearest thing left to be done: a square to furnish, walls or a car wash to build. */
   private nextJob(): Generator<void, void> | null {
-    const { x, z } = this.controls.target, { y } = this.camera.position;
+    const { x, z } = this.controls.target, eye = this.camera.position;
     let least = Infinity, next: (() => Generator<void, void>) | null = null;
-    if (this.transport && this.grounds && y < 700) {
+    if (this.transport && this.grounds && eye.y < 700) {
       for (const [key, group] of this.cells) {
         const cell = group?.userData.cell as Cell | undefined;
         if (!cell) continue;
@@ -1037,7 +1038,7 @@ export class CityScene {
         if (known > (group!.userData.known ?? -1)) [least, next] = [away, () => ((group!.userData.known = known), this.furnish(key, group!, cell))];
       }
     }
-    const plot = this.plots.next(x, z, y, least);
+    const plot = this.plots.next(eye, least);
     return plot ? this.plots.build(plot) : next && next();
   }
   /** How many of the squares around one have come; -1 while some are on the way: roads may run in from them. */
@@ -1382,7 +1383,7 @@ export class CityScene {
     this.stream(now);
     this.erect();
     this.work();
-    for (const things of [this.dressing, this.yards]) if (things.update(target.x, target.z, this.camera.position.y)) [this.dirty, this.shaded[0]] = [true, ''];
+    for (const things of [this.dressing, this.yards]) if (things.update(this.camera.position)) [this.dirty, this.shaded[0]] = [true, ''];
     this.plots.turn(now);
     this.time.value = now / 1000;
     shared.now.value = (now / 1000) % 1000;

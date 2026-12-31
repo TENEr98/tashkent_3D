@@ -4,7 +4,7 @@ import * as THREE from 'three';
 export interface Plot {
   x: number;
   z: number;
-  /** From how far it is seen, the height of the viewer counted in; metres. */
+  /** From how far it is seen; metres. */
   far: number;
   /** Where its lamps throw light, as LampLight takes them. */
   lamps: number[];
@@ -30,9 +30,9 @@ export class Plots {
     this.lists.set(key, list);
   }
 
-  /** The nearest one still to be built, if it is nearer than `least`; takes away those left behind. Asked every frame about thousands, so by squares. */
-  next(x: number, z: number, height: number, least = Infinity): Plot | null {
-    const square = (plot: Plot) => (plot.x - x) ** 2 + (plot.z - z) ** 2 + height ** 2;
+  /** The nearest to the eye still to be built, if it is nearer than `least`; takes away those left behind. Asked every frame about thousands, so by squares. */
+  next(eye: THREE.Vector3, least = Infinity): Plot | null {
+    const square = (plot: Plot) => (plot.x - eye.x) ** 2 + (plot.z - eye.z) ** 2 + eye.y ** 2;
     // Leaves later than it comes, so nothing blinks at the border.
     for (const plot of this.built.keys()) if (square(plot) > (plot.far * 1.25) ** 2) this.drop(plot);
     let best: Plot | null = null, room = least ** 2;

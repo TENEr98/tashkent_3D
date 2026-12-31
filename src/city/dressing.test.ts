@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BoxGeometry, type InstancedMesh, MeshBasicMaterial } from 'three';
+import { BoxGeometry, type InstancedMesh, MeshBasicMaterial, Vector3 } from 'three';
 import { Dressing } from './dressing.ts';
 import { finish } from './kit.ts';
 
@@ -11,14 +11,14 @@ test('small things are drawn near the viewer, big ones from further away, and th
   finish(dressing.prepare(things));
   dressing.add('0_0', things);
   const shown = (x: number, height: number) => {
-    dressing.update(x, 0, height);
+    dressing.update(new Vector3(x, height, 0));
     return (dressing.group.children as InstancedMesh[]).filter(m => m.visible).map(m => m.count).join();
   };
   assert.equal(shown(0, 2), '1,1,1', 'a cup and a shed with its leaves');
   assert.equal(shown(390, 2), '1,1,1');
   assert.equal(shown(0, 300), '1,1', 'from high above only the shed');
   assert.equal(shown(0, 700), '');
-  assert.equal(dressing.update(5, 0, 700), false, 'nothing is picked anew within a few steps');
+  assert.equal(dressing.update(new Vector3(5, 700, 0)), false, 'nothing is picked anew within a few steps');
   dressing.remove('0_0');
   assert.equal(shown(0, 2), '');
 });
