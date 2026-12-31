@@ -8,6 +8,7 @@ React, TypeScript, Three.js. Бэкенда нет: сервер раздаёт 
 ```bash
 npm run city:fetch   # сырые данные в data-cache/ (около 280 МБ, в git не попадают)
 npm run city:build   # public/city
+npm run city:names   # только старые названия улиц (public/city/old-names.json)
 ```
 
 Уже скачанные части не запрашиваются заново: чтобы взять свежую карту, удалите `data-cache`. Если основной

@@ -97,7 +97,22 @@ small { color: #4a5e64; font-size: 13px; }
 .credit { position: fixed; right: 12px; bottom: 12px; margin: 0; padding: 3px 8px; font-size: 12px; background: #ffffffd0; border-radius: 6px; }
 .credit a { color: #11272d; }
 
+/* Old street names */
+.history .toggle { padding: 7px 10px; border: 1px solid #b9c7ca; border-radius: 6px; background: #fff; }
+.history .toggle[aria-pressed='true'], .letters button[aria-pressed='true'] { background: var(--accent); color: #fff; }
+.history.names { max-height: min(520px, calc(100vh - 130px)); grid-template-rows: auto auto 1fr; }
+.history.names .toggle { justify-self: start; margin-right: 32px; }
+.letters { display: flex; flex-wrap: wrap; gap: 3px; }
+.letters button { min-width: 30px; padding: 5px; border: 1px solid #b9c7ca; border-radius: 6px; background: #fff; }
+.history.names ul { margin: 0; padding: 0; list-style: none; overflow-y: auto; min-height: 90px; }
+.history.names li button { width: 100%; padding: 7px 6px; border: 0; border-radius: 6px; background: none; text-align: left; font-size: 13px; }
+.history.names li button:hover { background: #e3f0f1; }
+.history.names small, .oldstreet small { display: block; color: #4a5e64; }
+.card.oldstreet { max-height: min(460px, 46vh); overflow-y: auto; }
+.oldstreet ul { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 13px; }
+
 @media (max-width: 700px) {
+  .history.names { max-height: 46vh; }
   .search { flex: 1; width: auto; min-width: 0; }
   .hint { display: none; }
   .moment { bottom: 50px; }
