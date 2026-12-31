@@ -482,6 +482,7 @@ export class Actors {
       );
     const boards = textures.serviceBoards();
     for (const [kind, list] of Object.entries(t.things) as [Thing, number[]][]) {
+      if (/^(wheel|carousel|ride|playground)$/.test(kind)) continue; // parks.ts draws them
       // Benches are drawn in metres, everything else is one unit big.
       // Small things need not be drawn from afar.
       const far = /bench|stele|bust|pumps|playground/.test(kind) ? 500 : undefined;

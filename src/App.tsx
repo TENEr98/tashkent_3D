@@ -5,6 +5,8 @@ import type { Building, SiteCard } from './city/types.ts';
 import type { Stop } from './content/tours.ts';
 import { Access } from './ui/Access.tsx';
 import { BuildingCard } from './ui/BuildingCard.tsx';
+import { ParkCard } from './ui/ParkCard.tsx';
+import type { Park } from './city/parks-layout.ts';
 import { Icon } from './ui/Icon.tsx';
 import { Interior } from './ui/Interior.tsx';
 import { Guide } from './ui/Guide.tsx';
@@ -35,6 +37,7 @@ export function App() {
   const container = useRef<HTMLDivElement>(null);
   const scene = useRef<CityScene | null>(null);
   const [picked, setPicked] = useState<Building | null>(null);
+  const [park, setPark] = useState<Park | null>(null);
   const [inside, setInside] = useState<Building | null>(null);
   const [loading, setLoading] = useState(true);
   const [problem, setProblem] = useState<string | null>(null);
@@ -61,6 +64,7 @@ export function App() {
       scene.current = new CityScene(container.current!, {
         onPick: setPicked,
         onSite: setSite,
+        onPark: setPark,
         onLoading: setLoading,
         onMode: setMode,
         onSpeed: setSpeed,
@@ -210,6 +214,7 @@ export function App() {
       {tool === 'access' && scene.current && <Access scene={scene.current} point={point} onClose={() => open(null)} />}
       {tool === 'sites' && !site && <SitesPanel near={near} onAll={() => lookAround(null)} onClose={() => open(null)} onFly={s => { scene.current?.flyTo(s.x, s.z, 90 + s.blocks[0] * 7); setSite(s); }} />}
       {site && (!tool || tool === 'sites') && <SiteStory site={site} onClose={() => setSite(null)} />}
+      {park && !tool && <ParkCard park={park} onClose={() => setPark(null)} />}
       {picked && !site && (!tool || tool === 'sites') && <BuildingCard building={picked} onClose={() => scene.current?.select(null)} onFly={() => scene.current?.flyToPicked()} onWalk={() => { toggleMetro(false); open(null); scene.current?.walkToPicked(); }} onNear={name => { const at = scene.current!.wherePicked(); scene.current?.select(null); lookAround({ name, ...at }); }} onInside={() => { scene.current?.pause(true); setInside(picked); }} />}
       {inside && <Interior building={inside} onClose={() => { setInside(null); scene.current?.pause(false); }} />}
       {stop && !station && !inside && <button className="to-station" style={{ borderColor: stop.colour }} onClick={() => { scene.current?.pause(true); setStation(stop); }}>Войти на станцию «{stop.name}»</button>}
