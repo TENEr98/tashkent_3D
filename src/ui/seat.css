@@ -1,0 +1,18 @@
+.seat { position: fixed; left: 12px; right: 12px; bottom: 52px; display: grid; gap: 14px; justify-items: center; pointer-events: none; }
+.seat .talk { min-height: 1.4em; max-width: 620px; margin: 0; color: #fff; font-size: clamp(16px, 2vw, 20px); line-height: 1.4; text-align: center; text-shadow: 0 1px 3px #000d, 0 0 16px #000a; }
+.seat .talk span { display: inline-block; animation: seat-talk 14s both; }
+.seat-buttons, .seat .rest { display: flex; gap: 8px; }
+.seat button { padding: 11px 18px; border: 0; border-radius: 999px; background: #fffffff0; color: var(--ink); font-weight: 600; pointer-events: auto; }
+.seat .rest { transition: opacity 0.6s; }
+.seat.quiet .rest { opacity: 0; }
+.seat.quiet .rest button { pointer-events: none; }
+.seat.quiet > .seat-buttons > button { background: #ffffff59; color: #fff; text-shadow: 0 1px 2px #000a; transition: background 0.6s; }
+.dreaming :is(.moment, .credit) { opacity: 0.35; transition: opacity 0.6s; }
+.ask-tea { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); padding: 13px 22px; border: 0; border-radius: 999px; background: #17409a; color: #fff; font-size: 16px; font-weight: 650; box-shadow: 0 6px 20px #0006; }
+@keyframes seat-talk { 0%, 100% { opacity: 0; } 8%, 88% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .seat .talk span { animation: none; } .seat .rest { transition: none; } }
+@media (max-width: 700px) {
+  .seat { bottom: 100px; }
+  .seat-buttons { flex-wrap: wrap; justify-content: center; }
+  .seat button { padding: 11px 14px; }
+}
