@@ -370,8 +370,18 @@ export const station = () =>
   mergeGeometries([
     ...[-6.4, 6.4].map(z => part(box(80, 0.5, 3.4, 0, 8.9, z), '#c9c4b8')),
     ...[-7.8, 7.8].flatMap(z => [part(box(80, 2.6, 0.12, 0, 10.4, z), '#8fb7c4'), ...[-30, -10, 10, 30].map(x => part(box(1, 8.6, 1, x, 4.3, z), '#b7b3aa'))]),
-    part(new THREE.CylinderGeometry(9.4, 9.4, 80, 20, 1, true, -0.95, 1.9).rotateY(Math.PI / 2).rotateX(-Math.PI / 2).rotateY(Math.PI / 2).translate(0, 5.6, 0), '#dfe6e8'),
+    part(new THREE.CylinderGeometry(9.4, 9.4, 80, 20, 1, true, -0.95, 1.9).rotateX(-Math.PI / 2).rotateY(Math.PI / 2).translate(0, 5.6, 0), '#dfe6e8'),
   ]);
+/** Covered way from the top of a lift tower to a platform of the viaduct, along +x. */
+export const gangway = (length: number) =>
+  mergeGeometries([
+    part(box(length, 0.3, 2.3, length / 2, 8.75), '#c9c4b8'),
+    ...[-1.1, 1.1].flatMap(z => [part(box(length, 1.5, 0.05, length / 2, 9.7, z), '#9fc3cf'), part(box(length, 0.08, 0.1, length / 2, 10.5, z), '#c3cacd')]),
+    part(box(length, 0.12, 2.7, length / 2, 11.2), '#3f8fb5'),
+    ...Array.from({ length: Math.ceil(length / 5) + 1 }, (_, i) => [-1.1, 1.1].map(z => part(box(0.1, 0.8, 0.1, Math.min(length, i * 5), 10.8, z), '#c3cacd'))).flat(),
+  ]);
+/** Where the track dives into its tunnel: a concrete mouth, open towards +x. */
+export const mouth = () => mergeGeometries([part(box(5, 5.6, 0.6, -2.5, 2.8, 5.2), '#a9a59c'), part(box(5, 5.6, 0.6, -2.5, 2.8, -5.2), '#a9a59c'), part(box(5, 0.7, 11, -2.5, 5.6), '#b7b3aa'), part(box(0.2, 5.4, 10, -4.8, 2.7), '#141312')]);
 
 /** Unseen ground around the stairs: it writes depth only, so the pit shows through its opening and nowhere else. */
 export const metroMask = () => {

@@ -191,7 +191,16 @@ export interface Stadium {
 
 /** transport.json. Lines are decimetres from the city centre, everything else metres. */
 export interface Transport {
-  metro: { name: string; colour: string; p: Points; stops: [name: string, x: number, z: number][] }[];
+  metro: {
+    name: string;
+    colour: string;
+    p: Points;
+    stops: [name: string, x: number, z: number][];
+    /** Where it runs above the streets: out of the tunnel, up and along the viaduct. */
+    raised?: { p: Points; y: number[]; /** As in Road. */ open?: (0 | 1)[] }[];
+    /** Stations on the viaduct: x, z of the middle, direction of the track in degrees, length in metres. */
+    halls?: number[];
+  }[];
   /** x, z, direction in which the stairs go down, degrees. */
   entrances: number[];
   buses: { ref: string; p: Points; stops: Points; y?: number[] }[];

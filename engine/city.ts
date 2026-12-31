@@ -27,8 +27,6 @@ export interface City {
     entrance?(station: string, line: string): Entrance;
     /** Seconds between trains, by line; five minutes otherwise. */
     intervals?: Record<string, number>;
-    /** Lines that run on a viaduct. */
-    raised?: string[];
     /** The words over the way out. */
     exit?: string;
   };
