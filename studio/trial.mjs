@@ -8,7 +8,7 @@ import { ROOT, studio } from '../tools/studio.mjs';
 const KEEP = 3;
 const PAGE = 'studio/page/index.html';
 /** All that the page is built of. */
-const CODE = ['engine', 'tashkent', 'examples', 'community', 'studio/page', 'package-lock.json'];
+const CODE = ['engine', 'tashkent', 'examples', 'community', 'studio/page', 'studio/angles.ts', 'package-lock.json'];
 const digest = parts => { const hash = createHash('sha256'); for (const part of parts) hash.update(part).update('\0'); return hash.digest('hex').slice(0, 16); };
 
 /** Changes with every change of the code, also of what is not in git yet. */
