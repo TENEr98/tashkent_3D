@@ -280,9 +280,11 @@ export class Actors {
   private beacons: { lamps: THREE.InstancedMesh; of: { count: number }; red: boolean }[] = [];
   private services: number[][] = [[], [], []];
   private lights: { lamps: THREE.InstancedMesh; of: { count: number } }[] = [];
-  private beams = new THREE.MeshBasicMaterial({ color: '#ffe9bd', map: textures.spot(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.5 });
+  private beams = new THREE.MeshBasicMaterial({ fog: false, color: '#ffe9bd', map: textures.spot(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.5 });
   private ownColour = new THREE.Color('#f7f7f5');
   private signals: Signals | null = null;
+  /** Billboards and boards that shine at night. */
+  private signs: THREE.MeshStandardMaterial[] = [];
   /** Red, yellow and green lenses of the lights facing each way. */
   private lenses: { eastWest: boolean; place: 0 | 1 | 2; look: THREE.Material }[] = [];
   private spinners: { mesh: THREE.InstancedMesh; places: number[]; wheel: boolean }[] = [];
@@ -488,7 +490,9 @@ export class Actors {
       const far = /bench|stele|bust|pumps|playground/.test(kind) ? 500 : undefined;
       sized(models.things[kind](), material, kind === 'bench' ? list.map((v, i) => (i % 4 === 3 ? 10 : v)) : list, far);
       if (kind === 'hospital' || kind === 'police' || kind === 'fire') {
-        sized(models.serviceBoard(), new THREE.MeshStandardMaterial({ map: boards[kind], emissive: '#fff', emissiveMap: boards[kind], emissiveIntensity: 0.25 }), list);
+        const look = new THREE.MeshStandardMaterial({ map: boards[kind], emissive: '#fff', emissiveMap: boards[kind], emissiveIntensity: 0.25 });
+        this.signs.push(look);
+        sized(models.serviceBoard(), look, list);
         this.services[['hospital', 'police', 'fire'].indexOf(kind)] = list;
       }
       if (kind === 'wheel' || kind === 'carousel') {
@@ -500,6 +504,7 @@ export class Actors {
       }
       if (kind === 'billboard') {
         const looks = textures.posters().map(map => new THREE.MeshStandardMaterial({ map, roughness: 0.6, emissive: '#fff', emissiveMap: map, emissiveIntensity: 0.12 }));
+        this.signs.push(...looks);
         looks.forEach((look, n) => {
           const own: number[] = [];
           for (let i = 0; i * 4 < list.length; i++) if (i % looks.length === n) own.push(...list.slice(i * 4, i * 4 + 4));
@@ -597,7 +602,16 @@ export class Actors {
     })));
   }
 
-  setNight(night: number) {
+  /** Whether what moves casts shadows just now. */
+  shades(on: boolean) {
+    on &&= this.close;
+    const { cars, buses } = this.fleet;
+    for (const f of [cars, buses]) f.mesh.castShadow = on;
+    this.folk.castShadow = this.workers.castShadow = on;
+    for (const l of [...Object.values(this.real), ...this.garage.values()]) for (const m of l.group.children) m.castShadow = on;
+  }
+  setNight(night: number, shops: number) {
+    for (const look of this.signs) look.emissiveIntensity = 0.12 + night * (0.35 + 0.75 * shops);
     for (const { lamps } of this.lights) lamps.visible = night > 0.3;
     this.beams.opacity = night * 0.42;
   }
@@ -873,9 +887,6 @@ flying.put(x, y, z, Math.atan2(Math.cos(t * 1.3) * 1.3, -Math.sin(t)), 0);
 
       this.folk.group.visible = view.distance < 900;
       this.close = view.distance < 260;
-      for (const f of [cars, buses]) f.mesh.castShadow = this.close;
-      this.folk.castShadow = this.workers.castShadow = this.close;
-      for (const l of [...services, ...lorries]) for (const m of l.group.children) m.castShadow = this.close;
       if (this.folk.group.visible) {
         this.people.active = this.people.agents.length * day;
         const crowd = new Neighbours(2);

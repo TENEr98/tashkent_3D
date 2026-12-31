@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Weather } from '../weather.ts';
+import { air, awake, HAZE, LampLight, skyAt } from './air.ts';
 import { Actors } from './actors.ts';
 import { loadModel, loadModels, type Model, photo, type Stand, standIn } from './assets.ts';
 import { carOf, colourOf } from './cars.ts';
@@ -18,7 +19,7 @@ import { Parks } from './parks.ts';
 import { type Park, parkAt, type ParksData } from './parks-layout.ts';
 import { makePath } from './net.ts';
 import { type Deck, footing } from './traffic.ts';
-import { sunVector } from './sun.ts';
+import { moonVector, sunVector } from './sun.ts';
 import * as textures from './textures.ts';
 import { type Building, CELL, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Site, type SiteCard, type Transport } from './types.ts';
 import { freeSpot, type Obstacles, obstacles, openHeading } from './walk.ts';
@@ -47,13 +48,8 @@ export interface SceneEvents {
   onError(): void;
 }
 /** Vertex shader values shared by every wall in the city. */
-const shared = { upTo: { value: 254 }, history: { value: 0 }, snow: { value: 0 } };
+const shared = { upTo: { value: 254 }, history: { value: 0 }, snow: { value: 0 }, /** Lit share of windows, and of shops. */ lit: { value: 0 }, shops: { value: 0 } };
 
-const SKY = {
-  day: { zenith: '#2c78c4', horizon: '#c6dcea' },
-  dusk: { zenith: '#3b4675', horizon: '#f0a066' },
-  night: { zenith: '#070d20', horizon: '#26304a' },
-};
 const css = (value: string) => new THREE.Color(value);
 const lerp = THREE.MathUtils.lerp;
 
@@ -171,10 +167,22 @@ function waterMaterial(time: { value: number }) {
   return material;
 }
 
-/** Hides buildings of later years, paints the newest in history mode, and lets snow lie on roofs. */
-function withYears<T extends THREE.Material>(material: T): T {
+/** `windows`: the share of them that is lit. Hides buildings of later years, paints the newest in history mode, and lets snow lie on roofs. */
+function withYears<T extends THREE.Material>(material: T, windows?: { value: number }): T {
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, shared);
+    Object.assign(shader.uniforms, shared, windows && { lit: windows });
+    if (windows) {
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float lit;\nfloat luck(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }')
+        // The picture has all windows lit; the hour decides who is awake, always the same people first.
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= step(luck(floor(vEmissiveMapUv * 8.0)), lit);');
+    }
+    if (material.name === 'trim') {
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vShop;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvShop = uv.x;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float shops; varying float vShop;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += shops * (vShop > 0.75 ? vec3(0.95, 0.78, 0.5) * 0.7 : vShop > 0.25 ? vColor.rgb * 1.6 : vec3(0.0));');
+    }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float year;\nuniform float upTo, history, snow;')
       .replace(
@@ -238,6 +246,8 @@ export class CityScene {
   private camera = new THREE.PerspectiveCamera(45, 1, 5, 40_000);
   private controls: MapControls;
   private sun = new THREE.DirectionalLight();
+  /** Carries the shadows of the whole neighbourhood; see air.ts. */
+  private wide = new THREE.DirectionalLight('#000', 0);
   private sky = new THREE.HemisphereLight();
   private dome: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   private reflections: THREE.PMREMGenerator;
@@ -258,6 +268,11 @@ export class CityScene {
   private pins: THREE.InstancedMesh | null = null;
   private series: Partial<Record<Stand['model'], Model>> = {};
   private dark = false;
+  private lampCells = new Map<string, { lamps: number[]; x: number; z: number }>();
+  private lampVersion = 0;
+  private lampLight: LampLight;
+  /** Offices keep other hours than homes. */
+  private offices = { value: 0 };
   private bridges: (Deck & { key: string; id: number })[] = [];
   private highlight: THREE.Mesh | null = null;
   private flight: { from: THREE.Vector3[]; to: THREE.Vector3[]; start: number; length: number } | null = null;
@@ -287,8 +302,8 @@ export class CityScene {
   private clockAt = 0;
   private weather: Weather | null = null;
   private haze = true;
-  /** Point the shadow map was last centred on. */
-  private shaded = [NaN, NaN];
+  /** What the two shadow maps were last drawn for. */
+  private shaded = ['', ''];
 
   private time = { value: 0 };
   private flat = (color: string, extra: THREE.MeshStandardMaterialParameters = {}) =>
@@ -340,10 +355,9 @@ export class CityScene {
   /** Where the wind blows to, and how hard. */
   private breeze = { value: new THREE.Vector2(0.02, 0) };
   private leaves = leafMaterial(this.time, this.breeze);
-  private trim = withYears(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
+  private trim = withYears(new THREE.MeshStandardMaterial({ name: 'trim', vertexColors: true, roughness: 0.8 }));
   private metal = models.actorMaterial().material;
   private bulb = new THREE.MeshBasicMaterial({ color: '#ffe2b0', toneMapped: false });
-  private pool = new THREE.MeshBasicMaterial({ color: '#ffcf94', map: textures.spot(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.5 });
   private shapes = {
     tree: treeGeometry(false),
     farTree: treeGeometry(true),
@@ -351,7 +365,6 @@ export class CityScene {
     parkedNear: models.car(),
     lamp: models.lamp(),
     bulb: new THREE.BoxGeometry(0.66, 0.06, 0.26).translate(1.9, 7.88, 0),
-    pool: new THREE.PlaneGeometry(26, 26).rotateX(-Math.PI / 2).translate(3, 0.05, 0),
   };
 
   constructor(container: HTMLElement, events: SceneEvents) {
@@ -361,7 +374,6 @@ export class CityScene {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.autoUpdate = false;
     const canvas = this.renderer.domElement;
     canvas.tabIndex = 0;
     canvas.setAttribute('role', 'application');
@@ -369,8 +381,8 @@ export class CityScene {
     container.append(canvas);
 
     const [day, tower] = [textures.facade(false), textures.facade(true)];
-    this.walls = withYears(new THREE.MeshStandardMaterial({ map: day.map, emissiveMap: day.light, emissive: '#fff', emissiveIntensity: 0, normalMap: day.relief, vertexColors: true, roughness: 0.85 }));
-    this.glass = withYears(new THREE.MeshStandardMaterial({ map: photo('glass.jpg'), emissiveMap: tower.light, emissive: '#fff', emissiveIntensity: 0, normalMap: photo('glass-normal.jpg', false), metalnessMap: photo('glass-metal.jpg', false), roughnessMap: photo('glass-rough.jpg', false), vertexColors: true, roughness: 0.6, metalness: 0.9 }));
+    this.walls = withYears(new THREE.MeshStandardMaterial({ map: day.map, emissiveMap: day.light, emissive: '#fff', emissiveIntensity: 0, normalMap: day.relief, vertexColors: true, roughness: 0.85 }), shared.lit);
+    this.glass = withYears(new THREE.MeshStandardMaterial({ map: photo('glass.jpg'), emissiveMap: tower.light, emissive: '#fff', emissiveIntensity: 0, normalMap: photo('glass-normal.jpg', false), metalnessMap: photo('glass-metal.jpg', false), roughnessMap: photo('glass-rough.jpg', false), vertexColors: true, roughness: 0.6, metalness: 0.9 }), this.offices);
     this.ground.map!.repeat.set(120_000 / 16, 120_000 / 16);
     this.bank.map!.repeat.set(1 / 8, 1 / 8);
     this.plaza.map!.repeat.set(4, 4);
@@ -395,9 +407,11 @@ export class CityScene {
       new THREE.ShaderMaterial({
         side: THREE.BackSide,
         depthWrite: false,
-        uniforms: { zenith: { value: css('#fff') }, horizon: { value: css('#fff') }, sun: { value: this.sunDirection }, glow: { value: 1 }, cover: { value: 0 }, time: this.time },
+        uniforms: { ...air, zenith: { value: css('#fff') }, fogColor: { value: css('#fff') }, sun: { value: this.sunDirection }, moon: { value: new THREE.Vector4() }, glow: { value: 1 }, night: { value: 0 }, cover: { value: 0 }, time: this.time },
         vertexShader: 'varying vec3 dir; void main() { dir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        fragmentShader: `varying vec3 dir; uniform vec3 zenith, horizon, sun; uniform float glow, cover, time;
+        // Colours are mixed as they look on the screen, like the haze over the city, or there would be a seam at the horizon.
+        fragmentShader: `varying vec3 dir; uniform vec3 zenith, sun; uniform vec4 moon; uniform float glow, night, cover, time;
+          ${HAZE}
           float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
           float noise(vec2 p) {
             vec2 i = floor(p), f = fract(p);
@@ -410,17 +424,29 @@ export class CityScene {
             return v;
           }
           void main() {
-            vec3 d = normalize(dir);
-            float s = max(dot(d, normalize(sun)), 0.0);
-            vec3 c = mix(horizon, zenith, pow(clamp(d.y, 0.0, 1.0), 0.45));
-            c += vec3(1.0, 0.85, 0.6) * (pow(s, 900.0) * 3.0 + pow(s, 12.0) * 0.18) * glow;
+            vec3 d = normalize(dir), low = haze(d);
+            float s = max(dot(d, airSun.xyz), 0.0), m = dot(d, moon.xyz);
+            vec3 c = mix(low, zenith, pow(clamp(d.y, 0.0, 1.0), 0.5));
+            // Dust scatters light forward: a wide aureole, a bright one, and the disc.
+            c = mix(c, airGlow, airSun.w * 0.55 * pow(s, 9.0));
+            c += vec3(1.0, 0.9, 0.72) * (pow(s, 90.0) * 0.22 + pow(s, 2600.0) * 2.0) * glow;
+            // The lit side of the moon looks at the sun.
+            vec3 across = normalize(cross(moon.xyz, vec3(0.0, 1.0, 0.0)) + 0.0001);
+            float disc = smoothstep(0.99990, 0.99993, m), side = dot(d - moon.xyz, across) / 0.0122;
+            c = mix(c, vec3(0.96, 0.95, 0.88), disc * night * smoothstep(-0.1, 0.1, side + (moon.w * 2.0 - 1.0)));
+            c += vec3(0.35, 0.4, 0.55) * night * moon.w * 0.3 * pow(max(m, 0.0), 60.0);
             if (d.y > 0.02) {
+              vec2 star = d.xz / (d.y + 0.35) * 190.0;
+              float shine = hash(floor(star));
+              c += night * smoothstep(0.05, 0.4, d.y) * smoothstep(0.35, 0.0, length(fract(star) - 0.5)) * step(0.9955, shine) * (shine - 0.9955) * 160.0;
               vec2 p = d.xz / (d.y + 0.12) * 1.6 + time * vec2(0.006, 0.002);
               float thick = smoothstep(0.72 - cover * 0.5, 0.95 - cover * 0.4, clouds(p) + 0.12);
-              vec3 lit = mix(horizon, vec3(1.0), 0.55) * mix(0.2, 1.0, glow * 0.6 + 0.4);
-              c = mix(c, mix(lit, lit * 0.72, clouds(p + 0.35)), thick * smoothstep(0.02, 0.2, d.y) * 0.85);
+              // Clouds take the colour of the low sun from below, and at night are a little lighter than the sky.
+              vec3 lit = mix(mix(low, vec3(1.0), 0.6 * (1.0 - night)), airGlow, airSun.w * (0.25 + 0.5 * s) * (1.0 - cover));
+              lit *= 1.0 + night * 0.25;
+              c = mix(c, mix(lit, lit * 0.76, clouds(p + 0.35)), thick * smoothstep(0.02, 0.2, d.y) * 0.85);
             }
-            gl_FragColor = vec4(c, 1.0);
+            gl_FragColor = sRGBTransferEOTF(vec4(clamp(c, 0.0, 1.0), 1.0));
             #include <colorspace_fragment>
           }`,
       }),
@@ -429,10 +455,17 @@ export class CityScene {
     this.dome.frustumCulled = false;
     this.reflections = new THREE.PMREMGenerator(this.renderer);
     this.reflected.add(new THREE.Mesh(this.dome.geometry, this.dome.material));
-    this.sun.castShadow = true;
-    this.sun.shadow.mapSize.setScalar(this.light ? 2048 : 4096);
-    // A share of the 9 km depth: 18 cm. Ten times more and nobody shorter than a bus had a shadow.
-    this.sun.shadow.bias = -0.00002;
+    this.lampLight = new LampLight(textures.spot(), this.light);
+    for (const [light, size] of [[this.sun, this.light ? 1024 : 2048], [this.wide, this.light ? 2048 : 4096]] as const) {
+      light.castShadow = true;
+      light.shadow.mapSize.setScalar(size);
+      light.shadow.autoUpdate = false;
+      // A share of the 9 km depth: 18 cm. Ten times more and nobody shorter than a bus had a shadow.
+      light.shadow.bias = -0.00002;
+    }
+    this.renderer.shadowMap.autoUpdate = true; // each of the two says itself when it is due
+    this.wide.shadow.radius = 1.6;
+    this.sun.shadow.radius = 1.3;
     // Darkens the city behind the metro map.
     this.dim = new THREE.Mesh(
       new THREE.PlaneGeometry(2, 2),
@@ -441,7 +474,7 @@ export class CityScene {
     this.dim.frustumCulled = false;
     this.dim.renderOrder = 50;
     this.dim.visible = false;
-    this.scene.add(plane, this.dome, this.sun, this.sun.target, this.sky, this.actors.group, this.falling, this.dim);
+    this.scene.add(plane, this.dome, this.sun, this.sun.target, this.wide, this.wide.target, this.sky, this.actors.group, this.falling, this.dim);
 
     this.camera.rotation.order = 'YXZ';
     this.controls = new MapControls(this.camera, canvas);
@@ -673,7 +706,11 @@ export class CityScene {
     }
     const trees = openTrees(key, cell);
     if (trees.length) group.add((group.userData.trees = this.plant(trees)));
-    if (cell.lamps.length) group.add(...this.lamps(cell.lamps));
+    if (cell.lamps.length) {
+      group.add(...this.lamps(cell.lamps));
+      this.lampCells.set(key, { lamps: cell.lamps, x, z });
+      this.lampVersion++;
+    }
     group.userData.key = key;
     const solid = obstacles(x, z, cell.buildings);
     group.userData.obstacles = solid;
@@ -772,11 +809,9 @@ export class CityScene {
       for (let i = 0; i < mesh.count; i++) mesh.setMatrixAt(i, matrix.makeRotationY((-lamps[i * 3 + 2] * Math.PI) / 180).setPosition(lamps[i * 3] / 10, 0, lamps[i * 3 + 1] / 10));
       return mesh;
     };
-    const pool = make(this.shapes.pool, this.pool);
-    pool.renderOrder = 1;
     const post = make(this.shapes.lamp, this.metal);
     post.castShadow = true;
-    return [post, make(this.shapes.bulb, this.bulb), pool];
+    return [post, make(this.shapes.bulb, this.bulb)];
   }
 
   /** Loads the blocks around the point of interest and drops the ones left behind. */
@@ -805,6 +840,7 @@ export class CityScene {
         own?.dispose();
       }
       this.cells.delete(key);
+      if (this.lampCells.delete(key)) this.lampVersion++;
       this.redraw();
     }
     this.refine(distance);
@@ -1049,7 +1085,7 @@ export class CityScene {
     if (this.fountains?.update(now, view, this.breeze.value)) this.dirty = true;
     if (this.parks?.update(now, view)) this.dirty = true;
     // Moving shadows at a third of the frame rate look just as good.
-    if (this.actors.close && ++this.beat % 3 === 0) this.renderer.shadowMap.needsUpdate = true;
+    if (this.actors.close && ++this.beat % 3 === 0) this.sun.shadow.needsUpdate = true;
     if (this.falling.visible) {
       this.falling.material.uniforms.time.value = now / 1000;
       this.falling.material.uniforms.eye.value.copy(this.camera.position);
@@ -1068,28 +1104,49 @@ export class CityScene {
     this.fog.far = lerp(9000 + distance * 2.5, 2400 + distance * 1.7, murk ** 0.6);
     // While blocks pour in, shadows of the whole neighbourhood are redrawn a few times a second, not for each of them.
     if (this.shadowsDue && (now - this.shadowsAt > 300 || !this.ready.length)) {
-      this.renderer.shadowMap.needsUpdate = true;
+      this.shaded = ['', ''];
       this.shadowsDue = false;
       this.shadowsAt = now;
     }
     this.shade(distance);
+    // Lamps stand only in the blocks that are loaded: from high up the avenues shine by themselves.
+    this.avenue.emissiveIntensity = this.night * 0.035 * THREE.MathUtils.smoothstep(distance, 1200, 4000);
+    if (this.night > 0.1) this.lampLight.update(this.renderer, target.x, target.z, distance, this.lampVersion, this.lampCells.values());
     this.renderer.render(this.scene, this.camera);
+    this.actors.shades(true);
   }
 
-  /** Keeps the shadow map over the part of the city in view. */
+  /** Keeps the sharp shadow map over what is close to the viewer and the wide one over the neighbourhood. */
   private shade(distance: number) {
+    const turned = this.sunDirection.toArray().map(v => v.toFixed(4)).join();
+    // One map in a frame; the wide one goes first, as it is the one that leaves holes.
+    this.wide.shadow.needsUpdate = this.aim(this.wide, 1, distance * 2.2, 320, 3200, turned);
+    if (this.aim(this.sun, 0, distance * 0.42, 48, 700, turned)) this.sun.shadow.needsUpdate = true;
+    if (!this.wide.shadow.needsUpdate) return;
+    // What moves would leave its shadow behind in a map that is drawn so rarely.
+    this.actors.shades(false);
+    if (this.sun.shadow.map) {
+      this.shaded[0] = this.sun.shadow.needsUpdate ? '' : this.shaded[0];
+      this.sun.shadow.needsUpdate = false;
+      this.dirty = true;
+    }
+  }
+
+  /** Points a light at the part of the city in view; true when its shadows have to be drawn again. */
+  private aim(light: THREE.DirectionalLight, n: 0 | 1, reach: number, least: number, most: number, turned: string) {
     const { target } = this.controls;
-    const reach = THREE.MathUtils.clamp(distance * 1.1, 110, 2600);
-    const { shadow } = this.sun;
+    const { shadow } = light;
+    const size = least * 1.25 ** Math.ceil(Math.log(THREE.MathUtils.clamp(reach, least, most) / least) / Math.log(1.25) - 0.001);
     // Move the shadow area in coarse steps: redrawing it every frame is expensive and makes edges crawl.
-    const snap = reach / 8;
+    const snap = size / 6;
     const x = Math.round(target.x / snap) * snap;
     const z = Math.round(target.z / snap) * snap;
-    const size = 110 * 1.25 ** Math.ceil(Math.log(reach / 110) / Math.log(1.25));
-    if (shadow.camera.right === size && this.shaded[0] === x && this.shaded[1] === z && !this.renderer.shadowMap.needsUpdate) return;
+    const key = `${size}_${x}_${z}_${turned}`;
+    if (this.shaded[n] === key) return false;
+    this.shaded[n] = key;
     Object.assign(shadow.camera, { left: -size, right: size, top: size, bottom: -size, near: 10, far: 9000 });
     shadow.camera.updateProjectionMatrix();
-    shadow.normalBias = size / 1100;
+    shadow.normalBias = (2.2 * size) / shadow.mapSize.x;
     // Whole texels only, or every step would make all shadow edges shiver.
     const texel = (2 * size) / shadow.mapSize.x;
     const right = new THREE.Vector3(0, 1, 0).cross(this.sunDirection).normalize();
@@ -1097,10 +1154,9 @@ export class CityScene {
     const centre = new THREE.Vector3(x, 0, z);
     const [u, v] = [centre.dot(right), centre.dot(up)];
     centre.addScaledVector(right, Math.round(u / texel) * texel - u).addScaledVector(up, Math.round(v / texel) * texel - v);
-    this.shaded = [x, z];
-    this.sun.target.position.copy(centre);
-    this.sun.position.copy(this.sun.target.position).addScaledVector(this.sunDirection, 4500);
-    this.renderer.shadowMap.needsUpdate = true;
+    light.target.position.copy(centre);
+    light.position.copy(centre).addScaledVector(this.sunDirection, 4500);
+    return true;
   }
 
   private nearby(x: number, z: number) {
@@ -1283,50 +1339,62 @@ export class CityScene {
   }
   private relight() {
     const [x, height, z] = sunVector(this.date, this.hour);
+    const moon = moonVector(this.date, this.hour);
     const { cloud = 0, rain = 0, snow = 0, snowDepth = 0, pm25 = 0, wind = 6, windFrom = 90 } = this.weather ?? {};
     // Calm air barely stirs the leaves, 60 km/h bends the crowns.
     const force = 0.008 + Math.min(60, wind) * 0.0016;
     this.breeze.value.set(-Math.sin((windFrom * Math.PI) / 180) * force, Math.cos((windFrom * Math.PI) / 180) * force);
-    const day = THREE.MathUtils.smoothstep(height, -0.05, 0.3);
-    const night = 1 - THREE.MathUtils.smoothstep(height, -0.2, 0.08);
+    const look = skyAt(height, x > 0);
+    const night = 1 - THREE.MathUtils.smoothstep(height, -0.16, 0.04);
     const overcast = (cloud / 100) ** 2;
     const smog = this.haze ? Math.min(1, (pm25 ?? 0) / 160) : 0;
-    const mix = (key: 'zenith' | 'horizon') => {
-      const clear = css(SKY.dusk[key]).lerp(css(SKY.day[key]), day);
-      const grey = css(key === 'zenith' ? '#8b98a5' : '#c3cacd').multiplyScalar(0.35 + day * 0.65);
-      const dust = css('#b39a76').multiplyScalar(0.3 + day * 0.7);
-      return clear.lerp(grey, overcast * 0.9).lerp(dust, smog ** 0.7 * (key === 'horizon' ? 0.75 : 0.12)).lerp(css(SKY.night[key]), night);
-    };
+    // Clouds are as bright as the light that is left for them, dust yellows the foot of the sky more than its top.
+    const dull = (colour: THREE.Color, dust: number) => colour
+      .lerp(css('#a9b4bd').multiplyScalar(0.06 + 0.94 * (1 - night)), overcast * 0.85)
+      .lerp(css('#b9a27f').multiplyScalar(0.12 + 0.88 * (1 - night)), smog ** 0.7 * dust);
     const { uniforms } = this.dome.material;
-    uniforms.zenith.value = mix('zenith');
-    uniforms.horizon.value = mix('horizon');
+    uniforms.zenith.value = dull(look.zenith, 0.12).clone().convertLinearToSRGB();
+    this.fog.color.copy(dull(look.horizon, 0.7));
+    uniforms.fogColor.value = this.fog.color.clone().convertLinearToSRGB();
+    // Changed in place: every material holds these very objects.
+    const { r, g, b } = dull(look.glow, 0.45).clone().convertLinearToSRGB();
+    Object.assign(air.airGlow.value, { r, g, b });
+    Object.assign(air.airSun.value, { x, y: height, z, w: look.tint * (1 - overcast * 0.85) });
+    uniforms.moon.value.set(...moon.to, moon.lit);
+    uniforms.night.value = night * (1 - overcast);
     uniforms.cover.value = cloud / 100;
-    uniforms.glow.value = (1 - night) * (1 - overcast * 0.95);
-    this.fog.color.copy(mix('horizon'));
+    uniforms.glow.value = THREE.MathUtils.smoothstep(height, -0.03, 0.02) * (1 - overcast * 0.95);
 
-    // At night the same light plays the moon.
-    if (height > 0.02) this.sunDirection.set(x, Math.max(height, 0.05), z).normalize();
-    else this.sunDirection.set(-0.4, 0.8, 0.45).normalize();
-    this.sun.color.copy(css('#ff9a55').lerp(css('#fff1d6'), day).lerp(css('#8fa8ff'), night));
-    this.sun.intensity = lerp((0.9 + day * 3.7) * (1 - overcast * 0.8) * (1 - smog * 0.4), 0.75, night);
-    this.sky.color.copy(mix('zenith').lerp(css('#fff'), 0.4 * (1 - night)));
-    this.sky.groundColor.copy(css('#a08e6e').multiplyScalar(1 - night * 0.75));
-    this.sky.intensity = lerp(0.5 + overcast * 0.9, 1.3, night);
+    // By night the same light plays the moon, if there is one; both are out when they change places.
+    const sunlit = look.light * (1 - overcast * 0.8) * (1 - smog * 0.4);
+    const moonlit = moon.lit * 0.75 * THREE.MathUtils.smoothstep(moon.to[1], 0.02, 0.3) * THREE.MathUtils.smoothstep(-height, 0.08, 0.2) * (1 - overcast * 0.8);
+    if (sunlit > 0) this.sunDirection.set(x, Math.max(height, 0.05), z).normalize();
+    else this.sunDirection.set(moon.to[0], Math.max(moon.to[1], 0.2), moon.to[2]).normalize();
+    this.sun.color.copy(sunlit > 0 ? look.sun : css('#a9bcff'));
+    this.sun.intensity = sunlit + moonlit;
+    this.sky.color.copy(look.zenith).lerp(css('#fff'), 0.4 * (1 - night)).lerp(css('#41527f'), night);
+    this.sky.groundColor.copy(css('#a08e6e').multiplyScalar(1 - night * 0.8));
+    // The lamps of a big city never let its sky go black.
+    this.sky.intensity = look.sky + overcast * 0.8 * (1 - night) + night * 0.9;
+    this.renderer.toneMappingExposure = look.exposure * (1 + overcast * 0.12);
     this.environment?.dispose();
     this.environment = this.reflections.fromScene(this.reflected, 0, 1, 40_000);
     this.scene.environment = this.environment.texture;
-    this.scene.environmentIntensity = lerp(0.42, 0.8, night);
+    this.scene.environmentIntensity = lerp(0.5, 0.8, night);
 
     this.night = night;
     this.glow();
-    this.walls.emissiveIntensity = night * 0.75;
-    this.glass.emissiveIntensity = night * 0.85;
-    this.street.emissiveIntensity = night * 0.012;
-    this.avenue.emissiveIntensity = night * 0.028;
-    this.bulb.visible = this.pool.visible = night > 0.15;
+    const [homes, offices, shops] = awake(this.hour);
+    shared.lit.value = homes;
+    this.offices.value = offices;
+    // Lights come on with the dusk, not all in one moment.
+    this.walls.emissiveIntensity = THREE.MathUtils.smoothstep(night, 0.05, 0.6) * 1.1;
+    this.glass.emissiveIntensity = THREE.MathUtils.smoothstep(night, 0.05, 0.6) * 0.95;
+    shared.shops.value = shops * THREE.MathUtils.smoothstep(night, 0.05, 0.6);
+    air.airLamps.value.w = THREE.MathUtils.smoothstep(night, 0.2, 0.75) * 2.1;
+    this.bulb.visible = night > 0.3;
     this.dark = night > 0.6;
-    this.pool.opacity = night * 0.26;
-    this.actors.setNight(night);
+    this.actors.setNight(night, shops);
 
     // Seasons: April to September green, October and November yellow, then bare branches.
     const month = Number(this.date.slice(5, 7));

@@ -1,0 +1,166 @@
+import * as THREE from 'three';
+
+// What every material of the city shares: haze, the light of street lamps, and two shadow maps. It is written into the
+// shader chunks of three.js, so nothing has to be added to a material by hand.
+
+/** Shared by reference: three.js gives each material its own copy of vectors, textures and arrays, but not of plain objects. */
+export const air = {
+  /** Towards the sun or the glow it has left, and how strongly the haze is tinted there. */
+  airSun: { value: { x: 0, y: 1, z: 0, w: 0 } },
+  /** Colour of the haze on that side, as on the screen. */
+  airGlow: { value: { r: 1, g: 1, b: 1 } },
+  /** Middle of the map of lamp light, x and z, its size in metres, and the brightness of the lamps. */
+  airLamps: { value: { x: 0, y: 0, z: 1, w: 0 } },
+  lampMap: { value: { length: 1, 0: null as THREE.Texture | null } },
+};
+Object.assign(THREE.UniformsLib.fog, air);
+for (const { uniforms } of Object.values(THREE.ShaderLib)) if ('fogColor' in uniforms) Object.assign(uniforms, air);
+
+/** The same haze lies over the city and along the foot of the sky. */
+export const HAZE = `uniform vec3 fogColor, airGlow; uniform vec4 airSun;
+vec3 haze(vec3 toward) { return mix(fogColor, airGlow, airSun.w * pow(max(dot(toward, airSun.xyz), 0.0), 5.0) * exp(-3.0 * abs(toward.y))); }`;
+
+const chunk = THREE.ShaderChunk as Record<string, string>;
+chunk.fog_pars_vertex = '#ifdef USE_FOG\nvarying vec3 vCity;\n#endif';
+chunk.fog_vertex = '#ifdef USE_FOG\nvCity = cameraPosition + transpose(mat3(viewMatrix)) * mvPosition.xyz;\n#endif';
+chunk.fog_pars_fragment = `#ifdef USE_FOG
+uniform float fogNear, fogFar; uniform vec4 airLamps; uniform sampler2D lampMap[1]; varying vec3 vCity;
+${HAZE}
+#endif`;
+chunk.fog_fragment = `#ifdef USE_FOG
+{
+  vec3 ray = vCity - cameraPosition;
+  float away = length(ray);
+  // The air thins out with height: one looks down through less of it than along the streets.
+  float a = max(cameraPosition.y, 0.0) / 900.0, b = max(vCity.y, 0.0) / 900.0;
+  float thick = abs(b - a) < 0.001 ? exp(-a) : (exp(-a) - exp(-b)) / (b - a);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, haze(ray / max(away, 0.001)), 1.0 - exp(-1.7 * thick * max(away - fogNear * 0.3, 0.0) / fogFar));
+}
+#endif`;
+chunk.lights_fragment_end += `
+#ifdef USE_FOG
+if (airLamps.w > 0.0) {
+  vec2 at = vec2(vCity.x - airLamps.x, airLamps.y - vCity.z) / airLamps.z;
+  float edge = max(abs(at.x), abs(at.y));
+  // Lamps hang eight metres up: they light the ground, whoever is on it and the foot of the walls.
+  float reach = (1.0 - smoothstep(3.5, 9.5, vCity.y)) * (1.0 - smoothstep(0.42, 0.5, edge)) * (0.62 + 0.38 * dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+  if (reach > 0.0) reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.7, 0.4) * texture2D(lampMap[0], at + 0.5).r * reach * airLamps.w;
+}
+#endif`;
+
+// Two lights stand for one sun: the first has the shadows close by, the second those of the whole neighbourhood and no light of its own.
+const begin = chunk.lights_fragment_begin;
+const from = begin.indexOf('directionalLightShadow = directionalLightShadows[ i ];');
+const lit = begin.indexOf('RE_Direct( directLight', from);
+const end = begin.indexOf(';', lit) + 1;
+if (from < 0 || lit < 0) throw new Error('three.js has changed its shadows');
+chunk.lights_fragment_begin = `${begin.slice(0, from)}
+#if NUM_DIR_LIGHT_SHADOWS == 2
+  #if UNROLLED_LOOP_INDEX == 0
+  if (directLight.visible && receiveShadow) {
+    vec2 near = abs(vDirectionalShadowCoord[0].xy - 0.5), far = abs(vDirectionalShadowCoord[1].xy - 0.5);
+    float close = 1.0 - smoothstep(0.42, 0.49, max(near.x, near.y)), known = 1.0 - smoothstep(0.42, 0.49, max(far.x, far.y));
+    float shade = 1.0;
+    if (close < 1.0 && known > 0.0) shade = mix(1.0, getShadow(directionalShadowMap[1], directionalLightShadows[1].shadowMapSize, 1.0, directionalLightShadows[1].shadowBias, directionalLightShadows[1].shadowRadius, vDirectionalShadowCoord[1]), known);
+    if (close > 0.0) shade = mix(shade, getShadow(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, 1.0, directionalLightShadows[0].shadowBias, directionalLightShadows[0].shadowRadius, vDirectionalShadowCoord[0]), close);
+    directLight.color *= shade;
+  }
+  #endif
+#else
+${begin.slice(from, begin.indexOf('#endif', from))}
+#endif
+#endif
+#if NUM_DIR_LIGHT_SHADOWS != 2 || UNROLLED_LOOP_INDEX == 0
+${begin.slice(lit, end)}
+#endif${begin.slice(end)}`;
+
+const LOOKS = ['zenith', 'horizon', 'glow', 'sun'] as const;
+/** By the sine of the height of the sun: colours, strength of the sun and of the sky, exposure of the camera, tint of the haze towards the sun. */
+const SKY: [height: number, zenith: string, horizon: string, glow: string, sun: string, light: number, sky: number, exposure: number, tint: number][] = [
+  [-0.32, '#070c1f', '#1c2644', '#1c2644', '#ff6a2a', 0, 1.05, 1.5, 0],
+  [-0.16, '#101b40', '#31365c', '#5a3a4a', '#ff6a2a', 0, 0.95, 1.45, 0.6],
+  [-0.05, '#2f4482', '#8f7c98', '#e07b4a', '#ff6a2a', 0, 0.9, 1.35, 1],
+  [0.03, '#48659f', '#d6a698', '#ff9a4d', '#ff7a35', 1.7, 0.75, 1.2, 1],
+  [0.16, '#4682c2', '#e2cfb6', '#ffcf8f', '#ffb26b', 3.6, 0.7, 1.1, 0.9],
+  [0.4, '#2f78c4', '#cadcea', '#e9e6d8', '#ffe6c4', 4.6, 0.75, 1.08, 0.6],
+  [1, '#246dbd', '#c0d9ec', '#dbe6ea', '#fff5e6', 5, 0.8, 1.08, 0.4],
+];
+const ROWS = SKY.map(([height, zenith, horizon, glow, sun, light, sky, exposure, tint]) => ({ height, zenith: new THREE.Color(zenith), horizon: new THREE.Color(horizon), glow: new THREE.Color(glow), sun: new THREE.Color(sun), light, sky, exposure, tint }));
+
+/** The sky at a height of the sun, with nothing jumping on the way. Mornings are cooler and pinker than evenings. */
+export function skyAt(height: number, morning: boolean) {
+  const i = Math.max(1, ROWS.findIndex((r, n) => n > 0 && (height < r.height || n === ROWS.length - 1)));
+  const [a, b] = [ROWS[i - 1], ROWS[i]];
+  const t = THREE.MathUtils.clamp((height - a.height) / (b.height - a.height), 0, 1);
+  const mixed = { light: 0, sky: 0, exposure: 0, tint: 0 };
+  for (const k of ['light', 'sky', 'exposure', 'tint'] as const) mixed[k] = THREE.MathUtils.lerp(a[k], b[k], t);
+  const colours = Object.fromEntries(LOOKS.map(k => [k, a[k].clone().lerp(b[k], t)])) as Record<(typeof LOOKS)[number], THREE.Color>;
+  const dawn = morning ? 1 - THREE.MathUtils.smoothstep(Math.abs(height - 0.05), 0.05, 0.4) : 0;
+  colours.glow.lerp(new THREE.Color('#ffc9bd'), dawn * 0.55);
+  colours.horizon.lerp(new THREE.Color('#c3cbe0'), dawn * 0.4);
+  colours.sun.lerp(new THREE.Color('#ffd9c8'), dawn * 0.35);
+  return { ...mixed, ...colours };
+}
+
+/** Share of lit windows at every hour, 0 to 24: homes, offices, shops. */
+const AWAKE = [
+  [0.3, 0.16, 0.08, 0.05, 0.06, 0.14, 0.34, 0.42, 0.3, 0.2, 0.18, 0.18, 0.18, 0.18, 0.18, 0.2, 0.26, 0.4, 0.55, 0.66, 0.7, 0.68, 0.58, 0.45],
+  [0.05, 0.04, 0.03, 0.03, 0.03, 0.04, 0.08, 0.25, 0.6, 0.75, 0.75, 0.75, 0.7, 0.72, 0.75, 0.75, 0.75, 0.72, 0.55, 0.38, 0.26, 0.17, 0.11, 0.07],
+  [0.12, 0.08, 0.08, 0.08, 0.08, 0.1, 0.2, 0.5, 0.9, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.9, 0.6, 0.25],
+];
+export const awake = (hour: number) => {
+  const [i, t] = [Math.floor(hour) % 24, hour % 1];
+  return AWAKE.map(row => row[i] + (row[(i + 1) % 24] - row[i]) * t) as [homes: number, offices: number, shops: number];
+};
+
+/** Light of the lamps near the viewer, drawn from above into one picture that all materials read. */
+export class LampLight {
+  private target: THREE.WebGLRenderTarget;
+  private scene = new THREE.Scene();
+  private camera = new THREE.OrthographicCamera(-0.5, 0.5, 0.5, -0.5, 0, 20);
+  private spots: THREE.InstancedMesh;
+  private drawn = '';
+
+  constructor(spot: THREE.Texture, light: boolean) {
+    this.target = new THREE.WebGLRenderTarget(light ? 512 : 1024, light ? 512 : 1024, { type: THREE.HalfFloatType, format: THREE.RedFormat, depthBuffer: false });
+    air.lampMap.value[0] = this.target.texture;
+    this.spots = new THREE.InstancedMesh(new THREE.PlaneGeometry(30, 30).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: spot, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, toneMapped: false }), 6000);
+    this.spots.frustumCulled = false;
+    this.scene.add(this.spots);
+    this.camera.up.set(0, 0, -1);
+  }
+
+  /** `lamps` as in Cell with the corner of its square, for all squares that are loaded; `version` changes with them. */
+  update(renderer: THREE.WebGLRenderer, x: number, z: number, distance: number, version: number, cells: Iterable<{ lamps: number[]; x: number; z: number }>) {
+    // Steps, so that the picture is drawn again now and then and not on every move.
+    const size = 500 * 2 ** Math.max(0, Math.ceil(Math.log2((distance * 2.4) / 500)));
+    const [cx, cz] = [x, z].map(v => Math.round(v / (size / 8)) * (size / 8));
+    const key = `${size}_${cx}_${cz}_${version}`;
+    if (key === this.drawn) return;
+    this.drawn = key;
+    const matrix = new THREE.Matrix4();
+    let count = 0;
+    for (const cell of cells) {
+      if (Math.abs(cell.x + 500 - cx) > size / 2 + 520 || Math.abs(cell.z + 500 - cz) > size / 2 + 520) continue;
+      for (let i = 0; i < cell.lamps.length && count < this.spots.instanceMatrix.count; i += 3) {
+        const angle = (cell.lamps[i + 2] * Math.PI) / 180;
+        // The light falls a little further out over the road than the lamp itself hangs.
+        this.spots.setMatrixAt(count++, matrix.makeTranslation(cell.x + cell.lamps[i] / 10 + Math.cos(angle) * 3, 0, cell.z + cell.lamps[i + 1] / 10 + Math.sin(angle) * 3));
+      }
+    }
+    this.spots.count = count;
+    this.spots.instanceMatrix.needsUpdate = true;
+    Object.assign(this.camera, { left: -size / 2, right: size / 2, top: size / 2, bottom: -size / 2 });
+    this.camera.updateProjectionMatrix();
+    this.camera.position.set(cx, 10, cz);
+    this.camera.lookAt(cx, 0, cz);
+    Object.assign(air.airLamps.value, { x: cx, y: cz, z: size });
+    renderer.setRenderTarget(this.target);
+    renderer.render(this.scene, this.camera);
+    renderer.setRenderTarget(null);
+  }
+
+  dispose() {
+    this.target.dispose();
+  }
+}

@@ -92,8 +92,9 @@ export function facade(glass: boolean) {
     c.fillStyle = '#000';
     c.fillRect(0, 0, SIZE, SIZE);
     each((x, y, px, py) => {
-      if (value(x, y, 2) > 0.36) return;
-      c.fillStyle = `hsl(${30 + value(x, y, 3) * 18} 85% ${38 + value(x, y, 4) * 30}%)`;
+      // Homes are warm, now and then with a cold lamp or a television; offices are nearly white.
+      const cold = value(x, y, 2) > (glass ? 0.25 : 0.86);
+      c.fillStyle = cold ? `hsl(${200 + value(x, y, 3) * 20} ${glass ? 22 : 45}% ${62 + value(x, y, 4) * 22}%)` : `hsl(${30 + value(x, y, 3) * 16} ${glass ? 45 : 82}% ${42 + value(x, y, 4) * 28}%)`;
       if (loggia(x)) c.fillRect(px - 24, py - 12, width + 49, 45);
       else c.fillRect(px, py, width, height);
     });
