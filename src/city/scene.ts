@@ -15,6 +15,7 @@ import { type Command, commandFor, type Mode, Player } from './player.ts';
 import { type Block, sunMinutes } from './shade.ts';
 import { Taxi, type TaxiState } from './taxi.ts';
 import { Fountains, SEASON } from './fountains.ts';
+import { NewYear } from './newyear.ts';
 import { type Hearing, toLine } from './sound.ts';
 import { Parks } from './parks.ts';
 import { type Park, parkAt, type ParksData } from './parks-layout.ts';
@@ -282,6 +283,7 @@ export class CityScene {
   private environment: THREE.WebGLRenderTarget | null = null;
   private fog = new THREE.Fog('#fff', 1, 2);
   private falling = precipitation();
+  private newYear = new NewYear();
   private dim: THREE.Mesh;
   private abort = new AbortController();
   private observer: ResizeObserver;
@@ -506,7 +508,7 @@ export class CityScene {
     this.dim.frustumCulled = false;
     this.dim.renderOrder = 50;
     this.dim.visible = false;
-    this.scene.add(plane, this.dome, this.sun, this.sun.target, this.wide, this.wide.target, this.sky, this.actors.group, this.falling, this.dim, this.stars.group, this.dressing.group);
+    this.scene.add(plane, this.dome, this.sun, this.sun.target, this.wide, this.wide.target, this.sky, this.actors.group, this.falling, this.dim, this.stars.group, this.dressing.group, this.newYear.group);
 
     this.camera.rotation.order = 'YXZ';
     this.controls = new MapControls(this.camera, canvas);
@@ -1219,6 +1221,7 @@ export class CityScene {
     if (this.actors.update(dt, now, view, visitor)) this.dirty = true;
     if (this.fountains?.update(now, view, this.breeze.value)) this.dirty = true;
     if (this.parks?.update(now, view)) this.dirty = true;
+    if (this.newYear.update(now, view)) this.dirty = true;
     // Moving shadows at a third of the frame rate look just as good.
     if (this.actors.close && ++this.beat % 3 === 0) this.sun.shadow.needsUpdate = true;
     if (this.falling.visible) {
@@ -1593,6 +1596,7 @@ export class CityScene {
     const month = Number(this.date.slice(5, 7));
     this.fountains?.setMoment(month, night);
     this.parks?.setMoment(month, night);
+    this.newYear.setMoment(this.date, this.hour, night);
     this.leaves.color.set(month >= 4 && month <= 9 ? '#ffffff' : month >= 10 && month <= 11 ? '#ffc06a' : month === 3 ? '#eef0c4' : '#ffe3c8');
     this.leaves.alphaTest = month === 12 || month <= 2 ? 0.8 : 0.35; // thin winter crowns
     const grass = month >= 4 && month <= 10 ? '#a9c987' : '#b5a67c';
