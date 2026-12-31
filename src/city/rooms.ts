@@ -6,6 +6,8 @@
 
 /** Metres from the lower left corner of a cell to the opening, and its size: the same rectangle textures.ts paints. */
 export const OPENING = { x: 0.85, y: 0.823, width: 1.5, height: 1.6 };
+/** The same for a glazed balcony: four panes in a row over a solid front. */
+export const LOGGIA = { x: 0.25, y: 1.623, width: 2.725, height: 1.09 };
 /** Where the rooms begin and where only the painted window is left, metres from the eye. */
 export const ROOMS = { near: 45, far: 95 };
 
@@ -13,6 +15,7 @@ const f = (n: number) => n.toFixed(4);
 
 export const ROOM_FUNCTIONS = /* glsl */ `
   const vec4 OPENING = vec4(${f(OPENING.x)}, ${f(OPENING.y)}, ${f(OPENING.x + OPENING.width)}, ${f(OPENING.y + OPENING.height)});
+  const vec4 BALCONY = vec4(${f(LOGGIA.x)}, ${f(LOGGIA.y)}, ${f(LOGGIA.x + LOGGIA.width)}, ${f(LOGGIA.y + LOGGIA.height)});
   const vec3 ROOM = vec3(3.2, 2.7, 3.7);
   const vec3 LAMP = vec3(1.6, 2.28, 1.85);
 
@@ -28,8 +31,51 @@ export const ROOM_FUNCTIONS = /* glsl */ `
 
   struct Room { vec3 day; vec3 night; float glass; };
 
+  // Cloth hangs in folds, no two of them alike.
+  float folds(float x, float seed) { return 0.87 + 0.13 * sin(x * 44.0 + 2.6 * sin(x * 9.0 + seed * 6.0) + 1.7 * sin(x * 23.0 + seed * 17.0)); }
+
+  /** A glazed balcony: washing on a line, boxes, and the window of the room behind it. */
+  Room balconyBehind(vec2 at, vec3 ray, vec2 pane, vec2 home) {
+    Room r;
+    r.night = vec3(0.0);
+    r.glass = 0.0;
+    vec2 q = at + ray.xy / ray.z * 0.05;
+    float part = mod(q.x - BALCONY.x, 0.7);
+    if (q.y > BALCONY.w - 0.04 || q.y < BALCONY.y + 0.04 || part < 0.04 || part > 0.61) { r.day = vec3(0.8, 0.79, 0.76); return r; }
+    r.glass = 1.0;
+    const vec3 SIZE = vec3(3.0, 2.6, 1.15);
+    vec3 from = vec3(q - vec2(0.1, 0.0), 0.0);
+    vec3 way = (mix(-from, SIZE - from, step(0.0, ray))) / ray;
+    float far = min(way.x, min(way.y, way.z));
+    vec3 hit = from + ray * far;
+    vec3 paint = mix(vec3(0.72, 0.75, 0.7), vec3(0.78, 0.7, 0.58), luck(home + 51.0));
+    float lit = 0.0;
+    if (far == way.z) {
+      // The wall of the house with a window and a door; there is light in it when somebody is in.
+      if (hit.x > 0.5 && hit.x < 1.75 && hit.y > 0.85 && hit.y < 2.15) { lit = 1.0; paint = vec3(0.3, 0.28, 0.25) * folds(hit.x, luck(pane)); }
+      else if (hit.x > 1.95 && hit.x < 2.65 && hit.y < 2.15) { lit = step(1.0, hit.y); paint = mix(vec3(0.62, 0.6, 0.55), vec3(0.3, 0.28, 0.25), lit); }
+    } else if (far == way.y) paint = ray.y > 0.0 ? vec3(0.78) : vec3(0.4, 0.33, 0.28);
+    r.day = paint * mix(0.62, 0.3, hit.z / SIZE.z);
+    r.night = mix(paint * 0.16, vec3(1.0, 0.74, 0.42) * folds(hit.x, luck(pane)), lit);
+    // Washing on the line, at half depth.
+    vec2 b = (from + ray * (0.45 / ray.z)).xy;
+    float n = floor(b.x / 0.42);
+    if (hit.z > 0.45 && luck(pane + 52.0) < 0.55 && luck(vec2(n, pane.x)) < 0.7) {
+      float low = 2.3 - 0.35 - 0.55 * luck(vec2(n, pane.y + 3.0));
+      if (b.y < 2.3 && b.y > low && fract(b.x / 0.42) > 0.1) {
+        vec3 dye = luck(vec2(n, 7.0) + pane) < 0.45 ? vec3(0.86) : 0.25 + 0.6 * vec3(luck(vec2(n, 1.0) + pane), luck(vec2(n, 2.0) + pane), luck(vec2(n, 3.0) + pane));
+        r.day = dye * folds(b.x, luck(pane)) * 0.62;
+        r.night = r.night * 0.25 + dye * 0.08;
+      }
+    } else if (hit.z > 0.45 && b.y < 0.9 + luck(vec2(n, pane.x + 4.0)) * 1.1 && luck(vec2(n, pane.y + 5.0)) < 0.5) {
+      r.day = mix(vec3(0.42, 0.32, 0.2), vec3(0.35, 0.4, 0.45), luck(vec2(n, 9.0) + pane)) * 0.55; // boxes and a cupboard
+      r.night *= 0.3;
+    }
+    return r;
+  }
+
   /** at: metres from the corner of the cell; ray: along the wall, up and inwards. */
-  Room roomBehind(vec2 at, vec3 ray, vec2 pane, vec2 home) {
+  Room roomBehind(vec2 at, vec3 ray, vec2 pane, vec2 home, bool stairs) {
     Room r;
     r.night = vec3(0.0);
     r.glass = 0.0;
@@ -47,6 +93,23 @@ export const ROOM_FUNCTIONS = /* glsl */ `
       return r;
     }
     r.glass = 1.0;
+    if (stairs) {
+      // A landing: oil paint to the height of a shoulder, whitewash above, a flight of steps and a bare bulb.
+      vec3 start = vec3(q, 0.0);
+      vec3 to = (mix(-start, vec3(3.2, 3.1, 2.4) - start, step(0.0, ray))) / ray;
+      float way = min(to.x, min(to.y, to.z));
+      vec3 p = start + ray * way;
+      vec3 oil = mix(vec3(0.3, 0.45, 0.47), vec3(0.45, 0.5, 0.36), step(0.5, luck(pane.xx + 61.0)));
+      vec3 paint = way == to.y ? vec3(0.55, 0.54, 0.5) : p.y < 1.45 ? oil : vec3(0.82, 0.81, 0.77);
+      float slope = p.y - (0.35 + p.x * 0.62);
+      if (way == to.z && slope < 0.0) paint = vec3(0.5, 0.49, 0.46) * (0.72 + 0.28 * step(0.5, fract(p.x * 3.4)));
+      else if (way == to.z && abs(slope - 0.85) < 0.035) paint = vec3(0.3, 0.16, 0.1);
+      vec3 bulb = p - vec3(1.6, 2.5, 1.2);
+      r.day = paint * mix(0.5, 0.2, p.z / 2.4);
+      r.night = paint * vec3(1.0, 0.88, 0.62) * (1.0 / (0.5 + dot(bulb, bulb)));
+      if (length((start + ray * (1.2 / ray.z)).xy - vec2(1.6, 2.36)) < 0.05 && p.z > 1.2) r.night = vec3(3.4, 3.0, 2.2);
+      return r;
+    }
 
     // Through the glass into a box as wide as the wall between two neighbours.
     vec3 from = vec3(q, 0.0);
@@ -88,11 +151,11 @@ export const ROOM_FUNCTIONS = /* glsl */ `
     }
     // Curtains hang a hand behind the glass: heavy ones at the sides, and tulle nearly everywhere.
     vec2 c = q + ray.xy / ray.z * 0.1;
-    float fold = 0.78 + 0.22 * sin(c.x * 52.0 + sin(c.y * 1.7 + luck(pane) * 9.0) * 1.4);
+    float fold = folds(c.x + 0.012 * sin(c.y * 1.7), luck(pane));
     float open = luck(pane + 14.0) < 0.14 ? 0.03 : 0.32 + 0.4 * luck(pane + 15.0);
     vec3 drape = mix(mix(vec3(0.72, 0.6, 0.42), vec3(0.45, 0.2, 0.2), luck(home + 16.0)), vec3(0.4, 0.5, 0.42), step(0.7, luck(home + 17.0)));
     if (luck(home + 18.0) < 0.62) {
-      float veil = 0.34 + 0.22 * fold;
+      float veil = 0.3 + 0.24 * fold;
       r.day = mix(r.day, vec3(0.8, 0.8, 0.78) * fold * 0.62, veil);
       r.night = mix(r.night, vec3(1.0, 0.86, 0.66) * fold * 0.75, veil * 0.8);
     }
@@ -109,19 +172,24 @@ export const ROOM_PIXEL = /* glsl */ `
   #ifdef USE_NORMALMAP_TANGENTSPACE
   {
     float close = 1.0 - smoothstep(${f(ROOMS.near)}, ${f(ROOMS.far)}, length(vViewPosition));
-    vec2 cell = vMapUv * 8.0, pane = floor(cell), at = fract(cell) * vec2(3.2, 3.1);
+    vec2 cell = vMapUv * 8.0, pane = floor(cell), at = fract(cell) * vec2(3.2, 3.1), wide = fwidth(cell * vec2(3.2, 3.1));
     float column = mod(pane.x, 8.0);
-    bool plain = column == 2.0 || column == 5.0 || (mod(pane.x, 7.0) == 3.0 && pane.y > 0.0);
-    if (homes > 0.5 && close > 0.0 && !plain && vMapUv.y > 0.001 && at.x > OPENING.x && at.x < OPENING.z && at.y > OPENING.y && at.y < OPENING.w) {
+    bool stairs = mod(pane.x, 7.0) == 3.0 && pane.y > 0.0, balcony = column == 2.0 || column == 5.0;
+    vec4 opening = balcony ? BALCONY : OPENING;
+    // The edge of the opening falls between two pixels: take its share of this one.
+    vec2 within = min(at - opening.xy, opening.zw - at) / wide + 0.5;
+    close *= clamp(min(within.x, within.y), 0.0, 1.0);
+    if (homes > 0.5 && close > 0.0 && vMapUv.y > 0.001) {
       vec3 look = -normalize(vViewPosition);
       vec3 up = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
       vec3 along = normalize(cross(up, nonPerturbedNormal));
       along *= sign(dot(along, tbn[0]));
       vec3 ray = vec3(dot(look, along), dot(look, up), max(0.02, -dot(look, nonPerturbedNormal)));
       ray += vec3(equal(ray, vec3(0.0))) * 1e-4;
-      Room room = roomBehind(at, ray, pane, flat_);
+      Room room = balcony ? balconyBehind(at, ray, pane, flat_) : roomBehind(at, ray, pane, flat_, stairs);
+      float glow = stairs ? step(0.12, luck(pane.xx)) : paneOn;
       diffuseColor.rgb = mix(diffuseColor.rgb, room.day, close);
-      totalEmissiveRadiance = mix(totalEmissiveRadiance, emissive * room.night * paneOn * screen, close);
+      totalEmissiveRadiance = mix(totalEmissiveRadiance, emissive * room.night * glow * (stairs ? vec3(0.62) : screen), close);
       normal = normalize(mix(normal, nonPerturbedNormal, close));
       glazed = room.glass * close;
       roughnessFactor = mix(roughnessFactor, 0.08, glazed);
