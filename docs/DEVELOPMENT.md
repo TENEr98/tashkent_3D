@@ -25,6 +25,8 @@ npm run city:build   # public/city
 | `src/city/traffic.ts` | поведение машин и людей, светофоры, рейсы |
 | `src/city/geometry.ts` | здания, крыши, дороги, мосты, стройки |
 | `src/city/models.ts` | машины, люди, памятники, знаки |
+| `scripts/stars.ts` | делает `public/sky/stars.json` из каталога Yale Bright Star |
+| `src/city/stars.ts` | звёзды, планеты и созвездия на выбранный момент |
 | `src/city/assets.ts` | скачанные модели из `public/models` и замена типовых домов ими |
 | `src/city/station*.ts` | станции метро изнутри: `stationDesigns.ts` описывает каждую, остальные строят |
 | `src/ui` | интерфейс |
