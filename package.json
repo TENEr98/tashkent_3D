@@ -2,15 +2,18 @@
   "name": "tashkent3d",
   "private": true,
   "version": "1.0.0",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "ready": "node tools/ready.mjs",
     "preview": "vite preview",
-    "test": "node --test 'src/**/*.test.ts' 'scripts/**/*.test.ts'",
+    "test": "node --test 'src/**/*.test.ts' 'scripts/**/*.test.ts' 'tools/**/*.test.mjs'",
     "city:fetch": "node scripts/fetch-osm.ts",
     "city:sites": "node scripts/update-sites.ts",
-    "city:build": "node scripts/build-city.ts && node scripts/parks.ts"
+    "city:build": "node scripts/build-city.ts && node scripts/parks.ts && node scripts/old-names.ts && node scripts/quarters.ts && node scripts/districts.ts",
+    "city:names": "node scripts/old-names.ts"
   },
   "dependencies": {
     "react": "^19.3.1",

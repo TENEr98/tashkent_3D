@@ -1,8 +1,9 @@
 import { type Building, Kind } from '../city/types.ts';
+import { Mistake } from './Mistake.tsx';
 
 const KIND = { [Kind.house]: 'Дом', [Kind.block]: 'Многоэтажное здание', [Kind.public]: 'Общественное здание', [Kind.tower]: 'Высотное здание' };
 
-export function BuildingCard({ building: b, onClose, onFly, onWalk, onNear, onInside }: { building: Building; onClose(): void; onFly(): void; onWalk(): void; onNear(name: string): void; onInside(): void }) {
+export function BuildingCard({ building: b, at, onClose, onFly, onWalk, onNear, onInside }: { building: Building; at: { x: number; z: number }; onClose(): void; onFly(): void; onWalk(): void; onNear(name: string): void; onInside(): void }) {
   return (
     <aside className="card" aria-label="Выбранное здание">
       <button className="close" onClick={onClose} aria-label="Закрыть">×</button>
@@ -24,6 +25,7 @@ export function BuildingCard({ building: b, onClose, onFly, onWalk, onNear, onIn
         <button onClick={() => onNear(b.a ?? b.n ?? 'Выбранный дом')}>Что строится рядом</button>
       </div>
       {b.e && <p>Этажность этого здания в открытых данных не указана.</p>}
+      <Mistake name={b.n ?? b.a ?? KIND[b.k]} at={at} />
     </aside>
   );
 }

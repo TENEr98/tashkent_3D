@@ -1,5 +1,6 @@
 // Turns data-cache/ (raw OpenStreetMap) into public/city/, the compact model the browser loads:
 //   overview.json  big buildings, main roads, water and parks of the whole city, by cell
+//   marks.json     lane lines of the main roads, by cell
 //   <x>_<z>.json   everything else in one 1 km cell, loaded when the camera is near
 //   transport.json metro, buses, stops, runways
 //   index.json     which cells exist, and totals;  search.json  named places
@@ -266,7 +267,7 @@ const WIDTH: Record<string, number> = { motorway: 18, trunk: 15, primary: 14, se
 const footways: Pt[][] = [];
 const walkways: { line: Pt[]; f: number }[] = [];
 const streetTrees: { line: Pt[]; offset: number }[] = [];
-const lit: { line: Pt[]; offset: number; oneway: boolean }[] = [];
+const lit: { line: Pt[]; offset: number; oneway: boolean; /** Metres above the ground, where some of it is raised or sunk. */ y?: number[]; /** No billboards beside it. */ bare: boolean }[] = [];
 /** Road direction and width at every road point: crossings are points of the road they cross. */
 const raised: { road: Road; street: Street }[] = [];
 const footbridges: { road: Road; line: Pt[] }[] = [];
@@ -375,7 +376,7 @@ for (const e of elements.values()) {
       const [a, b] = [line[Math.max(0, i - 1)], line[Math.min(line.length - 1, i + 1)]];
       roadAt.set(p.map(round).join(), { angle: degrees(b[0] - a[0], b[1] - a[1]), width, road: street });
     });
-    if (main && !link && !up) lit.push({ line, offset: width / 2 + 0.9, oneway });
+    if (main) lit.push({ line, offset: width / 2 + 0.9, oneway, bare: link || !!up, ...(up && { y: street.y }) });
     taken.line(line, width / 2 + 0.5);
     carriageways.push(street);
     for (let i = 1; i < line.length; i++) roadKm += Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]) / 1000;
@@ -1102,18 +1103,35 @@ function lamp(p: Pt, angle: number) {
   const { cell: target, local } = cell('detail', p);
   target.lamps.push(...local([p]), angle);
 }
-// Hardly any lamps are mapped, so main roads get one every 35 m, on the right-hand side.
-for (const { line, offset, oneway } of lit) {
+// Hardly any lamps are mapped, so main roads get one every 35 m, on the right-hand side. Where another road runs
+// right beside it, the lamp stands on the median or behind that road: the avenue must not stay dark.
+for (const { line, offset, oneway, y } of lit) {
   let next = 10;
   for (let i = 1; i < line.length; i++) {
     const [a, b] = [line[i - 1], line[i]];
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const [ux, uz] = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
     for (; next < length; next += 35) {
-      for (const side of oneway ? [offset] : [-offset, offset]) {
-        const p: Pt = [a[0] + ux * next - uz * side, a[1] + uz * next + ux * side];
-        // Behind the kerb, and never on another road or a crossing.
-        if (inCity(p) && !roads.covered(p, null, 0, 0.5) && !onZebra(p)) lamp(p, degrees(uz * side, -ux * side));
+      const h = y ? y[i - 1] + ((y[i] - y[i - 1]) * next) / length : 0;
+      if (h < -0.3) continue; // an underpass has lights of its own
+      if (h > 0.3) {
+        // On a bridge they stand on the parapet.
+        for (const side of oneway ? [offset - 0.7] : [0.7 - offset, offset - 0.7]) {
+          const p: Pt = [a[0] + ux * next - uz * side, a[1] + uz * next + ux * side];
+          if (!inCity(p) || roads.covered(p, null, h, 0.1)) continue;
+          const { cell: target, local } = cell('detail', p);
+          (target.bridgeLamps ??= []).push(...local([p]), degrees(uz * side, -ux * side), level(h));
+        }
+        continue;
+      }
+      for (const sides of oneway ? [[offset, -offset, offset + 4, -offset - 4, offset + 9, -offset - 9]] : [[-offset, -offset - 4, -offset - 9], [offset, offset + 4, offset + 9]]) {
+        for (const side of sides) {
+          const p: Pt = [a[0] + ux * next - uz * side, a[1] + uz * next + ux * side];
+          // Behind the kerb, and never on another road or a crossing.
+          if (!inCity(p) || roads.covered(p, null, 0, 0.5) || onZebra(p)) continue;
+          lamp(p, degrees(uz * side, -ux * side));
+          break;
+        }
       }
     }
     next -= length;
@@ -1121,7 +1139,9 @@ for (const { line, offset, oneway } of lit) {
 }
 
 // ---------- metro, buses, airport ----------
-const extra = ['metro.json', 'transport.json'].flatMap(read);
+/** Stations the map has no point of its own for: without one, Sergeli would take the name of its neighbour. */
+const UNMAPPED: Element[] = [{ type: 'node', id: 0, lat: 41.2207, lon: 69.2088, tags: { station: 'subway', name: 'Sergeli', 'name:ru': 'Сергели' } }];
+const extra = [...['metro.json', 'transport.json'].flatMap(read), ...UNMAPPED];
 const flat = (line: Pt[]): Points => line.flatMap(p => p.map(round));
 const at = (e: Partial<LatLon>) => project(e.lon!, e.lat!);
 const route = (e: Element) => joinRoute(e.members!.filter(m => m.type === 'way' && m.geometry && m.role === '').map(m => lifted.get(m.ref)?.line ?? points(m.geometry!)));
@@ -1393,7 +1413,8 @@ for (const e of read('fun.json')) {
   else if (t.attraction && !/animal|water_slide|train|maze/.test(t.attraction)) thing('ride', p, facing(p), Math.max(8, Math.min(20, width || 11)));
 }
 // Few billboards are mapped: main roads get one every 420 m on the right-hand verge.
-for (const { line, offset } of lit) {
+for (const { line, offset, bare } of lit) {
+  if (bare) continue;
   let next = 210;
   for (let i = 1; i < line.length; i++) {
     const [a, b] = [line[i - 1], line[i]];
@@ -1609,7 +1630,7 @@ for (const e of elements.values()) {
 // ---------- search ----------
 const named: SearchEntry[] = [];
 const seen = new Set<string>();
-for (const e of [...elements.values(), ...places]) {
+for (const e of [...UNMAPPED, ...elements.values(), ...places]) {
   const t = e.tags ?? {};
   if (!t.name || t.landuse || t.waterway || t.railway === 'rail') continue;
   let p: Pt;
@@ -1644,6 +1665,9 @@ const index: CityIndex = {
   stats: { buildings: buildingCount, trees, mappedTrees, roadKm: Math.round(roadKm), date: new Date().toISOString().slice(0, 10) },
 };
 write('index.json', index);
+// Lane lines are a third of the overview and cannot be seen from above: the browser asks for them later.
+write('marks.json', Object.fromEntries([...cells.overview].filter(([, c]) => c.marks.length).map(([key, c]) => [key, c.marks])));
+for (const c of cells.overview.values()) c.marks = [];
 write('overview.json', Object.fromEntries(cells.overview));
 write('search.json', named);
 write('transport.json', transport);

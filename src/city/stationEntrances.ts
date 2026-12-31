@@ -159,7 +159,7 @@ const SEEN: Record<string, Entrance> = {
 };
 /** The rest look like the stations of the same line that were seen; the southern stretch stands on a viaduct. */
 const USUAL: Record<string, Entrance> = { Юнусабадская: 'canopy', Кольцевая: 'house' };
-const SOUTH = new Set(['Чинара', 'Узгариш', 'Чаштепа']);
+const SOUTH = new Set(['Чинара', 'Сергели', 'Узгариш', 'Чаштепа']);
 
 export function entranceKind(metro: Transport['metro'], x: number, z: number): Entrance {
   let best = { distance: Infinity, name: '', line: '' };

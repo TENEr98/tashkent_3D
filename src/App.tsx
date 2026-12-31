@@ -1,26 +1,36 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { Command, Mode } from './city/player.ts';
-import { CityScene, type MetroStop, type Spot, type TaxiView } from './city/scene.ts';
-import type { Building, SiteCard } from './city/types.ts';
+import { CityScene, type MetroStop, type Spot, type TaxiView, type WalkerView } from './city/scene.ts';
+import { Sound } from './city/sound.ts';
+import type { Building, OldStreet, SiteCard } from './city/types.ts';
+import type { Table } from './city/seat.ts';
 import type { Stop } from './content/tours.ts';
 import { Access } from './ui/Access.tsx';
 import { BuildingCard } from './ui/BuildingCard.tsx';
 import { ParkCard } from './ui/ParkCard.tsx';
 import type { Park } from './city/parks-layout.ts';
 import { Icon } from './ui/Icon.tsx';
-import { Interior } from './ui/Interior.tsx';
 import { Guide } from './ui/Guide.tsx';
 import { History } from './ui/History.tsx';
 import { type Asked, Moment } from './ui/Moment.tsx';
 import { NewHouse } from './ui/NewHouse.tsx';
+import { OldStreetCard } from './ui/OldNames.tsx';
 import { Search } from './ui/Search.tsx';
 import { type Near, SitesPanel, SiteStory } from './ui/Sites.tsx';
-import { Station } from './ui/Station.tsx';
 import { TaxiHud } from './ui/TaxiHud.tsx';
+import { siteOfHash } from './ui/tools.ts';
+import { Tea } from './ui/Tea.tsx';
+import { Seat } from './ui/Seat.tsx';
+import { invitationOf, inviteLink } from './ui/invite.ts';
+import { WalkerCard } from './ui/WalkerCard.tsx';
+import { Where } from './ui/Where.tsx';
 
 /** The one panel open on the right. */
-type Tool = 'sites' | 'history' | 'tour' | 'lesson' | 'house' | 'access';
+type Tool = 'sites' | 'history' | 'tour' | 'lesson' | 'house' | 'access' | 'people';
 
+const Interior = lazy(() => import('./ui/Interior.tsx').then(m => ({ default: m.Interior })));
+const Station = lazy(() => import('./ui/Station.tsx').then(m => ({ default: m.Station })));
+const People = lazy(() => import('./ui/People.tsx'));
 const PLACES: [name: string, x: number, z: number, distance: number][] = [
   ['Сквер Амира Темура', 4, 25, 170],
   ['Телебашня', 427, -3814, 900],
@@ -29,7 +39,7 @@ const PLACES: [name: string, x: number, z: number, distance: number][] = [
   ['Хазрати Имам', -3313, -2880, 500],
   ['Аэропорт', 100, 5900, 2600],
 ];
-const TOOLS = [['tour', 'Экскурсии'], ['lesson', 'Уроки'], ['history', 'Как рос город'], ['house', 'Новый дом и солнце'], ['access', 'Маршрут без ступенек']] as const;
+const TOOLS = [['tour', 'Экскурсии'], ['lesson', 'Уроки'], ['history', 'Как рос город'], ['house', 'Новый дом и солнце'], ['access', 'Маршрут без ступенек'], ['people', 'Известные ташкентцы']] as const;
 const PAINTS: [name: string, css: string][] = [['Белая', '#f7f7f5'], ['Красная', '#d0241c'], ['Синяя', '#1d5fd0'], ['Жёлтая', '#f5b800'], ['Чёрная', '#1b1c1e']];
 const PAD: [Command, string, string][] = [['up', '▲', 'Вперёд'], ['left', '◀', 'Влево'], ['down', '▼', 'Назад'], ['right', '▶', 'Вправо']];
 
@@ -38,6 +48,8 @@ export function App() {
   const scene = useRef<CityScene | null>(null);
   const [picked, setPicked] = useState<Building | null>(null);
   const [park, setPark] = useState<Park | null>(null);
+  const [street, setStreet] = useState<OldStreet | null>(null);
+  const [walker, setWalker] = useState<WalkerView | null>(null);
   const [inside, setInside] = useState<Building | null>(null);
   const [loading, setLoading] = useState(true);
   const [problem, setProblem] = useState<string | null>(null);
@@ -57,23 +69,48 @@ export function App() {
   const [site, setSite] = useState<SiteCard | null>(null);
   const [garage, setGarage] = useState(false);
   const [copied, setCopied] = useState(false);
+  /** The topchan beside the visitor, and the one they sit on. */
+  const [table, setTable] = useState<Table | null>(null);
+  const [seat, setSeat] = useState<Table | null>(null);
+  const [invited, setInvited] = useState(false);
+  const [hour, setHour] = useState(0);
+  const [built, setBuilt] = useState(0);
+  const [served, setServed] = useState(false);
+  const sound = useRef<Sound | null>(null);
+  const [heard, setHeard] = useState(() => localStorage.getItem('sound') === '1');
+  const [volume, setVolume] = useState(() => Number(localStorage.getItem('volume') ?? 0.7));
   const [tip, setTip] = useState(() => !localStorage.getItem('tip'));
 
   useEffect(() => {
     try {
       scene.current = new CityScene(container.current!, {
-        onPick: setPicked,
-        onSite: setSite,
-        onPark: setPark,
+        // Whatever is clicked on the map takes the place of the street card.
+        onPick: b => { setPicked(b); if (b) setStreet(null); },
+        onSite: s => { setSite(s); if (s) setStreet(null); },
+        onPark: p => { setPark(p); if (p) setStreet(null); },
+        onWalker: w => { setWalker(w); if (w) setStreet(null); },
         onLoading: setLoading,
+        onProgress: setBuilt,
         onMode: setMode,
         onSpeed: setSpeed,
         onPoint: setPoint,
         onTaxi: setTaxi,
         onMetro: setStop,
+        onTable: setTable,
+        onSeat: setSeat,
+        onClink: () => sound.current?.clink(),
+        onNoTea: () => { setProblem('Здесь не нашлось свободного топчана. Попробуйте другую чайхану.'); setInvited(false); },
         onError: () => setProblem('Часть города не загрузилась. Проверьте интернет и обновите страницу.'),
       });
-      if (location.hash) scene.current.restore(location.hash.slice(1));
+      const linked = siteOfHash(location.hash);
+      const tea = invitationOf(location.hash);
+      if (tea) {
+        // The same table at the same minute as the friend who sent the link.
+        setInvited(true);
+        setAsked({ date: tea.date, hour: tea.hour });
+        scene.current.goForTea(tea.x, tea.z);
+      } else if (linked !== null) openSite(linked);
+      else if (location.hash) scene.current.restore(location.hash.slice(1));
     } catch (error) {
       console.error(error);
       setLoading(false);
@@ -85,6 +122,84 @@ export function App() {
     };
   }, []);
 
+  function play() {
+    sound.current ??= new Sound();
+    sound.current.volume = inside || station ? 0 : volume;
+    sound.current.start().catch(error => {
+      console.error(error);
+      setProblem('Звуки не загрузились. Проверьте интернет и включите их ещё раз.');
+      toggleSound(false);
+    });
+  }
+  function toggleSound(on: boolean) {
+    setHeard(on);
+    localStorage.setItem('sound', on ? '1' : '0');
+    if (on) play();
+    else sound.current?.stop();
+  }
+  // Left on last time: browsers let it play only after a press, so it waits for the first one.
+  useEffect(() => {
+    if (!heard || sound.current) return;
+    const first = () => play();
+    addEventListener('pointerup', first, { once: true });
+    addEventListener('keydown', first, { once: true });
+    return () => { removeEventListener('pointerup', first); removeEventListener('keydown', first); };
+  });
+  useEffect(() => {
+    if (!heard) return;
+    const timer = setInterval(() => scene.current && sound.current?.set(scene.current.hearing()), 500);
+    return () => clearInterval(timer);
+  }, [heard]);
+  // Indoors and in the metro the city is not heard.
+  useEffect(() => {
+    if (sound.current) sound.current.volume = inside || station ? 0 : volume;
+  }, [volume, inside, station]);
+
+  function showSite(s: SiteCard) {
+    scene.current?.flyTo(s.x, s.z, 90 + s.blocks[0] * 7);
+    setSite(s);
+  }
+  /** A link from a feed: the panel of sites with this one open. */
+  async function openSite(id: number) {
+    try {
+      const res = await fetch(`${import.meta.env.BASE_URL}city/sites.json`);
+      if (!res.ok) throw new Error(`sites: HTTP ${res.status}`);
+      const found = ((await res.json()) as SiteCard[]).find(s => s.id === id);
+      if (!found || !scene.current) return;
+      setTool('sites');
+      scene.current.showSites(true);
+      showSite(found);
+    } catch (error) {
+      console.error(error);
+      setProblem('Стройка по ссылке не загрузилась, обновите страницу.');
+    }
+  }
+  const covered = mode === 'fly' && !!(tool || picked || park || site || street);
+  useEffect(() => scene.current?.lift(covered && innerWidth <= 700), [covered]);
+
+  /** A link that brings a friend to this very table and minute. */
+  async function invite() {
+    if (!seat) return 'failed' as const;
+    const url = inviteLink(`${location.origin}${location.pathname}`, { ...seat, date, hour });
+    window.history.replaceState(null, '', url);
+    try {
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+        await navigator.share({ title: 'Живой Ташкент', text: `Жду тебя на чай${seat.name ? `: ${seat.name}` : ' в Ташкенте'}`, url });
+        return 'shared' as const;
+      }
+      await navigator.clipboard.writeText(url);
+      return 'copied' as const;
+    } catch (error) {
+      // Closing the window of the phone is an answer too.
+      return error instanceof DOMException && error.name === 'AbortError' ? ('shared' as const) : ('failed' as const);
+    }
+  }
+  function forTea() {
+    open(null);
+    setGarage(false);
+    toggleMetro(false);
+    scene.current?.goForTea();
+  }
   async function share() {
     const url = `${location.origin}${location.pathname}#${scene.current?.view()}`;
     window.history.replaceState(null, '', url);
@@ -102,6 +217,7 @@ export function App() {
   }
   function open(next: Tool | null) {
     setTool(next);
+    setStreet(null);
     setPoint(null);
     setSite(null);
     scene.current?.select(null);
@@ -118,6 +234,12 @@ export function App() {
       setSite(null);
       scene.current?.showSites(true);
     }
+  }
+  function showStreet(found: OldStreet) {
+    open(null);
+    setPark(null);
+    setStreet(found);
+    scene.current?.flyTo(found.x, found.z, 450);
   }
   function enter(next: 'walk' | 'drive', colour?: string) {
     open(null);
@@ -145,19 +267,23 @@ export function App() {
   return (
     <>
       <div ref={container} className="city" />
-      <header className="top">
+      {!seat && <header className="top">
         <h1>Живой Ташкент</h1>
         {mode === 'fly' && (
           <>
-            <Search places={PLACES} onSelect={(name, x, z, distance) => { scene.current?.flyTo(x, z, distance ?? 450); if (!distance) lookAround({ name, x, z }); }} />
+            <Search places={PLACES} onStreet={showStreet} onSelect={(name, x, z, distance) => { scene.current?.flyTo(x, z, distance ?? 450); if (!distance) lookAround({ name, x, z }); }} />
           </>
         )}
-      </header>
+      </header>}
+      <Where scene={scene} quiet={!served || !!seat || tool === 'tour' || tool === 'lesson' || metro || !!taxi || !!station || !!inside} />
 
-      {mode === 'fly' ? (
+      {seat ? (
+        <Seat place={seat.name} invited={invited} onSip={() => scene.current?.sip()} onInvite={invite} onRise={() => { setInvited(false); scene.current?.rise(); }} />
+      ) : mode === 'fly' ? (
         <div className="modes">
           <div className="tools">
             <button aria-label="Пройтись пешком" onClick={() => enter('walk')}><Icon name="walk" /></button>
+            <button aria-label="Присесть на чай" title="Присесть на чай" onClick={forTea}><Icon name="tea" /></button>
             <button aria-label="Сесть за руль" aria-expanded={garage} onClick={() => { setMore(false); setGarage(!garage); }}><Icon name="car" /></button>
             <button aria-label="Метро" aria-pressed={metro} onClick={() => toggleMetro(!metro)}><Icon name="metro" /></button>
             <button aria-label="Стройки" aria-pressed={tool === 'sites'} onClick={() => toggle('sites')}><Icon name="site" /></button>
@@ -172,6 +298,8 @@ export function App() {
             <div className="more">
               {TOOLS.map(([name, label]) => <button key={name} aria-pressed={tool === name} onClick={() => { setMore(false); toggle(name); }}>{label}</button>)}
               <button onClick={() => { setMore(false); startTaxi(); }}>Игра «Такси»</button>
+              <button aria-pressed={heard} onClick={() => toggleSound(!heard)}>Звуки города</button>
+              {heard && <input type="range" min="0" max="1" step="0.05" value={volume} aria-label="Громкость звуков города" onChange={e => { setVolume(e.target.valueAsNumber); localStorage.setItem('volume', e.target.value); }} />}
               <button onClick={share}>{copied ? 'Ссылка скопирована' : 'Поделиться видом'}</button>
             </div>
           )}
@@ -201,26 +329,31 @@ export function App() {
         </>
       )}
 
-      {tip && mode === 'fly' && (
+      {table && !seat && <button className="ask-tea" onClick={() => scene.current?.sit()}>Присесть на чай</button>}
+      {tip && served && mode === 'fly' && (
         <div className="tip">
           <p>Тяните город мышью, вращайте правой кнопкой, приближайте колесом. Двойной клик подлетает к месту, клик по дому рассказывает о нём.</p>
           <button onClick={() => { localStorage.setItem('tip', '1'); setTip(false); }}>Понятно</button>
         </div>
       )}
       {taxi && <TaxiHud state={taxi} onAgain={startTaxi} />}
-      {tool === 'history' && <History onYear={year => scene.current?.showYear(year)} onClose={() => open(null)} />}
-      {(tool === 'tour' || tool === 'lesson') && <Guide key={tool} kind={tool} onStop={showStop} onClose={() => open(null)} />}
+      {tool === 'history' && <History onYear={year => scene.current?.showYear(year)} onStreet={showStreet} onClose={() => open(null)} />}
+      {(tool === 'tour' || tool === 'lesson') && <Guide key={tool} kind={tool} onStop={showStop} onView={view => scene.current?.restore(view)} onClose={() => open(null)} />}
       {tool === 'house' && scene.current && <NewHouse scene={scene.current} point={point} date={date} onClose={() => open(null)} />}
       {tool === 'access' && scene.current && <Access scene={scene.current} point={point} onClose={() => open(null)} />}
-      {tool === 'sites' && !site && <SitesPanel near={near} onAll={() => lookAround(null)} onClose={() => open(null)} onFly={s => { scene.current?.flyTo(s.x, s.z, 90 + s.blocks[0] * 7); setSite(s); }} />}
+      {tool === 'people' && <Suspense><People onPins={(spots, onPick) => scene.current?.showPeople(spots, onPick)} onFly={p => scene.current?.flyTo(p.x, p.z, 220)} onClose={() => open(null)} /></Suspense>}
+      {tool === 'sites' && !site && <SitesPanel near={near} onAll={() => lookAround(null)} onClose={() => open(null)} onFly={showSite} />}
       {site && (!tool || tool === 'sites') && <SiteStory site={site} onClose={() => setSite(null)} />}
-      {park && !tool && <ParkCard park={park} onClose={() => setPark(null)} />}
-      {picked && !site && (!tool || tool === 'sites') && <BuildingCard building={picked} onClose={() => scene.current?.select(null)} onFly={() => scene.current?.flyToPicked()} onWalk={() => { toggleMetro(false); open(null); scene.current?.walkToPicked(); }} onNear={name => { const at = scene.current!.wherePicked(); scene.current?.select(null); lookAround({ name, ...at }); }} onInside={() => { scene.current?.pause(true); setInside(picked); }} />}
-      {inside && <Interior building={inside} onClose={() => { setInside(null); scene.current?.pause(false); }} />}
+      {street && !tool && mode === 'fly' && <OldStreetCard street={street} onClose={() => setStreet(null)} />}
+      {walker && !tool && mode === 'fly' && <WalkerCard walker={walker} onClose={() => scene.current?.follow(null)} />}
+      {park && !tool && <ParkCard park={park} at={scene.current!.wherePicked()} onClose={() => setPark(null)} />}
+      {picked && !site && (!tool || tool === 'sites') && <BuildingCard building={picked} at={scene.current!.wherePicked()} onClose={() => scene.current?.select(null)} onFly={() => scene.current?.flyToPicked()} onWalk={() => { toggleMetro(false); open(null); scene.current?.walkToPicked(); }} onNear={name => { const at = scene.current!.wherePicked(); scene.current?.select(null); lookAround({ name, ...at }); }} onInside={() => { scene.current?.pause(true); setInside(picked); }} />}
+      {inside && <Suspense><Interior building={inside} onClose={() => { setInside(null); scene.current?.pause(false); }} /></Suspense>}
       {stop && !station && !inside && <button className="to-station" style={{ borderColor: stop.colour }} onClick={() => { scene.current?.pause(true); setStation(stop); }}>Войти на станцию «{stop.name}»</button>}
-      {station && <Station name={station.name} line={station.line} colour={station.colour} onClose={() => { setStation(null); scene.current?.pause(false); }} />}
-      <Moment asked={asked} onChange={(day, hour, weather) => { setDate(day); scene.current?.setMoment(day, hour, weather); }} onHaze={on => scene.current?.setHaze(on)} />
-      <div className="status" role="status">{loading && !problem && 'Строим город…'}</div>
+      {station && <Suspense><Station name={station.name} line={station.line} colour={station.colour} onClose={() => { setStation(null); scene.current?.pause(false); }} /></Suspense>}
+      <Moment asked={asked} onChange={(day, hour, weather) => { setDate(day); setHour(hour); scene.current?.setMoment(day, hour, weather); }} onHaze={on => scene.current?.setHaze(on)} onConstellations={on => scene.current?.showConstellations(on)} />
+      {!served && !problem && <Tea share={built} onServed={() => setServed(true)} />}
+      <div className={served ? 'status' : 'status unseen'} role="status">{loading && !problem && 'Строим город…'}</div>
       {problem && (
         <div className="problem" role="alert">
           {problem} <button onClick={() => setProblem(null)}>Закрыть</button>

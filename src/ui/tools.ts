@@ -14,6 +14,28 @@ export const toLatLon = (x: number, z: number) => ({
   lon: 69.2797 + x / (111320 * Math.cos((41.3114 * Math.PI) / 180)),
 });
 
+/** A filled issue form on GitHub and the editor of OpenStreetMap for one place. Nothing about the visitor goes in. */
+export function mistakeLinks(name: string, x: number, z: number, site: string) {
+  const { lat, lon } = toLatLon(x, z);
+  const [e, n] = [Math.round(x), Math.round(z)];
+  const form = new URLSearchParams({
+    template: 'mistake.yml',
+    title: `Ошибка: ${name}`,
+    link: `${site}#${[e, n, e, 120, n + 170].join(',')}`,
+    coords: `${lat.toFixed(5)}, ${lon.toFixed(5)}`,
+  });
+  return {
+    github: `https://github.com/TENEr98/tashkent_3D/issues/new?${form}`,
+    osm: `https://www.openstreetmap.org/edit#map=19/${lat.toFixed(5)}/${lon.toFixed(5)}`,
+  };
+}
+
+/** "#site=2568" opens one building site; any other hash is a view or nothing. */
+export const siteOfHash = (hash: string) => {
+  const id = /^#site=(\d+)$/.exec(hash)?.[1];
+  return id ? Number(id) : null;
+};
+
 /** What a new house does to a window that had `before` minutes of sun and keeps `after`. */
 export function sunLoss(before: number, after: number) {
   if (!before) return 'В этот день прямого солнца здесь нет и без нового дома.';

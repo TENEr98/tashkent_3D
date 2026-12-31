@@ -17,13 +17,57 @@ export function sunVector(date: string, hour: number): [number, number, number] 
   ];
 }
 
-const MONTH = 29.530588;
-/** Unit vector towards the moon and the lit share of its disc. It stands where the sun would `age` later in the year: good to some 6 degrees. */
+const RAD = Math.PI / 180;
+/** Julian centuries since J2000 of a Tashkent clock time. */
+export const centuries = (date: string, hour: number) => ((Date.parse(`${date}T00:00:00Z`) - Date.UTC(2000, 0, 1, 12)) / 86_400_000 + (hour - ZONE) / 24) / 36525;
+
+/** Local sidereal time in radians. */
+const sidereal = (t: number) => (280.46061837 + 360.98564736629 * 36525 * t + LON) * RAD;
+
+/** Rows that turn an equatorial vector of the date (x to the equinox, z to the pole) into x east, y up, z south. */
+export function horizonRows(date: string, hour: number): [number, number, number][] {
+  const lst = sidereal(centuries(date, hour));
+  const [c, s] = [Math.cos(lst), Math.sin(lst)];
+  return [[-s, c, 0], [Math.cos(LAT) * c, Math.cos(LAT) * s, Math.sin(LAT)], [Math.sin(LAT) * c, Math.sin(LAT) * s, -Math.cos(LAT)]];
+}
+
+// Main terms of Meeus, "Astronomical Algorithms", chapter 47: multiples of D, M, M', F, then millionths of a degree and metres.
+const ALONG = [
+  [0, 0, 1, 0, 6288774, -20905355], [2, 0, -1, 0, 1274027, -3699111], [2, 0, 0, 0, 658314, -2955968], [0, 0, 2, 0, 213618, -569925],
+  [0, 1, 0, 0, -185116, 48888], [0, 0, 0, 2, -114332, -3149], [2, 0, -2, 0, 58793, 246158], [2, -1, -1, 0, 57066, -152138],
+  [2, 0, 1, 0, 53322, -170733], [2, -1, 0, 0, 45758, -204586], [0, 1, -1, 0, -40923, -129620], [1, 0, 0, 0, -34720, 108743],
+  [0, 1, 1, 0, -30383, 104755], [2, 0, 0, -2, 15327, 10321],
+];
+const ACROSS = [
+  [0, 0, 0, 1, 5128122], [0, 0, 1, 1, 280602], [0, 0, 1, -1, 277693], [2, 0, 0, -1, 173237], [2, 0, -1, 1, 55413],
+  [2, 0, -1, -1, 46271], [2, 0, 0, 1, 32573], [0, 0, 2, 1, 17198], [2, 0, 1, -1, 9266], [0, 0, 2, -1, 8822],
+];
+
+/** Unit vector towards the moon as seen from Tashkent, and the lit share of its disc. Good to a fraction of a degree. */
 export function moonVector(date: string, hour: number): { to: [number, number, number]; lit: number } {
-  const days = (Date.parse(`${date}T00:00:00Z`) - Date.UTC(2000, 0, 6, 18, 14)) / 86_400_000 + (hour - ZONE) / 24;
-  const age = (((days / MONTH) % 1) + 1) % 1;
-  const later = new Date(Date.parse(`${date}T00:00:00Z`) + age * 365.25 * 86_400_000).toISOString().slice(0, 10);
-  return { to: sunVector(later, hour - age * 24), lit: (1 - Math.cos(age * 2 * Math.PI)) / 2 };
+  const t = centuries(date, hour);
+  const mean = 218.3164477 + 481267.88123421 * t;
+  const args = [297.8501921 + 445267.1114034 * t, 357.5291092 + 35999.0502909 * t, 134.9633964 + 477198.8675055 * t, 93.272095 + 483202.0175233 * t];
+  const angle = (row: number[]) => args.reduce((sum, a, i) => sum + a * row[i], 0) * RAD;
+  let [along, across, far] = [0, 0, 385000.56];
+  for (const row of ALONG) {
+    along += row[4] * 1e-6 * Math.sin(angle(row));
+    far += row[5] * 1e-3 * Math.cos(angle(row));
+  }
+  for (const row of ACROSS) across += row[4] * 1e-6 * Math.sin(angle(row));
+  const [l, b, e] = [(mean + along) * RAD, across * RAD, (23.4393 - 0.013 * t) * RAD];
+  const x = Math.cos(b) * Math.cos(l);
+  const y = Math.cos(e) * Math.cos(b) * Math.sin(l) - Math.sin(e) * Math.sin(b);
+  const z = Math.sin(e) * Math.cos(b) * Math.sin(l) + Math.cos(e) * Math.sin(b);
+  // Parallax: the moon is only 60 Earth radii away, so from the ground it stands up to 1 degree off.
+  const radii = far / 6378.14;
+  const lst = sidereal(t);
+  const seen = [x * radii - Math.cos(LAT) * Math.cos(lst), y * radii - Math.cos(LAT) * Math.sin(lst), z * radii - Math.sin(LAT)];
+  const length = Math.hypot(...seen);
+  const to = horizonRows(date, hour).map(row => (row[0] * seen[0] + row[1] * seen[1] + row[2] * seen[2]) / length) as [number, number, number];
+  const sunAnomaly = args[1] * RAD;
+  const sun = (280.46646 + 36000.76983 * t + 1.9146 * Math.sin(sunAnomaly) + 0.02 * Math.sin(2 * sunAnomaly)) * RAD;
+  return { to, lit: (1 - Math.cos(b) * Math.cos(l - sun)) / 2 };
 }
 
 /** Date and hour in Tashkent right now. */
