@@ -21,10 +21,11 @@ import { Tea } from './ui/Tea.tsx';
 import { Where } from './ui/Where.tsx';
 
 /** The one panel open on the right. */
-type Tool = 'sites' | 'history' | 'tour' | 'lesson' | 'house' | 'access';
+type Tool = 'sites' | 'history' | 'tour' | 'lesson' | 'house' | 'access' | 'people';
 
 const Interior = lazy(() => import('./ui/Interior.tsx').then(m => ({ default: m.Interior })));
 const Station = lazy(() => import('./ui/Station.tsx').then(m => ({ default: m.Station })));
+const People = lazy(() => import('./ui/People.tsx'));
 const PLACES: [name: string, x: number, z: number, distance: number][] = [
   ['Сквер Амира Темура', 4, 25, 170],
   ['Телебашня', 427, -3814, 900],
@@ -33,7 +34,7 @@ const PLACES: [name: string, x: number, z: number, distance: number][] = [
   ['Хазрати Имам', -3313, -2880, 500],
   ['Аэропорт', 100, 5900, 2600],
 ];
-const TOOLS = [['tour', 'Экскурсии'], ['lesson', 'Уроки'], ['history', 'Как рос город'], ['house', 'Новый дом и солнце'], ['access', 'Маршрут без ступенек']] as const;
+const TOOLS = [['tour', 'Экскурсии'], ['lesson', 'Уроки'], ['history', 'Как рос город'], ['house', 'Новый дом и солнце'], ['access', 'Маршрут без ступенек'], ['people', 'Известные ташкентцы']] as const;
 const PAINTS: [name: string, css: string][] = [['Белая', '#f7f7f5'], ['Красная', '#d0241c'], ['Синяя', '#1d5fd0'], ['Жёлтая', '#f5b800'], ['Чёрная', '#1b1c1e']];
 const PAD: [Command, string, string][] = [['up', '▲', 'Вперёд'], ['left', '◀', 'Влево'], ['down', '▼', 'Назад'], ['right', '▶', 'Вправо']];
 
@@ -250,6 +251,7 @@ export function App() {
       {(tool === 'tour' || tool === 'lesson') && <Guide key={tool} kind={tool} onStop={showStop} onView={view => scene.current?.restore(view)} onClose={() => open(null)} />}
       {tool === 'house' && scene.current && <NewHouse scene={scene.current} point={point} date={date} onClose={() => open(null)} />}
       {tool === 'access' && scene.current && <Access scene={scene.current} point={point} onClose={() => open(null)} />}
+      {tool === 'people' && <Suspense><People onPins={(spots, onPick) => scene.current?.showPeople(spots, onPick)} onFly={p => scene.current?.flyTo(p.x, p.z, 220)} onClose={() => open(null)} /></Suspense>}
       {tool === 'sites' && !site && <SitesPanel near={near} onAll={() => lookAround(null)} onClose={() => open(null)} onFly={showSite} />}
       {site && (!tool || tool === 'sites') && <SiteStory site={site} onClose={() => setSite(null)} />}
       {street && !tool && mode === 'fly' && <OldStreetCard street={street} onClose={() => setStreet(null)} />}
