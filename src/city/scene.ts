@@ -21,7 +21,7 @@ import { makePath } from './net.ts';
 import { type Deck, footing } from './traffic.ts';
 import { moonVector, sunVector } from './sun.ts';
 import * as textures from './textures.ts';
-import { type Building, CELL, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Road, type Site, type SiteCard, type Transport } from './types.ts';
+import { type Building, CELL, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Mark, type Road, type Site, type SiteCard, type Transport } from './types.ts';
 import { freeSpot, type Obstacles, obstacles, openHeading } from './walk.ts';
 
 export interface Spot { x: number; y: number; z: number }
@@ -318,10 +318,10 @@ export class CityScene {
   private flat = (color: string, extra: THREE.MeshStandardMaterialParameters = {}) =>
     new THREE.MeshStandardMaterial({ color, roughness: 0.95, depthWrite: false, ...extra });
   // Everything flat lies at height 0 and is painted in this order without writing depth, so nothing flickers.
-  private ground = this.flat('#b4bda0', { map: photo('grass.jpg') });
-  private green = this.flat('#a9c987', { map: photo('grass.jpg') });
-  private pitch = this.flat('#93a86b', { map: photo('grass.jpg') });
-  private turf = this.flat('#ffffff', { map: photo('grass.jpg'), vertexColors: true, transparent: true });
+  private ground = this.flat('#b4bda0', { map: photo('grass.webp') });
+  private green = this.flat('#a9c987', { map: photo('grass.webp') });
+  private pitch = this.flat('#93a86b', { map: photo('grass.webp') });
+  private turf = this.flat('#ffffff', { map: photo('grass.webp'), vertexColors: true, transparent: true });
   private court = this.flat('#ffffff', { map: photo('street.jpg'), vertexColors: true, transparent: true });
   // Transparent like the turf under it: opaque things are drawn first, whatever their order.
   private chalk = this.flat('#f1efe8', { transparent: true });
@@ -554,8 +554,6 @@ export class CityScene {
   private async start() {
     const { signal } = this.abort;
     try {
-      const later = Promise.all([json<Transport>('transport.json', signal), json<SiteCard[]>('sites.json', signal)]);
-      later.catch(() => {}); // reported below, unless the overview has failed first
       const whole = json<Record<string, Cell>>('overview.json', signal);
       whole.catch(() => {});
       this.index = await json<CityIndex>('index.json', signal);
@@ -563,6 +561,10 @@ export class CityScene {
       const { x, z } = this.controls.target;
       const away = ([key]: [string, Cell]) => { const [a, b] = cellOrigin(key); return Math.hypot(a + 500 - x, b + 500 - z); };
       let until = performance.now() + 30;
+      await whole;
+      // Only now, or it would hold up the city itself.
+      const later = Promise.all([json<Transport>('transport.json', signal), json<SiteCard[]>('sites.json', signal)]);
+      later.catch(() => {}); // reported below, unless the overview has failed first
       for (const [key, cell] of Object.entries(await whole)) this.mains.set(key, cell.roads.filter(r => r.c < 2));
       for (const [key, cell] of Object.entries(await whole).sort((a, b) => away(a) - away(b))) {
         this.scene.add(this.build(key, cell));
@@ -574,7 +576,13 @@ export class CityScene {
         until = performance.now() + 30;
       }
       this.standing = true;
+      performance.mark('city-stands');
       this.redraw();
+      // The city works without them.
+      json<Record<string, Mark[]>>('marks.json', signal).then(lanes => {
+        for (const [key, marks] of Object.entries(lanes)) this.scene.add(this.paintLanes(key, marks));
+        this.redraw();
+      }).catch(error => signal.aborted || console.error('No lane lines', error));
       const [transport, cards] = await later;
       if (signal.aborted) return;
       clearThings(transport);
@@ -734,11 +742,9 @@ export class CityScene {
 
   /** Everything painted on level roads, and the asphalt in their corners. */
   private paintRoads(cell: Cell, add: Add) {
-    const { solid, dashed } = markingGeometry(cell.marks.filter(m => !m.y));
     const tapers = cornerGeometry(cell.tapers ?? []);
-    const lines = [solid, tapers.line, stopGeometry(cell.stops ?? []), crossingGeometry(cell.crossings)].filter(g => g.index!.count);
+    const lines = [tapers.line, stopGeometry(cell.stops ?? []), crossingGeometry(cell.crossings)].filter(g => g.index!.count);
     if (lines.length) add(mergeGeometries(lines), this.paint, -9);
-    if (dashed.index!.count) add(dashed, this.dashes, -9);
     if (cell.tapers) add(tapers.surface, this.avenue, -10);
     if (cell.corners) add(cornerGeometry(cell.corners).surface, this.avenue, -11);
     if (cell.middles) add(middleGeometry(cell.middles), this.avenue, -10.5);
@@ -771,11 +777,24 @@ export class CityScene {
       add(surface, this.deck, 0);
       add(hatching, this.chevrons, 1);
     }
-    const marks = cell.marks.filter(m => m.y);
-    if (!marks.length) return;
-    const { solid, dashed } = markingGeometry(marks);
-    if (solid.index!.count) add(solid, this.paint, 1);
-    if (dashed.index!.count) add(dashed, this.dashes, 1);
+  }
+
+  /** Lane lines of the main roads. They come after the city: nobody sees them from above. */
+  private paintLanes(key: string, marks: Mark[]) {
+    const group = new THREE.Group();
+    const [x, z] = cellOrigin(key);
+    group.position.set(x, 0, z);
+    for (const [list, order] of [[marks.filter(m => !m.y), -9], [marks.filter(m => m.y), 1]] as const) {
+      const { solid, dashed } = markingGeometry(list);
+      for (const [geometry, look] of [[solid, this.paint], [dashed, this.dashes]] as const) {
+        if (!geometry.index!.count) continue;
+        const mesh = new THREE.Mesh(geometry, look);
+        mesh.renderOrder = order;
+        mesh.receiveShadow = true;
+        group.add(mesh);
+      }
+    }
+    return group;
   }
 
   private signs(cell: Cell, add: Add) {

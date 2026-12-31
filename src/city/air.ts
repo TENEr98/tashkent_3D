@@ -147,6 +147,14 @@ export const health = (x: number, z: number) => {
   return luck < 0.02 ? 'dead' : luck < 0.034 ? 'sick' : 'well';
 };
 
+const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+/** Brightness of a sick lamp: it sinks and comes back in small steps, slowly enough not to be a flash. */
+export function sickly(now: number) {
+  if (still?.matches) return 1;
+  const s = now / 1000;
+  return Math.round(4 * (0.65 + 0.35 * Math.sin(s * 2.6) * Math.sin(s * 0.7))) / 4;
+}
+
 /** Light of the lamps near the viewer, drawn from above into one picture that all materials read. */
 export class LampLight {
   private target: THREE.WebGLRenderTarget;
@@ -170,10 +178,8 @@ export class LampLight {
     // Steps, so that the picture is drawn again now and then and not on every move.
     const size = 500 * 2 ** Math.max(0, Math.ceil(Math.log2((distance * 2.4) / 500)));
     const [cx, cz] = [x, z].map(v => Math.round(v / (size / 8)) * (size / 8));
-    // A sick lamp is off for a moment, then goes on trying.
-    const t = Math.floor(now / 70);
-    const on = distance > 300 || Math.sin(t * 0.09) > 0.2 || Math.abs(Math.sin(t * 91.7) * 4375.5) % 1 > 0.45;
-    const key = `${size}_${cx}_${cz}_${version}_${on}_${shops.toFixed(1)}`;
+    const weak = distance > 300 ? 1 : sickly(now);
+    const key = `${size}_${cx}_${cz}_${version}_${weak}_${shops.toFixed(1)}`;
     if (key === this.drawn) return;
     this.drawn = key;
     const [matrix, tint] = [new THREE.Matrix4(), new THREE.Color()];
@@ -186,9 +192,9 @@ export class LampLight {
         const [reach] = LAMPS[kind];
         if (Math.abs(spots[i] - cx) > size / 2 + reach || Math.abs(spots[i + 1] - cz) > size / 2 + reach) continue;
         const state = kind < 3 ? health(spots[i], spots[i + 1]) : 'well';
-        if (state === 'dead' || (state === 'sick' && !on)) continue;
+        if (state === 'dead') continue;
         this.spots.setMatrixAt(count, matrix.makeScale(reach, 1, reach).setPosition(spots[i], 0, spots[i + 1]));
-        this.spots.setColorAt(count++, tint.copy(TINTS[kind]).multiplyScalar(kind === SHOP ? shops * 0.8 : 1));
+        this.spots.setColorAt(count++, tint.copy(TINTS[kind]).multiplyScalar(kind === SHOP ? shops * 0.8 : state === 'sick' ? weak : 1));
       }
     }
     this.spots.instanceColor!.needsUpdate = true;

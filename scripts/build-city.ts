@@ -1,5 +1,6 @@
 // Turns data-cache/ (raw OpenStreetMap) into public/city/, the compact model the browser loads:
 //   overview.json  big buildings, main roads, water and parks of the whole city, by cell
+//   marks.json     lane lines of the main roads, by cell
 //   <x>_<z>.json   everything else in one 1 km cell, loaded when the camera is near
 //   transport.json metro, buses, stops, runways
 //   index.json     which cells exist, and totals;  search.json  named places
@@ -1644,6 +1645,9 @@ const index: CityIndex = {
   stats: { buildings: buildingCount, trees, mappedTrees, roadKm: Math.round(roadKm), date: new Date().toISOString().slice(0, 10) },
 };
 write('index.json', index);
+// Lane lines are a third of the overview and cannot be seen from above: the browser asks for them later.
+write('marks.json', Object.fromEntries([...cells.overview].filter(([, c]) => c.marks.length).map(([key, c]) => [key, c.marks])));
+for (const c of cells.overview.values()) c.marks = [];
 write('overview.json', Object.fromEntries(cells.overview));
 write('search.json', named);
 write('transport.json', transport);

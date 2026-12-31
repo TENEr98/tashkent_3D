@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { Command, Mode } from './city/player.ts';
 import { CityScene, type MetroStop, type Spot, type TaxiView } from './city/scene.ts';
 import type { Building, SiteCard } from './city/types.ts';
@@ -8,19 +8,19 @@ import { BuildingCard } from './ui/BuildingCard.tsx';
 import { ParkCard } from './ui/ParkCard.tsx';
 import type { Park } from './city/parks-layout.ts';
 import { Icon } from './ui/Icon.tsx';
-import { Interior } from './ui/Interior.tsx';
 import { Guide } from './ui/Guide.tsx';
 import { History } from './ui/History.tsx';
 import { type Asked, Moment } from './ui/Moment.tsx';
 import { NewHouse } from './ui/NewHouse.tsx';
 import { Search } from './ui/Search.tsx';
 import { type Near, SitesPanel, SiteStory } from './ui/Sites.tsx';
-import { Station } from './ui/Station.tsx';
 import { TaxiHud } from './ui/TaxiHud.tsx';
 
 /** The one panel open on the right. */
 type Tool = 'sites' | 'history' | 'tour' | 'lesson' | 'house' | 'access';
 
+const Interior = lazy(() => import('./ui/Interior.tsx').then(m => ({ default: m.Interior })));
+const Station = lazy(() => import('./ui/Station.tsx').then(m => ({ default: m.Station })));
 const PLACES: [name: string, x: number, z: number, distance: number][] = [
   ['Сквер Амира Темура', 4, 25, 170],
   ['Телебашня', 427, -3814, 900],
@@ -216,9 +216,9 @@ export function App() {
       {site && (!tool || tool === 'sites') && <SiteStory site={site} onClose={() => setSite(null)} />}
       {park && !tool && <ParkCard park={park} onClose={() => setPark(null)} />}
       {picked && !site && (!tool || tool === 'sites') && <BuildingCard building={picked} onClose={() => scene.current?.select(null)} onFly={() => scene.current?.flyToPicked()} onWalk={() => { toggleMetro(false); open(null); scene.current?.walkToPicked(); }} onNear={name => { const at = scene.current!.wherePicked(); scene.current?.select(null); lookAround({ name, ...at }); }} onInside={() => { scene.current?.pause(true); setInside(picked); }} />}
-      {inside && <Interior building={inside} onClose={() => { setInside(null); scene.current?.pause(false); }} />}
+      {inside && <Suspense><Interior building={inside} onClose={() => { setInside(null); scene.current?.pause(false); }} /></Suspense>}
       {stop && !station && !inside && <button className="to-station" style={{ borderColor: stop.colour }} onClick={() => { scene.current?.pause(true); setStation(stop); }}>Войти на станцию «{stop.name}»</button>}
-      {station && <Station name={station.name} line={station.line} colour={station.colour} onClose={() => { setStation(null); scene.current?.pause(false); }} />}
+      {station && <Suspense><Station name={station.name} line={station.line} colour={station.colour} onClose={() => { setStation(null); scene.current?.pause(false); }} /></Suspense>}
       <Moment asked={asked} onChange={(day, hour, weather) => { setDate(day); scene.current?.setMoment(day, hour, weather); }} onHaze={on => scene.current?.setHaze(on)} />
       <div className="status" role="status">{loading && !problem && 'Строим город…'}</div>
       {problem && (

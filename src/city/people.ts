@@ -24,6 +24,8 @@ const chance = (id: number, salt: number) => {
 };
 
 interface Gait { x: number; z: number; metres: number; moving: number }
+/** Which of the names they look like, and when they were last about, milliseconds. */
+interface Walker extends Gait { face: number; seen: number }
 /** Steps follow the ground really covered, so feet do not slide and whoever stands does not mark time. */
 export function pace(gait: Gait, x: number, z: number, dt: number) {
   const moved = Math.hypot(x - gait.x, z - gait.z);
@@ -113,7 +115,7 @@ const size = new THREE.Vector3();
 export class People {
   group = new THREE.Group();
   private looks = new Map<Name, Look>();
-  private gaits = new Map<number, Gait>();
+  private gaits = new Map<number, Walker>();
   /** Who is about; may change with the season. */
   names: readonly Name[];
   private capacity: number;
@@ -129,13 +131,22 @@ export class People {
     this.now = now;
     for (const { mesh } of this.looks.values()) if (mesh) mesh.count = 0;
   }
+  /** A face nobody around wears: twins side by side spoil the street. */
+  private unlike(id: number, x: number, z: number) {
+    const taken = new Set<number>();
+    for (const [other, g] of this.gaits) if (other !== id && this.now - g.seen < 500 && Math.hypot(g.x - x, g.z - z) < 40) taken.add(g.face % this.names.length);
+    for (let k = 0; k < this.names.length; k++) if (!taken.has((id + k) % this.names.length)) return id + k;
+    return id;
+  }
   put(id: number, x: number, y: number, z: number, heading: number) {
-    const name = this.names[id % this.names.length];
+    let gait = this.gaits.get(id);
+    // Somebody new, or gone from one place and come in another.
+    if (!gait || Math.hypot(x - gait.x, z - gait.z) > 5) this.gaits.set(id, (gait = { x, z, metres: chance(id, 1) * 3, moving: 0, face: this.unlike(id, x, z), seen: this.now }));
+    gait.seen = this.now;
+    const name = this.names[gait.face % this.names.length];
     let look = this.looks.get(name);
     // Loaded when first met.
     if (!look) this.looks.set(name, (look = new Look(name, this.capacity, this.group)));
-    let gait = this.gaits.get(id);
-    if (!gait) this.gaits.set(id, (gait = { x, z, metres: chance(id, 1) * 3, moving: 0 }));
     pace(gait, x, z, this.dt);
     const { mesh, frames } = look;
     if (!mesh || mesh.count >= this.capacity) return;
