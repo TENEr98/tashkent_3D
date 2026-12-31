@@ -185,9 +185,8 @@ const MOTIFS: Record<NonNullable<Design['wall']['motif']>, (c: C, w: number, h: 
   band(c, w, h, stone) {
     c.fillStyle = 'rgba(94,52,40,.9)';
     c.fillRect(0, h * 0.15, w, h * 0.13);
-    c.strokeStyle = stone[0];
-    c.lineWidth = 0.025;
-    for (let x = 0; x < w; x += w / 32) poly(c, [[x, h * 0.215], [x + w / 64, h * 0.17], [x + w / 32, h * 0.215], [x + w / 64, h * 0.26]], undefined, stone[0]);
+    c.fillStyle = stone[0];
+    for (const y of [0.16, 0.265]) c.fillRect(0, h * y, w, 0.03);
   },
   // White plaster over a stone base.
   dado(c, w, h) {
