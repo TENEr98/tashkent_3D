@@ -1021,6 +1021,14 @@ export class CityScene {
     if (waiting !== this.loading) this.events.onLoading((this.loading = waiting));
   }
 
+  private strip(wall: THREE.Mesh) {
+    const own = wall.userData.own as THREE.Mesh | undefined;
+    if (!own) return;
+    own.removeFromParent();
+    own.geometry.dispose();
+    wall.userData.own = undefined;
+  }
+
   /** Swaps typical blocks near the viewer for models with photographed walls; by night their own lit windows look better. */
   private exchange(distance: (key: string) => number) {
     if (Object.keys(this.series).length < 3) return;
@@ -1129,9 +1137,22 @@ export class CityScene {
       }
     }
     let budget = 1;
+    const { x, z } = this.controls.target;
     for (const wall of this.pickable) {
       const group = wall.parent!;
       const trim = wall.userData.trim as THREE.Mesh | undefined;
+      // By day typical blocks are photographed models; when these are gone, in the dark, they need balconies, doors and shops of their own.
+      const gap = () => {
+        const [cx, cz] = cellOrigin(group.userData.key);
+        return Math.hypot(Math.max(0, Math.abs(cx + CELL / 2 - x) - CELL / 2), Math.max(0, Math.abs(cz + CELL / 2 - z) - CELL / 2));
+      };
+      const bare = !!trim && !wall.userData.stands && gap() < (wall.userData.own ? 330 : 250);
+      if (!bare) this.strip(wall);
+      else if (!wall.userData.own && budget) {
+        budget--;
+        group.add((wall.userData.own = Object.assign(new THREE.Mesh(detailGeometry((wall.userData.list as Building[]).filter(b => standIn(b))), this.trim), { castShadow: true, receiveShadow: true, customDepthMaterial: this.wallDepth })));
+        this.redraw();
+      }
       const wanted = this.camera.position.y < (trim ? 900 : 700) && wall.material === this.walls && distance(group.userData.key) < (this.light ? 600 : 1000) * (trim ? 1.3 : 1);
       if (wanted && !trim && budget) {
         budget--;
@@ -1156,6 +1177,7 @@ export class CityScene {
         }
         this.redraw();
       } else if (!wanted && trim) {
+        this.strip(wall);
         group.remove(trim, wall.userData.foot);
         (wall.userData.foot as THREE.Mesh).geometry.dispose();
         if (this.lampCells.delete(`${group.userData.key} doors`)) this.lampVersion++;
