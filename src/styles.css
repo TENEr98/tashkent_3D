@@ -133,7 +133,8 @@ small { color: #4a5e64; font-size: 13px; }
 .report .bar :is(button, select) { padding: 7px 10px; border: 1px solid #b9c7ca; border-radius: 6px; background: #fff; }
 .report .table { overflow-x: auto; }
 .report table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 13px; }
-.report :is(th, td) { padding: 4px 6px; border: 1px solid #b9c7ca; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.report :is(th, td) { padding: 4px 6px; border: 1px solid #b9c7ca; text-align: left; vertical-align: top; white-space: nowrap; }
+.report :is(th, td):nth-child(-n + 2) { white-space: normal; overflow-wrap: anywhere; }
 @media print {
   @page { size: A4 landscape; }
   html:has(.report), body:has(.report), #root:has(.report) { height: auto; overflow: visible; background: #fff; }

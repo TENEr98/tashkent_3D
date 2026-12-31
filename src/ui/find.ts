@@ -74,7 +74,7 @@ export function oldIndex(streets: OldStreet[]) {
   const rows = streets.flatMap(street =>
     street.old.map(([name]) => {
       const sort = name.replace(BEFORE_THE_NAME, '').replace(/^["«]/, '');
-      return { name, street, sort, letter: /\d/.test(sort[0]) ? '0-9' : sort[0].toUpperCase() };
+      return { name, street, sort, letter: /\d/.test(sort[0]) ? '0-9' : /[a-z]/i.test(sort[0]) ? 'A-Z' : sort[0].toUpperCase().replace('Ё', 'Е') };
     }),
   );
   return rows.sort((a, b) => a.sort.localeCompare(b.sort, 'ru') || a.street.n.localeCompare(b.street.n, 'ru'));
