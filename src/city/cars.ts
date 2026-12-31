@@ -18,11 +18,17 @@ export interface Car {
 }
 /** White, silver, grey, black, beige and light blue; mostly white. Never 7 or 14 of them: see colourOf. */
 const COBALT = ['#f4f4f2', '#b9bec2', '#f4f4f2', '#f4f4f2', '#5b6065', '#f4f4f2', '#1b1d1f', '#f4f4f2', '#f4f4f2', '#a89c8c', '#f4f4f2', '#f4f4f2', '#8fb0c6'];
-/** What drives in Tashkent, the commonest first. An estimate by eye: there are no open statistics by model. */
+/** Lighter and gayer than its big sister. The sandy sills of the Best go with pale colours only. */
+const MATIZ = ['#f4f4f2', '#b9bcbd', '#f4f4f2', '#8fa6bd', '#f4f4f2', '#cdc3a8', '#f4f4f2', '#b9bcbd', '#f4f4f2', '#2f4f9a', '#f4f4f2', '#1f8068', '#b9bcbd', '#f4f4f2', '#5d6266', '#f4f4f2', '#8e2a2f'];
+/** What drives in Tashkent, the commonest first. Matiz to Cobalt as in the register of January 2022 (stat.uz: 296 to 332 thousand), with fewer now; the rest by eye. */
 export const CARS: Car[] = [
   { model: 'cobalt', often: 36, size: [4.48, 1.51, 1.74], far: 'cobalt-far', own: 'cobalt', colours: COBALT },
   { model: 'cobalt-ltz', often: 18, size: [4.48, 1.51, 1.74], far: 'cobalt-far', own: 'cobalt', colours: COBALT },
   { model: 'nexia', often: 28, size: [4.48, 1.39, 1.66] },
+  { model: 'matiz', often: 10, size: [3.49, 1.48, 1.5], far: 'matiz-far', own: 'matiz', colours: MATIZ },
+  { model: 'matiz-old', often: 6, size: [3.49, 1.48, 1.5], far: 'matiz-far', own: 'matiz', colours: MATIZ },
+  { model: 'matiz-best', often: 3, size: [3.49, 1.48, 1.5], far: 'matiz-far', own: 'matizBest', colours: ['#f4f4f2', '#b9bcbd', '#cdc3a8'] },
+  { model: 'matiz-taxi', often: 2, size: [3.49, 1.48, 1.5], far: 'matiz-taxi-far', own: 'matiz', colour: '#f4f4f2' },
   { model: 'damas', often: 14, size: [3.5, 1.9, 1.4] },
   { model: 'aveo', often: 22, size: [4.31, 1.43, 1.69], colour: '#eef0f0' },
   { model: 'tico', often: 8, size: [3.34, 1.25, 1.54] },
