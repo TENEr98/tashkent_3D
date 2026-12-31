@@ -19,7 +19,7 @@ import { Parks } from './parks.ts';
 import { type Park, parkAt, type ParksData } from './parks-layout.ts';
 import { makePath } from './net.ts';
 import { type Deck, footing } from './traffic.ts';
-import { moonVector, sunVector } from './sun.ts';
+import { moonVector, sunVector, tashkentNow } from './sun.ts';
 import * as textures from './textures.ts';
 import { type Building, CELL, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Mark, type Road, type Site, type SiteCard, type Transport } from './types.ts';
 import { freeSpot, type Obstacles, obstacles, openHeading } from './walk.ts';
@@ -306,8 +306,9 @@ export class CityScene {
   private mode: Mode = 'fly';
   private spoken = -1;
   private picked = { x: 0, z: 0 };
-  private date = '2026-06-21';
-  private hour = 10;
+  // The clock of the city from the first frame on, or at night it would flash with daylight.
+  private date = tashkentNow().date;
+  private hour = tashkentNow().hour;
   private clockAt = 0;
   private weather: Weather | null = null;
   private haze = true;
