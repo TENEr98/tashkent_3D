@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color, ShapeUtils, Vector2 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { laneLines } from './lanes.ts';
+import { laneCount, laneLines } from './lanes.ts';
 import { type Area, type Building, Kind, type Mark, type Points, type Road } from './types.ts';
 
 /** Windows per side of the facade texture. */
@@ -491,14 +491,14 @@ export const bend = (a: Points, c: Points, b: Points): Points =>
     return [0, 1].map(i => a[i] * (1 - t) ** 2 + 2 * c[i] * t * (1 - t) + b[i] * t * t);
   });
 
-interface Strip { p: Points; from: number; to: number; y?: number | number[]; /** Metres already gone, for the pattern along the strip. */ start?: number }
+interface Strip { p: Points; from: number; to: number; y?: number | number[]; /** Metres already gone, for the pattern along the strip. */ start?: number; /** Texture coordinate at `from` and at `to`. */ across?: [number, number] }
 
 /** Flat strips with mitred corners, `from` and `to` metres to the right of the line. v runs along it in metres, u from 0 to 1 across. */
 function stripGeometry(strips: Strip[]) {
   const position: number[] = [];
   const uv: number[] = [];
   const index: number[] = [];
-  for (const { p, from, to, y = 0, start = 0 } of strips) {
+  for (const { p, from, to, y = 0, start = 0, across = [0, 1] } of strips) {
     const line: Vector2[] = [];
     const heights: number[] = [];
     for (let i = 0; i < p.length; i += 2) {
@@ -519,7 +519,7 @@ function stripGeometry(strips: Strip[]) {
       const base = position.length / 3;
       if (i) along += point.distanceTo(line[i - 1]);
       for (const side of [to * miter, from * miter]) position.push(point.x - tangent.y * side, heights[i], point.y + tangent.x * side);
-      uv.push(1, along, 0, along);
+      uv.push(across[1], along, across[0], along);
       if (i) index.push(base - 2, base, base - 1, base - 1, base, base + 1);
     });
   }
@@ -586,6 +586,37 @@ function grounded(g: BufferGeometry) {
   for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i), p.getZ(i));
   return g;
 }
+
+/** Surface of the roads. The attribute `lane` tells the asphalt shader where the wheels run. */
+export function roadGeometry(roads: Road[]) {
+  const ribbon = stripGeometry(roads.map(({ p, w, o, y }) => {
+    const lanes = laneCount(w / 10, o);
+    return { p, from: -w / 20, to: w / 20, across: [o ? 0 : -lanes, lanes], y: y?.map(h => h / 10 + DECK) };
+  }));
+  const uv = ribbon.getAttribute('uv');
+  const lane = Array.from({ length: uv.count }, (_, i) => [uv.getX(i), uv.getY(i), 1]).flat();
+  ribbon.setAttribute('lane', new BufferAttribute(new Float32Array(lane), 3));
+  const caps = capGeometry(roads);
+  caps.setAttribute('lane', new BufferAttribute(new Float32Array(caps.getAttribute('position').count * 3), 3));
+  return mergeGeometries([grounded(ribbon), caps]);
+}
+/** Dark stains where cars wait, on the last metres before the lines to stop at. */
+export function stainGeometry(stops: number[]) {
+  const strips: Strip[] = [];
+  for (let i = 0; i < stops.length; i += 4) {
+    const [x, z, angle, size] = stops.slice(i, i + 4);
+    if (Math.abs(size) < 28) continue;
+    const [dx, dz] = [Math.cos((angle * Math.PI) / 180), Math.sin((angle * Math.PI) / 180)];
+    const lanes = Math.max(1, Math.round(Math.abs(size) / 34));
+    strips.push({ p: [x - dx * 220, z - dz * 220, x - dx * 3, z - dz * 3], from: -Math.abs(size) / 20, to: Math.abs(size) / 20, across: [0, lanes] });
+  }
+  const g = stripGeometry(strips);
+  const uv = g.getAttribute('uv');
+  for (let i = 0; i < uv.count; i++) uv.setY(i, i % 4 < 2 ? 0.01 : 0.99);
+  return g;
+}
+/** Polygons of asphalt. */
+export const middleGeometry = (list: Points[]) => grounded(areaGeometry(list.map(p => ({ p, k: 'plaza' }))));
 
 /** Round ends, so that roads flow into each other at every bend and junction. */
 export function capGeometry(roads: Road[]) {

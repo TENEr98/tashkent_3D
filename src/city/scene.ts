@@ -5,7 +5,8 @@ import type { Weather } from '../weather.ts';
 import { Actors } from './actors.ts';
 import { loadModel, type Model, photo, type Stand, standIn } from './assets.ts';
 import { carOf, colourOf } from './cars.ts';
-import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, fenceGeometry, frontOf, goreGeometry, holeGeometry, kerbGeometry, markingGeometry, panelGeometry, pavementGeometry, PAVEMENT, pitGeometry, railGeometry, ribbonGeometry, signGeometry, spanGeometry, stopGeometry, trackGeometry, worksGeometry, YEAR_ZERO } from './geometry.ts';
+import { worn } from './asphalt.ts';
+import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, fenceGeometry, frontOf, goreGeometry, holeGeometry, kerbGeometry, markingGeometry, middleGeometry, panelGeometry, pavementGeometry, PAVEMENT, pitGeometry, railGeometry, ribbonGeometry, roadGeometry, signGeometry, spanGeometry, stainGeometry, stopGeometry, trackGeometry, worksGeometry, YEAR_ZERO } from './geometry.ts';
 import { humoArena, mdis, nestOne, stadium } from './landmarks.ts';
 import * as models from './models.ts';
 import { pitch } from './pitch.ts';
@@ -313,9 +314,10 @@ export class CityScene {
   private dashes = this.flat('#eeece4', { map: textures.dashes(), transparent: true });
   private path = this.flat('#cdbfa8');
   private street = this.flat('#ffffff', { map: photo('street.jpg'), emissive: '#ffb765', emissiveIntensity: 0 });
-  private avenue = this.flat('#8f9092', { map: photo('street.jpg'), emissive: '#ffa64d', emissiveIntensity: 0 });
+  private avenue = worn(this.flat('#8f9092', { map: photo('street.jpg'), emissive: '#ffa64d', emissiveIntensity: 0 }));
+  private stains = this.flat('#ffffff', { map: textures.stains(), transparent: true });
   private runway = this.flat('#4a4c4f');
-  private deck = new THREE.MeshStandardMaterial({ color: '#8f9092', map: this.avenue.map, roughness: 0.95 });
+  private deck = worn(new THREE.MeshStandardMaterial({ color: '#8f9092', map: this.avenue.map, roughness: 0.95 }));
   private gravel = new THREE.MeshStandardMaterial({ color: '#8f877b', roughness: 1 });
   private deckPath = new THREE.MeshStandardMaterial({ color: '#cdbfa8', roughness: 0.95 });
   private chevrons = this.flat('#ffffff', { map: textures.chevrons(), transparent: true });
@@ -557,7 +559,7 @@ export class CityScene {
     const roads = (c: number, material: THREE.Material, order: number) => {
       const list = cell.roads.filter(r => r.c === c && !r.y);
       if (!list.length) return;
-      add(mergeGeometries([ribbonGeometry(list), capGeometry(list)]), material, order);
+      add(c < 2 ? roadGeometry(list) : mergeGeometries([ribbonGeometry(list), capGeometry(list)]), material, order);
     };
     areas('green', this.green, -19);
     // Fields of odd shape keep a plain patch of grass; the others are laid over it.
@@ -653,6 +655,9 @@ export class CityScene {
     if (dashed.index!.count) add(dashed, this.dashes, -9);
     if (cell.tapers) add(tapers.surface, this.avenue, -10);
     if (cell.corners) add(cornerGeometry(cell.corners).surface, this.avenue, -11);
+    if (cell.middles) add(middleGeometry(cell.middles), this.avenue, -10.5);
+    const stains = stainGeometry(cell.stops ?? []);
+    if (stains.index!.count) add(stains, this.stains, -9.5);
     if (cell.arrows) add(arrowGeometry(cell.arrows), this.arrows, -8);
     const gores = cell.gores?.filter(g => !g.y);
     if (!gores?.length) return;
@@ -670,8 +675,7 @@ export class CityScene {
     if (!up.length) return;
     for (const [list, look] of [[up.filter(r => r.c < 2), this.deck], [up.filter(r => r.c === 2), this.gravel], [up.filter(r => r.c === 3), this.deckPath]] as const) {
       if (!list.length) continue;
-      add(deckGeometry(list), look, 0).castShadow = true;
-      add(capGeometry(list), look, 0);
+      add(look === this.deck ? roadGeometry(list) : mergeGeometries([deckGeometry(list), capGeometry(list)]), look, 0).castShadow = true;
     }
     const pits = pitGeometry(up);
     if (pits.index!.count) add(pits, models.PIT, -2);
