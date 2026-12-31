@@ -101,9 +101,14 @@ function footOffset(path: Path, dir: 1 | -1, taste: number) {
   return (right ? dir : -dir) * (path.width / 2 + 0.4 + taste * (PAVEMENT - 0.8));
 }
 
+/** Distance from the middle of a fenced place at which a car passes it, metres. */
+const ROUND = 4.8;
+
 /** Cars or pedestrians wandering over a network near the point of interest. */
 export class Crowd {
   agents: Agent[];
+  /** What stands on the road and has to be driven round: x, z, x, z, ... */
+  obstacles: number[] = [];
   /** How many of them are out: fewer at night. */
   active = Infinity;
   private near: { path: Path; s: number }[] = [];
@@ -165,6 +170,15 @@ export class Crowd {
       const at = along(a.path!, a.s);
       const [dx, dz] = [at.dx * a.dir, at.dz * a.dir];
       [x, z] = [at.x - dz * a.offset - a.x, at.z + dx * a.offset - a.z];
+      for (let i = 0; i < this.obstacles.length; i += 2) {
+        // Aim beside it, on the side the lane is on already.
+        const [ox, oz] = [a.x + x - this.obstacles[i], a.z + z - this.obstacles[i + 1]];
+        const [ahead, aside] = [ox * dx + oz * dz, oz * dx - ox * dz];
+        if (Math.abs(ahead) > 12 || Math.abs(aside) > ROUND) continue;
+        const push = (aside < 0 ? -ROUND : ROUND) - aside;
+        x -= dz * push;
+        z += dx * push;
+      }
       away = Math.hypot(x, z);
       a.climb = at.climb * a.dir;
       a.y = at.y - a.climb * Math.min(away, reach);

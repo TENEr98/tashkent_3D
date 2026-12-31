@@ -1,0 +1,9 @@
+name: Идея
+description: Что добавить в город
+labels: [enhancement]
+body:
+  - type: textarea
+    attributes: { label: Что и зачем }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: Как понять, что готово, description: "Два-три пункта, которые можно проверить" }

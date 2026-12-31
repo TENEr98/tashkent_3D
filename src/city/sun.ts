@@ -17,6 +17,15 @@ export function sunVector(date: string, hour: number): [number, number, number] 
   ];
 }
 
+const MONTH = 29.530588;
+/** Unit vector towards the moon and the lit share of its disc. It stands where the sun would `age` later in the year: good to some 6 degrees. */
+export function moonVector(date: string, hour: number): { to: [number, number, number]; lit: number } {
+  const days = (Date.parse(`${date}T00:00:00Z`) - Date.UTC(2000, 0, 6, 18, 14)) / 86_400_000 + (hour - ZONE) / 24;
+  const age = (((days / MONTH) % 1) + 1) % 1;
+  const later = new Date(Date.parse(`${date}T00:00:00Z`) + age * 365.25 * 86_400_000).toISOString().slice(0, 10);
+  return { to: sunVector(later, hour - age * 24), lit: (1 - Math.cos(age * 2 * Math.PI)) / 2 };
+}
+
 /** Date and hour in Tashkent right now. */
 export function tashkentNow() {
   const shifted = new Date(Date.now() + ZONE * 3_600_000);

@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import type { Addresses, SearchEntry } from '../city/types.ts';
+import { communityPlaces } from '../community.ts';
 import { find, findAddress, prepare, prepareStreets } from './find.ts';
 
 type Place = [name: string, x: number, z: number, distance: number];
@@ -27,7 +28,7 @@ export function Search({ places: known, onSelect }: { places: Place[]; onSelect(
         if (!res.ok) throw new Error(`${file}: HTTP ${res.status}`);
         return res.json();
       }));
-      setEntries(names);
+      setEntries([...communityPlaces, ...names]);
       setAddresses(houses);
       setFailed(false);
     } catch (error) {

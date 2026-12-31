@@ -41,6 +41,25 @@ def curve(points, soft=0.0, n=3000):
     return lambda q: np.stack([np.interp(q, t, c) for c in v.T], -1) if v.shape[1] > 1 else np.interp(q, t, v[:, 0])
 
 
+def profile(out):
+    """
+    The shape of a pressing across its line, from (distance, height) points: its straight parts flow into one another,
+    only corners sharper than about 27 degrees stay. Returns the function and the places of those corners.
+    """
+    out = np.array(out, float)
+    slope = np.diff(out[:, 1]) / np.diff(out[:, 0])
+    hard = [i + 1 for i in np.flatnonzero(np.abs(np.diff(slope)) > 0.5)]
+    # Beyond its ends it is flat.
+    padded = np.concatenate([[out[0] - [0.03, 0]], out, [out[-1] + [0.03, 0]]])
+    ends = [0, *[i + 1 for i in hard], len(padded) - 1]
+    table = []
+    for a, b in zip(ends, ends[1:]):
+        x = np.linspace(padded[a, 0], padded[b, 0], 200)
+        table.append(np.column_stack([x, curve(padded[a:b + 1])(x)]))
+    table = np.concatenate(table)
+    return lambda d: np.interp(d, *table.T), out[hard, 0]
+
+
 def smooth(v, sigma):
     """Gaussian along the first axis; the ends stay where they are."""
     r = int(sigma * 4) + 1
@@ -220,6 +239,40 @@ class Picture:
         return img
 
 
+PLATES = ['01 H 702 RA', '01 A 318 KB', '01 D 059 PB', '10 C 447 EA', '01 S 926 MC', '01 Z 135 TA', '01 K 780 OA', '01 B 264 NB', '01 F 591 LA', '10 A 083 HB', '01 P 672 DA', '01 M 409 SB', '01 R 857 UA', '30 E 216 BA', '01 T 534 GC', '01 L 971 VA']
+
+
+def number_plates(numbers=PLATES):
+    """
+    Sixteen number plates, two in a row, eight rows from the bottom: src/city/variety.ts picks one by the number of the car,
+    so a car takes the first, plates.uv(PLATES[0], points on 0.52 x 0.112 m), and its material must be called Plate.
+    """
+    import blf
+    ink = '#101214'
+    pic = Picture('plates', 512, 456, '#f1f2f0')
+    pic.finish[:] = (0.35, 0)
+    for number in numbers:
+        region, letter, digits, series = number.split()
+        pic.tile(number, 256, 57, (0, 0, 0.52, 0.112))
+        pic.line([(0.004, 0.004), (0.516, 0.004), (0.516, 0.108), (0.004, 0.108)], 0.0055, ink, closed=True).line([(0.093, 0.006), (0.093, 0.106)], 0.0032, ink)
+        pic.text(region, 0.018, 0.031, 0.048, ink, 1.0)
+        # Every sign gets the same gap after it, a wider one between the groups.
+        tall, signs = 0.060, [(c, i == len(group) - 1) for group in (letter, digits, series) for i, c in enumerate(group)]
+        blf.size(0, 200)
+        wide = [blf.dimensions(0, c)[0] / 200 / 0.727 * tall for c, _ in signs]
+        gap = (0.474 - 0.103 - sum(wide)) / (len(signs) + 3)
+        x = 0.103 + gap
+        for (c, last), w in zip(signs, wide):
+            pic.text(c, x, 0.026, tall, ink, 1.1)
+            x += w + gap * (2 if last else 1)
+        for x in (0.0105, 0.0875):
+            pic.fill(circle(x, 0.055, 0.003, 10), ink)
+        band = lambda lo, hi, css: pic.fill([(0.482, lo), (0.508, lo), (0.508, hi), (0.482, hi)], css)
+        band(0.074, 0.096, '#ffffff'), band(0.089, 0.096, '#1ea0cf'), band(0.074, 0.081, '#2e9a48')
+        pic.text('UZ', 0.483, 0.036, 0.017, '#1c86bd', 0.6)
+    return pic
+
+
 # ---------- triangles ----------
 
 class Car:
@@ -279,20 +332,21 @@ class Car:
         self.add(material, pick(g), pick(n), uv, mirror)
 
     def bowl(self, material, centre, axis, radius, depth, uv, n=16, mirror=True):
-        """A reflector: a round mirror hollow opening along `axis`, with a rim."""
+        """A reflector: a round mirror hollow opening along `axis`, with a rim. uv: one place, or four from the rim to the bottom."""
+        uv = np.array(uv) if np.ndim(uv) == 2 else np.array([uv] * 4)
         axis = np.array(axis, float) / np.linalg.norm(axis)
         right = np.cross([0, 0, 1], axis)
         right /= np.linalg.norm(right)
         up = np.cross(axis, right)
         a = np.linspace(0, 2 * np.pi, n, endpoint=False)[:, None]
         ring = lambda k, d: np.array(centre) + radius * k * (np.cos(a) * right + np.sin(a) * up) - axis * d
-        self.grid(material, [ring(k, depth * (1 - k * k)) for k in (1, 0.86, 0.62, 0.3, 0.05)], uv, mirror, out=np.array(centre) + axis * radius * 1.5, closed=(False, True), inward=True)
-        self.grid(material, [ring(1.07, 0.006), ring(1.04, -0.003), ring(1, 0)], uv, mirror, out=np.array(centre) - axis * radius, closed=(False, True))
+        self.grid(material, [ring(k, depth * (1 - k * k)) for k in (1, 0.8, 0.45, 0.05)], uv, mirror, out=np.array(centre) + axis * radius * 1.5, closed=(False, True), inward=True)
+        self.grid(material, [ring(1.07, 0.006), ring(1.0, 0)], uv[0], mirror, out=np.array(centre) - axis * radius, closed=(False, True))
 
     def words(self, material, text, at, right, up, height, uv):
         """Flat metal letters."""
         data = bpy.data.curves.new('words', 'FONT')
-        data.body, data.size, data.resolution_u = text, height / 0.727, 1
+        data.body, data.size, data.resolution_u = text, height / 0.727, 2
         obj = bpy.data.objects.new('words', data)
         bpy.context.scene.collection.objects.link(obj)
         mesh = obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
@@ -348,7 +402,7 @@ class Car:
                 idx = [(i, j), (i + 1, j), (i + 1, k)], [(i, j), (i + 1, k), (i, k)]
                 self.add(material, [[g[c] for c in t] for t in idx], [[n[c] for c in t] for t in idx], uv, mirror)
 
-    def sheet(self, fn, outline, holes, points, look, mirror=True, sign=1, creases=(), lining=None):
+    def sheet(self, fn, outline, holes, points, look, mirror=True, sign=1, creases=(), lining=None, towards=None):
         """
         Cuts a surface along outlines and dresses each piece.
 
@@ -357,6 +411,7 @@ class Car:
           depth: sunk by this much (negative: raised), wall = (material, uv) of the step,
           cover = (material, uv) of a clear pane over it at the height of the sheet.
         points: places inside that the triangles should follow. look: (material, uv) of the rest; uv may be a function of places.
+        towards: which way it faces, if not outwards (then `sign` is found by itself).
         lining: (uv, thickness) also draws the inside of everything that is not glass.
         creases: open lines that triangles must follow; where the surface breaks there, the light breaks too.
         """
@@ -397,8 +452,11 @@ class Car:
         kind = np.zeros(len(tris), int)
         for i, poly in enumerate(polys[1:], 1):
             kind[inside(poly, mid)] = i
-        p3, n3 = fn(v2), self.normals(fn, v2) * sign
-        assert (n3 * (p3 - [0, 0, 0.6])).sum(1).mean() > 0, 'the sheet is inside out: change its sign'
+        p3, n3 = fn(v2), self.normals(fn, v2)
+        if towards is not None:
+            sign = 1 if (n3 @ np.array(towards, float)).mean() > 0 else -1
+        n3 = n3 * sign
+        assert towards is not None or (n3 * (p3 - [0, 0, 0.6])).sum(1).mean() > 0, 'the sheet is inside out: change its sign'
         # Where a sheet runs out into a point its function gives no sensible answer: there the triangles decide.
         face = np.cross(p3[tris[:, 1]] - p3[tris[:, 0]], p3[tris[:, 2]] - p3[tris[:, 0]])
         face *= np.sign((face * n3[tris].sum(1)).sum(1))[:, None]
@@ -406,20 +464,20 @@ class Car:
         for c in range(3):
             np.add.at(plain, tris[:, c], face)
         plain /= np.maximum(np.linalg.norm(plain, axis=1, keepdims=True), 1e-12)
-        n3 = np.where((plain * n3).sum(1, keepdims=True) < 0.82, plain, n3)
-        # Asked a few millimetres inside each triangle, away from all its edges: over a fold the two sides answer differently.
-        c = v2[tris]
-        side = np.linalg.norm(np.roll(c, -1, 1) - np.roll(c, 1, 1), axis=2)[..., None]
-        heart = (c * side).sum(1) / side.sum(1)
-        e, f = c[:, 1] - c[:, 0], c[:, 2] - c[:, 0]
-        inner = np.abs(e[:, 0] * f[:, 1] - e[:, 1] * f[:, 0]) / side.sum((1, 2))
-        k = np.minimum(0.6, 0.003 / np.maximum(inner, 1e-6))[:, None, None]
-        own = (self.normals(fn, (c + (heart[:, None] - c) * k).reshape(-1, 2), 5e-4) * sign).reshape(-1, 3, 3)
-        sharp = np.zeros(len(v2), bool)
+        n3 = np.where((plain * n3).sum(1, keepdims=True) < 0.5, plain, n3)
+        # Along a fold each side is asked three millimetres away from it: there the two answers differ, and the light breaks.
+        along = np.zeros_like(v2)
         for line, keep in folds:
-            for a, b, ok in zip(line, line[1:], keep[:-1] & keep[1:]):
-                sharp |= ok & (distance(np.array([a, b]), v2, False) < 1e-5)
-        light = np.where(sharp[tris][..., None], own, n3[tris])
+            for a, b, both in zip(line, line[1:], keep[:-1] & keep[1:]):
+                if both:
+                    along[distance(np.array([a, b]), v2, False) < 1e-5] = (b - a) / np.linalg.norm(b - a)
+        off = np.column_stack([-along[:, 1], along[:, 0]])[tris]
+        c = v2[tris]
+        side = np.sign(((c.mean(1)[:, None] - c) * off).sum(2, keepdims=True))
+        light = n3[tris]
+        sharp = np.abs(off).sum(2) > 0
+        if sharp.any():
+            light[sharp] = self.normals(fn, (c + off * side * 0.003)[sharp], 5e-4) * sign
         depth = [0.0] + [h.get('depth', 0.0) for h in holes]
         looks = [look] + [h['look'] for h in holes]
         uv_of = lambda uv, idx: uv(v2)[idx] if callable(uv) else uv
@@ -454,8 +512,8 @@ class Car:
         n = np.cross(fn(q + du) - fn(q - du), fn(q + dv) - fn(q - dv))
         return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
 
-    def weld(self, degrees=38):
-        """Where sheets meet at a gentle angle the light must pass without a seam."""
+    def weld(self, degrees=30):
+        """Where sheets meet at up to this angle the light passes without a seam; by twice the angle there is an edge."""
         p, n = np.concatenate(self.p), np.concatenate(self.n)
         m, of = np.concatenate(self.m), np.concatenate(self.of)
         flat = n.reshape(-1, 3)
@@ -463,7 +521,7 @@ class Car:
         for i, key in enumerate(map(tuple, np.round(p.reshape(-1, 3), 4))):
             if m[i // 3] == 'Body':
                 groups.setdefault(key, []).append(i)
-        fresh, least = flat.copy(), math.cos(math.radians(degrees))
+        fresh, whole, none = flat.copy(), math.cos(math.radians(degrees)), math.cos(math.radians(2 * degrees))
         for idx in groups.values():
             idx = np.array(idx)
             who = of[idx // 3]
@@ -475,8 +533,8 @@ class Car:
                     # Only the face that goes on with this one: at a fold the neighbour has two.
                     there = g[who == other]
                     fit = there @ n_
-                    if fit.max() > least:
-                        fresh[i] = fresh[i] + there[fit > fit.max() - 0.004].mean(0)
+                    share = np.clip((fit.max() - none) / (whole - none), 0, 1)
+                    fresh[i] = fresh[i] + share * there[fit > fit.max() - 0.004].mean(0)
         fresh /= np.maximum(np.linalg.norm(fresh, axis=1, keepdims=True), 1e-12)
         self.p, self.n, self.uv, self.m, self.of = [p], [fresh.reshape(-1, 3, 3)], [np.concatenate(self.uv)], [m], [of]
 
@@ -492,7 +550,7 @@ class Car:
         mesh.from_pydata(spots.tolist(), [], tri.tolist())
         layer = mesh.uv_layers.new(name='UVMap')
         layer.data.foreach_set('uv', uv.ravel().astype(np.float32))
-        names = list(materials)
+        names = [key for key in materials if (m == key).any()]
         for key in names:
             mesh.materials.append(bpy.data.materials.get(key) or paint(key, **materials[key]))
         mesh.polygons.foreach_set('material_index', [names.index(k) for k in m])
@@ -544,7 +602,7 @@ class Body:
     sweep: [(x, metres)], how much further back the same feature lies at the edge. rail: [(x, y)] roof edge from A to C pillar,
     its first and last x are where the pillars meet the body. belt: [(x, z)] lower edge of the side windows between them.
     folds: pressed lines, each a dict: line [(where, z)...] or ring (x, z), out [(distance across, metres out)...], fade: metres
-    over which it dies away at its ends. The corners of `out` stay sharp. ridges: the same on the deck, line [(x, y)...], out in z.
+    over which it dies away at its ends. Only steep corners of `out` stay sharp, see profile(). ridges: the same on the deck, line [(x, y)...], out in z.
     """
 
     def __init__(self, plan, sections, bottom, spine, crown, sweep, rail, belt, folds=(), ridges=(), corner=0.06, soft=0.02):
@@ -567,9 +625,9 @@ class Body:
         shares = np.linspace(0, 1, 201)
         stations = sorted((self.s(k), curve(v, 0.02)(shares)) for k, v in sections.items())
         stations = [(-0.3, stations[0][1])] + stations + [(self.length + 0.3, stations[-1][1])]
-        self.inset = curve([(s, *v) for s, v in stations], 0.06)(np.linspace(0, self.length, 800))
+        self.inset = curve([(s, *v) for s, v in stations], 0.09)(np.linspace(0, self.length, 800))
         self.shares = shares
-        self.ridges = [dict(f, path=np.array(sorted(f['line'])), out=np.array(f['out'], float)) for f in ridges]
+        self.ridges = [dict(f, path=np.array(sorted(f['line'])), **dict(zip(('fn', 'hard'), profile(f['out'])))) for f in ridges]
         self.spine, self.crown, self.sweep = curve(spine, soft), curve(crown, 0.05), curve(sweep, 0.05)
         side = self.path[:, 0]
         self.floor = lambda s: curve(bottom, 0.05)(np.interp(s, self.ds, side))
@@ -589,7 +647,8 @@ class Body:
         self.lid = np.where(between, belt(top[:, 0]), z)
         self.folds = []
         for f in folds:
-            f = dict(f, out=np.array(f['out'], float))
+            f = dict(f)
+            f['fn'], f['hard'] = profile(f['out'])
             if 'ring' in f:
                 f['at'] = (self.s(f['ring'][0]), f['ring'][1])
             else:
@@ -605,17 +664,16 @@ class Body:
         total = np.zeros_like(s)
         for f in self.folds:
             if 'ring' in f:
-                total += np.interp(np.hypot(s - f['at'][0], z - f['at'][1]), *f['out'].T)
+                total += f['fn'](np.hypot(s - f['at'][0], z - f['at'][1]))
             else:
                 total += self.across(f, s, z)
         return total
 
-    def creases(self, step=0.12, of=None):
-        """The sharp lines of the folds, for the triangles to follow."""
+    def creases(self, step=0.12, of=None, at=None):
+        """The sharp lines of the folds, for the triangles to follow. `at`: places of the columns of the net beside them."""
         out = []
         for f in self.folds if of is None else of:
-            turn = np.diff(np.diff(f['out'][:, 1]) / np.diff(f['out'][:, 0]))
-            for w in f['out'][1:-1][np.abs(turn) > 0.12][:, 0]:
+            for w in f['hard']:
                 if 'ring' in f:
                     a = np.linspace(0, np.pi, 19)
                     out.append(np.column_stack([f['at'][0] - w * np.cos(a), f['at'][1] + w * np.sin(a)]))
@@ -623,7 +681,7 @@ class Body:
                     p = f['path']
                     a = 0.0 if p[0, 0] < 0 else p[0, 0] + 0.002
                     b = self.length if p[-1, 0] > self.length else p[-1, 0] - 0.002
-                    s = np.linspace(a, b, max(2, int((b - a) / step) + 1))
+                    s = np.linspace(a, b, max(2, int((b - a) / step) + 1)) if at is None else np.array([a, *[v for v in at if a + 0.01 < v < b - 0.01], b])
                     out.append(np.column_stack([s, np.interp(s, *p.T) + w]))
         return out
 
@@ -690,14 +748,21 @@ class Body:
     def across(f, s, z):
         p, fade = f['path'], f.get('fade', 0.1)
         live = np.clip(np.minimum(s - p[0, 0], p[-1, 0] - s) / fade, 0, 1)
-        return live * np.interp(z - np.interp(s, *p.T), *f['out'].T)
+        return live * live * (3 - 2 * live) * f['fn'](z - np.interp(s, *p.T))
 
     def cabin(self, q, bulge=0.018):
         x = np.clip(q[:, 0], self.x1, self.x0)
         lo, hi, ylo, yhi = self.cabin_edges(x)
         t = np.clip((q[:, 1] - lo) / np.maximum(hi - lo, 1e-4), 0, 1)
-        room = np.clip((hi - lo) / 0.3, 0, 1)
+        # The posts at both ends go straight on from the wings below them.
+        room = np.clip((hi - lo) / 0.3, 0, 1) * np.clip(np.minimum(self.x0 - x, x - self.x1) / 0.45 - 0.8, 0, 1)
         return np.column_stack([x, ylo + (yhi - ylo) * t + bulge * room * 4 * t * (1 - t), lo + (hi - lo) * t])
+
+    def deck_points(self, x, shares):
+        """Places on the deck in rows that keep to its edge; `shares` of the way from the middle line."""
+        x = np.asarray(x, float)
+        half = np.where((x < self.x0) & (x > self.x1), self.rail(x), self.edge_y(x))
+        return np.concatenate([np.column_stack([x, half * k]) for k in shares])
 
     def cabin_edges(self, x):
         s = np.linspace(self.sa, self.sc, 1200)
@@ -706,8 +771,54 @@ class Body:
         yhi = self.rail(x)
         return lo, self.deck(np.column_stack([x, yhi]))[:, 2], ylo, yhi
 
-    def outlines(self, step, roof=26):
-        """Edges of the sheets with common points: `step(s)` is the spacing."""
+    def column(self, s, rows, hard=True):
+        """
+        Heights of the points of the wrap at one place: every pressing gets a row at each of its corners, and the even
+        `rows` (shares of the height) fill what is left. hard=False leaves out the corners that creases() draws.
+        """
+        lo, hi = float(self.floor(s)), float(self.top(s))
+        even, sharp, soft = [lo + (hi - lo) * k for k in rows], [], []
+        for f in self.folds:
+            if 'ring' in f or not f['path'][0, 0] < s < f['path'][-1, 0]:
+                continue
+            at, out = np.interp(s, *f['path'].T), np.array(f['out'])[:, 0]
+            sharp += [at + w for w in f['hard']]
+            soft += [at + w for w in out if w not in f['hard']]
+            even = [z for z in even if not at + out[0] - 0.02 < z < at + out[-1] + 0.02]
+        taken = list(sharp)
+        for more, gap in ((soft, 0.016), (even, 0.025)):
+            for z in more:
+                if all(abs(z - w) > gap for w in taken):
+                    taken.append(z)
+        return sorted(z for z in taken if lo + 0.012 < z < hi - 0.012 and (hard or z not in sharp))
+
+    def nets(self, edges, rows, deck, cabin):
+        """
+        Points inside the three sheets for Car.sheet, in rows that run along the edges and the pressings and in columns that
+        stand on the points of the edges: only then do reflections run straight. edges: what outlines() gave, with the same `rows`;
+        deck: shares of the way from the middle line to the edge; cabin: shares of the height of the side windows.
+        """
+        wrap, top, side = edges
+        s = wrap[1:np.argmax(wrap[:, 0]), 0]
+        net = np.array([(k, z) for k in s for z in self.column(k, rows, hard=False)])
+        for f in self.folds:
+            if 'ring' in f:
+                last = f['out'][-1][0]
+                away = np.hypot(net[:, 0] - f['at'][0], net[:, 1] - f['at'][1])
+                a = np.linspace(0, np.pi, 19)
+                arcs = [np.column_stack([f['at'][0] - w * np.cos(a), f['at'][1] + w * np.sin(a)]) for w in (last - 0.035, last)]
+                net = np.concatenate([net[away > last + 0.03], *arcs])
+        x = [top[:, 0].max()]
+        for at in sorted(top[top[:, 1] > 0.5][:, 0], reverse=True):
+            if x[-1] - at > 0.045:
+                x.append(at)
+        x = np.array(x[1:])
+        roof = x[(x < self.x0 - 0.05) & (x > self.x1 + 0.05)]
+        lo, hi = self.cabin_edges(roof)[:2]
+        return net, self.deck_points(x, deck), np.concatenate([np.column_stack([roof, lo + (hi - lo) * k]) for k in cabin])
+
+    def outlines(self, step, roof=26, rows=None):
+        """Edges of the sheets with common points: `step(s)` is the spacing; `rows` as in nets()."""
         def walk(a, b):
             s = [a]
             while s[-1] < b:
@@ -725,13 +836,9 @@ class Body:
         deck = np.concatenate([front[:, :2], side, rear[:, :2], np.column_stack([middle, 0 * middle])])
         deck[len(front) + len(side) + len(rear) - 1, 1] = deck[0, 1] = 0
         cabin = np.concatenate([belt[:, [0, 2]], self.deck(side)[::-1][:, [0, 2]]])
-        # The cut along the middle of the car must follow its profile too.
-        folds = [q for line in self.creases() for q in (line[0], line[-1])]
-
-        def seam(s, lo, hi):
-            sharp = [z for a, z in folds if a == s and roof > 12]
-            even = [z for z in np.linspace(lo, hi, 14 if roof > 12 else 4)[1:-1] if all(abs(z - w) > 0.012 for w in sharp)]
-            return [(s, z) for z in sorted(sharp + even)]
+        # The cut along the middle of the car has the same rows as the net beside it.
+        rows = np.linspace(0, 1, 14 if roof > 12 else 4)[1:-1] if rows is None else rows
+        seam = lambda s, lo, hi: [(s, z) for z in self.column(s, rows)]
         tail, nose = seam(self.length, low[0, 1], up[-1, 1]), seam(0.0, low[-1, 1], up[0, 1])
         return np.concatenate([up, tail[::-1], low, nose]), deck, cabin
 
@@ -758,11 +865,11 @@ def tyre(car, x, y, r, width, rim, atlas, segments):
     return ring, h
 
 
-def wheel(car, x, y, r, width, rim, atlas, spokes=6, twin=0.15, segments=24):
+def wheel(car, x, y, r, width, rim, atlas, spokes=6, twin=0.15, segments=32):
     """A tyre and an alloy wheel with twin spokes, facing +y; drawn at both sides of the car."""
     uv = lambda n: atlas.uv(n)[0]
     ring, h = tyre(car, x, y, r, width, rim, atlas, segments)
-    car.grid('Rest', [ring(rim * 1.025, h - 0.002), ring(rim * 1.0, h + 0.003), ring(rim * 0.955, h - 0.004)], uv('rim'), True, closed=(False, True), out=(x, y - 0.6, r))
+    car.grid('Rest', [ring(rim * 1.02, h + 0.002), ring(rim * 0.955, h - 0.004)], uv('rim'), True, closed=(False, True), out=(x, y - 0.6, r))
     car.grid('Rest', [ring(rim * 0.955, h - 0.004), ring(rim * 0.90, h - 0.075)], uv('rimside'), True, closed=(False, True), out=(x, y, r), inward=True)
     def fan(name, rad, out, step=1):
         c = ring(rad, out)[::step]
@@ -789,7 +896,7 @@ def wheel(car, x, y, r, width, rim, atlas, spokes=6, twin=0.15, segments=24):
         car.plaque('Rest', circle(0, 0, 0.0100, 5), (x + rim * 0.235 * math.cos(b), y + h - 0.0135, r + rim * 0.235 * math.sin(b)), (-1, 0, 0), (0, 0, 1), 0, uv('dark'), mirror=True)
 
 
-def capped_wheel(car, x, y, r, width, rim, atlas, slots=8, segments=24):
+def capped_wheel(car, x, y, r, width, rim, atlas, slots=8, segments=32):
     """A steel wheel under a plastic cap with openings along its edge."""
     uv = lambda n: atlas.uv(n)[0]
     ring, h = tyre(car, x, y, r, width, rim, atlas, segments)
@@ -811,6 +918,26 @@ def far_wheel(car, x, y, r, width, rim, atlas):
     c = ring(rim, h)
     for i in range(12):
         car.flat('Rest', [[c[i], c[(i + 1) % 12], (x, y + h - 0.02, r)]], atlas.uv('rimside' if i % 2 else 'rim')[0], True, (0, 1, 0))
+
+
+def roof_rack(car, body, y, fronts, uv, material='Rack'):
+    """Two rails and cross bars; only some cars wear it, see src/city/variety.ts."""
+    on = lambda x, y, up: body.deck(np.array([[x, y]]))[0] + [0, 0, up]
+    a, b = max(fronts) + 0.12, min(fronts) - 0.12
+    x = np.linspace(a, b, 5)
+    car.rod(material, [on(a, y, 0.0), *[on(k, y, 0.055) for k in np.linspace(a - 0.06, b + 0.06, 4)], on(b, y, 0.0)], 0.011, uv, 4, True)
+    for f in fronts:
+        z = on(f, y, 0.062)[2]
+        car.rod(material, [(f, -y, z), (f, y, z)], 0.013, uv, 4)
+
+
+def visors(car, body, edge, uv, material='Visors', drop=0.045, out=0.020):
+    """Dark plastic lips over the side windows: `edge` is the upper line of a window, (x, z) from front to back."""
+    edge = np.array(edge, float)
+    top = body.cabin(edge) + [0, 0.003, 0]
+    low = body.cabin(edge - [0, drop]) + [0, out, 0]
+    low[[0, -1]] = body.cabin(edge[[0, -1]] - [0, drop * 0.4]) + [0, 0.004, 0]
+    car.grid(material, [top, low], uv, True, out=(edge[:, 0].mean(), 0, 0.9))
 
 
 def wheel_arch(car, edge, middle, depth, uv):

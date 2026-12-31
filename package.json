@@ -2,6 +2,7 @@
   "name": "tashkent3d",
   "private": true,
   "version": "1.0.0",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +11,7 @@
     "test": "node --test 'src/**/*.test.ts' 'scripts/**/*.test.ts'",
     "city:fetch": "node scripts/fetch-osm.ts",
     "city:sites": "node scripts/update-sites.ts",
-    "city:build": "node scripts/build-city.ts"
+    "city:build": "node scripts/build-city.ts && node scripts/parks.ts"
   },
   "dependencies": {
     "react": "^19.3.1",

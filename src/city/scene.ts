@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Weather } from '../weather.ts';
+import { air, awake, HAZE, health, LAMPS, LampLight, relate, skyAt } from './air.ts';
 import { Actors } from './actors.ts';
 import { loadModel, loadModels, type Model, photo, type Stand, standIn } from './assets.ts';
 import { carOf, colourOf } from './cars.ts';
 import { worn } from './asphalt.ts';
-import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, fenceGeometry, frontOf, goreGeometry, holeGeometry, kerbGeometry, markingGeometry, middleGeometry, panelGeometry, pavementGeometry, PAVEMENT, pitGeometry, railGeometry, ribbonGeometry, roadGeometry, signGeometry, spanGeometry, stainGeometry, stopGeometry, trackGeometry, worksGeometry, YEAR_ZERO } from './geometry.ts';
+import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, fenceGeometry, footGeometry, frontLights, frontOf, goreGeometry, holeGeometry, kerbGeometry, markingGeometry, middleGeometry, panelGeometry, pavementGeometry, PAVEMENT, pitGeometry, railGeometry, ribbonGeometry, roadGeometry, signGeometry, spanGeometry, stainGeometry, stopGeometry, trackGeometry, worksGeometry, YEAR_ZERO } from './geometry.ts';
 import { arena, card, clearThings, type Landmark, LANDMARKS, openTrees, plain } from './landmarks/index.ts';
 import * as models from './models.ts';
 import { pitch } from './pitch.ts';
@@ -14,11 +15,13 @@ import { type Command, commandFor, type Mode, Player } from './player.ts';
 import { type Block, sunMinutes } from './shade.ts';
 import { Taxi, type TaxiState } from './taxi.ts';
 import { Fountains } from './fountains.ts';
+import { Parks } from './parks.ts';
+import { type Park, parkAt, type ParksData } from './parks-layout.ts';
 import { makePath } from './net.ts';
 import { type Deck, footing } from './traffic.ts';
-import { sunVector } from './sun.ts';
+import { moonVector, sunVector, tashkentNow } from './sun.ts';
 import * as textures from './textures.ts';
-import { type Building, CELL, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Site, type SiteCard, type Transport } from './types.ts';
+import { type Building, CELL, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Mark, type Road, type Site, type SiteCard, type Transport } from './types.ts';
 import { freeSpot, type Obstacles, obstacles, openHeading } from './walk.ts';
 
 export interface Spot { x: number; y: number; z: number }
@@ -32,6 +35,7 @@ export interface Plan { x: number; z: number; floors: number; length: number; wi
 export interface SceneEvents {
   onPick(building: Building | null): void;
   onSite(site: SiteCard | null): void;
+  onPark(park: Park | null): void;
   /** True while the overview or nearby blocks are still loading. */
   onLoading(loading: boolean): void;
   onMode(mode: Mode): void;
@@ -44,13 +48,8 @@ export interface SceneEvents {
   onError(): void;
 }
 /** Vertex shader values shared by every wall in the city. */
-const shared = { upTo: { value: 254 }, history: { value: 0 }, snow: { value: 0 } };
+const shared = { upTo: { value: 254 }, history: { value: 0 }, snow: { value: 0 }, /** Lit share of windows, brightness of shops, and of whatever burns all night. */ lit: { value: 0 }, shops: { value: 0 }, dusk: { value: 0 }, now: { value: 0 } };
 
-const SKY = {
-  day: { zenith: '#2c78c4', horizon: '#c6dcea' },
-  dusk: { zenith: '#3b4675', horizon: '#f0a066' },
-  night: { zenith: '#070d20', horizon: '#26304a' },
-};
 const css = (value: string) => new THREE.Color(value);
 const lerp = THREE.MathUtils.lerp;
 
@@ -86,7 +85,7 @@ function treeGeometry(far: boolean) {
 }
 
 function leafMaterial(time: { value: number }, breeze: { value: THREE.Vector2 }) {
-  const material = new THREE.MeshLambertMaterial({ map: photo('trees.webp'), alphaTest: 0.35, side: THREE.DoubleSide });
+  const material = new THREE.MeshLambertMaterial({ map: photo('trees.webp'), alphaTest: 0.35, alphaToCoverage: true, side: THREE.DoubleSide });
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, { time, breeze });
     shader.vertexShader = shader.vertexShader
@@ -168,10 +167,29 @@ function waterMaterial(time: { value: number }) {
   return material;
 }
 
-/** Hides buildings of later years, paints the newest in history mode, and lets snow lie on roofs. */
-function withYears<T extends THREE.Material>(material: T): T {
+/** `windows`: the share of them that is lit. Hides buildings of later years, paints the newest in history mode, and lets snow lie on roofs. */
+function withYears<T extends THREE.Material>(material: T, windows?: { value: number }): T {
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, shared);
+    Object.assign(shader.uniforms, shared, windows && { lit: windows, homes: { value: windows === shared.lit ? 1 : 0 } });
+    if (windows) {
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float lit, homes, now;\nfloat luck(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }')
+        // The picture has all windows lit; the hour decides who is awake, always the same people first. Two or three windows
+        // are one flat, some of its rooms are dark, and one end of a house may be livelier than the other.
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          vec2 pane = floor(vEmissiveMapUv * 8.0), flat_ = vec2(floor((pane.x + mod(pane.y, 2.0)) / 2.5), pane.y);
+          totalEmissiveRadiance *= step(luck(flat_ + 17.0), lit * (0.55 + 0.9 * luck(floor(vEmissiveMapUv.xx) + 3.0))) * step(luck(pane), 0.72) * (0.6 + 0.6 * luck(pane + 31.0));
+          // Staircases burn all night, one over the other.
+          if (homes > 0.5 && mod(pane.x, 7.0) == 3.0 && pane.y > 0.0) totalEmissiveRadiance = emissive * vec3(0.62, 0.55, 0.36) * dot(emissiveColor.rgb, vec3(0.5)) * step(0.12, luck(pane.xx));
+          // Somebody watches television.
+          if (homes > 0.5 && luck(pane + 9.0) < 0.07) totalEmissiveRadiance *= vec3(0.45, 0.7, 1.25) * (0.55 + 0.6 * luck(vec2(floor(now * 3.0 + luck(pane) * 9.0), pane.x)));`);
+    }
+    if (material.name === 'trim') {
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vShop;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvShop = uv.x;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float shops, dusk; varying float vShop;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += shops * (vShop > 0.75 ? vec3(0.95, 0.78, 0.5) * 0.7 : vShop > 0.4 ? vColor.rgb * 1.6 : vec3(0.0)) + (vShop > 0.2 && vShop < 0.4 ? vec3(2.2, 1.7, 1.0) * dusk : vec3(0.0));');
+    }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float year;\nuniform float upTo, history, snow;')
       .replace(
@@ -235,6 +253,8 @@ export class CityScene {
   private camera = new THREE.PerspectiveCamera(45, 1, 5, 40_000);
   private controls: MapControls;
   private sun = new THREE.DirectionalLight();
+  /** Carries the shadows of the whole neighbourhood; see air.ts. */
+  private wide = new THREE.DirectionalLight('#000', 0);
   private sky = new THREE.HemisphereLight();
   private dome: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   private reflections: THREE.PMREMGenerator;
@@ -255,6 +275,13 @@ export class CityScene {
   private pins: THREE.InstancedMesh | null = null;
   private series: Partial<Record<Stand['model'], Model>> = {};
   private dark = false;
+  private lampCells = new Map<string, { spots: number[]; x: number; z: number }>();
+  private lampVersion = 0;
+  /** Main roads by square. */
+  private mains = new Map<string, Road[]>();
+  private lampLight: LampLight;
+  /** Offices keep other hours than homes. */
+  private offices = { value: 0 };
   private bridges: (Deck & { key: string; id: number })[] = [];
   private highlight: THREE.Mesh | null = null;
   private flight: { from: THREE.Vector3[]; to: THREE.Vector3[]; start: number; length: number } | null = null;
@@ -279,22 +306,23 @@ export class CityScene {
   private mode: Mode = 'fly';
   private spoken = -1;
   private picked = { x: 0, z: 0 };
-  private date = '2026-06-21';
-  private hour = 10;
+  // The clock of the city from the first frame on, or at night it would flash with daylight.
+  private date = tashkentNow().date;
+  private hour = tashkentNow().hour;
   private clockAt = 0;
   private weather: Weather | null = null;
   private haze = true;
-  /** Point the shadow map was last centred on. */
-  private shaded = [NaN, NaN];
+  /** What the two shadow maps were last drawn for. */
+  private shaded = ['', ''];
 
   private time = { value: 0 };
   private flat = (color: string, extra: THREE.MeshStandardMaterialParameters = {}) =>
     new THREE.MeshStandardMaterial({ color, roughness: 0.95, depthWrite: false, ...extra });
   // Everything flat lies at height 0 and is painted in this order without writing depth, so nothing flickers.
-  private ground = this.flat('#b4bda0', { map: photo('grass.jpg') });
-  private green = this.flat('#a9c987', { map: photo('grass.jpg') });
-  private pitch = this.flat('#93a86b', { map: photo('grass.jpg') });
-  private turf = this.flat('#ffffff', { map: photo('grass.jpg'), vertexColors: true, transparent: true });
+  private ground = this.flat('#b4bda0', { map: photo('grass.webp') });
+  private green = this.flat('#a9c987', { map: photo('grass.webp') });
+  private pitch = this.flat('#93a86b', { map: photo('grass.webp') });
+  private turf = this.flat('#ffffff', { map: photo('grass.webp'), vertexColors: true, transparent: true });
   private court = this.flat('#ffffff', { map: photo('street.jpg'), vertexColors: true, transparent: true });
   // Transparent like the turf under it: opaque things are drawn first, whatever their order.
   private chalk = this.flat('#f1efe8', { transparent: true });
@@ -303,6 +331,7 @@ export class CityScene {
   private landmarks = new THREE.Group();
   private unbuilt = [...LANDMARKS];
   private fountains: Fountains | null = null;
+  private parks: Parks | null = null;
   private plaza = this.flat('#e6e0d4', { map: photo('pavers.jpg') });
   private pothole = this.flat('#ffffff', { map: textures.pothole(), transparent: true });
   private manhole = this.flat('#ffffff', { map: textures.manhole(), transparent: true });
@@ -336,18 +365,18 @@ export class CityScene {
   /** Where the wind blows to, and how hard. */
   private breeze = { value: new THREE.Vector2(0.02, 0) };
   private leaves = leafMaterial(this.time, this.breeze);
-  private trim = withYears(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
+  private trim = withYears(new THREE.MeshStandardMaterial({ name: 'trim', vertexColors: true, roughness: 0.8 }));
   private metal = models.actorMaterial().material;
-  private bulb = new THREE.MeshBasicMaterial({ color: '#ffe2b0', toneMapped: false });
-  private pool = new THREE.MeshBasicMaterial({ color: '#ffcf94', map: textures.spot(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.5 });
+  private bulb = new THREE.MeshBasicMaterial({ toneMapped: false });
+  /** Dark ground along the walls. */
+  private foot = withYears(new THREE.MeshBasicMaterial({ name: 'foot', color: '#000', vertexColors: true, alphaMap: textures.fade(), transparent: true, opacity: 0.5, depthWrite: false }));
   private shapes = {
     tree: treeGeometry(false),
     farTree: treeGeometry(true),
     parked: models.parkedCar(),
     parkedNear: models.car(),
-    lamp: models.lamp(),
-    bulb: new THREE.BoxGeometry(0.66, 0.06, 0.26).translate(1.9, 7.88, 0),
-    pool: new THREE.PlaneGeometry(26, 26).rotateX(-Math.PI / 2).translate(3, 0.05, 0),
+    lamps: [models.lamp(), models.yardLamp(), models.lantern()],
+    bulbs: [new THREE.BoxGeometry(0.66, 0.06, 0.26).translate(1.9, 7.88, 0), new THREE.SphereGeometry(0.15, 8, 6).translate(0.95, 5.9, 0), new THREE.SphereGeometry(0.24, 10, 8).translate(0, 3.68, 0)],
   };
 
   constructor(container: HTMLElement, events: SceneEvents) {
@@ -357,7 +386,6 @@ export class CityScene {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.autoUpdate = false;
     const canvas = this.renderer.domElement;
     canvas.tabIndex = 0;
     canvas.setAttribute('role', 'application');
@@ -365,8 +393,8 @@ export class CityScene {
     container.append(canvas);
 
     const [day, tower] = [textures.facade(false), textures.facade(true)];
-    this.walls = withYears(new THREE.MeshStandardMaterial({ map: day.map, emissiveMap: day.light, emissive: '#fff', emissiveIntensity: 0, normalMap: day.relief, vertexColors: true, roughness: 0.85 }));
-    this.glass = withYears(new THREE.MeshStandardMaterial({ map: photo('glass.jpg'), emissiveMap: tower.light, emissive: '#fff', emissiveIntensity: 0, normalMap: photo('glass-normal.jpg', false), metalnessMap: photo('glass-metal.jpg', false), roughnessMap: photo('glass-rough.jpg', false), vertexColors: true, roughness: 0.6, metalness: 0.9 }));
+    this.walls = withYears(new THREE.MeshStandardMaterial({ map: day.map, emissiveMap: day.light, emissive: '#fff', emissiveIntensity: 0, normalMap: day.relief, vertexColors: true, roughness: 0.85 }), shared.lit);
+    this.glass = withYears(new THREE.MeshStandardMaterial({ map: photo('glass.jpg'), emissiveMap: tower.light, emissive: '#fff', emissiveIntensity: 0, normalMap: photo('glass-normal.jpg', false), metalnessMap: photo('glass-metal.jpg', false), roughnessMap: photo('glass-rough.jpg', false), vertexColors: true, roughness: 0.6, metalness: 0.9 }), this.offices);
     this.ground.map!.repeat.set(120_000 / 16, 120_000 / 16);
     this.bank.map!.repeat.set(1 / 8, 1 / 8);
     this.plaza.map!.repeat.set(4, 4);
@@ -391,9 +419,11 @@ export class CityScene {
       new THREE.ShaderMaterial({
         side: THREE.BackSide,
         depthWrite: false,
-        uniforms: { zenith: { value: css('#fff') }, horizon: { value: css('#fff') }, sun: { value: this.sunDirection }, glow: { value: 1 }, cover: { value: 0 }, time: this.time },
+        uniforms: { ...air, zenith: { value: css('#fff') }, fogColor: { value: css('#fff') }, sun: { value: this.sunDirection }, moon: { value: new THREE.Vector4() }, glow: { value: 1 }, night: { value: 0 }, cover: { value: 0 }, time: this.time },
         vertexShader: 'varying vec3 dir; void main() { dir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        fragmentShader: `varying vec3 dir; uniform vec3 zenith, horizon, sun; uniform float glow, cover, time;
+        // Colours are mixed as they look on the screen, like the haze over the city, or there would be a seam at the horizon.
+        fragmentShader: `varying vec3 dir; uniform vec3 zenith, sun; uniform vec4 moon; uniform float glow, night, cover, time;
+          ${HAZE}
           float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
           float noise(vec2 p) {
             vec2 i = floor(p), f = fract(p);
@@ -406,29 +436,51 @@ export class CityScene {
             return v;
           }
           void main() {
-            vec3 d = normalize(dir);
-            float s = max(dot(d, normalize(sun)), 0.0);
-            vec3 c = mix(horizon, zenith, pow(clamp(d.y, 0.0, 1.0), 0.45));
-            c += vec3(1.0, 0.85, 0.6) * (pow(s, 900.0) * 3.0 + pow(s, 12.0) * 0.18) * glow;
+            vec3 d = normalize(dir), low = haze(d);
+            float s = max(dot(d, airSun.xyz), 0.0), m = dot(d, moon.xyz);
+            vec3 c = mix(low, zenith, pow(clamp(d.y, 0.0, 1.0), 0.5));
+            // Dust scatters light forward: a wide aureole, a bright one, and the disc.
+            c = mix(c, airGlow, airSun.w * 0.55 * pow(s, 9.0));
+            c += vec3(1.0, 0.9, 0.72) * (pow(s, 90.0) * 0.22 + pow(s, 2600.0) * 2.0) * glow;
+            // The lit side of the moon looks at the sun.
+            vec3 across = normalize(cross(moon.xyz, vec3(0.0, 1.0, 0.0)) + 0.0001);
+            float disc = smoothstep(0.99990, 0.99993, m), side = dot(d - moon.xyz, across) / 0.0122;
+            c = mix(c, vec3(0.96, 0.95, 0.88), disc * night * smoothstep(-0.1, 0.1, side + (moon.w * 2.0 - 1.0)));
+            c += vec3(0.35, 0.4, 0.55) * night * moon.w * 0.3 * pow(max(m, 0.0), 60.0);
             if (d.y > 0.02) {
+              vec2 star = d.xz / (d.y + 0.35) * 190.0;
+              float shine = hash(floor(star));
+              c += night * smoothstep(0.05, 0.4, d.y) * smoothstep(0.35, 0.0, length(fract(star) - 0.5)) * step(0.9955, shine) * (shine - 0.9955) * 160.0;
               vec2 p = d.xz / (d.y + 0.12) * 1.6 + time * vec2(0.006, 0.002);
               float thick = smoothstep(0.72 - cover * 0.5, 0.95 - cover * 0.4, clouds(p) + 0.12);
-              vec3 lit = mix(horizon, vec3(1.0), 0.55) * mix(0.2, 1.0, glow * 0.6 + 0.4);
-              c = mix(c, mix(lit, lit * 0.72, clouds(p + 0.35)), thick * smoothstep(0.02, 0.2, d.y) * 0.85);
+              // Clouds take the colour of the low sun from below, and at night are a little lighter than the sky.
+              vec3 lit = mix(mix(low, vec3(1.0), 0.6 * (1.0 - night)), airGlow, airSun.w * (0.25 + 0.5 * s) * (1.0 - cover));
+              lit *= 1.0 + night * 0.25;
+              c = mix(c, mix(lit, lit * 0.76, clouds(p + 0.35)), thick * smoothstep(0.02, 0.2, d.y) * 0.85);
             }
-            gl_FragColor = vec4(c, 1.0);
+            gl_FragColor = sRGBTransferEOTF(vec4(clamp(c, 0.0, 1.0), 1.0));
             #include <colorspace_fragment>
           }`,
       }),
     );
     this.dome.renderOrder = -30;
     this.dome.frustumCulled = false;
+    // The first thing drawn after the shadow maps, before anything that reads them.
+    this.dome.onBeforeRender = () => relate(this.sun.shadow.matrix, this.wide.shadow.matrix);
     this.reflections = new THREE.PMREMGenerator(this.renderer);
     this.reflected.add(new THREE.Mesh(this.dome.geometry, this.dome.material));
-    this.sun.castShadow = true;
-    this.sun.shadow.mapSize.setScalar(this.light ? 2048 : 4096);
-    // A share of the 9 km depth: 18 cm. Ten times more and nobody shorter than a bus had a shadow.
-    this.sun.shadow.bias = -0.00002;
+    this.lampLight = new LampLight(textures.spot(), this.light);
+    for (const [light, size] of [[this.sun, this.light ? 1024 : 2048], [this.wide, this.light ? 2048 : 4096]] as const) {
+      light.castShadow = true;
+      light.shadow.mapSize.setScalar(size);
+      light.shadow.autoUpdate = false;
+      // A share of the 9 km depth: 18 cm. Ten times more and nobody shorter than a bus had a shadow.
+      light.shadow.bias = -0.00002;
+    }
+    this.renderer.shadowMap.autoUpdate = true; // each of the two says itself when it is due
+    // It gets no push along the normals, so the depth has to forgive more, the more so the lower the sun.
+    this.wide.shadow.radius = 1.6;
+    this.sun.shadow.radius = 1.3;
     // Darkens the city behind the metro map.
     this.dim = new THREE.Mesh(
       new THREE.PlaneGeometry(2, 2),
@@ -437,7 +489,7 @@ export class CityScene {
     this.dim.frustumCulled = false;
     this.dim.renderOrder = 50;
     this.dim.visible = false;
-    this.scene.add(plane, this.dome, this.sun, this.sun.target, this.sky, this.actors.group, this.falling, this.dim);
+    this.scene.add(plane, this.dome, this.sun, this.sun.target, this.wide, this.wide.target, this.sky, this.actors.group, this.falling, this.dim);
 
     this.camera.rotation.order = 'YXZ';
     this.controls = new MapControls(this.camera, canvas);
@@ -503,8 +555,6 @@ export class CityScene {
   private async start() {
     const { signal } = this.abort;
     try {
-      const later = Promise.all([json<Transport>('transport.json', signal), json<SiteCard[]>('sites.json', signal)]);
-      later.catch(() => {}); // reported below, unless the overview has failed first
       const whole = json<Record<string, Cell>>('overview.json', signal);
       whole.catch(() => {});
       this.index = await json<CityIndex>('index.json', signal);
@@ -512,6 +562,11 @@ export class CityScene {
       const { x, z } = this.controls.target;
       const away = ([key]: [string, Cell]) => { const [a, b] = cellOrigin(key); return Math.hypot(a + 500 - x, b + 500 - z); };
       let until = performance.now() + 30;
+      await whole;
+      // Only now, or it would hold up the city itself.
+      const later = Promise.all([json<Transport>('transport.json', signal), json<SiteCard[]>('sites.json', signal)]);
+      later.catch(() => {}); // reported below, unless the overview has failed first
+      for (const [key, cell] of Object.entries(await whole)) this.mains.set(key, cell.roads.filter(r => r.c < 2));
       for (const [key, cell] of Object.entries(await whole).sort((a, b) => away(a) - away(b))) {
         this.scene.add(this.build(key, cell));
         this.actors.addRoads(key, cell);
@@ -522,7 +577,13 @@ export class CityScene {
         until = performance.now() + 30;
       }
       this.standing = true;
+      performance.mark('city-stands');
       this.redraw();
+      // The city works without them.
+      json<Record<string, Mark[]>>('marks.json', signal).then(lanes => {
+        for (const [key, marks] of Object.entries(lanes)) this.scene.add(this.paintLanes(key, marks));
+        this.redraw();
+      }).catch(error => signal.aborted || console.error('No lane lines', error));
       const [transport, cards] = await later;
       if (signal.aborted) return;
       clearThings(transport);
@@ -532,6 +593,11 @@ export class CityScene {
       this.fountains = new Fountains(transport.fountains);
       this.scene.add(this.fountains.group);
       this.placePins(cards);
+      // The city works without them.
+      json<ParksData>('parks.json', signal).then(data => {
+        this.scene.add((this.parks = new Parks(data)).group);
+        this.relight();
+      }).catch(error => signal.aborted || console.error('No rides in the parks', error));
       this.fence(transport);
       this.unbuilt.push(...transport.stadiums.map(arena));
       this.scene.add(this.landmarks);
@@ -664,7 +730,9 @@ export class CityScene {
     }
     const trees = openTrees(key, cell);
     if (trees.length) group.add((group.userData.trees = this.plant(trees)));
-    if (cell.lamps.length) group.add(...this.lamps(cell.lamps));
+    if (cell.lamps.length) {
+      group.userData.unlit = cell; // their kind depends on the main roads, which may come later
+    }
     group.userData.key = key;
     const solid = obstacles(x, z, cell.buildings);
     group.userData.obstacles = solid;
@@ -675,11 +743,9 @@ export class CityScene {
 
   /** Everything painted on level roads, and the asphalt in their corners. */
   private paintRoads(cell: Cell, add: Add) {
-    const { solid, dashed } = markingGeometry(cell.marks.filter(m => !m.y));
     const tapers = cornerGeometry(cell.tapers ?? []);
-    const lines = [solid, tapers.line, stopGeometry(cell.stops ?? []), crossingGeometry(cell.crossings)].filter(g => g.index!.count);
+    const lines = [tapers.line, stopGeometry(cell.stops ?? []), crossingGeometry(cell.crossings)].filter(g => g.index!.count);
     if (lines.length) add(mergeGeometries(lines), this.paint, -9);
-    if (dashed.index!.count) add(dashed, this.dashes, -9);
     if (cell.tapers) add(tapers.surface, this.avenue, -10);
     if (cell.corners) add(cornerGeometry(cell.corners).surface, this.avenue, -11);
     if (cell.middles) add(middleGeometry(cell.middles), this.avenue, -10.5);
@@ -712,11 +778,24 @@ export class CityScene {
       add(surface, this.deck, 0);
       add(hatching, this.chevrons, 1);
     }
-    const marks = cell.marks.filter(m => m.y);
-    if (!marks.length) return;
-    const { solid, dashed } = markingGeometry(marks);
-    if (solid.index!.count) add(solid, this.paint, 1);
-    if (dashed.index!.count) add(dashed, this.dashes, 1);
+  }
+
+  /** Lane lines of the main roads. They come after the city: nobody sees them from above. */
+  private paintLanes(key: string, marks: Mark[]) {
+    const group = new THREE.Group();
+    const [x, z] = cellOrigin(key);
+    group.position.set(x, 0, z);
+    for (const [list, order] of [[marks.filter(m => !m.y), -9], [marks.filter(m => m.y), 1]] as const) {
+      const { solid, dashed } = markingGeometry(list);
+      for (const [geometry, look] of [[solid, this.paint], [dashed, this.dashes]] as const) {
+        if (!geometry.index!.count) continue;
+        const mesh = new THREE.Mesh(geometry, look);
+        mesh.renderOrder = order;
+        mesh.receiveShadow = true;
+        group.add(mesh);
+      }
+    }
+    return group;
   }
 
   private signs(cell: Cell, add: Add) {
@@ -756,18 +835,54 @@ export class CityScene {
     return mesh;
   }
 
-  private lamps(lamps: number[]) {
-    const matrix = new THREE.Matrix4();
-    const make = (geometry: THREE.BufferGeometry, material: THREE.Material) => {
-      const mesh = new THREE.InstancedMesh(geometry, material, lamps.length / 3);
-      for (let i = 0; i < mesh.count; i++) mesh.setMatrixAt(i, matrix.makeRotationY((-lamps[i * 3 + 2] * Math.PI) / 180).setPosition(lamps[i * 3] / 10, 0, lamps[i * 3 + 1] / 10));
-      return mesh;
-    };
-    const pool = make(this.shapes.pool, this.pool);
-    pool.renderOrder = 1;
-    const post = make(this.shapes.lamp, this.metal);
-    post.castShadow = true;
-    return [post, make(this.shapes.bulb, this.bulb), pool];
+  /** Avenues have tall white lamps, side streets old yellow ones, and paths far from any road have lanterns. */
+  private lamps(key: string, { lamps, roads }: Cell) {
+    const [ox, oz] = cellOrigin(key);
+    const near = (list: Road[], x: number, z: number, wanted: (c: number) => boolean) => list.some(({ p, w, c }) => {
+      if (!wanted(c)) return false;
+      const reach = w / 2 + 60;
+      for (let i = 2; i < p.length; i += 2) {
+        if (x < Math.min(p[i - 2], p[i]) - reach || x > Math.max(p[i - 2], p[i]) + reach || z < Math.min(p[i - 1], p[i + 1]) - reach || z > Math.max(p[i - 1], p[i + 1]) + reach) continue;
+        const [dx, dz] = [p[i] - p[i - 2], p[i + 1] - p[i - 1]];
+        const t = THREE.MathUtils.clamp(((x - p[i - 2]) * dx + (z - p[i - 1]) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+        if (Math.hypot(x - p[i - 2] - dx * t, z - p[i - 1] - dz * t) < reach) return true;
+      }
+      return false;
+    });
+    // Roads of the overview belong to the square they begin in.
+    const mains = [...this.mains].flatMap(([k, list]) => {
+      const [x, z] = cellOrigin(k);
+      return Math.abs(x - ox) > 1000 || Math.abs(z - oz) > 1000 ? [] : list.map(r => ({ ...r, p: r.p.map((v, i) => v + (i % 2 ? z - oz : x - ox) * 10) }));
+    });
+    const places: THREE.Matrix4[][] = [[], [], []];
+    const well: boolean[][] = [[], [], []];
+    const spots: number[] = [];
+    for (let i = 0; i < lamps.length; i += 3) {
+      const [x, z, angle] = [lamps[i], lamps[i + 1], (lamps[i + 2] * Math.PI) / 180];
+      const kind = near(mains, x, z, c => c < 2) ? 0 : near(roads, x, z, c => c < 2) ? 1 : near(roads, x, z, c => c === 3) ? 2 : 0;
+      // The light falls a little further out over the road than the lamp itself hangs.
+      const out = [3, 1.5, 0][kind];
+      const spot = [ox + x / 10 + Math.cos(angle) * out, oz + z / 10 + Math.sin(angle) * out];
+      spots.push(...spot, kind);
+      well[kind].push(health(spot[0], spot[1]) !== 'dead');
+      places[kind].push(new THREE.Matrix4().makeRotationY(-angle).setPosition(x / 10, 0, z / 10));
+    }
+    this.lampCells.set(key, { spots, x: ox, z: oz });
+    this.lampVersion++;
+    const group = new THREE.Group();
+    places.forEach((list, kind) => {
+      if (!list.length) return;
+      const post = new THREE.InstancedMesh(this.shapes.lamps[kind], this.metal, list.length);
+      const bulb = new THREE.InstancedMesh(this.shapes.bulbs[kind], this.bulb, list.length);
+      list.forEach((m, i) => {
+        post.setMatrixAt(i, m);
+        bulb.setMatrixAt(i, m);
+        bulb.setColorAt(i, css(LAMPS[kind][1]).multiplyScalar(well[kind][i] ? 1.15 : 0.03));
+      });
+      post.castShadow = true;
+      group.add(post, bulb);
+    });
+    return group;
   }
 
   /** Loads the blocks around the point of interest and drops the ones left behind. */
@@ -796,6 +911,7 @@ export class CityScene {
         own?.dispose();
       }
       this.cells.delete(key);
+      for (const name of [key, `${key} doors`]) if (this.lampCells.delete(name)) this.lampVersion++;
       this.redraw();
     }
     this.refine(distance);
@@ -915,6 +1031,12 @@ export class CityScene {
     for (const [key, group] of this.cells) {
       const trees = group?.userData.trees as THREE.InstancedMesh | undefined;
       const parked = group?.userData.parked as THREE.InstancedMesh | undefined;
+      if (group?.userData.unlit && this.mains.size && distance(key) < 3000) {
+        group.add((group.userData.lamps = this.lamps(key, group.userData.unlit)));
+        group.userData.unlit = undefined;
+        this.redraw();
+      }
+      if (group?.userData.lamps) (group.userData.lamps as THREE.Group).visible = distance(key) < (this.night > 0.3 ? 3000 : 1600);
       if (parked) {
         parked.visible = this.camera.position.y < 900 && distance(key) < 2400;
         // The full model only where one can stand next to it.
@@ -936,6 +1058,12 @@ export class CityScene {
         mesh.castShadow = mesh.receiveShadow = true;
         mesh.customDepthMaterial = this.wallDepth;
         group.add((wall.userData.trim = mesh));
+        const foot = new THREE.Mesh(footGeometry(wall.userData.list as Building[]), this.foot);
+        foot.renderOrder = 1;
+        group.add((wall.userData.foot = foot));
+        const [ox, oz] = [group.position.x, group.position.z];
+        this.lampCells.set(`${group.userData.key} doors`, { x: ox, z: oz, spots: frontLights(wall.userData.list as Building[]).map((v, i) => (i % 3 === 0 ? v + ox : i % 3 === 1 ? v + oz : v + 3)) });
+        this.lampVersion++;
         for (const b of wall.userData.list as Building[]) {
           if (!b.u || !b.n || b.h < 66) continue;
           const { x, z, angle, length, height } = frontOf(b);
@@ -947,7 +1075,9 @@ export class CityScene {
         }
         this.redraw();
       } else if (!wanted && trim) {
-        group.remove(trim);
+        group.remove(trim, wall.userData.foot);
+        (wall.userData.foot as THREE.Mesh).geometry.dispose();
+        if (this.lampCells.delete(`${group.userData.key} doors`)) this.lampVersion++;
         trim.geometry.dispose();
         for (const board of trim.children as THREE.Mesh[]) {
           board.geometry.dispose();
@@ -1026,6 +1156,7 @@ export class CityScene {
     this.stream(now);
     this.erect();
     this.time.value = now / 1000;
+    shared.now.value = (now / 1000) % 1000;
 
     const distance = this.mode === 'fly' ? this.camera.position.distanceTo(target) : 90;
     const clock = this.hour * 3600 + (now - this.clockAt) / 1000;
@@ -1038,8 +1169,9 @@ export class CityScene {
     }
     if (this.actors.update(dt, now, view, visitor)) this.dirty = true;
     if (this.fountains?.update(now, view, this.breeze.value)) this.dirty = true;
+    if (this.parks?.update(now, view)) this.dirty = true;
     // Moving shadows at a third of the frame rate look just as good.
-    if (this.actors.close && ++this.beat % 3 === 0) this.renderer.shadowMap.needsUpdate = true;
+    if (this.actors.close && ++this.beat % 3 === 0) this.sun.shadow.needsUpdate = true;
     if (this.falling.visible) {
       this.falling.material.uniforms.time.value = now / 1000;
       this.falling.material.uniforms.eye.value.copy(this.camera.position);
@@ -1058,28 +1190,50 @@ export class CityScene {
     this.fog.far = lerp(9000 + distance * 2.5, 2400 + distance * 1.7, murk ** 0.6);
     // While blocks pour in, shadows of the whole neighbourhood are redrawn a few times a second, not for each of them.
     if (this.shadowsDue && (now - this.shadowsAt > 300 || !this.ready.length)) {
-      this.renderer.shadowMap.needsUpdate = true;
+      this.shaded = ['', ''];
       this.shadowsDue = false;
       this.shadowsAt = now;
     }
     this.shade(distance);
+    // Lamps stand only in the blocks that are loaded: from high up the avenues shine by themselves.
+    this.avenue.emissiveIntensity = this.night * 0.035 * THREE.MathUtils.smoothstep(distance, 1200, 4000);
+    if (this.bulb.visible) this.lampLight.update(this.renderer, target.x, target.z, distance, now, this.lampVersion, shared.shops.value, this.lampCells.values());
     this.renderer.render(this.scene, this.camera);
+    this.actors.shades(true);
   }
 
-  /** Keeps the shadow map over the part of the city in view. */
+  /** Keeps the sharp shadow map over what is close to the viewer and the wide one over the neighbourhood. */
   private shade(distance: number) {
+    const turned = this.sunDirection.toArray().map(v => v.toFixed(4)).join();
+    // One map in a frame; the wide one goes first, as it is the one that leaves holes.
+    this.wide.shadow.needsUpdate = this.aim(this.wide, 1, distance * 2.2, 320, 3200, turned);
+    if (this.aim(this.sun, 0, distance * 0.42, 48, 700, turned)) this.sun.shadow.needsUpdate = true;
+    if (!this.wide.shadow.needsUpdate) return;
+    // What moves would leave its shadow behind in a map that is drawn so rarely.
+    this.actors.shades(false);
+    if (this.sun.shadow.map) {
+      this.shaded[0] = this.sun.shadow.needsUpdate ? '' : this.shaded[0];
+      this.sun.shadow.needsUpdate = false;
+      this.dirty = true;
+    }
+  }
+
+  /** Points a light at the part of the city in view; true when its shadows have to be drawn again. */
+  private aim(light: THREE.DirectionalLight, n: 0 | 1, reach: number, least: number, most: number, turned: string) {
     const { target } = this.controls;
-    const reach = THREE.MathUtils.clamp(distance * 1.1, 110, 2600);
-    const { shadow } = this.sun;
+    const { shadow } = light;
+    const size = least * 1.25 ** Math.ceil(Math.log(THREE.MathUtils.clamp(reach, least, most) / least) / Math.log(1.25) - 0.001);
     // Move the shadow area in coarse steps: redrawing it every frame is expensive and makes edges crawl.
-    const snap = reach / 8;
+    const snap = size / 6;
     const x = Math.round(target.x / snap) * snap;
     const z = Math.round(target.z / snap) * snap;
-    const size = 110 * 1.25 ** Math.ceil(Math.log(reach / 110) / Math.log(1.25));
-    if (shadow.camera.right === size && this.shaded[0] === x && this.shaded[1] === z && !this.renderer.shadowMap.needsUpdate) return;
+    const key = `${size}_${x}_${z}_${turned}`;
+    if (this.shaded[n] === key) return false;
+    this.shaded[n] = key;
     Object.assign(shadow.camera, { left: -size, right: size, top: size, bottom: -size, near: 10, far: 9000 });
     shadow.camera.updateProjectionMatrix();
-    shadow.normalBias = size / 1100;
+    shadow.normalBias = (2.2 * size) / shadow.mapSize.x;
+    if (n) shadow.bias = (-1.6 * size) / shadow.mapSize.x / Math.max(this.sunDirection.y, 0.2) / 9000;
     // Whole texels only, or every step would make all shadow edges shiver.
     const texel = (2 * size) / shadow.mapSize.x;
     const right = new THREE.Vector3(0, 1, 0).cross(this.sunDirection).normalize();
@@ -1087,10 +1241,9 @@ export class CityScene {
     const centre = new THREE.Vector3(x, 0, z);
     const [u, v] = [centre.dot(right), centre.dot(up)];
     centre.addScaledVector(right, Math.round(u / texel) * texel - u).addScaledVector(up, Math.round(v / texel) * texel - v);
-    this.shaded = [x, z];
-    this.sun.target.position.copy(centre);
-    this.sun.position.copy(this.sun.target.position).addScaledVector(this.sunDirection, 4500);
-    this.renderer.shadowMap.needsUpdate = true;
+    light.target.position.copy(centre);
+    light.position.copy(centre).addScaledVector(this.sunDirection, 4500);
+    return true;
   }
 
   private nearby(x: number, z: number) {
@@ -1105,7 +1258,7 @@ export class CityScene {
     const { body } = player;
     const { x, z } = body;
     // Houses do not reach down into an underpass.
-    player.step(this.mode as 'walk' | 'drive', dt, (body.y ?? 0) < -2.5 ? [] : this.nearby(x, z), this.actors.cars.agents);
+    player.step(this.mode as 'walk' | 'drive', dt, (body.y ?? 0) < -2.5 ? [] : this.nearby(x, z), this.actors.cars.agents.filter(c => c.path)); // the others are not on the road now
     const [cx, cz] = cellKey(x, z).split('_').map(Number);
     const decks = this.bridges.filter(({ key }) => key.split('_').map(Number).every((n, i) => Math.abs(n - [cx, cz][i]) < 2));
     const under = footing(decks, body.x, body.z, body.y ?? 0);
@@ -1273,54 +1426,69 @@ export class CityScene {
   }
   private relight() {
     const [x, height, z] = sunVector(this.date, this.hour);
+    const moon = moonVector(this.date, this.hour);
     const { cloud = 0, rain = 0, snow = 0, snowDepth = 0, pm25 = 0, wind = 6, windFrom = 90 } = this.weather ?? {};
     // Calm air barely stirs the leaves, 60 km/h bends the crowns.
     const force = 0.008 + Math.min(60, wind) * 0.0016;
     this.breeze.value.set(-Math.sin((windFrom * Math.PI) / 180) * force, Math.cos((windFrom * Math.PI) / 180) * force);
-    const day = THREE.MathUtils.smoothstep(height, -0.05, 0.3);
-    const night = 1 - THREE.MathUtils.smoothstep(height, -0.2, 0.08);
+    const look = skyAt(height, x > 0);
+    const night = 1 - THREE.MathUtils.smoothstep(height, -0.16, 0.04);
     const overcast = (cloud / 100) ** 2;
     const smog = this.haze ? Math.min(1, (pm25 ?? 0) / 160) : 0;
-    const mix = (key: 'zenith' | 'horizon') => {
-      const clear = css(SKY.dusk[key]).lerp(css(SKY.day[key]), day);
-      const grey = css(key === 'zenith' ? '#8b98a5' : '#c3cacd').multiplyScalar(0.35 + day * 0.65);
-      const dust = css('#b39a76').multiplyScalar(0.3 + day * 0.7);
-      return clear.lerp(grey, overcast * 0.9).lerp(dust, smog ** 0.7 * (key === 'horizon' ? 0.75 : 0.12)).lerp(css(SKY.night[key]), night);
-    };
+    // Clouds are as bright as the light that is left for them, dust yellows the foot of the sky more than its top.
+    const dull = (colour: THREE.Color, dust: number) => colour
+      .lerp(css('#a9b4bd').multiplyScalar(0.06 + 0.94 * (1 - night)), overcast * 0.85)
+      .lerp(css('#b9a27f').multiplyScalar(0.12 + 0.88 * (1 - night)), smog ** 0.7 * dust);
     const { uniforms } = this.dome.material;
-    uniforms.zenith.value = mix('zenith');
-    uniforms.horizon.value = mix('horizon');
+    uniforms.zenith.value = dull(look.zenith, 0.12).clone().convertLinearToSRGB();
+    this.fog.color.copy(dull(look.horizon, 0.7));
+    uniforms.fogColor.value = this.fog.color.clone().convertLinearToSRGB();
+    // Changed in place: every material holds these very objects.
+    const { r, g, b } = dull(look.glow, 0.45).clone().convertLinearToSRGB();
+    Object.assign(air.airGlow.value, { r, g, b });
+    Object.assign(air.airSun.value, { x, y: height, z, w: look.tint * (1 - overcast * 0.85) });
+    uniforms.moon.value.set(...moon.to, moon.lit);
+    uniforms.night.value = night * (1 - overcast);
     uniforms.cover.value = cloud / 100;
-    uniforms.glow.value = (1 - night) * (1 - overcast * 0.95);
-    this.fog.color.copy(mix('horizon'));
+    uniforms.glow.value = THREE.MathUtils.smoothstep(height, -0.03, 0.02) * (1 - overcast * 0.95);
 
-    // At night the same light plays the moon.
-    if (height > 0.02) this.sunDirection.set(x, Math.max(height, 0.05), z).normalize();
-    else this.sunDirection.set(-0.4, 0.8, 0.45).normalize();
-    this.sun.color.copy(css('#ff9a55').lerp(css('#fff1d6'), day).lerp(css('#8fa8ff'), night));
-    this.sun.intensity = lerp((0.9 + day * 3.7) * (1 - overcast * 0.8) * (1 - smog * 0.4), 0.75, night);
-    this.sky.color.copy(mix('zenith').lerp(css('#fff'), 0.4 * (1 - night)));
-    this.sky.groundColor.copy(css('#a08e6e').multiplyScalar(1 - night * 0.75));
-    this.sky.intensity = lerp(0.5 + overcast * 0.9, 1.3, night);
+    // By night the same light plays the moon, if there is one; both are out when they change places.
+    const sunlit = look.light * (1 - overcast * 0.8) * (1 - smog * 0.4);
+    const moonlit = moon.lit * 0.75 * THREE.MathUtils.smoothstep(moon.to[1], 0.02, 0.3) * THREE.MathUtils.smoothstep(-height, 0.08, 0.2) * (1 - overcast * 0.8);
+    if (sunlit > 0) this.sunDirection.set(x, Math.max(height, 0.05), z).normalize();
+    else this.sunDirection.set(moon.to[0], Math.max(moon.to[1], 0.2), moon.to[2]).normalize();
+    this.sun.color.copy(sunlit > 0 ? look.sun : css('#a9bcff'));
+    this.sun.intensity = sunlit + moonlit;
+    this.sky.color.copy(look.zenith).lerp(css('#fff'), 0.4 * (1 - night)).lerp(css('#6573a0'), night);
+    this.sky.groundColor.copy(css('#a08e6e').multiplyScalar(1 - night * 0.6));
+    // The lamps of a big city never let its sky go black.
+    this.sky.intensity = look.sky + overcast * 0.8 * (1 - night) + night * 1.5;
+    this.renderer.toneMappingExposure = look.exposure * (1 + overcast * 0.12);
     this.environment?.dispose();
     this.environment = this.reflections.fromScene(this.reflected, 0, 1, 40_000);
     this.scene.environment = this.environment.texture;
-    this.scene.environmentIntensity = lerp(0.42, 0.8, night);
+    this.scene.environmentIntensity = lerp(0.5, 0.8, night);
 
     this.night = night;
     this.glow();
-    this.walls.emissiveIntensity = night * 0.75;
-    this.glass.emissiveIntensity = night * 0.85;
-    this.street.emissiveIntensity = night * 0.012;
-    this.avenue.emissiveIntensity = night * 0.028;
-    this.bulb.visible = this.pool.visible = night > 0.15;
+    const [homes, offices, shops] = awake(this.hour);
+    shared.lit.value = homes;
+    this.offices.value = offices;
+    // The first windows light up while the sun is still low over the roofs, the street lamps when it has set.
+    const evening = 1 - THREE.MathUtils.smoothstep(height, -0.08, 0.14);
+    this.walls.emissiveIntensity = evening * 1.6;
+    this.glass.emissiveIntensity = evening * 1.3;
+    shared.shops.value = shops * evening;
+    shared.dusk.value = THREE.MathUtils.smoothstep(evening, 0.3, 0.9);
+    air.airLamps.value.w = THREE.MathUtils.smoothstep(evening, 0.45, 1) * 2.1;
+    this.bulb.visible = evening > 0.45;
     this.dark = night > 0.6;
-    this.pool.opacity = night * 0.26;
-    this.actors.setNight(night);
+    this.actors.setNight(Math.max(night, THREE.MathUtils.smoothstep(evening, 0.3, 0.9) * 0.6), shops, Math.max(smog, Math.min(1, (rain + snow) / 2)));
 
     // Seasons: April to September green, October and November yellow, then bare branches.
     const month = Number(this.date.slice(5, 7));
     this.fountains?.setMoment(month, night);
+    this.parks?.setMoment(month, night);
     this.leaves.color.set(month >= 4 && month <= 9 ? '#ffffff' : month >= 10 && month <= 11 ? '#ffc06a' : month === 3 ? '#eef0c4' : '#ffe3c8');
     this.leaves.alphaTest = month === 12 || month <= 2 ? 0.8 : 0.35; // thin winter crowns
     const grass = month >= 4 && month <= 10 ? '#a9c987' : '#b5a67c';
@@ -1544,7 +1712,9 @@ export class CityScene {
       return this.select(building, hit.object.parent!.position);
     }
     this.select(null);
-    if (site) this.events.onSite(site.card);
+    if (site) return this.events.onSite(site.card);
+    const ground = this.ray(e).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0)), new THREE.Vector3());
+    if (ground && this.parks) this.events.onPark(parkAt(this.parks.data.parks, ground.x, ground.z));
   }
 
   select(building: Building | null, origin?: THREE.Vector3) {
@@ -1565,6 +1735,7 @@ export class CityScene {
     this.dirty = true;
     this.events.onPick(building);
     this.events.onSite(null);
+    this.events.onPark(null);
   }
 
   dispose() {

@@ -1,0 +1,15 @@
+name: Добавить место
+description: Здание или памятник, которого не хватает
+labels: [объекты города, help wanted]
+body:
+  - type: input
+    attributes: { label: Название и адрес }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: Чем оно известно, description: "Со ссылкой на источник" }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: Фотографии, description: "Ваши или под свободной лицензией, без лиц людей крупным планом" }
+  - type: dropdown
+    attributes: { label: Кто сделает модель, options: ["Сделаю сам", "Нужен кто-то другой"] }
+    validations: { required: true }

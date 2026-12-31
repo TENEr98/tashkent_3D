@@ -88,24 +88,47 @@ export const parkedCar = () =>
 
 /** Lamps of a car or bus, drawn unlit at night. */
 export const headlights = (front: number, side: number, y: number) =>
-  mergeGeometries([side, -side].flatMap(z => [part(box(0.08, 0.2, 0.42, front, y, z), '#fff3cf'), part(box(0.08, 0.16, 0.42, -front, y, z), '#ff2414')]));
+  mergeGeometries([side, -side].flatMap(z => [part(box(0.08, 0.2, 0.42, front, y, z), '#fff3cf'), part(box(0.08, 0.16, 0.42, -front, y, z), '#a81710')]));
+/** Brake lights, over the tail lamps; there is a third one behind the rear window. */
+export const brakes = (front: number, side: number, y: number) =>
+  mergeGeometries([side, -side].map(z => part(box(0.1, 0.13, 0.36, -front, y, z), '#ff2a18')).concat(part(box(0.06, 0.05, 0.5, -front * 0.72, y + 0.5), '#ff2a18')));
+/** What the headlights make visible in the air before them: open cones, v along them for a picture that fades. */
+export const cones = (front: number, side: number, y: number) =>
+  mergeGeometries([side, -side].map(z => new THREE.CylinderGeometry(0.1, 0.75, 9, 16, 1, true).translate(0, -4.5, 0).rotateZ(Math.PI / 2 - 0.01).translate(front, y, z)));
 
-/** Corners of the red cells of its rear lamps, a finger above the glass; measured by scripts/models/cobalt.py. */
-const COBALT_TAIL = [
-  [[-2.042, 1.055, 0.656], [-1.887, 1.055, 0.741], [-1.928, 0.992, 0.757], [-2.077, 0.991, 0.654]],
-  [[-2.122, 0.867, 0.621], [-1.996, 0.868, 0.756], [-2.027, 0.797, 0.746], [-2.14, 0.796, 0.599]],
-];
-/** The Cobalt's own lamps, lying on its slanted glass. */
-export const cobaltLamps = () =>
-  mergeGeometries([1, -1].flatMap(side => [
-    ...([[1.905, 0.748, 0.785, 0.094], [2.066, 0.712, 0.69, 0.04]] as const).map(([x, y, z, r]) => part(new THREE.CircleGeometry(r, 14).rotateX(-0.25).rotateY(Math.PI / 2 - side * (r > 0.05 ? 0.95 : 0.6)).translate(x, y, side * z), '#fff3cf')),
-    ...COBALT_TAIL.map(corners => {
-      const [a, b, c, d] = corners.map(([x, y, z]) => new THREE.Vector3(x, y, side * z));
-      const g = new THREE.BufferGeometry().setFromPoints(side > 0 ? [a, d, c, a, c, b] : [a, c, d, a, b, c]);
-      g.computeVertexNormals();
-      return part(g, '#ff2414');
-    }),
-  ]));
+type Corner = [number, number, number];
+/**
+ * Lamps of the cars made for this city; the numbers come from their scripts in scripts/models.
+ * front: a lit disc for each reflector, [x, height, side, radius, how far it looks outwards]; tail: corners of the red cells,
+ * inner top, outer top, outer bottom, inner bottom; third: the brake light behind the rear window; cones: as in headlights().
+ */
+export const OWN = {
+  cobalt: {
+    front: [[1.905, 0.748, 0.785, 0.092, 0.95], [2.066, 0.712, 0.69, 0.037, 0.6]],
+    tail: [
+      [[-2.042, 1.055, 0.656], [-1.887, 1.055, 0.741], [-1.928, 0.992, 0.757], [-2.077, 0.991, 0.654]],
+      [[-2.122, 0.867, 0.621], [-1.996, 0.868, 0.756], [-2.027, 0.797, 0.746], [-2.14, 0.796, 0.599]],
+    ],
+    third: [-1.56, 1.17],
+    cones: [2, 0.74, 0.74],
+  },
+} satisfies Record<string, { front: [number, number, number, number, number][]; tail: Corner[][]; third: [number, number]; cones: Corner }>;
+export type Own = keyof typeof OWN;
+export const OWN_NAMES = Object.keys(OWN) as Own[];
+
+const cells = (name: Own, css: string, out: number) =>
+  [1, -1].flatMap(side => (OWN[name].tail as Corner[][]).map(corners => {
+    const [a, b, c, d] = corners.map(([x, y, z]) => new THREE.Vector3(x - out, y, side * (z + out)));
+    const g = new THREE.BufferGeometry().setFromPoints(side > 0 ? [a, d, c, a, c, b] : [a, c, d, a, b, c]);
+    g.computeVertexNormals();
+    return part(g, css);
+  }));
+export const ownLamps = (name: Own) =>
+  mergeGeometries([
+    ...[1, -1].flatMap(side => OWN[name].front.map(([x, y, z, r, turn]) => part(new THREE.CircleGeometry(r, 16).rotateX(-0.25).rotateY(Math.PI / 2 - side * turn).translate(x, y, side * z), '#fff3cf'))),
+    ...cells(name, '#a81710', 0),
+  ]);
+export const ownBrakes = (name: Own) => mergeGeometries([...cells(name, '#ff2a18', 0.004), part(box(0.05, 0.035, 0.3, ...OWN[name].third), '#ff2a18')]);
 
 export const bus = () =>
   mergeGeometries([
@@ -345,6 +368,10 @@ export const plane = () => {
 export const spark = () => new THREE.OctahedronGeometry(0.28).scale(1, 1.6, 1);
 
 /** The arm reaches over the road, towards +x. */
+/** In yards and side streets: lower, older. */
+export const yardLamp = () => mergeGeometries([part(new THREE.CylinderGeometry(0.06, 0.1, 6, 6).translate(0, 3, 0), '#7d7a70'), part(box(0.9, 0.06, 0.06, 0.45, 6), '#7d7a70'), part(new THREE.ConeGeometry(0.28, 0.24, 8, 1, true).translate(0.95, 5.98, 0), '#5c5a52')]);
+/** On the paths of parks: a lantern on a cast post. */
+export const lantern = () => mergeGeometries([part(new THREE.CylinderGeometry(0.05, 0.08, 3.4, 8).translate(0, 1.7, 0), '#20282a'), part(new THREE.CylinderGeometry(0.16, 0.2, 0.4, 8).translate(0, 0.2, 0), '#20282a'), part(new THREE.ConeGeometry(0.26, 0.16, 8).translate(0, 4.02, 0), '#20282a')]);
 export const lamp = () =>
   mergeGeometries([
     part(new THREE.CylinderGeometry(0.06, 0.11, 8, 6).translate(0, 4, 0), '#6c7275'),
