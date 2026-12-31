@@ -212,13 +212,13 @@ const sandbox = () => {
     ...[-1.23, 1.23].map((x, i) => part(box(0.14, 0.3, 2.32, x, 0.15), rim[i + 2])),
     ...[-1, 1].flatMap(x => [-1, 1].map(z => part(box(0.34, 0.04, 0.34, x * 1.13, 0.32, z * 1.13), WOOD))),
     part(flat(new THREE.PlaneGeometry(2.36, 2.36), 0.2), '#d9c08c'),
-    ...[[0.7, 0.55, 0.3], [-0.65, 0.3, 0.22], [0.2, -0.75, 0.17]].map(([x, z, r]) => part(new THREE.ConeGeometry(r, r * 0.7, 7).translate(x, 0.2 + r * 0.35, z), '#cfb47c')),
+    ...[[0.7, 0.55, 0.3], [-0.65, 0.3, 0.22], [0.2, -0.75, 0.17]].map(([x, z, r]) => part(new THREE.ConeGeometry(r, r * 0.7, 5).translate(x, 0.2 + r * 0.35, z), '#cfb47c')),
     // A child's bucket and spade.
     part(cyl(0.08, 0.2, 0.38, -0.55, -0.55, 7, 0.11), RED),
     part(box(0.34, 0.03, 0.09, -0.2, 0.22, -0.45), BLUE),
     part(cyl(0.07, 0, 1.95, 0, 0, 8), '#e3d9bd'),
-    part(lathe(cap, 14), RED),
-    part(flat(new THREE.CircleGeometry(1.0, 14), 0).rotateX(Math.PI).translate(0, 1.84, 0), '#e3d9bd'),
+    part(lathe(cap, 12), RED),
+    part(flat(new THREE.CircleGeometry(1.0, 12), 0).rotateX(Math.PI).translate(0, 1.84, 0), '#e3d9bd'),
     ...times(5, i => dot(0, (i / 5) * Math.PI * 2)),
     ...times(4, i => dot(1, (i / 4) * Math.PI * 2 + 0.5)),
   ];
@@ -392,7 +392,7 @@ const bins = () => {
         // Wider at the top, as they are.
         part(new THREE.CylinderGeometry(0.71, 0.57, 0.9, 4, 1, true).rotateY(Math.PI / 4).scale(1.0, 1, 1.28).translate(0.1, 0.62, z), css),
         part(new THREE.BoxGeometry(1.06, 0.05, 1.33).rotateZ(i === 1 ? 0.5 : -0.06).translate(i === 1 ? -0.05 : 0.1, i === 1 ? 1.33 : 1.1, z), '#2f3538'),
-        ...[-0.38, 0.38].map(dz => part(cyl(0.085, -0.035, 0.035, 0, 0, 8).rotateX(Math.PI / 2).translate(0.45, 0.085, z + dz), '#1d1f20')),
+        ...[-0.38, 0.38].map(dz => part(cyl(0.085, -0.035, 0.035, 0, 0, 5).rotateX(Math.PI / 2).translate(0.45, 0.085, z + dz), '#1d1f20')),
         // Rubbish heaped in the open one.
         ...(i === 1 ? times(6, k => bit(0.2, -0.2 + (k % 3) * 0.3, 1.08 + jitter(k) * 0.08, z - 0.3 + (k % 2) * 0.55, ['#d8d5cb', '#3a3f45', '#b08a5a'][k % 3])) : []),
       ];
