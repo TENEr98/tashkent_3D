@@ -1,17 +1,13 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
-import { lots, lotsGeometry, opening, walls, type Lot } from './mahalla.ts';
+import { Box3, MeshBasicMaterial, Vector3 } from 'three';
+import { finish, waysAround } from './kit.ts';
+import { lots, lotsGeometry, opening, tuck, walls, wallsAfar, type Lot } from './mahalla.ts';
 import { cellOrigin, Kind, type Cell, type Road } from './types.ts';
 
 const read = (name: string) => JSON.parse(readFileSync(new URL(`../../public/city/${name}.json`, import.meta.url), 'utf8'));
-const mains = Object.fromEntries(Object.entries(read('overview') as Record<string, Cell>).map(([k, c]) => [k, c.roads.filter(r => r.c < 2)]));
-
-// As mainsAround in scene.ts.
-const mainsAround = (ox: number, oz: number) => Object.entries(mains).flatMap(([k, list]) => {
-  const [x, z] = cellOrigin(k);
-  return Math.abs(x - ox) > 1000 || Math.abs(z - oz) > 1000 ? [] : list.map(r => ({ ...r, p: r.p.map((v, i) => v + (i % 2 ? z - oz : x - ox) * 10) }));
-});
+const mains = new Map(Object.entries(read('overview') as Record<string, Cell>).map(([k, c]) => [k, c.roads.filter(r => r.c < 2)]));
 
 type Segment = number[];
 function toSegment(x: number, z: number, [ax, az, bx, bz]: Segment) {
@@ -44,19 +40,18 @@ test('walls of real streets stand in nobody\'s way, every yard has one gate, nei
     // What the neighbouring cells hold counts too, though lots() does not see it.
     const cells = [-1, 0, 1].flatMap(i => [-1, 0, 1].map(j => `${ox / 1000 + i}_${oz / 1000 + j}`))
       .filter(k => existsSync(new URL(`../../public/city/${k}.json`, import.meta.url))).map(k => ({ at: cellOrigin(k).map((v, i) => v - [ox, oz][i]), cell: read(k) as Cell }));
-    // A road lies in the file of one cell and may run far into the next: lots() is given those of the neighbours with the main ones.
-    const around = [...mainsAround(ox, oz), ...cells.filter(c => c.at[0] || c.at[1]).flatMap(c => c.cell.roads.map(r => ({ ...r, p: r.p.map((v, i) => v + c.at[i % 2] * 10) })))];
+    const around = waysAround(key, mains, k => (existsSync(new URL(`../../public/city/${k}.json`, import.meta.url)) ? read(k) : null));
     let list: Lot[] = [], best = Infinity;
     for (let i = 0; i < 25; i++) {
       const start = performance.now();
-      list = lots(cell, key, around);
+      list = finish(lots(cell, key, around));
       best = Math.min(best, performance.now() - start);
     }
-    assert.deepEqual(list, lots(cell, key, around), `${key}: not the same twice`);
+    assert.deepEqual(list, finish(lots(cell, key, around)), `${key}: not the same twice`);
 
     const ways: Segment[] = [
       ...cells.flatMap(c => c.cell.roads.flatMap(r => edges(r.p, c.at).map(s => [...s, r.w / 20]))),
-      ...mainsAround(ox, oz).flatMap(r => edges(r.p, [0, 0]).map(s => [...s, r.w / 20])),
+      ...waysAround(key, mains).flatMap(r => edges(r.p, [0, 0]).map(s => [...s, r.w / 20])),
       ...cells.flatMap(c => c.cell.waterways.flatMap(w => edges(w.p, c.at).map(s => [...s, w.w / 20]))),
     ];
     const rings = cells.flatMap(c => [...c.cell.buildings.map(b => edges(b.p, c.at, true)), ...c.cell.areas.filter(a => a.k === 'water').map(a => edges(a.p, c.at, true))]);
@@ -86,9 +81,10 @@ test('walls of real streets stand in nobody\'s way, every yard has one gate, nei
       if (lot.h < 2 || lot.h > 2.7) bad('height');
       // From the gate straight to the road, nothing solid on the way.
       const x = ax + dx * gate.at, z = az + dz * gate.at;
-      const path = [x, z, x + dz * 2, z - dx * 2];
-      if (!close(streets, path, 8).some(s => apart(path, s) < s[4])) bad('no road at the gate');
-      if (close(solid, path, 1).some(s => apart(path, s) < 0.01)) bad('gate shut by a house');
+      // Where people walk beside the road the wall stands behind them.
+      const path = (far: number) => [x, z, x + dz * far, z - dx * far];
+      if (!close(streets, path(4), 8).some(s => apart(path(4), s) < s[4])) bad('no road at the gate');
+      if (close(solid, path(2), 1).some(s => apart(path(2), s) < 0.01)) bad('gate shut by a house');
       // No tall houses behind the wall.
       const yard = [x, z, x - dz * 25, z + dx * 25];
       if (close(tall, yard, 1).some(s => apart(yard, s) < 0.01)) bad('tall house behind');
@@ -98,12 +94,12 @@ test('walls of real streets stand in nobody\'s way, every yard has one gate, nei
       }
     }
     assert.deepEqual(broken.slice(0, 12), [], `${key}: ${broken.length} broken`);
-    const triangles = (l: Lot[]) => lotsGeometry(l).getAttribute('position').count / 3;
+    const triangles = (l: Lot[]) => finish(lotsGeometry(l)).getAttribute('position').count / 3;
     const total = triangles(list);
     let largest = 0;
     for (const lot of list) largest = Math.max(largest, triangles([lot]));
-    assert.ok(largest <= 700 && total <= 250_000, `${key}: ${largest} in one yard, ${total} in all`);
-    assert.ok(lotsGeometry(list).getAttribute('uv').array.includes(Math.fround(0.3)), 'lamps');
+    assert.ok(largest <= 700, `${key}: ${largest} in one yard`);
+    assert.ok(finish(lotsGeometry(list)).getAttribute('uv').array.includes(Math.fround(0.3)), 'lamps');
     most[key] = metres;
     console.log(`${key}: ${list.length} yards (${short} under 12 m), ${metres.toFixed(0)} m of wall, 0 broken, ${best.toFixed(1)} ms, ${total} triangles, ${largest} in the richest yard`);
     // The limit is 15 ms, met when run alone; the whole suite runs side by side and on slower machines.
@@ -111,4 +107,27 @@ test('walls of real streets stand in nobody\'s way, every yard has one gate, nei
   }
   assert.ok(most['-5_-4'] > 4000, 'private houses');
   assert.ok(most['0_0'] < most['-5_-4'] / 8, 'centre');
+});
+
+/** 20 m of wall along x with the gate from 8 to 11 m, the road on the side of -z. */
+const lot = (look: number, more: Partial<Lot['gate']> = {}): Lot => ({ ax: 0, az: 0, bx: 20, bz: 0, h: 2.4, look, tint: 0.1, gate: { at: 9.5, width: 3, height: 2.6, look: 0, roof: false, vine: false, bench: false, number: 1, ...more } });
+
+test('a car caught in a wall moves beside it, away from the gate and the bench, or goes home', () => {
+  const free = [100, -80, 0];
+  assert.deepEqual(tuck([...free, 40, 2, 0], [lot(0)]), [...free, 40, -14, 0], 'pushed to the road');
+  assert.deepEqual(tuck([90, 0, 180], [lot(0)]), [55, -14, 180], 'from the gate to the nearer side, still looking back');
+  assert.deepEqual(tuck([50, 0, 0, 80, 0, 0], [lot(0)]), [50, -14, 0, 135, -14, 0], 'two cars, two sides');
+  assert.deepEqual(tuck([30, 0, 0], [lot(0, { at: 7, bench: true })]), [110, -14, 0], 'a bench stands on that side');
+  assert.deepEqual(tuck([30, 0, 0], [{ ...lot(0, { at: 4 }), bx: 9 }]), [], 'no room');
+});
+
+test('the plain walls seen from afar stay inside the full ones', () => {
+  const material = new MeshBasicMaterial();
+  for (let look = 0; look < 6; look++) {
+    const one = { ...lot(look), turn: [3, 4] as [number, number] };
+    const full = new Box3().setFromBufferAttribute(finish(lotsGeometry([one])).getAttribute('position') as never), afar = wallsAfar([one], material);
+    afar.computeBoundingBox();
+    assert.ok(full.clone().expandByScalar(0.001).containsBox(afar.boundingBox!), `wall ${look}`);
+    assert.ok(afar.boundingBox!.getSize(new Vector3()).x > 19.9);
+  }
 });

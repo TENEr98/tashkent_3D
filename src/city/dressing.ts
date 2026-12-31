@@ -4,30 +4,39 @@ import { hash } from './kit.ts';
 import { STREET } from './street.ts';
 
 export interface Dressed { kind: string; x: number; z: number; angle: number }
-type Models = Record<string, { make(): THREE.BufferGeometry; tints?: string[] }>;
+type Models = Record<string, { make(): THREE.BufferGeometry; reach: number; tints?: string[] }>;
 
-/** How far small things of the street are seen, how high above it, and how far one goes before they are picked anew; metres. */
+/** From how far a thing as big as a bin or a bench is seen, the height of the viewer counted in, and how far one goes before they are picked anew; metres. */
 const FAR = 280;
-const HIGH = 160;
 const STEP = 30;
+/** Bigger things are seen from further: a garage would pop up before one's eyes. */
+const farOf = (reach: number) => FAR * Math.max(1, reach / 1.3);
 
 /** Small things near the viewer, of the streets or of the yards: one mesh for each kind, whatever the number of squares. */
 export class Dressing {
   readonly group = new THREE.Group();
   private cells = new Map<string, Dressed[]>();
+  private shapes = new Map<string, THREE.BufferGeometry>();
   private meshes = new Map<string, THREE.InstancedMesh>();
   private material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.1 });
   private models: Models;
   private lift: (kind: string) => number;
-  private picked: { x: number; z: number } | null = null;
+  private picked: { x: number; z: number; height: number } | null = null;
 
   // A grate lies on the ground beside the raised pavement, everything else of the street stands on it.
-  constructor(models: Models = STREET, lift = (kind: string) => (kind === 'grate' ? 0.02 : KERB)) {
+  constructor(models: Models = STREET, lift: (kind: string) => number = kind => (kind === 'grate' ? 0.02 : KERB)) {
     this.models = models;
     this.lift = lift;
   }
 
-  has = (key: string) => this.cells.has(key);
+  /** Makes the models that these need and that have not been wanted before, by steps; to be called before add(). */
+  *prepare(things: Dressed[]): Generator<void, void> {
+    for (const { kind } of things) {
+      if (this.shapes.has(kind)) continue;
+      this.shapes.set(kind, this.models[kind].make());
+      yield;
+    }
+  }
   add(key: string, things: Dressed[]) {
     this.cells.set(key, things);
     this.picked = null;
@@ -38,28 +47,28 @@ export class Dressing {
 
   /** True when the picture has changed. */
   update(x: number, z: number, height: number) {
-    const shown = height < HIGH;
-    const changed = this.group.visible !== shown;
-    this.group.visible = shown;
-    if (!shown || (this.picked && Math.hypot(x - this.picked.x, z - this.picked.z) < STEP)) return changed;
-    this.picked = { x, z };
+    if (this.picked && Math.hypot(x - this.picked.x, z - this.picked.z, height - this.picked.height) < STEP) return false;
+    this.picked = { x, z, height };
     const near = new Map<string, Dressed[]>();
     for (const things of this.cells.values()) for (const t of things) {
-      if ((t.x - x) ** 2 + (t.z - z) ** 2 > FAR * FAR) continue;
+      if ((t.x - x) ** 2 + (t.z - z) ** 2 + height ** 2 > farOf(this.models[t.kind].reach) ** 2) continue;
       const list = near.get(t.kind);
       if (list) list.push(t);
       else near.set(t.kind, [t]);
     }
-    for (const mesh of this.meshes.values()) mesh.count = 0;
+    let changed = false;
+    for (const [kind, mesh] of this.meshes) {
+      changed ||= mesh.visible;
+      mesh.visible = near.has(kind);
+    }
     const matrix = new THREE.Matrix4();
     const colour = new THREE.Color();
     for (const [kind, list] of near) {
       let mesh = this.meshes.get(kind);
       if (!mesh || mesh.instanceMatrix.count < list.length) {
-        const geometry = mesh?.geometry ?? this.models[kind].make();
         mesh?.removeFromParent();
         mesh?.dispose();
-        mesh = new THREE.InstancedMesh(geometry, this.material, Math.ceil(list.length * 1.5) + 4);
+        mesh = new THREE.InstancedMesh(this.shapes.get(kind), this.material, Math.ceil(list.length * 1.5) + 4);
         mesh.castShadow = mesh.receiveShadow = true;
         mesh.frustumCulled = false;
         this.group.add(mesh);
@@ -75,6 +84,6 @@ export class Dressing {
       mesh.count = list.length;
       mesh.instanceMatrix.needsUpdate = true;
     }
-    return true;
+    return changed || near.size > 0;
   }
 }

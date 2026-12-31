@@ -490,6 +490,8 @@ export interface Courtyard {
 export interface Taken {
   parks?: { p: number[][] }[];
   things?: Transport['things'];
+  /** Things of the streets, see street.ts. */
+  street?: { x: number; z: number }[];
 }
 
 /** Room on the ground, across (the way it faces) and along; metres. */
@@ -517,11 +519,10 @@ interface Door { x: number; z: number; nx: number; nz: number }
 interface Front { x: number; z: number; nx: number; nz: number; from: number; to: number; doors: Door[] }
 
 /**
- * Courtyards of one cell, key as in cellKey. `doors` (of staircases, others are stepped round): x, z pairs in metres of the city.
- * `mains`: every road that may reach in from outside, in decimetres of this cell. A road belongs to the cell it begins in, so
- * without the streets and paths of the neighbours things end up on them.
+ * Courtyards of one cell, by steps; key as in cellKey. `doors` (of staircases, others are stepped round): x, z pairs in metres of
+ * the city. `mains`: every road that may reach in from outside, see waysAround(): without them things end up on the roads.
  */
-export function plan(cell: Cell, key: string, doors: number[], mains: Road[] = [], taken: Taken = {}): Courtyard[] {
+export function* plan(cell: Cell, key: string, doors: number[], mains: Road[] = [], taken: Taken = {}): Generator<void, Courtyard[]> {
   const [ox, oz] = cellOrigin(key);
   const near: number[] = [];
   for (let i = 0; i < doors.length; i += 2) {
@@ -546,6 +547,7 @@ export function plan(cell: Cell, key: string, doors: number[], mains: Road[] = [
   const before: Door[] = [];
   const alone: number[] = [];
   for (let n = 0; n < near.length; n += 2) {
+    if (n % 64 === 0) yield;
     const x = near[n], z = near[n + 1];
     let found = false;
     for (let h = 0; h < houses.length && !found; h++) {
@@ -640,12 +642,15 @@ export function plan(cell: Cell, key: string, doors: number[], mains: Road[] = [
     for (let i = closed ? 0 : 2, j = closed ? p.length - 2 : 0; i < p.length; j = i, i += 2) segment(p[j] / 10, p[j + 1] / 10, p[i] / 10, p[i + 1] / 10, half, soft);
   };
 
+  yield;
   const roads = [...cell.roads, ...mains];
   // `soft` is what the gas pipe may pass over: ways, not houses or places.
   for (const road of roads) line(road.p, road.w / 20, false, true);
+  yield;
   for (const p of cell.pavements) line(p, 1.2, false, true);
   for (const w of cell.waterways) line(w.p, w.w / 20);
   for (const { rings } of houses) for (const r of rings) line(r, WALL, true);
+  yield;
   const closed: number[][][] = cell.areas.filter(a => a.k !== 'green').map(a => [a.p, ...(a.o ?? [])]);
   // Parks of the whole city come in.
   for (const park of taken.parks ?? []) closed.push(park.p.map(r => r.map((v, i) => v - (i % 2 ? oz : ox) * 10)));
@@ -675,6 +680,8 @@ export function plan(cell: Cell, key: string, doors: number[], mains: Road[] = [
     const list = taken.things?.[kind] ?? [];
     for (let i = 0; i < list.length; i += 4) point(list[i] - ox, list[i + 1] - oz, room || list[i + 3] / 14 + 1);
   }
+  // A kiosk is the biggest of them.
+  for (const t of taken.street ?? []) point(t.x - ox, t.z - oz, 1.6);
 
   /** Whether a rectangle of the ground with its face along (fx, fz) is free. */
   function free(x: number, z: number, fx: number, fz: number, across: number, along: number, above: boolean) {
@@ -705,6 +712,7 @@ export function plan(cell: Cell, key: string, doors: number[], mains: Road[] = [
   const result: Courtyard[] = [];
   const signatures: { x: number; z: number; list: string }[] = [];
   for (const group of groups) {
+    yield;
     const all = group.flatMap(f => f.doors);
     const main = group[0];
     const gx = Math.round((ox + main.x) * 10), gz = Math.round((oz + main.z) * 10);
@@ -819,19 +827,19 @@ export function plan(cell: Cell, key: string, doors: number[], mains: Road[] = [
     const nearWays = () => {
       if (found) return found;
       const ways: Way[] = [];
-    for (let n = 0; n < drives.length; n++) {
-      const d = drives[n];
-      const ax = d[0], az = d[1], bx = d[2], bz = d[3];
-      // By the sides of its box first: nearly all roads are far off.
-      if ((ax < mid.x - 55 && bx < mid.x - 55) || (ax > mid.x + 55 && bx > mid.x + 55) || (az < mid.z - 55 && bz < mid.z - 55) || (az > mid.z + 55 && bz > mid.z + 55)) continue;
-      const half = d[4], street = d[5];
-      const size = length(bx - ax, bz - az);
-      for (let at = 1; at < size; at += 3) {
-        const x = ax + ((bx - ax) * at) / size, z = az + ((bz - az) * at) / size;
-        if (length(x - mid.x, z - mid.z) < 55) ways.push([x, z, (bx - ax) / size, (bz - az) / size, half, street]);
+      for (let n = 0; n < drives.length; n++) {
+        const d = drives[n];
+        const ax = d[0], az = d[1], bx = d[2], bz = d[3];
+        // By the sides of its box first: nearly all roads are far off.
+        if ((ax < mid.x - 55 && bx < mid.x - 55) || (ax > mid.x + 55 && bx > mid.x + 55) || (az < mid.z - 55 && bz < mid.z - 55) || (az > mid.z + 55 && bz > mid.z + 55)) continue;
+        const half = d[4], street = d[5];
+        const size = length(bx - ax, bz - az);
+        for (let at = 1; at < size; at += 3) {
+          const x = ax + ((bx - ax) * at) / size, z = az + ((bz - az) * at) / size;
+          if (length(x - mid.x, z - mid.z) < 55) ways.push([x, z, (bx - ax) / size, (bz - az) / size, half, street]);
+        }
       }
-    }
-    const off = (w: Way) => (w[0] - mid.x) ** 2 + (w[1] - mid.z) ** 2;
+      const off = (w: Way) => (w[0] - mid.x) ** 2 + (w[1] - mid.z) ** 2;
       return (found = ways.sort((a, b) => off(a) - off(b)));
     };
     const byWay = (kind: YardKind, rows: number, least: number) => {
@@ -916,4 +924,6 @@ export function plan(cell: Cell, key: string, doors: number[], mains: Road[] = [
 }
 
 /** The things of all courtyards of one cell, see plan(). */
-export const yards = (cell: Cell, key: string, doors: number[], mains?: Road[], taken?: Taken): YardPlaced[] => plan(cell, key, doors, mains, taken).flatMap(y => y.things);
+export function* yards(...where: Parameters<typeof plan>): Generator<void, YardPlaced[]> {
+  return (yield* plan(...where)).flatMap(y => y.things);
+}

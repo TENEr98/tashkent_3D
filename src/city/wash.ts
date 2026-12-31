@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cyl, face, jitter, times } from './kit.ts';
 import { box, part } from './models.ts';
+import { type Building, type Cell, cellOrigin } from './types.ts';
+import { rect } from './walk.ts';
 
 // Car washes. Metres, on the ground in the middle of the thing, the entry looks to +x, bays stand side by side along z.
 // The layout and the sizes are used by scripts/washes.ts to find room, so what is drawn is what was checked.
@@ -398,7 +400,7 @@ export function washParts(bays: number, kind: 0 | 1, look: number): WashPart[] {
   const rest = half - 1.25;
   const [first, second]: WashKind[] = look % 2 ? ['vacuum', 'foam'] : ['foam', 'vacuum'];
   return [
-    at('carpets', -0.6, -half + 0.6),
+    at('carpets', -0.6, -half + 0.6, 90),
     ...times(bays, i => {
       const z = -half + 3.2 + i * 4;
       return [at('bay', 0, z), at('washer', -2.7, z + 1.35), at('puddle', 0.9, z)];
@@ -437,4 +439,57 @@ export function washLooks(places: [x: number, z: number, ...unknown[]][], near =
     if (looks[i] < 0) looks[i] = i % LOOKS.length;
   }
   return looks;
+}
+
+/** washes.json: the middle in metres, degrees of the entry, bays, 0 by hand or 1 automatic, the name on the map. */
+export type Wash = [x: number, z: number, angle: number, bays: number, kind: 0 | 1, name: string];
+
+/** The washes of a square, those by its edge outside too. */
+export function washesIn(key: string, washes: Wash[]) {
+  const [ox, oz] = cellOrigin(key);
+  return washes.filter(([x, z]) => Math.abs(x - ox - 500) < 530 && Math.abs(z - oz - 500) < 530);
+}
+
+/** Whether something `room` metres around stands in the way of a wash. */
+export function onWash(washes: Wash[], x: number, z: number, room: number) {
+  return washes.some(([wx, wz, angle, bays, kind]) => {
+    if (Math.abs(wx - x) > 25 || Math.abs(wz - z) > 25) return false;
+    const [c, s] = [Math.cos((angle * Math.PI) / 180), Math.sin((angle * Math.PI) / 180)];
+    const [ahead, aside] = [(x - wx) * c + (z - wz) * s, (z - wz) * c - (x - wx) * s];
+    const [x0, x1, z0, z1] = footprint(bays, kind);
+    return ahead > x0 - room && ahead < x1 + room && aside > z0 - room && aside < z1 + room;
+  });
+}
+
+/** A square without the trees, cars and lamps that stand where there is a wash. */
+export function clearWashes(key: string, cell: Cell, washes: Wash[]): Cell {
+  const [ox, oz] = cellOrigin(key), near = washesIn(key, washes);
+  if (!near.length) return cell;
+  /** `step` numbers for each thing, x and z the first two. */
+  const open = (list: number[], step: number, room: number) => list.filter((_, i) => !onWash(near, ox + list[i - (i % step)] / 10, oz + list[i - (i % step) + 1] / 10, room));
+  return { ...cell, trees: open(cell.trees, 2, 1), parked: open(cell.parked, 3, 2), lamps: open(cell.lamps, 3, 0.4) };
+}
+
+/** What nobody walks or drives through: the sides and the back of a bay, the glass of the tunnel, the tapchan and the carpets. */
+export function washWalls([x, z, angle, bays, kind]: Wash): Building[] {
+  const sides: Partial<Record<WashKind, number[][]>> = {
+    bay: [[-3.25, 3.25, -2, -1.8], [-3.25, 3.25, 1.8, 2], [-3.25, -3.1, -2, 2]],
+    tunnel: [[-5.5, 5.5, -2.5, -2.3], [-5.5, 5.5, 2.3, 2.5]],
+    tea: [[-1.2, 1.2, -1.2, 1.2]],
+    carpets: [[-2.5, 2.5, -0.5, 0.5]],
+  };
+  return washParts(bays, kind, 0).flatMap(p => (sides[p.kind] ?? []).map(([x0, x1, z0, z1]) => rect(x, z, angle, [p.ahead + x0, p.ahead + x1, p.aside + z0, p.aside + z1])));
+}
+
+/** A whole wash as one mesh, by steps, but for the brushes: those turn. u of the uv is 0.5 on the sign, as on the shops of detailGeometry. */
+export function* washGeometry(bays: number, kind: 0 | 1, look: number): Generator<void, THREE.BufferGeometry> {
+  const parts: THREE.BufferGeometry[] = [];
+  for (const { kind: k, ahead, aside, angle } of washParts(bays, kind, look)) {
+    if (k === 'brushes') continue;
+    const g = WASH[k].make(look), p = g.getAttribute('position');
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(times(p.count, i => [k === 'sign' && p.getY(i) > 2.6 ? 0.5 : 0, 0]).flat(), 2));
+    parts.push(g.rotateY((-angle * Math.PI) / 180).translate(ahead, 0, aside));
+    yield;
+  }
+  return mergeGeometries(parts);
 }

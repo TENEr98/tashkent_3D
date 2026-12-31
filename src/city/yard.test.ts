@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { frontLights } from './geometry.ts';
+import { finish, waysAround } from './kit.ts';
 import type { ParksData } from './parks-layout.ts';
-import { cellOrigin, type Cell, type Road, type Transport } from './types.ts';
+import { cellOrigin, type Cell, type Transport } from './types.ts';
 import { plan, YARD, yards, type YardKind } from './yard.ts';
 
 // Across (x), along (z), height in metres, and the most triangles: the table of the task.
@@ -61,26 +62,13 @@ const crossed = (x: number, z: number, rings: number[][]) => rings.filter(([ax, 
 
 test('yards of real blocks: nothing in the way, five kinds, neighbours differ, quick', () => {
   const transport = read<Transport>('transport');
-  const overview = read<Record<string, Cell>>('overview');
+  const main = new Map(Object.entries(read<Record<string, Cell>>('overview')).map(([k, c]) => [k, c.roads.filter(r => r.c < 2)]));
   const { parks } = read<ParksData>('parks');
   const taken = { parks, things: transport.things };
   for (const key of PLACES) {
     const [ox, oz] = cellOrigin(key);
     const cell = read<Cell>(key);
-    // The roads that may reach in from the squares around, measured from this corner: the mains as the scene
-    // takes them from the overview, and the streets, paths and pavements of the neighbours, which it must pass too.
-    const moved = (k: string, list: Road[]) => {
-      const [x, z] = cellOrigin(k);
-      return list.map(r => ({ ...r, p: r.p.map((v, i) => v + (i % 2 ? z - oz : x - ox) * 10) }));
-    };
-    const next = [-1, 0, 1].flatMap(i => [-1, 0, 1].map(j => `${ox / 1000 + i}_${oz / 1000 + j}`));
-    const mains = [
-      ...next.filter(k => overview[k]).flatMap(k => moved(k, overview[k].roads.filter(r => r.c < 2))),
-      ...next.filter(k => k !== key && exists(k)).flatMap(k => {
-        const c = read<Cell>(k);
-        return moved(k, [...c.roads, ...c.pavements.map((p): Road => ({ p, w: 24, c: 3 }))]);
-      }),
-    ];
+    const mains = waysAround(key, main, k => (exists(k) ? read<Cell>(k) : null));
     const doors = transport.entrances.filter((_, i) => i % 3 !== 2);
     const lights = frontLights(cell.buildings);
     const stairs: number[][] = [];
@@ -90,10 +78,10 @@ test('yards of real blocks: nothing in the way, five kinds, neighbours differ, q
       stairs.push([ox + lights[i], oz + lights[i + 1]]);
     }
     const times: number[] = [];
-    let found = plan(cell, key, doors, mains, taken);
+    let found = finish(plan(cell, key, doors, mains, taken));
     for (let i = 0; i < 20; i++) {
       const start = performance.now();
-      const again = plan(cell, key, doors, mains, taken);
+      const again = finish(plan(cell, key, doors, mains, taken));
       times.push(performance.now() - start);
       assert.deepEqual(again, found, `${key}: not the same twice`);
       found = again;
@@ -101,7 +89,7 @@ test('yards of real blocks: nothing in the way, five kinds, neighbours differ, q
     // The best run measures the work and not what else the machine is doing.
     const ms = Math.min(...times);
     const placed = found.flatMap(y => y.things);
-    assert.deepEqual(placed, yards(cell, key, doors, mains, taken));
+    assert.deepEqual(placed, finish(yards(cell, key, doors, mains, taken)));
 
     const around = [-1, 0, 1].flatMap(i => [-1, 0, 1].map(j => `${ox / 1000 + i}_${oz / 1000 + j}`)).filter(exists).map(k => ({ at: cellOrigin(k), cell: read<Cell>(k) }));
     const ways = [

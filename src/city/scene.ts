@@ -19,15 +19,19 @@ import { Fountains, SEASON } from './fountains.ts';
 import { type Hearing, toLine } from './sound.ts';
 import { Parks } from './parks.ts';
 import { type Park, parkAt, type ParksData } from './parks-layout.ts';
-import { makePath } from './net.ts';
-import { type Deck, footing } from './traffic.ts';
+import { along, makePath } from './net.ts';
+import { type Deck, footing, nearestOn } from './traffic.ts';
 import { CLOUDS, Stars } from './stars.ts';
-import { Dressing } from './dressing.ts';
-import { dress } from './street.ts';
+import { type Dressed, Dressing } from './dressing.ts';
+import { furnish } from './furnish.ts';
+import { waysAround } from './kit.ts';
+import { type Lot, lotsGeometry, walls, wallsAfar } from './mahalla.ts';
+import { YARD } from './yard.ts';
+import { BRUSHES, clearWashes, onWash, type Wash, washGeometry, washLooks, washParts, washWalls } from './wash.ts';
 import { moonVector, sunVector, tashkentNow } from './sun.ts';
 import * as textures from './textures.ts';
 import { type Building, CELL, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Mark, type Road, type Site, type SiteCard, type Transport } from './types.ts';
-import { freeSpot, type Obstacles, obstacles, openHeading } from './walk.ts';
+import { freeSpot, type Obstacles, obstacles, openHeading, rect, wall } from './walk.ts';
 
 export interface Spot { x: number; y: number; z: number }
 /** The game with the way to the target: metres, and degrees to the right of where the car is heading. */
@@ -268,6 +272,20 @@ type Add = (geometry: THREE.BufferGeometry, material: THREE.Material, order: num
 
 type Heard = Pick<Cell, 'trees' | 'areas' | 'waterways'>;
 
+/** Something too heavy to keep for the whole city: it is built when the viewer comes near and dropped when they have gone. */
+interface Plot {
+  x: number;
+  z: number;
+  /** From how far it is seen, the height of the viewer counted in; metres. */
+  far: number;
+  /** By steps, so that no frame waits for it. */
+  build(): Generator<void, THREE.Mesh>;
+}
+/** Yards of a mahalla are built by squares of this size, metres. */
+const TILE = 160;
+/** Things of streets and yards one cannot walk through: from the back to the face, along; metres. */
+const SOLID: Record<string, number[]> = { garage: [-3, 3, -1.6, 1.6], booth: [-2, 2, -2.5, 2.5], bins: [-1, 1, -2.5, 2.5], kiosk: [-1, 0.6, -1.3, 1.3] };
+
 export class CityScene {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -287,6 +305,7 @@ export class CityScene {
   private abort = new AbortController();
   private observer: ResizeObserver;
   private index: CityIndex | null = null;
+  private detailed = new Set<string>();
   /** null while a cell is being fetched. */
   private cells = new Map<string, THREE.Group | null>();
   private ready: { key: string; cell: Cell }[] = [];
@@ -300,9 +319,17 @@ export class CityScene {
   private dark = false;
   private lifted = false;
   private dressing = new Dressing();
-  /** Bus stops and entrances of the metro, x, z by turns: nothing may stand in their way. */
-  private stops: number[] = [];
-  private stairs: number[] = [];
+  private yards = new Dressing(YARD, () => 0);
+  private washes: Wash[] = [];
+  /** Walls with their gates by square, car washes under an empty key. */
+  private plots = new Map<string, Plot[]>();
+  private built = new Map<Plot, THREE.Mesh>();
+  private close = new THREE.Group();
+  /** What is being worked out or built now, a few milliseconds a frame. */
+  private job: Generator<void, void> | null = null;
+  private transport: Transport | null = null;
+  /** Parks of the whole city, null until they are known. */
+  private grounds: Park[] | null = null;
   private lampCells = new Map<string, { spots: number[]; x: number; z: number }>();
   private lampVersion = 0;
   /** Main roads by square. */
@@ -315,6 +342,8 @@ export class CityScene {
   private flight: { from: THREE.Vector3[]; to: THREE.Vector3[]; start: number; length: number } | null = null;
   private dirty = true;
   private shadowsDue = true;
+  /** Something small has been added: its shadow can wait a little. */
+  private shadowsLater = false;
   private shadowsAt = 0;
   private beat = 0;
   private valetAt = 0;
@@ -328,6 +357,7 @@ export class CityScene {
   private sunDirection = new THREE.Vector3(0, 1, 0);
   /** Phones get a smaller neighbourhood and lighter shadows. */
   private light = matchMedia('(pointer: coarse)').matches;
+  private radius = this.light ? 1600 : 3200;
   private events: SceneEvents;
   private actors = new Actors(this.light);
   private droppings = new Droppings();
@@ -398,6 +428,7 @@ export class CityScene {
   private breeze = { value: new THREE.Vector2(0.02, 0) };
   private leaves = leafMaterial(this.time, this.breeze);
   private trim = withYears(new THREE.MeshStandardMaterial({ name: 'trim', vertexColors: true, roughness: 0.8 }));
+  private plaster = new THREE.MeshStandardMaterial({ roughness: 0.95 });
   private metal = models.actorMaterial().material;
   private bulb = new THREE.MeshBasicMaterial({ toneMapped: false });
   /** Dark ground along the walls. */
@@ -508,7 +539,7 @@ export class CityScene {
     this.dim.frustumCulled = false;
     this.dim.renderOrder = 50;
     this.dim.visible = false;
-    this.scene.add(plane, this.dome, this.sun, this.sun.target, this.wide, this.wide.target, this.sky, this.actors.group, this.droppings.group, this.falling, this.dim, this.stars.group, this.dressing.group);
+    this.scene.add(plane, this.dome, this.sun, this.sun.target, this.wide, this.wide.target, this.sky, this.actors.group, this.droppings.group, this.falling, this.dim, this.stars.group, this.dressing.group, this.yards.group, this.close);
 
     this.camera.rotation.order = 'YXZ';
     this.controls = new MapControls(this.camera, canvas);
@@ -575,7 +606,14 @@ export class CityScene {
     try {
       const whole = json<Record<string, Cell>>('overview.json', signal);
       whole.catch(() => {});
-      this.index = await json<CityIndex>('index.json', signal);
+      // The city works without them.
+      const washes = json<Wash[]>('washes.json', signal).catch(error => (signal.aborted || console.error('No car washes', error), []));
+      const index = await json<CityIndex>('index.json', signal);
+      this.washes = await washes;
+      const looks = washLooks(this.washes);
+      this.plots.set('', this.washes.map((wash, i) => ({ x: wash[0], z: wash[1], far: 1100, build: () => this.carWash(wash, looks[i]) })));
+      this.detailed = new Set(index.cells);
+      this.index = index;
       this.events.onProgress(0.15);
       // The city appears from the middle outwards instead of a blank screen until all of it is ready.
       const { x, z } = this.controls.target;
@@ -608,8 +646,10 @@ export class CityScene {
       const [transport, cards] = await later;
       if (signal.aborted) return;
       clearThings(transport);
+      const { billboard = [] } = transport.things;
+      transport.things.billboard = billboard.filter((_, i) => !onWash(this.washes, billboard[i - (i % 4)], billboard[i - (i % 4) + 1], 1));
+      this.transport = transport;
       this.actors.setTransport(transport, cards);
-      [this.stops, this.stairs] = [transport.busStops, transport.entrances].map(list => list.filter((_, i) => i % 3 < 2));
       this.metro = transport.metro.flatMap(line => line.stops.map(([name, x, z]) => ({ name, line: line.name, colour: line.colour, x, z })));
       this.metroDoors = transport.entrances;
       this.fountains = new Fountains(transport.fountains);
@@ -619,8 +659,12 @@ export class CityScene {
       // The city works without them.
       json<ParksData>('parks.json', signal).then(data => {
         this.scene.add((this.parks = new Parks(data)).group);
+        this.grounds = data.parks;
         this.relight();
-      }).catch(error => signal.aborted || console.error('No rides in the parks', error));
+      }).catch(error => {
+        this.grounds = [];
+        if (!signal.aborted) console.error('No rides in the parks', error);
+      });
       this.fence(transport);
       this.unbuilt.push(...transport.stadiums.map(arena));
       this.scene.add(this.landmarks);
@@ -737,35 +781,40 @@ export class CityScene {
       mesh.userData = { list, starts };
       this.pickable.push(mesh);
     }
-    if (cell.parked.length) {
-      const cars = new THREE.InstancedMesh(this.shapes.parked, this.metal, cell.parked.length / 3);
-      const matrix = new THREE.Matrix4();
-      for (let i = 0; i < cars.count; i++) {
-        const [px, pz, degrees] = cell.parked.slice(i * 3, i * 3 + 3);
-        const car = carOf(px + pz, this.light);
-        const [length, height, width] = car.size;
-        cars.setMatrixAt(i, matrix.makeRotationY((-degrees * Math.PI) / 180).scale(new THREE.Vector3(length / 4.4, height / 1.44, width / 1.74)).setPosition(px / 10, 0, pz / 10));
-        cars.setColorAt(i, css(colourOf(car, px + pz)));
-      }
-      cars.castShadow = cars.receiveShadow = true;
-      group.add((group.userData.parked = cars));
-      cars.userData = { places: cell.parked, away: new Map<number, THREE.Matrix4>() };
-    }
     const trees = openTrees(key, cell);
-    const parked = group.userData.parked as THREE.InstancedMesh | undefined;
-    if (parked) parked.userData.under = underTrees(cell.parked, trees);
+    this.park(group, cell.parked, trees);
     if (trees.length) group.add((group.userData.trees = this.plant(trees)));
     group.userData.heard = { trees, areas: cell.areas.filter(a => a.k === 'water'), waterways: cell.waterways };
     if (cell.lamps.length || cell.bridgeLamps) {
       group.userData.unlit = cell; // their kind depends on the main roads, which may come later
     }
-    if (cell.pavements.length) group.userData.bare = cell;
     group.userData.key = key;
     const solid = obstacles(x, z, cell.buildings);
-    group.userData.obstacles = solid;
+    group.userData.solids = [solid];
     for (const road of cell.roads) if (road.y) this.bridges.push({ key, id: group.id, path: makePath(road.p, [x, z], road.w / 10, false, false, road.y), cover: road.cover });
     this.walls3x3.set(key, [...(this.walls3x3.get(key) ?? []), solid]);
     return group;
+  }
+
+  /** Leaves the cars of a square where they stand, in place of those that stood there before. */
+  private park(group: THREE.Group, parked: number[], trees: number[]) {
+    const before = group.userData.parked as THREE.InstancedMesh | undefined;
+    before?.removeFromParent();
+    before?.dispose();
+    group.userData.parked = undefined;
+    if (!parked.length) return;
+    const cars = new THREE.InstancedMesh(this.shapes.parked, this.metal, parked.length / 3);
+    const matrix = new THREE.Matrix4();
+    for (let i = 0; i < cars.count; i++) {
+      const [px, pz, degrees] = parked.slice(i * 3, i * 3 + 3);
+      const car = carOf(px + pz, this.light);
+      const [length, height, width] = car.size;
+      cars.setMatrixAt(i, matrix.makeRotationY((-degrees * Math.PI) / 180).scale(new THREE.Vector3(length / 4.4, height / 1.44, width / 1.74)).setPosition(px / 10, 0, pz / 10));
+      cars.setColorAt(i, css(colourOf(car, px + pz)));
+    }
+    cars.castShadow = cars.receiveShadow = true;
+    group.add((group.userData.parked = cars));
+    cars.userData = { places: parked, under: underTrees(parked, trees), away: new Map<number, THREE.Matrix4>() };
   }
 
   /** Everything painted on level roads, and the asphalt in their corners. */
@@ -862,21 +911,126 @@ export class CityScene {
     return mesh;
   }
 
-  /** Main roads in and beside a square, measured from its corner: roads of the overview belong to the square they begin in. */
-  private mainsAround(ox: number, oz: number): Road[] {
-    return [...this.mains].flatMap(([k, list]) => {
-      const [x, z] = cellOrigin(k);
-      return Math.abs(x - ox) > 1000 || Math.abs(z - oz) > 1000 ? [] : list.map(r => ({ ...r, p: r.p.map((v, i) => v + (i % 2 ? z - oz : x - ox) * 10) }));
-    });
+  /** Walls of a square, things of its streets and yards: what is worked out from the map and not kept in it. */
+  private *furnish(key: string, group: THREE.Group, cell: Cell): Generator<void, void> {
+    const ways = waysAround(key, this.mains, k => this.cells.get(k)?.userData.cell);
+    const { lots, parked, street, yard } = yield* furnish(key, cell, ways, { washes: this.washes, transport: this.transport!, parks: this.grounds! });
+    yield* this.dressing.prepare(street);
+    yield* this.yards.prepare(yard);
+    if (this.cells.get(key) !== group) return; // left behind meanwhile
+    this.dressing.add(key, street);
+    this.yards.add(key, yard);
+    this.enclose(key, group, lots, [...street, ...yard]);
+    if (lots.length) {
+      this.park(group, parked, group.userData.heard.trees);
+      this.valetAt = 0;
+    }
+    this.dirty = this.shadowsLater = true;
   }
 
-  /** Bins, kiosks and the like along the pavements of a square. */
-  private dress(key: string, cell: Cell) {
+  /** Puts up the walls of a square: plain ones for who looks from afar, full ones to be built near the viewer; and lets nobody through them. */
+  private enclose(key: string, group: THREE.Group, list: Lot[], things: Dressed[]) {
     const [ox, oz] = cellOrigin(key);
-    const doors = [...this.stairs];
-    const fronts = frontLights(cell.buildings);
-    for (let i = 0; i < fronts.length; i += 3) if (!fronts[i + 2]) doors.push(fronts[i] + ox, fronts[i + 1] + oz);
-    this.dressing.add(key, dress({ ...cell, roads: [...cell.roads, ...this.mainsAround(ox, oz)] }, key, this.stops, doors));
+    this.clearPlots(key);
+    const tiles = new Map<string, Lot[]>();
+    for (const lot of list) {
+      const k = `${Math.floor(lot.ax / TILE)}_${Math.floor(lot.az / TILE)}`;
+      tiles.set(k, [...(tiles.get(k) ?? []), lot]);
+    }
+    const build = function* (this: CityScene, tile: Lot[]) {
+      const mesh = new THREE.Mesh(yield* lotsGeometry(tile), this.trim);
+      mesh.position.set(ox, 0, oz);
+      return mesh;
+    }.bind(this);
+    this.plots.set(key, [...tiles].map(([k, tile]) => {
+      const [i, j] = k.split('_').map(Number);
+      return { x: ox + (i + 0.5) * TILE, z: oz + (j + 0.5) * TILE, far: 340, build: () => build(tile) };
+    }));
+    const before = group.userData.afar as THREE.InstancedMesh | undefined;
+    before?.removeFromParent();
+    before?.dispose();
+    group.userData.afar = list.length ? wallsAfar(list, this.plaster) : undefined;
+    if (list.length) group.add(group.userData.afar);
+    const boxes = things.flatMap(({ kind, x, z, angle }) => (SOLID[kind] ? [rect(x - ox, z - oz, angle, SOLID[kind])] : []));
+    const [houses, old] = group.userData.solids as Obstacles[], fences = obstacles(ox, oz, [...walls(list).map(wall), ...boxes]);
+    this.walls3x3.set(key, [...this.walls3x3.get(key)!.filter(o => o !== old), fences]);
+    group.userData.solids = [houses, fences];
+    group.userData.lots = list;
+  }
+  private *carWash([x, z, angle, bays, kind]: Wash, look: number): Generator<void, THREE.Mesh> {
+    const wash = new THREE.Mesh(yield* washGeometry(bays, kind, look), this.trim);
+    wash.position.set(x, 0, z);
+    wash.rotation.y = (-angle * Math.PI) / 180;
+    for (const { ahead, aside } of washParts(bays, kind, look).filter(p => p.kind === 'brushes')) for (const { make, x, y, z, axis } of BRUSHES) {
+      const brush = new THREE.Mesh(make(), this.trim);
+      brush.position.set(ahead + x, y, aside + z);
+      brush.userData.axis = axis;
+      wash.add(brush);
+    }
+    return wash;
+  }
+  private clearPlots(key: string) {
+    for (const plot of this.plots.get(key) ?? []) this.pull(plot);
+    this.plots.delete(key);
+  }
+  private pull(plot: Plot) {
+    const thing = this.built.get(plot);
+    if (!thing) return;
+    this.built.delete(plot);
+    this.close.remove(thing);
+    thing.traverse(o => o instanceof THREE.Mesh && o.geometry.dispose());
+  }
+  private *construct(plot: Plot, key: string): Generator<void, void> {
+    const thing = yield* plot.build();
+    if (!this.plots.get(key)?.includes(plot)) return thing.geometry.dispose(); // left behind meanwhile
+    thing.castShadow = thing.receiveShadow = true;
+    this.built.set(plot, thing);
+    this.close.add(thing);
+    this.dirty = this.shadowsLater = true;
+  }
+
+  /** Goes on with the long work, but for no more than a few milliseconds: the picture has to move. */
+  private work() {
+    const until = performance.now() + 3.5;
+    while (performance.now() < until && (this.job ??= this.nextJob())) if (this.job.next().done) this.job = null;
+  }
+  /** The nearest thing left to be done: a square to furnish, walls or a car wash to build. Drops those left behind on the way. */
+  private nextJob(): Generator<void, void> | null {
+    const { x, z } = this.controls.target, { y } = this.camera.position;
+    let least = Infinity, next: (() => Generator<void, void>) | null = null;
+    if (this.transport && this.grounds && y < 700) {
+      for (const [key, group] of this.cells) {
+        const cell = group?.userData.cell as Cell | undefined;
+        if (!cell) continue;
+        const [ox, oz] = cellOrigin(key);
+        const away = Math.hypot(Math.max(ox - x, 0, x - ox - CELL), Math.max(oz - z, 0, z - oz - CELL));
+        if (away > (this.light ? 300 : 900) || away >= least) continue;
+        const known = this.knownAround(key);
+        if (known > (group!.userData.known ?? -1)) [least, next] = [away, () => ((group!.userData.known = known), this.furnish(key, group!, cell))];
+      }
+    }
+    for (const [key, list] of this.plots) {
+      for (const plot of list) {
+        const away = Math.hypot(plot.x - x, plot.z - z, y), stands = this.built.has(plot);
+        if (stands && away > plot.far * 1.25) {
+          this.pull(plot);
+          this.dirty = true;
+        } else if (!stands && away < plot.far && away < least) [least, next] = [away, () => this.construct(plot, key)];
+      }
+    }
+    return next && next();
+  }
+  /** How many of the squares around one have come; -1 while some are on the way: roads may run in from them. */
+  private knownAround(key: string) {
+    const [i, j] = key.split('_').map(Number);
+    let known = 0;
+    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) {
+      const near = `${a}_${b}`;
+      if (!this.detailed.has(near)) continue;
+      if (this.cells.get(near)) known++;
+      else if (this.awayFrom(near) < this.radius) return -1;
+    }
+    return known;
   }
 
   /** Avenues have tall white lamps, side streets old yellow ones, and paths far from any road have lanterns. */
@@ -893,7 +1047,7 @@ export class CityScene {
       }
       return false;
     });
-    const mains = this.mainsAround(ox, oz);
+    const mains = waysAround(key, this.mains);
     const places: THREE.Matrix4[][] = [[], [], []];
     const well: boolean[][] = [[], [], []];
     const spots: number[] = [];
@@ -929,21 +1083,23 @@ export class CityScene {
     return group;
   }
 
+  /** From the middle of a square to the point of interest. */
+  private awayFrom(key: string) {
+    const [x, z] = cellOrigin(key);
+    return Math.hypot(x + CELL / 2 - this.controls.target.x, z + CELL / 2 - this.controls.target.z);
+  }
+
   /** Loads the blocks around the point of interest and drops the ones left behind. */
   private stream(now: number) {
     if (!this.index) return;
-    const { target } = this.controls;
-    const radius = this.light ? 1600 : 3200;
-    const distance = (key: string) => {
-      const [x, z] = cellOrigin(key);
-      return Math.hypot(x + CELL / 2 - target.x, z + CELL / 2 - target.z);
-    };
+    const { radius } = this;
+    const distance = (key: string) => this.awayFrom(key);
     for (const [key, group] of this.cells) {
       if (!group || distance(key) < radius * 1.35) continue;
       this.scene.remove(group);
       const gone = new Set<THREE.Object3D>(group.children);
       this.pickable = this.pickable.filter(m => !gone.has(m));
-      this.walls3x3.set(key, this.walls3x3.get(key)!.filter(o => o !== group.userData.obstacles));
+      this.walls3x3.set(key, this.walls3x3.get(key)!.filter(o => !group.userData.solids.includes(o)));
       this.actors.removeWalks(key);
       this.bridges = this.bridges.filter(b => b.id !== group.id);
       for (const child of group.children as THREE.Mesh[]) {
@@ -957,6 +1113,8 @@ export class CityScene {
       this.cells.delete(key);
       for (const name of [key, `${key} doors`]) if (this.lampCells.delete(name)) this.lampVersion++;
       this.dressing.remove(key);
+      this.yards.remove(key);
+      this.clearPlots(key);
       this.redraw();
     }
     this.refine(distance);
@@ -965,6 +1123,7 @@ export class CityScene {
     for (let next = this.ready.shift(); next; next = performance.now() < until ? this.ready.shift() : undefined) {
       const group = this.build(next.key, next.cell);
       this.actors.addWalks(next.key, next.key, next.cell);
+      group.userData.cell = next.cell;
       this.cells.set(next.key, group);
       this.scene.add(group);
       this.redraw();
@@ -976,7 +1135,7 @@ export class CityScene {
         pending++;
         this.cells.set(key, null);
         json<Cell>(`${key}.json`, this.abort.signal).then(
-          cell => this.ready.push({ key, cell }),
+          cell => this.ready.push({ key, cell: clearWashes(key, cell, this.washes) }),
           error => {
             this.cells.delete(key);
             this.failedUntil = performance.now() + 5000;
@@ -1074,7 +1233,6 @@ export class CityScene {
   /** Balconies, cornices and entrances for the blocks close to the viewer. */
   private refine(distance: (key: string) => number) {
     this.exchange(distance);
-    let dressed = 0;
     for (const [key, group] of this.cells) {
       const trees = group?.userData.trees as THREE.InstancedMesh | undefined;
       const parked = group?.userData.parked as THREE.InstancedMesh | undefined;
@@ -1083,11 +1241,7 @@ export class CityScene {
         group.userData.unlit = undefined;
         this.redraw();
       }
-      if (group?.userData.bare && !dressed && this.mains.size && this.stops.length && this.camera.position.y < 160 && distance(key) < 990) {
-        this.dress(key, group.userData.bare);
-        group.userData.bare = undefined;
-        dressed++;
-      }
+      if (group?.userData.afar) (group.userData.afar as THREE.InstancedMesh).visible = !shared.history.value && this.camera.position.y < 900 && distance(key) < 1700;
       if (group?.userData.lamps) (group.userData.lamps as THREE.Group).visible = distance(key) < (this.night > 0.3 ? 3000 : 1600);
       if (parked) {
         parked.visible = this.camera.position.y < 900 && distance(key) < 2400;
@@ -1207,7 +1361,9 @@ export class CityScene {
     }
     this.stream(now);
     this.erect();
-    if (this.dressing.update(target.x, target.z, this.camera.position.y)) this.dirty = true;
+    this.work();
+    for (const things of [this.dressing, this.yards]) if (things.update(target.x, target.z, this.camera.position.y)) this.dirty = this.shadowsLater = true;
+    for (const thing of this.built.values()) for (const brush of thing.children) brush.rotation[brush.userData.axis as 'y' | 'z'] = now / 250;
     this.time.value = now / 1000;
     shared.now.value = (now / 1000) % 1000;
 
@@ -1243,6 +1399,7 @@ export class CityScene {
     const murk = Math.max(smog, wet * 0.7);
     this.fog.near = lerp(1500 + distance, 60 + distance * 0.6, murk ** 0.6);
     this.fog.far = lerp(9000 + distance * 2.5, 2400 + distance * 1.7, murk ** 0.6);
+    if (this.shadowsLater && now - this.shadowsAt > 1000) [this.shadowsLater, this.shadowsDue] = [false, true];
     // While blocks pour in, shadows of the whole neighbourhood are redrawn a few times a second, not for each of them.
     if (this.shadowsDue && (now - this.shadowsAt > 300 || !this.ready.length)) {
       this.shaded = ['', ''];
@@ -1353,15 +1510,32 @@ export class CityScene {
       if (colour) this.actors.setOwnColour(colour);
       this.camera.position.set(body.x - Math.cos(body.heading) * 8.5, 3.4, body.z - Math.sin(body.heading) * 8.5);
     } else {
-      const [sx, sz] = freeSpot(this.nearby(x, z), x, z);
       const look = this.camera.getWorldDirection(new THREE.Vector3());
-      Object.assign(body, { x: sx, z: sz, y: 0, heading: openHeading(this.nearby(sx, sz), sx, sz, Math.atan2(look.z, look.x)), speed: 0 });
+      const wanted = Math.atan2(look.z, look.x), lane = this.lane(x, z, wanted);
+      const [sx, sz] = lane ?? freeSpot(this.nearby(x, z), x, z);
+      Object.assign(body, { x: sx, z: sz, y: 0, heading: lane?.[2] ?? openHeading(this.nearby(sx, sz), sx, sz, wanted), speed: 0 });
       this.player.pitch = 0.05;
     }
     this.select(null);
     this.flight = null;
     this.setMode(mode);
     this.renderer.domElement.focus();
+  }
+
+  /** A guest comes to a mahalla by the street and not over somebody's wall: the nearest street, if there are walls about, and the way along it nearest to the wanted one. */
+  private lane(x: number, z: number, wanted: number): [x: number, z: number, heading: number] | null {
+    const key = cellKey(x, z), [ox, oz] = cellOrigin(key);
+    const { cell, lots = [] } = (this.cells.get(key)?.userData ?? {}) as { cell?: Cell; lots?: Lot[] };
+    if (!cell || !lots.some(l => Math.hypot(ox + l.ax - x, oz + l.az - z) < 40)) return null;
+    let least = 60, best: [number, number, number] | null = null;
+    for (const { p, c, y } of cell.roads) {
+      if (c || y) continue;
+      const path = makePath(p, [ox, oz], 0), near = nearestOn(path, x, z);
+      if (near.distance >= least) continue;
+      const at = along(path, near.s), side = Math.cos(wanted) * at.dx + Math.sin(wanted) * at.dz < 0 ? -1 : 1;
+      [least, best] = [near.distance, [at.x, at.z, Math.atan2(at.dz * side, at.dx * side)]];
+    }
+    return best;
   }
 
   /** On a phone a card covers the lower half: the picture moves up, so that what the card tells about stays in sight. */
@@ -1496,6 +1670,8 @@ export class CityScene {
   showYear(year: number | null) {
     shared.upTo.value = year === null ? 254 : year <= 1985 ? 0 : year - YEAR_ZERO;
     shared.history.value = year === null ? 0 : 1;
+    // When they were put up nobody knows.
+    this.close.visible = this.yards.group.visible = year === null;
     this.select(null);
     this.redraw();
   }
@@ -1638,19 +1814,16 @@ export class CityScene {
     return ray;
   }
 
-  /** Nobody walks through metro entrances or building sites. */
+  /** Nobody walks through metro entrances, building sites or the sides of a car wash. */
   private fence(t: Transport) {
-    const block = (p: number[]) => {
-      const key = cellKey(p[0] / 10, p[1] / 10);
-      this.walls3x3.set(key, [...(this.walls3x3.get(key) ?? []), obstacles(0, 0, [{ p, h: 30, k: Kind.house }])]);
+    const block = (list: Building[]) => {
+      const [x, z] = list[0].p;
+      const key = cellKey(x / 10, z / 10);
+      this.walls3x3.set(key, [...(this.walls3x3.get(key) ?? []), obstacles(0, 0, list)]);
     };
-    for (let i = 0; i < t.entrances.length; i += 3) {
-      const [x, z, degrees] = t.entrances.slice(i, i + 3);
-      const [c, s] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
-      block([[-3.5, -2.1], [4.4, -2.1], [4.4, 2.1], [-3.5, 2.1]].flatMap(([u, v]) => [(x + c * u - s * v) * 10, (z + s * u + c * v) * 10]));
-    }
-    for (const site of t.sites) block(site.p);
-    for (const { outer } of t.stadiums) block(outer);
+    for (let i = 0; i < t.entrances.length; i += 3) block([rect(t.entrances[i], t.entrances[i + 1], t.entrances[i + 2], [-3.5, 4.4, -2.1, 2.1])]);
+    for (const p of [...t.sites.map(s => s.p), ...t.stadiums.map(s => s.outer)]) block([{ p, h: 30, k: Kind.house }]);
+    for (const wash of this.washes) if (wash[3]) block(washWalls(wash));
   }
 
   /** A marker over every site of the register, coloured by its state. */

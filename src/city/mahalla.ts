@@ -1,6 +1,6 @@
 // Walls and gates of the private-house streets (mahallas). Where the plots really end is not in any open data: the yards are made up.
 // Metres from the corner of the cell. Along a -> b the road is on the side (dz, -dx) and the yard on (-dz, dx).
-import { Color, type BufferGeometry } from 'three';
+import { BoxGeometry, Color, InstancedMesh, Matrix4, type BufferGeometry, type Material } from 'three';
 import { figures } from './doorways.ts';
 import { Mesher, type V3 } from './geometry.ts';
 import { hash } from './kit.ts';
@@ -48,6 +48,8 @@ interface Thing { p: number[]; what: 'house' | 'other' | 'water' | 'road' | 'wal
   /** Middle of the corners and the circle around it: most things are passed over by these alone. */
   x: number; z: number; r: number }
 type Span = [from: number, to: number];
+/** Beside a road with pavements people walk, see traffic.ts: walls stand this much further off. */
+const WALKED = 1.9;
 const SQUARE = 32;
 /** Squares in a row, from 96 m before the cell to past its far edge. */
 const ACROSS = Math.ceil(CELL / SQUARE) + 6;
@@ -91,16 +93,12 @@ function straighten(p: number[]): number[] {
 
 const metres = (p: Points) => p.map(v => v / 10);
 
-/**
- * Yards of one cell. mains: the main roads around in decimetres of the cell, as in scene.ts.
- * A road is filed under one cell and may run far into the next: give the streets of the loaded neighbours here too,
- * or walls will cross them and the parts of them inside this cell will have none.
- */
-export function lots(cell: Cell, key: string, mains: Road[] = []): Lot[] {
+/** Yards of one cell, by steps. mains: all roads that reach in from outside, see waysAround(): without them walls would cross them. */
+export function* lots(cell: Cell, key: string, mains: Road[] = []): Generator<void, Lot[]> {
   const [ox, oz] = cellOrigin(key);
   const grid = Array.from({ length: ACROSS * ACROSS }, (): Thing[] => []);
   const add = (p: number[], what: Thing['what'], reach: number) => {
-        let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < p.length; i += 2) {
       x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]);
       z0 = Math.min(z0, p[i + 1]); z1 = Math.max(z1, p[i + 1]);
@@ -128,12 +126,14 @@ export function lots(cell: Cell, key: string, mains: Road[] = []): Lot[] {
     for (let i = 2; i < p.length; i += 2) add([p[i - 2] / 10, p[i - 1] / 10, p[i] / 10, p[i + 1] / 10], what, reach);
   };
   for (const b of cell.buildings) add(metres(b.p), b.k === Kind.house ? 'house' : 'other', 0);
+  yield;
   for (const a of cell.areas) if (a.k === 'water') add(metres(a.p), 'water', 0);
   for (const w of cell.waterways) line(w.p, 'water', w.w / 20);
   const roads = [...cell.roads, ...mains.filter(r => here(r.p))];
-  for (const r of roads) line(r.p, 'road', r.w / 20 + (r.c === 3 ? -0.5 : 0));
+  for (const r of roads) line(r.p, 'road', r.w / 20 + (r.c === 3 ? -0.5 : r.s ? WALKED : 0));
   // Raised pavements are 2.4 m wide.
   for (const p of cell.pavements) line(p, 'road', 0.7);
+  yield;
 
   let stamp = 0;
   const near = (x0: number, z0: number, x1: number, z1: number, more: number) => {
@@ -165,7 +165,7 @@ export function lots(cell: Cell, key: string, mains: Road[] = []): Lot[] {
         const dx = (ex - sx) / size, dz = (ez - sz) / size;
         const gx = Math.round((ox + sx) * 10), gz = Math.round((oz + sz) * 10);
         /** Distance from the middle of the road into the yard. */
-        const off = half + 1.2 + 0.6 * hash(gx, gz, 1);
+        const off = half + 1.2 + (road.s ? WALKED : 0) + 0.6 * hash(gx, gz, 1);
         // A point of the cell in the frame of this side of the street: u along it, v into the yard.
         const u = (x: number, z: number) => (x - sx) * dx + (z - sz) * dz;
         const v = (x: number, z: number) => (z - sz) * dx - (x - sx) * dz;
@@ -280,6 +280,51 @@ export function lots(cell: Cell, key: string, mains: Road[] = []): Lot[] {
         }
       }
     }
+    yield;
+  }
+  return out;
+}
+
+/** Room a car left by a wall takes along it, and from the line of the wall to its middle; metres. */
+const PARKED = 5;
+const BESIDE = 1.4;
+
+/**
+ * Cars are left at the side of the street, just where the walls have come to stand: whoever is caught in one moves along it to
+ * where neither a gate nor a bench is in the way, close to the wall as people do park there, or goes home if there is no room.
+ * `parked` as in Cell.
+ */
+export function tuck(parked: number[], list: Lot[]): number[] {
+  const out: number[] = [], taken = new Map<Lot, number[]>();
+  for (let i = 0; i < parked.length; i += 3) {
+    const x = parked[i] / 10, z = parked[i + 1] / 10;
+    let place: number[] | undefined = parked.slice(i, i + 3);
+    for (const lot of list) {
+      const { ax, az, bx, bz, gate, turn } = lot;
+      if (Math.abs(x - ax) > 28 || Math.abs(z - az) > 28) continue;
+      const size = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / size, dz = (bz - az) / size;
+      const along = (x - ax) * dx + (z - az) * dz, out = (x - ax) * dz - (z - az) * dx;
+      const deep = turn?.[along < size / 2 ? 0 : 1] ?? 0;
+      // The middle of the yard is free, only its walls are not.
+      const caught = Math.abs(out) < BESIDE ? along > -PARKED / 2 && along < size + PARKED / 2 : out < 0 && out > -deep - 1 && Math.min(Math.abs(along), Math.abs(along - size)) < 2.5;
+      if (!caught) continue;
+      const cars = taken.get(lot) ?? [];
+      taken.set(lot, cars);
+      const [from, to] = opening(lot), bench = gate.bench ? 1.8 : 0;
+      const wishes = [[0, from - (from > 1.75 ? bench : 0)], [to + (from > 1.75 ? 0 : bench), size]]
+        .filter(([a, b]) => b - a >= PARKED).map(([a, b]) => Math.max(a + PARKED / 2, Math.min(b - PARKED / 2, along)));
+      const at = wishes.filter(u => cars.every(c => Math.abs(c - u) >= PARKED)).sort((a, b) => Math.abs(a - along) - Math.abs(b - along))[0];
+      if (at === undefined) place = undefined;
+      else {
+        cars.push(at);
+        const heading = (Math.atan2(dz, dx) * 180) / Math.PI;
+        // It keeps looking the way it looked, as near as the wall lets it.
+        const back = Math.cos(((heading - parked[i + 2]) * Math.PI) / 180) < 0;
+        place = [Math.round((ax + dx * at + dz * BESIDE) * 10), Math.round((az + dz * at - dx * BESIDE) * 10), Math.round(back ? (heading > 0 ? heading - 180 : heading + 180) : heading)];
+      }
+      break;
+    }
+    if (place) out.push(...place);
   }
   return out;
 }
@@ -360,7 +405,7 @@ function paintWall({ quad, tri, box, flat, ridge, rhombus }: Draw, l: number, r:
   if (size < 0.05) return;
   const css = SHADES[look][Math.floor(shade * SHADES[look].length) % SHADES[look].length];
   const rnd = (i: number) => hash(seed, i, look);
-  // In a dense cell posts, humps and ribs stand further apart.
+  // Along the short turns into the yard posts, humps and ribs stand further apart.
   const sparse = fine ? 1 : 1.5;
   /** Equal parts of about `step` metres. */
   const parts = (step: number, each: (a: number, b: number, i: number) => void) => {
@@ -535,8 +580,7 @@ function paintLeaves(on: Draw, l: number, r: number, H: number, look: number) {
 }
 
 /** The gate with its posts, wicket, plate, lamp and whatever stands by it. */
-/** fine: there is room in the budget of the cell for the joints and the small change. */
-function paintGate(on: Draw, lot: Lot, size: number, seed: number, fine: boolean) {
+function paintGate(on: Draw, lot: Lot, size: number, seed: number) {
   const { quad, tri, box, flat, rhombus } = on;
   const { gate, h } = lot;
   const { look, height: H, width, at } = gate;
@@ -551,7 +595,7 @@ function paintGate(on: Draw, lot: Lot, size: number, seed: number, fine: boolean
   paintLeaves(on, l + 0.17, r - (wicket ? 0.16 : 0.17), H, look);
   for (const u of wicket ? [l, r, to] : [l, r]) {
     box(u - 0.18, u + 0.18, 0, tall, -0.2, 0.2, paint(pillar), FRONT | BACK | ENDS);
-    if (brick && fine) for (let y = 0.6; y < tall - 0.2; y += 0.6) flat(u - 0.18, u + 0.18, y, y + 0.025, 0.202, paint('#eadfc4'));
+    if (brick) for (let y = 0.6; y < tall - 0.2; y += 0.6) flat(u - 0.18, u + 0.18, y, y + 0.025, 0.202, paint('#eadfc4'));
     // A low pyramid for a cap, a little wider than the post.
     const tip: Point = [u, tall + 0.24, 0], c: Point[] = [[u - 0.24, tall, 0.26], [u + 0.24, tall, 0.26], [u + 0.24, tall, -0.26], [u - 0.24, tall, -0.26]];
     for (let i = 0; i < 4; i++) tri(c[i], c[(i + 1) % 4], tip, paint('#8a7d6c', i % 2 ? 0.85 : 1.05));
@@ -611,7 +655,7 @@ function paintGate(on: Draw, lot: Lot, size: number, seed: number, fine: boolean
       // A quilted mat in red with stripes, hanging over the front.
       box(u + 0.1, u + 1.2, 0.45, 0.5, 0.23, 0.635, paint('#a8272f'), FRONT | TOP | ENDS);
       flat(u + 0.1, u + 1.2, 0.33, 0.45, 0.636, paint('#a8272f'));
-      for (const x of fine ? [0.3, 0.8] : []) {
+      for (const x of [0.3, 0.8]) {
         quad([u + x, 0.502, 0.636], [u + x, 0.502, 0.23], [u + x + 0.14, 0.502, 0.23], [u + x + 0.14, 0.502, 0.636], paint('#e8b93c'));
         flat(u + x, u + x + 0.14, 0.33, 0.5, 0.638, paint('#e8b93c'));
       }
@@ -634,7 +678,7 @@ function paintGate(on: Draw, lot: Lot, size: number, seed: number, fine: boolean
       prev = next;
     }
     const rnd = (i: number) => hash(seed, i, 7);
-    const leaves = fine ? 16 : 12;
+    const leaves = 16;
     const greens = ['#4f7d32', '#6a9a3a', '#3d682c', '#86a93f'];
     for (let i = 0; i < leaves; i++) {
       // Most lie on top, every fourth hangs down over the front.
@@ -664,10 +708,8 @@ function paintGate(on: Draw, lot: Lot, size: number, seed: number, fine: boolean
 }
 
 /** Walls and gates of these yards as one mesh with colours in the vertices; u of the uv is 0.3 on the lamps over the gates. */
-export function lotsGeometry(list: Lot[]): BufferGeometry {
+export function* lotsGeometry(list: Lot[]): Generator<void, BufferGeometry> {
   const mesh = new Mesher();
-  // A dense cell has some seven hundred yards, and 250 thousand triangles for all of them.
-  const fine = list.length < 500;
   for (const lot of list) {
     const { ax, az, bx, bz, h, look, tint, turn } = lot;
     const size = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / size, dz = (bz - az) / size;
@@ -675,13 +717,48 @@ export function lotsGeometry(list: Lot[]): BufferGeometry {
     const on = draw(mesh, ax, az, dx, dz);
     if (lot.gate.width) {
       const [from, to] = opening(lot);
-      paintWall(on, 0, from, h, look, tint, seed, fine);
-      paintWall(on, to, size, h, look, tint, seed + 1, fine);
-      paintGate(on, lot, size, seed, fine);
-    } else paintWall(on, 0, size, h, look, tint, seed, fine);
+      paintWall(on, 0, from, h, look, tint, seed, true);
+      paintWall(on, to, size, h, look, tint, seed + 1, true);
+      paintGate(on, lot, size, seed);
+    } else paintWall(on, 0, size, h, look, tint, seed, true);
     // The turns face away from the yard.
     if (turn?.[0]) paintWall(draw(mesh, ax - dz * turn[0], az + dx * turn[0], dz, -dx), 0, turn[0], h, look, tint, seed + 2, false);
     if (turn?.[1]) paintWall(draw(mesh, bx, bz, -dz, dx), 0, turn[1], h, look, tint, seed + 3, false);
+    yield;
   }
   return mesh.build();
+}
+
+const block = new BoxGeometry(1, 1, 1).translate(0.5, 0.5, 0);
+/**
+ * The same walls and gates for who looks from afar, a plain box for each. They are thinner and lower than the full ones and stay
+ * hidden inside them, so nothing has to be swapped when those are built.
+ */
+export function wallsAfar(list: Lot[], material: Material): InstancedMesh {
+  const boxes: [matrix: Matrix4, tint: Color][] = [];
+  for (const lot of list) {
+    const { ax, az, bx, bz, h, look, tint, turn, gate } = lot;
+    const size = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / size, dz = (bz - az) / size;
+    // Sheet metal has no thickness to hide in.
+    const wall = look === 4 ? [-0.005, 0.006] : [0, 0.18];
+    const css = SHADES[look][Math.floor(tint * SHADES[look].length) % SHADES[look].length];
+    const stand = (x: number, z: number, ux: number, uz: number, length: number, high: number, [out, thick]: number[], colour: Color) => {
+      if (length < 0.05) return;
+      boxes.push([new Matrix4().set(ux * length, 0, -uz * thick, x + uz * out, 0, high, 0, 0, uz * length, 0, ux * thick, z - ux * out, 0, 0, 0, 1), colour]);
+    };
+    const [from, to] = gate.width ? opening(lot) : [size, size];
+    const plaster = paint(css, 0.94), top = h - 0.25;
+    stand(ax, az, dx, dz, from, top, wall, plaster);
+    stand(ax + dx * to, az + dz * to, dx, dz, size - to, top, wall, plaster);
+    if (gate.width) stand(ax + dx * from, az + dz * from, dx, dz, to - from, gate.height - 0.35, [0.03, 0.02], paint(GATE_PAINT[gate.look]));
+    if (turn?.[0]) stand(ax - dz * turn[0], az + dx * turn[0], dz, -dx, turn[0], top, wall, plaster);
+    if (turn?.[1]) stand(bx, bz, -dz, dx, turn[1], top, wall, plaster);
+  }
+  const mesh = new InstancedMesh(block, material, boxes.length);
+  boxes.forEach(([matrix, tint], i) => {
+    mesh.setMatrixAt(i, matrix);
+    mesh.setColorAt(i, tint);
+  });
+  mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
 }

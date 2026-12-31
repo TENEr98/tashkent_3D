@@ -3,11 +3,12 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { insideOf, toSegment } from '../src/city/kit.ts';
 import { type Cell, cellKey, cellOrigin } from '../src/city/types.ts';
-import { footprint, LOOKS, WASH, washLooks, washParts } from '../src/city/wash.ts';
+import { blocked, obstacles } from '../src/city/walk.ts';
+import { clearWashes, footprint, LOOKS, onWash, WASH, type Wash, washLooks, washParts, washWalls } from '../src/city/wash.ts';
 
 const city = new URL('../public/city/', import.meta.url);
 const json = (file: string) => JSON.parse(readFileSync(new URL(file, city), 'utf8'));
-const washes: [number, number, number, number, 0 | 1, string][] = json('washes.json');
+const washes: Wash[] = json('washes.json');
 const overview: Record<string, Cell> = json('overview.json');
 const detail: string[] = json('index.json').cells;
 const cells = new Map<string, Cell[]>();
@@ -126,4 +127,30 @@ test('the parts of a wash have the sizes of the table and few triangles', () => 
   }
   assert.deepEqual(wrong, []);
   assert.ok(washParts(3, 0, 0).filter(p => p.kind === 'bay').length === 3);
+});
+
+test('nothing of the map is left standing in a wash, and only there', () => {
+  let gone = 0;
+  for (const key of new Set(washes.map(([x, z]) => cellKey(x, z)))) {
+    const [ox, oz] = cellOrigin(key), before: Cell = json(`${key}.json`), after = clearWashes(key, before, washes);
+    for (const [what, step] of [['trees', 2], ['parked', 3], ['lamps', 3]] as const) {
+      gone += (before[what].length - after[what].length) / step;
+      assert.equal(after[what].length % step, 0);
+      for (let i = 0; i < after[what].length; i += step) assert.ok(!onWash(washes, ox + after[what][i] / 10, oz + after[what][i + 1] / 10, 0), `${what} in ${key}`);
+    }
+  }
+  assert.ok(gone > 50 && gone < 300, `${gone} things removed`);
+});
+
+test('a car drives into a bay and through a tunnel, but nobody passes their sides', () => {
+  for (const wash of washes) {
+    const [x, z, angle, bays, kind] = wash, solid = [obstacles(0, 0, washWalls(wash))];
+    const [c, s] = [Math.cos((angle * Math.PI) / 180), Math.sin((angle * Math.PI) / 180)];
+    const shut = (ahead: number, aside: number) => blocked(solid, x + ahead * c - aside * s, z + ahead * s + aside * c);
+    for (const bay of washParts(bays, kind, 0).filter(p => p.kind === 'bay' || p.kind === 'tunnel')) {
+      for (let ahead = 9; ahead > (kind ? -9 : -2.4); ahead -= 0.3) assert.ok(!shut(bay.ahead + ahead, bay.aside), 'way in');
+      for (const side of [-1, 1]) assert.ok(shut(bay.ahead, bay.aside + (kind ? 2.4 : 1.9) * side), 'side');
+      if (!kind) assert.ok(shut(bay.ahead - 3.2, bay.aside), 'back');
+    }
+  }
 });

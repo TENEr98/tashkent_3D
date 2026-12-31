@@ -1,5 +1,5 @@
 // Six kinds of wall and eight gates, 8 m each, and a street of four yards from both sides, for a picture. Not part of the site.
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { finish } from '../src/city/kit.ts';
 import { lotsGeometry, type Lot } from '../src/city/mahalla.ts';
 
 type Gate = Lot['gate'];
@@ -14,18 +14,18 @@ const extras: Partial<Gate>[] = [{ roof: true }, { bench: true }, { vine: true }
 const street = (turned: boolean) => {
   const yard = (x: number, z: number, look: number, g: Gate, h: number, tint: number): Lot =>
     z < 0 ? { ax: x + 7, az: z, bx: x - 7, bz: z, h, look, tint, gate: g } : { ax: x - 7, az: z, bx: x + 7, bz: z, h, look, tint, gate: g };
-  const g = mergeGeometries([lotsGeometry([
+  const g = finish(lotsGeometry([
     yard(-7, -4, 0, gate(2, { at: 8, vine: true, bench: true, number: 1 }), 2.4, 0.1),
     yard(7, -4, 2, gate(5, { at: 6, roof: true, number: 3 }), 2.2, 0.5),
     yard(-7, 4, 3, gate(7, { at: 7, roof: true, bench: true, number: 2 }), 2.1, 0.8),
     yard(7, 4, 1, gate(0, { at: 6, bench: true, number: 4 }), 2.6, 0.5),
-  ])])!;
+  ]));
   return turned ? g.rotateY(Math.PI) : g;
 };
 
 export const sheet = {
-  ...Object.fromEntries(walls.map((name, look) => [name, () => lotsGeometry([lot(look, gate(0, { width: 0 }), 2.4)])])),
-  ...Object.fromEntries(extras.map((more, look) => [`gate ${look}`, () => lotsGeometry([lot([1, 2, 3, 0, 5, 1, 4, 2][look], gate(look, more), 2.3, 0.5)])])),
+  ...Object.fromEntries(walls.map((name, look) => [name, () => finish(lotsGeometry([lot(look, gate(0, { width: 0 }), 2.4)]))])),
+  ...Object.fromEntries(extras.map((more, look) => [`gate ${look}`, () => finish(lotsGeometry([lot([1, 2, 3, 0, 5, 1, 4, 2][look], gate(look, more), 2.3, 0.5)]))])),
   'street A': () => street(false),
   'street B': () => street(true),
 };

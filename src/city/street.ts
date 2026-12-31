@@ -311,8 +311,8 @@ interface Segment { ax: number; az: number; bx: number; bz: number; half: number
 interface Point { x: number; z: number; r: number }
 interface Square { points: Point[]; segments: Segment[]; trees: number[]; houses: number[][]; placed: { kind: StreetKind; u: number; v: number }[] }
 
-/** Things of one cell, key as in cellKey. `stops` and `doors` (metro entrances too): x, z pairs in metres of the city. */
-export function dress(cell: Cell, key: string, stops: number[], doors: number[]): Placed[] {
+/** Things of one cell, by steps; key as in cellKey. `stops` and `doors` (metro entrances too): x, z pairs in metres of the city. */
+export function* dress(cell: Cell, key: string, stops: number[], doors: number[]): Generator<void, Placed[]> {
   const [ox, oz] = cellOrigin(key);
   // Only the squares along pavements are filled: most of the cell is never asked about.
   const grid = new Array<Square | undefined>(ACROSS * ACROSS);
@@ -350,6 +350,7 @@ export function dress(cell: Cell, key: string, stops: number[], doors: number[])
     const p = road.p, half = road.w / 20;
     for (let i = 2; i < p.length; i += 2) segment(p[i - 2] / 10, p[i - 1] / 10, p[i] / 10, p[i + 1] / 10, half, half + 2);
   }
+  yield;
   for (const b of cell.buildings) {
     const rings = [b.p, ...(b.o ?? [])];
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
@@ -363,6 +364,7 @@ export function dress(cell: Cell, key: string, stops: number[], doors: number[])
     for (const p of rings) for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) segment(p[j] / 10, p[j + 1] / 10, p[i] / 10, p[i + 1] / 10, 0, 4);
     over(x0, z0, x1, z1, q => q.houses.push(...rings));
   }
+  yield;
   for (let i = 0; i < cell.lamps.length; i += 3) point(cell.lamps[i] / 10, cell.lamps[i + 1] / 10, 3);
   for (let i = 0; i < cell.crossings.length; i += 4) point(cell.crossings[i] / 10, cell.crossings[i + 1] / 10, 8);
   for (let i = 0; i < stops.length; i += 2) point(stops[i] - ox, stops[i + 1] - oz, 10);
@@ -491,6 +493,7 @@ export function dress(cell: Cell, key: string, stops: number[], doors: number[])
       }
       from += size;
     }
+    yield;
   }
   return placed.map(({ kind, x, z, angle }) => ({ kind, x, z, angle }));
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CELL, type Cell, type Road } from './types.ts';
 
 // Small shapes and ground geometry shared by the things of the streets, the yards, the car washes and the feasts.
 
@@ -59,4 +60,31 @@ export function insideOf(rings: number[][], x: number, z: number) {
     }
   }
   return inside;
+}
+
+/**
+ * Roads, paths and pavements in and beside a square, in decimetres from its corner. A road is filed under the square it begins in
+ * and may run far into the next one, so whatever stands by the roads has to ask the squares around too.
+ * `mains`: the main roads of the overview by square, `cellAt`: the details of a square, if they are known.
+ */
+export function waysAround(key: string, mains: Map<string, Road[]>, cellAt: (key: string) => Cell | null | undefined = () => null): Road[] {
+  const [i, j] = key.split('_').map(Number);
+  const ways: Road[] = [];
+  for (let a = -1; a <= 1; a++) {
+    for (let b = -1; b <= 1; b++) {
+      const near = `${i + a}_${j + b}`;
+      const cell = a || b ? cellAt(near) : null;
+      const pavements = cell?.pavements.map((p): Road => ({ p, w: 24, c: 3 })) ?? [];
+      for (const road of [...(mains.get(near) ?? []), ...(cell?.roads ?? []), ...pavements]) ways.push({ ...road, p: road.p.map((v, n) => v + (n % 2 ? b : a) * CELL * 10) });
+    }
+  }
+  return ways;
+}
+
+/** Work too long for one frame is a generator that stops for breath now and then; this runs it to the end at once. */
+export function finish<T>(job: Generator<void, T>): T {
+  for (;;) {
+    const step = job.next();
+    if (step.done) return step.value;
+  }
 }

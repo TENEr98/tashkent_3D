@@ -3,6 +3,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import test from 'node:test';
 import { project } from '../../scripts/geo.ts';
 import { frontLights } from './geometry.ts';
+import { finish } from './kit.ts';
 import { dress, STREET, type Placed, type StreetKind } from './street.ts';
 import { cellKey, cellOrigin, Kind, type Cell, type Transport } from './types.ts';
 
@@ -70,8 +71,8 @@ test('things on real streets stand in nobody\'s way', () => {
     const doors = transport.entrances.filter((_, i) => i % 3 !== 2);
     const lights = frontLights(cell.buildings);
     for (let i = 0; i < lights.length; i += 3) if (!lights[i + 2]) doors.push(ox + lights[i], oz + lights[i + 1]);
-    const placed = dress(cell, key, stops, doors);
-    assert.deepEqual(placed, dress(cell, key, stops, doors), `${name}: not the same twice`);
+    const placed = finish(dress(cell, key, stops, doors));
+    assert.deepEqual(placed, finish(dress(cell, key, stops, doors)), `${name}: not the same twice`);
     found.push(placed);
 
     // What the neighbouring cells hold counts too, though dress() does not see it.
