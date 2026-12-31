@@ -240,7 +240,7 @@ export function parliament() {
   steps(m, 'marble', 88, 88, 5);
   m.box('white', 67, 15.2, 66, 0, 0.8, 0);
   walls(m, rect(68, 67), length => arcade(m, -length / 2, length / 2, 0.9, 14.6, 0, 7.4, { wall: 'white', back: 'glass', deep: 0.8, share: 0.7 }));
-  // Forty tall columns carry the wide roof; pointed arches run between them.
+  // Thirty-six tall columns carry the wide roof; pointed arches run between them.
   walls(m, rect(81.6, 81), length => {
     const n = 9;
     for (let i = 0; i < n; i++) {
