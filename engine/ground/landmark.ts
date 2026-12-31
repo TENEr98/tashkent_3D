@@ -67,6 +67,21 @@ export function card({ name, about, since }: Landmark, group: THREE.Group): Buil
   return { p: [min.x, min.z, max.x, min.z, max.x, max.z, min.x, max.z].map(v => Math.round(v * 10)), h: Math.round(max.y * 10), k: Kind.public, n: name, about, y: since };
 }
 
+/** Where it is and how big, as Stage.find gives it: along its own front and not along the map. */
+export function measured({ name, face }: Landmark, group: THREE.Object3D) {
+  const heading = Math.atan2(face[1], face[0]);
+  // The city is turned for a moment, until this front looks along x; also those parts turn that were put in place by hand.
+  const [home, turned] = [group.parent, new THREE.Group()];
+  turned.matrixWorld.makeRotationY(heading);
+  group.parent = turned;
+  group.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(group, true);
+  group.parent = home;
+  group.updateMatrixWorld(true);
+  const [{ x, z }, size] = [box.getCenter(new THREE.Vector3()).applyMatrix4(turned.matrixWorld.invert()), box.getSize(new THREE.Vector3())];
+  return { name, at: { x, y: 0, z }, heading, size: { x: size.x, y: box.max.y, z: size.z } };
+}
+
 /** Where a model stands in the way of somebody on foot, between the knee and the head: points every third of a metre, x and z by turns. */
 export function footprint(group: THREE.Object3D) {
   const points: number[] = [];

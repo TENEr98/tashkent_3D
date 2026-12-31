@@ -9,14 +9,14 @@ import { carOf, colourOf, driveIn } from './traffic/cars.ts';
 import { worn } from './ground/asphalt.ts';
 import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, fenceGeometry, footGeometry, frontLights, frontOf, goreGeometry, holeGeometry, kerbGeometry, markingGeometry, middleGeometry, panelGeometry, pavementGeometry, PAVEMENT, pitGeometry, railGeometry, ribbonGeometry, roadGeometry, signGeometry, spanGeometry, stainGeometry, stopGeometry, trackGeometry, worksGeometry, YEAR_ZERO } from './ground/geometry.ts';
 import { city } from './city.ts';
-import { arena, card, clearThings, footprint, type Landmark, openTrees, plain } from './ground/landmark.ts';
+import { arena, card, clearThings, footprint, type Landmark, measured, openTrees, plain } from './ground/landmark.ts';
 import * as models from './models/models.ts';
 import { type Door, entranceKind, walkIn } from './metro/stationEntrances.ts';
 import { pitch } from './ground/pitch.ts';
 import { type Command, commandFor, type Mode, Player } from './traffic/player.ts';
 import { ROOM_FUNCTIONS, ROOM_PIXEL } from './rooms/rooms.ts';
 import { type Block, sunMinutes } from './ground/shade.ts';
-import { leafy, treeAt, walled } from './ground/sight.ts';
+import { between, rising, type Square, treeAt } from './ground/sight.ts';
 import { Taxi, type TaxiState } from './traffic/taxi.ts';
 import { Fountains, season } from './ground/fountains.ts';
 import { NewYear } from './ground/newyear.ts';
@@ -316,6 +316,8 @@ export class CityScene {
   private ready: { key: string; cell: Cell }[] = [];
   private pickable: THREE.Mesh[] = [];
   private walls3x3 = new Map<string, Obstacles[]>();
+  /** What stands in the way of the eye, by the group it is drawn in. */
+  private squares = new Map<number, Square>();
   private cards: SiteCard[] = [];
   private pins: THREE.InstancedMesh | null = null;
   /** May be asked for before the pins have loaded, by a link to a site. */
@@ -783,6 +785,7 @@ export class CityScene {
     }
     const trees = openTrees(key, cell);
     if (trees.length) group.add((group.userData.trees = this.plant(trees)));
+    this.squares.set(group.id, { corner: [x, z], houses: ordinary, trees });
     group.userData.heard = { trees, areas: cell.areas.filter(a => a.k === 'water'), waterways: cell.waterways };
     if (cell.lamps.length || cell.bridgeLamps) {
       group.userData.unlit = cell; // their kind depends on the main roads, which may come later
@@ -988,6 +991,7 @@ export class CityScene {
       const gone = new Set<THREE.Object3D>(group.children);
       this.pickable = this.pickable.filter(m => !gone.has(m));
       this.walls3x3.set(key, this.walls3x3.get(key)!.filter(o => o !== group.userData.obstacles));
+      this.squares.delete(group.id);
       this.actors.removeRoads(key);
       this.bridges = this.bridges.filter(b => b.id !== group.id);
       for (const child of group.children as THREE.Mesh[]) {
@@ -2221,35 +2225,20 @@ export class CityScene {
     };
   }
 
-  /** Famous places, or whatever Actors.find knows; the nearest first. Of a place the size is measured along the axes of the map. */
+  /** Famous places, or whatever Actors.find knows; the nearest first. */
   find(what: string, near: Spot): Found[] {
-    const places = () => this.landmarks.children.flatMap(({ userData: { landmark, building } }) => {
-      if (!landmark) return [];
-      const { name, face } = landmark as Landmark;
-      const { p: [x0, z0, x1, , , z1], h } = building as Building;
-      return [{ name, at: { x: (x0 + x1) / 20, y: 0, z: (z0 + z1) / 20 }, heading: Math.atan2(face[1], face[0]), size: { x: (x1 - x0) / 10, y: h / 10, z: (z1 - z0) / 10 } }];
+    const places = () => this.landmarks.children.flatMap(group => {
+      const { landmark } = group.userData as { landmark?: Landmark };
+      return landmark && group.visible ? [(group.userData.found ??= measured(landmark, group)) as Found] : [];
     });
     const away = ({ at }: Found) => Math.hypot(at.x - near.x, at.y - near.y, at.z - near.z);
     return (what === 'landmark' ? places() : this.actors.find(what)).sort((a, b) => away(a) - away(b));
   }
 
-  /** Does nothing stand between two places: the ground, a house, a famous place, the crown of a tree? */
-  clear(from: Spot, to: Spot) {
-    if (Math.min(from.y, to.y) < 0) return false;
-    // Houses stick out of the square they belong to.
-    const by = ([x, z]: readonly [number, number]) => Math.max(from.x, to.x) > x - 300 && Math.min(from.x, to.x) < x + CELL + 300 && Math.max(from.z, to.z) > z - 300 && Math.min(from.z, to.z) < z + CELL + 300;
-    for (const { parent, userData } of this.pickable) {
-      const corner = [parent!.position.x, parent!.position.z] as const;
-      if (parent!.userData.landmark || !by(corner)) continue;
-      if (walled((userData.list as Building[]).filter(b => (b.y ?? YEAR_ZERO) - YEAR_ZERO <= shared.upTo.value), corner, from, to)) return false;
-    }
-    for (const [key, group] of this.cells) if (group && by(cellOrigin(key)) && leafy((group.userData.heard as Heard).trees, cellOrigin(key), from, to)) return false;
-    const [a, b] = [from, to].map(({ x, y, z }) => new THREE.Vector3(x, y, z));
-    const ray = new THREE.Raycaster(a, b.clone().sub(a).normalize(), 0, a.distanceTo(b));
-    const famous = this.landmarks.children.filter(g => g.visible);
-    const hit = () => ray.intersectObjects(famous).length > 0;
-    // A wall has only an outer side, so one looks from both ends.
-    return !hit() && (ray.set(b, ray.ray.direction.clone().negate()), !hit());
+  /** What stands between two places, or around one of them; null when nothing does. The famous place called `but` is looked through. */
+  between(from: Spot, to: Spot, but?: string) {
+    const sites = this.actors.siteGroup.children.filter(yard => yard.visible).map(({ userData }): Building[] => (userData.risen ??= (userData.list as Site[]).map(rising)));
+    return between(this.squares.values(), sites, this.landmarks.children.filter(g => g.visible && g.userData.landmark?.name !== but), from, to, shared.upTo.value);
   }
 
   dispose() {

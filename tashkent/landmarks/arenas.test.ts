@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { arch, facing, Model, walls, type XZ } from './kit.ts';
-import { card, clearThings, plain } from '../../engine/ground/landmark.ts';
+import { card, clearThings, measured, plain } from '../../engine/ground/landmark.ts';
 import { LANDMARKS } from './index.ts';
 import { spans } from './soviet.ts';
 import type { Cell, Transport } from '../../engine/types.ts';
@@ -32,6 +32,10 @@ test('every landmark stands on the ground, at its place and within a budget', ()
     assert.ok(group.children.length <= (landmark.name === 'Humo Arena' ? 70 : 20), `${landmark.name}: ${group.children.length} draw calls`);
     assert.ok(triangles < 110_000, `${landmark.name}: ${triangles} triangles`);
     assert.ok(card(landmark, group).about);
+    // Along its own front a place is never longer than from corner to corner along the map.
+    const { at, size, heading } = measured(landmark, group);
+    assert.ok(Math.hypot(size.x, size.z) < Math.hypot(max.x - min.x, max.z - min.z) * 1.42 && size.y === max.y, `${landmark.name}: ${size.x} by ${size.z}`);
+    assert.ok(at.x > min.x && at.x < max.x && at.z > min.z && at.z < max.z && Math.abs(Math.cos(heading) * landmark.face[1] - Math.sin(heading) * landmark.face[0]) < 1e-9, `${landmark.name}: ${at.x}, ${at.z}`);
     total += triangles;
   }
   console.log(`${LANDMARKS.length} landmarks, ${Math.round(total / 1000)} thousand triangles`);
