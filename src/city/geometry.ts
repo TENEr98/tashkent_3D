@@ -111,7 +111,10 @@ export function buildingGeometry(buildings: Building[]) {
           const c = ring[(i + 1) % ring.length];
           const windows = Math.round(a.distanceTo(c) / WINDOW) / TEXTURE_WINDOWS;
           // A wall too short for a window samples the plain corner of the texture.
-          const [u0, u1, v1] = windows && top - bottom > 2 ? [shift, shift + windows, floors] : [0, 0, 0];
+          // Whole repeats of the texture look the same but give every house and wall windows with numbers of their own.
+          // Columns are counted so that every seventh, where the entrances are, is a staircase.
+          const first = shift + 7 * (((hash >> 3) + i * 5) % 28) + (7 - (hash % TEXTURE_WINDOWS) + 7) % 7;
+          const [u0, u1, v1] = windows && top - bottom > 2 ? [first, first + windows, floors] : [0, 0, 0];
           mesh.triangle([a.x, bottom, a.y], [a.x, top, a.y], [c.x, bottom, c.y], wall, [u0, 0, u0, v1, u1, 0], bottom);
           mesh.triangle([c.x, bottom, c.y], [a.x, top, a.y], [c.x, top, c.y], wall, [u1, 0, u0, v1, u1, v1], bottom);
         }
@@ -262,7 +265,7 @@ function portico(mesh: Mesher, b: Building) {
   }
 }
 
-/** Things that stick out of the walls: balconies, cornices, entrances, gates. Built only for the blocks around the viewer. */
+/** Things that stick out of the walls: balconies, cornices, entrances, gates; u of the uv is 1 on shop windows, 0.5 on their signs and 0.3 on the lamps over doors. Built only for the blocks around the viewer. */
 export function detailGeometry(buildings: Building[]) {
   const mesh = new Mesher();
   const starts: number[] = [];
@@ -283,11 +286,12 @@ export function detailGeometry(buildings: Building[]) {
       if (length < 3) return;
       const d = to.clone().sub(from).divideScalar(length);
       /** Box on the wall: `at` metres along it, `y` up, sticking out by `depth`. */
-      const box = (at: number, y: number, w: number, h: number, depth: number, tint: Color) => {
+      const box = (at: number, y: number, w: number, h: number, depth: number, tint: Color, shines = 0) => {
+        const uv = [shines, 0, shines, 0, shines, 0];
         const p = (along: number, up: number, out: number): V3 => [from.x + d.x * along + d.y * out, up, from.y + d.y * along - d.x * out];
         const quad = (a: V3, e: V3, f: V3, g: V3) => {
-          mesh.triangle(a, e, f, tint);
-          mesh.triangle(a, f, g, tint);
+          mesh.triangle(a, e, f, tint, uv);
+          mesh.triangle(a, f, g, tint, uv);
         };
         const [l, r, u] = [at - w / 2, at + w / 2, y + h];
         quad(p(l, y, depth), p(l, u, depth), p(r, u, depth), p(r, y, depth));
@@ -328,17 +332,64 @@ export function detailGeometry(buildings: Building[]) {
         // Shops on the ground floor: a sign over the window and an awning.
         if (hash % 3 === 0 && length > 14 && w % 7 !== 3 && floors > 1) {
           const shop = SHOPS[(hash + Math.floor(w / 2)) % SHOPS.length];
-          box(at, 0.75, step * 0.9, 1.75, 0.06, SHOPGLASS);
+          box(at, 0.75, step * 0.9, 1.75, 0.06, SHOPGLASS, 1);
           for (const x of [-0.45, 0, 0.45]) box(at + x * step, 0.75, 0.07, 1.75, 0.09, TRIM);
-          box(at, 2.55, step * 0.98, 0.5, 0.2, shop);
+          box(at, 2.55, step * 0.98, 0.5, 0.2, shop, 0.5);
           if (w % 2) box(at, 2.46, step * 0.94, 0.07, 1.15, shop);
         }
         if (length > 14 && w % 7 === 3) {
           box(at, 0, 1.7, 2.3, 0.14, DARK);
           box(at, 2.5, 2.8, 0.16, 1.6, TRIM);
+          box(at, 2.42, 0.5, 0.08, 0.9, TRIM, 0.3);
           box(at, 0, 2.6, 0.16, 1.5, PLINTH);
         }
       }
+    });
+  }
+  return dated(mesh, buildings, starts);
+}
+
+/** Light that falls on the pavement from doors and shop windows: x, z, 1 for shops, ... Follows the walls of detailGeometry. */
+export function frontLights(buildings: Building[]) {
+  const lights: number[] = [];
+  for (const b of buildings) {
+    if (b.m || b.rs || b.k === Kind.tower || b.k === Kind.house) continue;
+    const ring = wind(b.p, false);
+    const hash = hashOf(b);
+    const shops = hash % 3 === 0 && Math.round(b.h / 10 / FLOOR) > 1;
+    ring.forEach((from, i) => {
+      const to = ring[(i + 1) % ring.length];
+      const length = from.distanceTo(to);
+      if (length <= 14) return;
+      const [dx, dz] = [(to.x - from.x) / length, (to.y - from.y) / length];
+      const windows = Math.max(1, Math.round(length / WINDOW));
+      for (let w = 0; w < windows; w++) {
+        const door = w % 7 === 3;
+        if (!door && !(shops && w % 2 === 0)) continue;
+        const at = ((w + 0.5) * length) / windows;
+        lights.push(from.x + dx * at + dz * 2, from.y + dz * at - dx * 2, door ? 0 : 1);
+      }
+    });
+  }
+  return lights;
+}
+
+/** Dark strip on the ground along the walls, where little sky is seen: without it houses seem to hover. */
+export function footGeometry(buildings: Building[]) {
+  const mesh = new Mesher();
+  const starts: number[] = [];
+  for (const b of buildings) {
+    starts.push(mesh.position.length / 3);
+    if (b.m) continue;
+    const ring = wind(b.p, false);
+    ring.forEach((from, i) => {
+      const to = ring[(i + 1) % ring.length];
+      const length = from.distanceTo(to);
+      if (length < 1) return;
+      const [ox, oz] = [((to.y - from.y) / length) * 1.7, (-(to.x - from.x) / length) * 1.7];
+      const [a, c, d, e]: V3[] = [[from.x, 0.03, from.y], [to.x, 0.03, to.y], [to.x + ox, 0.03, to.y + oz], [from.x + ox, 0.03, from.y + oz]];
+      mesh.triangle(a, d, c, DARK, [0, 1, 0, 0, 0, 1]);
+      mesh.triangle(a, e, d, DARK, [0, 1, 0, 0, 0, 0]);
     });
   }
   return dated(mesh, buildings, starts);

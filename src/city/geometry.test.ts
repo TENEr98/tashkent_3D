@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { BufferGeometry } from 'three';
-import { areaGeometry, arrowGeometry, bridgeGeometry, buildingGeometry, detailGeometry, frontOf, KERB, markingGeometry, pavementGeometry, pieces, pitGeometry, ribbonGeometry, stopGeometry } from './geometry.ts';
+import { areaGeometry, arrowGeometry, bridgeGeometry, buildingGeometry, detailGeometry, footGeometry, frontLights, frontOf, KERB, markingGeometry, pavementGeometry, pieces, pitGeometry, ribbonGeometry, stopGeometry } from './geometry.ts';
 import { type Building, Kind } from './types.ts';
 
 /** Volume enclosed by outward-facing triangles; the open bottom lies at y = 0 and adds nothing. */
@@ -114,4 +114,14 @@ test('arrows lie along the lane; one gives way at dashes and stops at a whole li
 test('the front of a building looks outwards', () => {
   const f = frontOf({ ...block, p: [0, 0, 400, 0, 400, 100, 0, 100] });
   assert.ok(Math.abs(f.x - 20) < 0.1 && Math.abs(Math.sin(f.angle) - (f.z > 5 ? 1 : -1)) < 0.01);
+});
+
+test('light from doors and shops falls outside the house, and its foot lies on the ground around it', () => {
+  const house = { p: [0, 0, 400, 0, 400, 150, 0, 150], h: 160, k: Kind.block } as Building;
+  const lights = frontLights([house]);
+  assert.ok(lights.length > 0);
+  for (let i = 0; i < lights.length; i += 3) assert.ok(lights[i] < 0 || lights[i] > 40 || lights[i + 1] < 0 || lights[i + 1] > 15);
+  const p = footGeometry([house]).getAttribute('position');
+  assert.equal(p.count, 24);
+  for (let i = 0; i < p.count; i++) assert.ok(p.getY(i) < 0.05 && p.getX(i) <= 40 + 1.8);
 });
