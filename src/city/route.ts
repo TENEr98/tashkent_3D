@@ -20,7 +20,7 @@ export function effort(f: number, who: Walker) {
 }
 
 /** Smallest first; a binary heap of [cost, node]. */
-class Queue {
+export class Queue {
   private items: [number, number][] = [];
   get size() {
     return this.items.length;
