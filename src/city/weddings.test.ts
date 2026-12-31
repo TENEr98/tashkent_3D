@@ -59,7 +59,7 @@ test('hours, guests, cars, places and the time for the road', () => {
   for (const [, list] of days) {
     assert.equal(new Set(list.map(w => w.hall)).size, list.length, 'one wedding for a hall');
     for (const w of list) {
-      assert.ok(w.cars >= 1 && w.cars <= 3);
+      assert.ok(w.cars >= 5 && w.cars <= 8);
       assert.ok(gap(w.bride, w.groom) >= 1500 && gap(w.bride, w.groom) <= 9000);
       assert.notEqual(w.bride.name, w.groom.name);
       assert.ok(gap(w.hall, w.groom) <= 8000);

@@ -3,8 +3,8 @@
 
 export interface At { x: number; z: number; name?: string }
 export type SceneKind = 'osh' | 'fetch' | 'walk' | 'party' | 'home';
-export interface Scene { kind: SceneKind; x: number; z: number; /** Часы. */ from: number; to: number; guests: number; /** «на свадьбу», «на свадьбе», «со свадьбы». */ words: [string, string, string] }
-export interface Wedding { id: string; bride: At; groom: At; hall: At; scenes: Scene[]; /** Машин в кортеже. */ cars: number; /** Остановки кортежа по порядку и час отправления от каждой. */ route: { x: number; z: number; leave: number }[] }
+export interface Scene { kind: SceneKind; x: number; z: number; /** O'clock. */ from: number; to: number; guests: number; /** «на свадьбу», «на свадьбе», «со свадьбы». */ words: [string, string, string] }
+export interface Wedding { id: string; bride: At; groom: At; hall: At; scenes: Scene[]; /** Cars of the cortege. */ cars: number; /** Colour of the limousine: black ones are seen more often. */ limousine: 'black' | 'white'; /** Stops of the cortege in turn, and when it leaves each. */ route: { x: number; z: number; leave: number }[] }
 
 /** 0..1, always the same for the same numbers. The same as in incidents.ts. */
 export function chance(seed: number, salt = 0) {
@@ -77,7 +77,7 @@ function tooMany(scenes: Scene[], weddings: Wedding[]) {
     t >= s.from && t < s.to && crowded(s, theirs.filter(o => o.from <= t && t < o.to))));
 }
 
-/** Все свадьбы города за день. homes: частные дома в махаллях, halls: тойхоны, sights: красивые места для съёмки. mourning: дни траура, ГГГГ-ММ-ДД. */
+/** All weddings of a day. homes: private houses of the mahallas, halls: wedding halls, sights: places for the photographs, mourning: days of mourning, YYYY-MM-DD. */
 export function weddingsOn(date: string, homes: At[], halls: At[], sights: At[], mourning: string[] = []): Wedding[] {
   const day = new Date(`${date}T00:00:00Z`).getUTCDay();
   // Friday to Sunday: assumed for Tashkent, docs/customs.md has one article about the oasis.
@@ -139,13 +139,13 @@ export function weddingsOn(date: string, homes: At[], halls: At[], sights: At[],
       const next = scenes[i + 1];
       return { x: s.x, z: s.z, leave: !next || s.kind === 'party' ? s.to : early(next.from - ride(s, next)) };
     });
-    // The law allows three cars [1].
-    weddings.push({ id: `${date}:${weddings.length}`, bride, groom, hall, scenes, cars: between(2, 3), route });
+    // The law allows three cars [1]; the city shows what is seen in life, a limousine and big cars behind it.
+    weddings.push({ id: `${date}:${weddings.length}`, bride, groom, hall, scenes, cars: between(5, 8), limousine: roll() < 0.7 ? 'black' : 'white', route });
   }
   return weddings;
 }
 
-/** Что из этого видно рядом сейчас. */
+/** What of it goes on nearby now. */
 export function near(weddings: Wedding[], x: number, z: number, hour: number, radius: number): { wedding: Wedding; scene: Scene }[] {
   return weddings.flatMap(wedding => wedding.scenes
     .filter(s => s.from <= hour && hour < s.to && gap(s, { x, z }) <= radius)
