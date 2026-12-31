@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { city } from '../city.ts';
+import { counted } from '../models/assets.ts';
 import { type Cell, cellOrigin } from '../types.ts';
 
 // New Year in the city: the main tree, strings of light over the avenues and the midnight fireworks.
@@ -381,7 +382,7 @@ export class NewYear {
     try {
       // The four squares round the middle of the city.
       const keys = ['-1_-1', '-1_0', '0_-1', '0_0'];
-      const [overview, ...cells] = await Promise.all([city.load<Record<string, Cell>>('overview.json'), ...keys.map(key => city.load<Cell>(`${key}.json`))]);
+      const [overview, ...cells] = await counted(Promise.all([city.load<Record<string, Cell>>('overview.json'), ...keys.map(key => city.load<Cell>(`${key}.json`))]));
       at = strings(cells.map((c, i): [string, Cell] => [keys[i], c]), overview as Record<string, Cell>);
     } catch {
       return; // no network: the tree and the fireworks do without the strings

@@ -2,4 +2,5 @@
 export { type City, open } from './city.ts';
 export { type Landmark, fromFile } from './ground/landmark.ts';
 export { CityScene, type SceneEvents } from './scene.ts';
+export { Stage } from './stage.ts';
 export { type Building, CELL, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Road, type Transport } from './types.ts';

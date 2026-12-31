@@ -141,6 +141,16 @@ const SOURCES = {
 } satisfies Record<string, Source>;
 export type ModelName = keyof typeof SOURCES;
 
+let coming = false;
+Object.assign(THREE.DefaultLoadingManager, { onStart: () => { coming = true; }, onLoad: () => { coming = false; } });
+/** Is any model, picture or file of the city still on its way? */
+export const isLoading = () => coming;
+/** three.js counts what it loads itself; whatever else is fetched has to be counted with it. */
+export function counted<T>(file: Promise<T>): Promise<T> {
+  THREE.DefaultLoadingManager.itemStart('');
+  return file.finally(() => THREE.DefaultLoadingManager.itemEnd(''));
+}
+
 /** Models wait until the first view stands: they are heavy and the city can do without them for a moment. */
 export let loadModels!: () => void;
 export const firstView = new Promise<void>(resolve => (loadModels = resolve));

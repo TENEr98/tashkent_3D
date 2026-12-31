@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { counted } from '../models/assets.ts';
 import { centuries, horizonRows } from './sun.ts';
 
 /** public/sky/stars.json, written by scripts/stars.ts: hundredths of a degree of right ascension and declination (J2000), tenths of magnitude and of B-V. */
@@ -130,7 +131,7 @@ export class Stars {
     if (this.loading) return;
     this.loading = true;
     try {
-      const res = await fetch(`${import.meta.env.BASE_URL}sky/stars.json`, { signal: this.abort.signal });
+      const res = await counted(fetch(`${import.meta.env.BASE_URL}sky/stars.json`, { signal: this.abort.signal }));
       if (!res.ok) throw new Error(`stars.json: HTTP ${res.status}`);
       this.build(await res.json());
       this.redraw();

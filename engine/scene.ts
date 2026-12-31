@@ -3,8 +3,8 @@ import { MapControls } from 'three/addons/controls/MapControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Weather } from './sky/weather.ts';
 import { air, awake, HAZE, health, LAMPS, LampLight, relate, skyAt, TRADING } from './sky/air.ts';
-import { Actors } from './actors.ts';
-import { loadModel, loadModels, type Model, photo, type Stand, standIn } from './models/assets.ts';
+import { Actors, type Found } from './actors.ts';
+import { counted, loadModel, loadModels, type Model, photo, type Stand, standIn } from './models/assets.ts';
 import { carOf, colourOf, driveIn } from './traffic/cars.ts';
 import { worn } from './ground/asphalt.ts';
 import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, fenceGeometry, footGeometry, frontLights, frontOf, goreGeometry, holeGeometry, kerbGeometry, markingGeometry, middleGeometry, panelGeometry, pavementGeometry, PAVEMENT, pitGeometry, railGeometry, ribbonGeometry, roadGeometry, signGeometry, spanGeometry, stainGeometry, stopGeometry, trackGeometry, worksGeometry, YEAR_ZERO } from './ground/geometry.ts';
@@ -15,6 +15,7 @@ import { pitch } from './ground/pitch.ts';
 import { type Command, commandFor, type Mode, Player } from './traffic/player.ts';
 import { ROOM_FUNCTIONS, ROOM_PIXEL } from './rooms/rooms.ts';
 import { type Block, sunMinutes } from './ground/shade.ts';
+import { leafy, treeAt, walled } from './ground/sight.ts';
 import { Taxi, type TaxiState } from './traffic/taxi.ts';
 import { Fountains, season } from './ground/fountains.ts';
 import { NewYear } from './ground/newyear.ts';
@@ -89,7 +90,7 @@ function pinMesh(spots: { x: number; y: number; z: number; colour: string }[]) {
 }
 const lerp = THREE.MathUtils.lerp;
 
-const json = <T>(file: string, signal: AbortSignal) => city.load<T>(file, signal);
+const json = <T>(file: string, signal: AbortSignal) => counted(city.load<T>(file, signal));
 
 /** Photographs of whole trees on crossed cards. One metre tall; every instance is scaled to its own height. */
 function treeGeometry(far: boolean) {
@@ -366,6 +367,10 @@ export class CityScene {
   private haze = true;
   /** What the two shadow maps were last drawn for. */
   private shaded = ['', ''];
+  /** Run from outside, see freeze(). */
+  private frozen = false;
+  /** Why a part of the city is missing. */
+  private broken: unknown = null;
 
   private time = { value: 0 };
   private stars = new Stars(this.time, () => (this.dirty = true));
@@ -582,13 +587,7 @@ export class CityScene {
     }, { signal });
     addEventListener('blur', () => this.player.held.clear(), { signal });
 
-    this.observer = new ResizeObserver(() => {
-      const { clientWidth: w, clientHeight: h } = container;
-      if (!w || !h) return;
-      this.renderer.setSize(w, h);
-      this.camera.aspect = w / h;
-      this.frameView();
-    });
+    this.observer = new ResizeObserver(() => this.resize(container.clientWidth, container.clientHeight));
     this.observer.observe(container);
     this.relight();
     void this.start();
@@ -673,6 +672,7 @@ export class CityScene {
 
   private fail(error: unknown) {
     if (this.abort.signal.aborted) return;
+    this.broken = error;
     console.error(error);
     loadModels();
     this.events.onError();
@@ -886,10 +886,8 @@ export class CityScene {
     const color = new THREE.Color();
     for (let i = 0; i < mesh.count; i++) {
       const [x, z] = [trees[i * 2], trees[i * 2 + 1]];
-      const hash = ((x * 73 + z * 151) % 997) / 997;
-      const poplar = hash > 0.86;
-      const height = poplar ? 13 + hash * 6 : 5.5 + hash * 6;
-      scale.set(height * (poplar ? 0.8 : 1.05), height, height * (poplar ? 0.8 : 1.05));
+      const { hash, poplar, height, width } = treeAt(x, z);
+      scale.set(width, height, width);
       matrix.compose(position.set(x / 10, 0, z / 10), rotation.setFromAxisAngle(up, hash * 40), scale);
       mesh.setMatrixAt(i, matrix);
       mesh.setColorAt(i, poplar ? color.setRGB(0.5, 0.72, 0.42) : color.setRGB(1.4 + hash * 0.4, 1.75 + ((hash * 7) % 1) * 0.5, 1.2 + hash * 0.3));
@@ -976,7 +974,7 @@ export class CityScene {
       return Math.hypot(x + CELL / 2 - target.x, z + CELL / 2 - target.z);
     };
     for (const [key, group] of this.cells) {
-      if (!group || distance(key) < radius * 1.35) continue;
+      if (!group || distance(key) < radius * (this.frozen ? 1 : 1.35)) continue;
       this.scene.remove(group);
       const gone = new Set<THREE.Object3D>(group.children);
       this.pickable = this.pickable.filter(m => !gone.has(m));
@@ -1007,7 +1005,7 @@ export class CityScene {
       this.redraw();
     }
     let pending = [...this.cells.values()].filter(g => !g).length;
-    if (now > this.failedUntil && pending < 12) {
+    if (now >= this.failedUntil && pending < 12) {
       const missing = this.index.cells.filter(key => !this.cells.has(key) && distance(key) < radius).sort((a, b) => distance(a) - distance(b));
       for (const key of missing.slice(0, 12 - pending)) {
         pending++;
@@ -1029,6 +1027,9 @@ export class CityScene {
     if (waiting !== this.loading) this.events.onLoading((this.loading = waiting));
   }
 
+  /** Things leave later than they come, so nothing blinks at the border. Run from outside it has no past: only the view itself matters. */
+  private stays = (there: unknown) => !!there && !this.frozen;
+
   private strip(wall: THREE.Mesh) {
     const own = wall.userData.own as THREE.Mesh | undefined;
     if (!own) return;
@@ -1044,7 +1045,7 @@ export class CityScene {
     for (const wall of this.pickable) {
       if (wall.material !== this.walls) continue;
       const { list, starts, stands } = wall.userData as { list: Building[]; starts: number[]; stands?: THREE.Group };
-      const wanted = !this.dark && !shared.history.value && this.camera.position.y < (stands ? 900 : 700) && distance(wall.parent!.userData.key) < (this.light ? 600 : 1100) * (stands ? 1.3 : 1); // leaves later than it comes, so nothing blinks at the border
+      const wanted = !this.dark && !shared.history.value && this.camera.position.y < (this.stays(stands) ? 900 : 700) && distance(wall.parent!.userData.key) < (this.light ? 600 : 1100) * (this.stays(stands) ? 1.3 : 1);
       if (wanted === !!stands || (wanted && !budget)) continue;
       const year = wall.geometry.getAttribute('year') as THREE.BufferAttribute;
       if (stands) {
@@ -1140,7 +1141,7 @@ export class CityScene {
         parked.geometry = this.camera.position.y < 60 && distance(key) < 720 ? this.shapes.parkedNear : this.shapes.parked;
       }
       if (trees) {
-        const slack = trees.geometry === this.shapes.tree ? 1.3 : 1;
+        const slack = this.stays(trees.geometry === this.shapes.tree) ? 1.3 : 1;
         trees.geometry = this.camera.position.y < 300 * slack && distance(key) < 800 * slack ? this.shapes.tree : this.shapes.farTree;
       }
     }
@@ -1154,14 +1155,14 @@ export class CityScene {
         const [cx, cz] = cellOrigin(group.userData.key);
         return Math.hypot(Math.max(0, Math.abs(cx + CELL / 2 - x) - CELL / 2), Math.max(0, Math.abs(cz + CELL / 2 - z) - CELL / 2));
       };
-      const bare = !!trim && !wall.userData.stands && gap() < (wall.userData.own ? 330 : 250);
+      const bare = !!trim && !wall.userData.stands && gap() < (this.stays(wall.userData.own) ? 330 : 250);
       if (!bare) this.strip(wall);
       else if (!wall.userData.own && budget) {
         budget--;
         group.add((wall.userData.own = Object.assign(new THREE.Mesh(detailGeometry((wall.userData.list as Building[]).filter(b => standIn(b))), this.trim), { castShadow: true, receiveShadow: true, customDepthMaterial: this.wallDepth })));
         this.redraw();
       }
-      const wanted = this.camera.position.y < (trim ? 900 : 700) && wall.material === this.walls && distance(group.userData.key) < (this.light ? 600 : 1000) * (trim ? 1.3 : 1);
+      const wanted = this.camera.position.y < (this.stays(trim) ? 900 : 700) && wall.material === this.walls && distance(group.userData.key) < (this.light ? 600 : 1000) * (this.stays(trim) ? 1.3 : 1);
       if (wanted && !trim && budget) {
         budget--;
         const mesh = new THREE.Mesh(detailGeometry((wall.userData.list as Building[]).filter(b => !standIn(b))), this.trim);
@@ -1265,23 +1266,44 @@ export class CityScene {
       target.clamp(new THREE.Vector3(-14_000, 0, -13_000), new THREE.Vector3(11_500, 0, 16_500));
       this.controls.update();
     }
+    this.arrange(now);
+    this.host(now);
+    this.live(dt, now);
+    if (this.dirty) this.render(now);
+  }
+
+  /** From the viewer to what they look at, metres. */
+  private get distance() {
+    return this.mode === 'fly' ? this.camera.position.distanceTo(this.controls.target) : 90;
+  }
+
+  /** Takes in what has been loaded for the view and puts away what was left behind. */
+  private arrange(now: number) {
+    const { target } = this.controls;
     this.stream(now);
     this.erect();
     if (this.dressing.update(target.x, target.z, this.camera.position.y)) this.dirty = true;
-    this.host(now);
+  }
+
+  /** The city lives for `dt` seconds more, till `now` in milliseconds. In no time nobody moves, but all are shown where they are. */
+  live(dt: number, now: number) {
+    const { distance, controls: { target } } = this;
     this.time.value = now / 1000;
     shared.now.value = (now / 1000) % 1000;
 
-    const distance = this.mode === 'fly' ? this.camera.position.distanceTo(target) : 90;
     const clock = this.hour * 3600 + (now - this.clockAt) / 1000;
     const view = { x: target.x, z: target.z, distance, hour: this.hour, clock, month: Number(this.date.slice(5, 7)), rest: dayOff(this.date), wind: this.weather?.windFrom ?? 90, night: this.night };
     const visitor = this.mode === 'fly' ? null : { body: this.player.body, driving: this.mode === 'drive' };
-    if (now - this.valetAt > 400) {
+    if (!dt || now - this.valetAt > 400) {
       this.valetAt = now;
       this.valet(target.x, target.z, distance < 260);
       this.findMetro(target.x, target.z);
     }
     if (this.actors.update(dt, now, view, visitor)) this.dirty = true;
+    if (this.actors.grown) {
+      this.actors.grown = false;
+      this.redraw();
+    }
     if (this.followed && now - this.followedAt > 400) this.follow(this.followed, now);
     if (this.fountains?.update(now, view, this.breeze.value)) this.dirty = true;
     if (this.parks?.update(now, view)) this.dirty = true;
@@ -1293,10 +1315,12 @@ export class CityScene {
       this.falling.material.uniforms.eye.value.copy(this.camera.position);
       this.dirty = true;
     }
-    if (!this.dirty) return;
-    this.dirty = false;
+  }
 
-    this.camera.near = this.mode === 'fly' ? Math.max(1, distance * 0.02) : this.seat ? 0.05 : 0.25;
+  private render(now: number) {
+    const { distance, controls: { target } } = this;
+    this.dirty = false;
+    this.camera.near = this.mode === 'fly' && !this.frozen ? Math.max(1, distance * 0.02) : this.seat ? 0.05 : 0.25;
     this.camera.updateProjectionMatrix();
     this.dome.position.copy(this.camera.position);
     this.stars.group.position.copy(this.camera.position);
@@ -1324,10 +1348,11 @@ export class CityScene {
     const turned = this.sunDirection.toArray().map(v => v.toFixed(4)).join();
     // One map in a frame; the wide one goes first, as it is the one that leaves holes.
     this.wide.shadow.needsUpdate = this.aim(this.wide, 1, distance * 2.2, 320, 3200, turned);
-    if (this.aim(this.sun, 0, distance * 0.42, 48, 700, turned)) this.sun.shadow.needsUpdate = true;
+    if (this.aim(this.sun, 0, distance * 0.42, 48, 700, turned) || this.frozen) this.sun.shadow.needsUpdate = true;
     if (!this.wide.shadow.needsUpdate) return;
     // What moves would leave its shadow behind in a map that is drawn so rarely.
     this.actors.shades(false);
+    this.dirty ||= this.frozen;
     if (this.sun.shadow.map) {
       this.shaded[0] = this.sun.shadow.needsUpdate ? '' : this.shaded[0];
       this.sun.shadow.needsUpdate = false;
@@ -1676,6 +1701,8 @@ export class CityScene {
 
   setMoment(date: string, hour: number, weather: Weather | null) {
     if (hour !== this.hour || date !== this.date) this.clockAt = performance.now();
+    // The sky that windows and water mirror is that of this moment, with its clouds.
+    this.time.value = performance.now() / 1000;
     Object.assign(this, { date, hour, weather });
     this.relight();
   }
@@ -2040,6 +2067,139 @@ export class CityScene {
     this.events.onPick(building);
     this.events.onSite(null);
     this.events.onPark(null);
+  }
+
+  // ---------- run from outside, see stage.ts ----------
+
+  /** From now on nothing happens by itself: the city lives, and is drawn, only when it is told to. */
+  freeze() {
+    this.pause(true);
+    this.frozen = true;
+  }
+
+  /** The size of the picture, in points of the page. */
+  resize(width: number, height: number) {
+    if (!width || !height) return;
+    this.renderer.setSize(width, height);
+    this.camera.aspect = width / height;
+    this.frameView();
+  }
+
+  /** Puts the camera anywhere and turns it to any point; `fov` is what it sees from top to bottom, degrees. */
+  look(from: Spot, to: Spot, fov = 45) {
+    this.camera.position.set(from.x, from.y, from.z);
+    this.camera.lookAt(to.x, to.y, to.z);
+    this.camera.fov = fov;
+    // Details, shadows and people gather round the target. What is near fills the picture, so for a camera low over the street
+    // the target is not where it looks, far away, but on the way there.
+    const share = Math.min(1, Math.max(30, from.y * 6) / Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z));
+    this.controls.target.set(from.x + (to.x - from.x) * share, 0, from.z + (to.z - from.z) * share);
+    this.dressing.forget();
+  }
+
+  /** One pass of putting everything in its place while nobody moves. True when nothing has changed and the city stands. */
+  settle(now: number) {
+    if (this.broken) {
+      const why = this.broken;
+      // A square that did not come is asked for again. Without the outline of the city there is nothing to go on with.
+      if (this.standing) Object.assign(this, { broken: null, failedUntil: 0 });
+      throw why;
+    }
+    const due = this.shadowsDue;
+    this.dirty = this.shadowsDue = false;
+    this.arrange(now);
+    const changed = this.dirty;
+    this.live(0, now);
+    // Those who live make the picture dirty every time; only what has been built says that shadows are due.
+    const built = this.shadowsDue;
+    this.shadowsDue ||= due;
+    return this.standing && !changed && !built;
+  }
+
+  /** Life begins at `now` with nobody in the streets, whatever was looked at before. */
+  restart(now: number) {
+    Object.assign(this, { clockAt: now, valetAt: now });
+    this.actors.restart();
+    this.parks?.forget();
+  }
+
+  /** One picture. The shadows of the neighbourhood take a frame of their own, see shade(): when they are due, it goes before. */
+  draw(now: number) {
+    const pictures = this.lighten();
+    do this.render(now); while (this.dirty);
+    pictures();
+  }
+
+  /** Shapes and pictures the video card has its own copy of. */
+  private handed = new WeakSet<object>();
+  /**
+   * Nobody clicks on a city that is run from outside, so what the video card has got is not kept a second time: for Tashkent a gigabyte.
+   * Shapes let go of their numbers by themselves; pictures do so when the returned function is called after drawing.
+   */
+  private lighten() {
+    const { handed } = this;
+    // Whether one sees past a famous place, and how one walks round it, is found out from its shape.
+    const famous = new Set<THREE.Object3D>();
+    this.landmarks.traverse(o => famous.add(o));
+    const looks = new Set<THREE.Material>();
+    this.scene.traverse(o => {
+      const { geometry, material, customDepthMaterial } = o as THREE.Mesh;
+      for (const look of [material, customDepthMaterial].flat()) if (look) looks.add(look);
+      // An instanced shape shares its numbers with the next one made of the same pieces.
+      if (!geometry || famous.has(o) || handed.has(geometry) || geometry instanceof THREE.InstancedBufferGeometry) return;
+      handed.add(geometry);
+      if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+      // Actors.find tells how big a model is.
+      if (o instanceof THREE.InstancedMesh && !geometry.boundingBox) geometry.computeBoundingBox();
+      for (const [name, numbers] of [...Object.entries(geometry.attributes), ['index', geometry.index] as const]) {
+        // These go on changing.
+        if (!(numbers instanceof THREE.BufferAttribute) || numbers instanceof THREE.InstancedBufferAttribute || numbers.usage !== THREE.StaticDrawUsage || name === 'year') continue;
+        numbers.onUpload(() => { numbers.array = numbers.array.slice(0, 0); });
+      }
+    });
+    const pictures = new Map<unknown, THREE.Texture[]>();
+    for (const look of looks) for (const texture of Object.values(look)) if (texture instanceof THREE.Texture) {
+      texture.onUpdate ??= () => { handed.add(texture); };
+      pictures.set(texture.image, [...(pictures.get(texture.image) ?? []), texture]);
+    }
+    return () => {
+      for (const [picture, textures] of pictures) {
+        if (!textures.every(t => handed.has(t))) continue;
+        if (picture instanceof ImageBitmap) picture.close();
+        else if (picture instanceof HTMLCanvasElement) picture.width = picture.height = 0;
+      }
+    };
+  }
+
+  /** Famous places, or whatever Actors.find knows; the nearest first. Of a place the size is measured along the axes of the map. */
+  find(what: string, near: Spot): Found[] {
+    const places = () => this.landmarks.children.flatMap(({ userData: { landmark, building } }) => {
+      if (!landmark) return [];
+      const { name, face } = landmark as Landmark;
+      const { p: [x0, z0, x1, , , z1], h } = building as Building;
+      return [{ name, at: { x: (x0 + x1) / 20, y: 0, z: (z0 + z1) / 20 }, heading: Math.atan2(face[1], face[0]), size: { x: (x1 - x0) / 10, y: h / 10, z: (z1 - z0) / 10 } }];
+    });
+    const away = ({ at }: Found) => Math.hypot(at.x - near.x, at.y - near.y, at.z - near.z);
+    return (what === 'landmark' ? places() : this.actors.find(what)).sort((a, b) => away(a) - away(b));
+  }
+
+  /** Does nothing stand between two places: the ground, a house, a famous place, the crown of a tree? */
+  clear(from: Spot, to: Spot) {
+    if (Math.min(from.y, to.y) < 0) return false;
+    // Houses stick out of the square they belong to.
+    const by = ([x, z]: readonly [number, number]) => Math.max(from.x, to.x) > x - 300 && Math.min(from.x, to.x) < x + CELL + 300 && Math.max(from.z, to.z) > z - 300 && Math.min(from.z, to.z) < z + CELL + 300;
+    for (const { parent, userData } of this.pickable) {
+      const corner = [parent!.position.x, parent!.position.z] as const;
+      if (parent!.userData.landmark || !by(corner)) continue;
+      if (walled((userData.list as Building[]).filter(b => (b.y ?? YEAR_ZERO) - YEAR_ZERO <= shared.upTo.value), corner, from, to)) return false;
+    }
+    for (const [key, group] of this.cells) if (group && by(cellOrigin(key)) && leafy((group.userData.heard as Heard).trees, cellOrigin(key), from, to)) return false;
+    const [a, b] = [from, to].map(({ x, y, z }) => new THREE.Vector3(x, y, z));
+    const ray = new THREE.Raycaster(a, b.clone().sub(a).normalize(), 0, a.distanceTo(b));
+    const famous = this.landmarks.children.filter(g => g.visible);
+    const hit = () => ray.intersectObjects(famous).length > 0;
+    // A wall has only an outer side, so one looks from both ends.
+    return !hit() && (ray.set(b, ray.ray.direction.clone().negate()), !hit());
   }
 
   dispose() {

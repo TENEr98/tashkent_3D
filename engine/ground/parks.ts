@@ -163,6 +163,11 @@ export class Parks {
     this.at.x = Infinity;
   }
 
+  /** Those in line for the rides get their faces anew. */
+  forget() {
+    this.folk.forget();
+  }
+
   /** True when the picture has changed. */
   update(now: number, view: View) {
     const time = now / 1000;

@@ -23,6 +23,9 @@ export interface Body {
   slim?: boolean;
 }
 
+/** Luck that is always the same for the same number. */
+export const seeded = (n: number) => () => ((n = (n * 48271) % 2147483647) / 2147483647);
+
 /** Somebody standing somewhere and looking somewhere. */
 export type Look = Omit<Body, 'speed'>;
 
