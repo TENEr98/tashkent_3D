@@ -435,7 +435,8 @@ export class Driving {
       a.taken = last.n;
       a.crossed = crossed;
       // Behind the crossing it makes room at once for two more, or they would have to wait until it has got there.
-      if (crossing) far = Math.max(far, last.n + 16);
+      // Where there is no such place behind it, as on a small ring, it would go on taking the way for ever.
+      if (crossing && last.free) far = Math.max(far, Math.min(last.n + 16, need + 120));
     }
     return '';
   }
