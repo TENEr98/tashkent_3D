@@ -222,11 +222,11 @@ function withYears<T extends THREE.Material>(material: T, windows?: { value: num
           }`)
         // Bricks and rough plaster are too small to be made of triangles: they are drawn by the place on the wall.
         .replace('#include <color_fragment>', `#include <color_fragment>
+          vec3 face = normalize(cross(dFdx(vCity), dFdy(vCity)));
+          vec2 p = vec2(dot(vCity.xz, normalize(vec2(-face.z, face.x) + 0.00001)), vCity.y), pixel = fwidth(p);
           if (vTrim.y > 0.5) {
-            vec3 face = normalize(cross(dFdx(vCity), dFdy(vCity)));
-            vec2 p = vec2(dot(vCity.xz, normalize(vec2(-face.z, face.x) + 0.00001)), vCity.y);
             if (vTrim.y < 1.5) {
-              vec2 brick = p * vec2(3.85, 11.8), blur = fwidth(brick);
+              vec2 size = vec2(3.85, 11.8), brick = p * size, blur = pixel * size;
               brick.x += 0.5 * mod(floor(brick.y), 2.0);
               float seen = 1.0 - smoothstep(0.3, 0.8, max(blur.x, blur.y));
               vec2 joint = smoothstep(vec2(0.47, 0.41) - blur, vec2(0.48, 0.43) + blur * 0.5, abs(fract(brick) - 0.5));
@@ -234,7 +234,7 @@ function withYears<T extends THREE.Material>(material: T, windows?: { value: num
               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.45, 0.36), mix(0.14, max(joint.x, joint.y), seen) * 0.75);
             }
             // Blotches, streaks of rain from the top, dust from the street.
-            diffuseColor.rgb *= 0.82 + 0.2 * trimNoise(p * 1.7) + 0.12 * trimNoise(p * 11.0) * (1.0 - smoothstep(0.02, 0.12, fwidth(p.y))) + 0.1 * trimNoise(p * vec2(5.0, 0.6));
+            diffuseColor.rgb *= 0.82 + 0.2 * trimNoise(p * 1.7) + 0.12 * trimNoise(p * 11.0) * (1.0 - smoothstep(0.02, 0.12, pixel.y)) + 0.1 * trimNoise(p * vec2(5.0, 0.6));
             diffuseColor.rgb *= mix(vec3(0.8, 0.74, 0.66), vec3(1.0), smoothstep(0.0, 0.7, p.y + 0.35 * trimNoise(p * 2.6)));
           }`)
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += shops * (vTrim.x > 0.75 ? vec3(0.95, 0.78, 0.5) * 0.7 : vTrim.x > 0.4 ? vColor.rgb * 1.6 : vec3(0.0)) + (vTrim.x > 0.2 && vTrim.x < 0.4 ? vec3(2.2, 1.7, 1.0) * dusk : vec3(0.0));');
