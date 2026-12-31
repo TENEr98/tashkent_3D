@@ -21,7 +21,11 @@ interface Mate {
   thirst: number;
 }
 
-const brew = new THREE.MeshStandardMaterial({ color: '#a8691c', roughness: 0.05, transparent: true, opacity: 0.92 });
+/** Black tea: dark over the bottom, amber and clear where it is shallow. */
+const brew = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.03, transparent: true });
+const tinted = (shape: THREE.BufferGeometry, tone: (i: number) => number[]) =>
+  shape.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: shape.getAttribute('position').count }, (_, i) => tone(i)).flat(), 4));
+const pool = () => tinted(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), i => (i ? [0.72, 0.3, 0.05, 0.6] : [0.24, 0.062, 0.01, 0.95]));
 
 /** The ball the inside of a bowl is a part of, and how high the tea stands in it. */
 const ROUND = { middle: 0.0379, radius: 0.0488 };
@@ -31,7 +35,7 @@ const top = (level: number) => -0.009 + Math.max(0.02, level) * 0.036;
 class Bowl {
   readonly mesh = new THREE.Group();
   level = FULL;
-  private tea = new THREE.Mesh(new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2), brew);
+  private tea = new THREE.Mesh(pool(), brew);
   home = new THREE.Vector3();
   constructor(shape: THREE.BufferGeometry) {
     this.mesh.add(new THREE.Mesh(shape, china()), this.tea);
@@ -64,7 +68,7 @@ export class Company {
   private shape = bowl(48);
   private own = new Bowl(this.shape);
   private pot = new THREE.Mesh(teapot(), china());
-  private stream = new THREE.Mesh(new THREE.CylinderGeometry(0.0032, 0.0022, 1, 8).translate(0, -0.5, 0), brew);
+  private stream = new THREE.Mesh(tinted(new THREE.CylinderGeometry(0.0032, 0.0022, 1, 8).translate(0, -0.5, 0), () => [0.6, 0.22, 0.04, 0.85]), brew);
   private steam = steam();
   private known = new Map<string, Sitter | null>();
   private mates: Mate[] = [];
@@ -266,12 +270,14 @@ export class Company {
     if (mate.act?.kind === 'greet') {
       const { heart, bow } = greeting(t);
       who.watch(guest, smooth(t * 2) * 0.9);
+      who.smile(heart);
       who.nod(bow);
       who.heart('R', heart);
       if (t > GREET) mate.act = null;
     } else if (mate.act?.kind === 'pour') {
       const { heart } = pouring(t);
       this.pour(who, t, guest);
+      who.smile(0.25 + heart * 0.6);
       who.heart('L', heart);
       who.nod(heart * 0.6);
       if (t > POUR) {
@@ -289,6 +295,7 @@ export class Company {
       return;
     } else {
       who.watch(sees, this.met ? 0.8 : 0.3);
+      who.smile(0.3);
       if (this.met && now > mate.thirst && !speaks && cup.level > 0.01) mate.act = { kind: 'sip', from: now, before: cup.level };
     }
     cup.put(cup.home, STILL);

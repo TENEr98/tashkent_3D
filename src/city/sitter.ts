@@ -52,6 +52,8 @@ export function bend(from: THREE.Vector3, to: THREE.Vector3, a: number, b: numbe
 /** How far a head turns from straight on, and eyes from the head, radians. */
 const NECK = 1.15;
 const EYE = 0.5;
+/** What moves in a smile, both sides alike: up and apart, centimetres. */
+const SMILE = [['MouthCorner', 0.56, 0.44], ['Cheek', 0.42, 0.16], ['Caninus', 0.22, 0.1], ['EyeBlinkBottom', 0.17, 0]] as const;
 /** From the wrist to the middle of the palm. */
 const PALM = 0.085;
 
@@ -102,6 +104,8 @@ export class Sitter {
       look.vertexColors = true;
       look.needsUpdate = true;
       if (look.map) look.map.anisotropy = 8;
+      // Creases of the skin and ribs of the wool, as far as the picture tells them.
+      Object.assign(look, { bumpMap: look.map, bumpScale: 1.2 });
     });
   }
 
@@ -189,6 +193,10 @@ export class Sitter {
       this.turnBy(eye, P.identity().slerp(turn.setFromUnitVectors(sees, aim), share * Math.min(1, EYE / (sees.angleTo(aim) + 1e-6))));
     }
     Neck.updateMatrixWorld(true);
+  }
+  smile(share: number) {
+    for (const [name, up, apart] of SMILE) for (const side of [1, -1]) this.bone[`${side > 0 ? 'L' : 'R'}${name}`]?.position.add(A.set(up, 0, apart * side).multiplyScalar(share));
+    this.bone.Head.updateMatrixWorld(true);
   }
   /** Bows the head and a little of the back. */
   nod(share: number) {
