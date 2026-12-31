@@ -1,0 +1,11 @@
+name: Здесь ошибка
+description: Неверное здание, название, факт или что-то сломалось
+labels: [bug]
+body:
+  - type: input
+    attributes: { label: Ссылка на место, description: "Кнопка «Поделиться видом» в меню сайта", placeholder: "https://view-tashkent3d.uz/#..." }
+  - type: textarea
+    attributes: { label: Что не так }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: Как должно быть, description: "Если знаете, ссылка на источник или фото" }

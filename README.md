@@ -1,66 +1,99 @@
-# Живой Ташкент
+<div align="center">
 
-Трёхмерная модель Ташкента в браузере: здания, дороги, мосты, деревья, транспорт, люди, погода и история застройки.
-React, TypeScript, Three.js. Бэкенда нет: сервер раздаёт статические файлы.
+# 3D Tashkent
 
-## Запуск
+**A living 3D model of Tashkent: 53 landmarks, moving streets, one city you can fly through.**
+
+![Flying over 3D Tashkent](docs/demo.gif)
+
+Live demo: coming soon at **view-tashkent3d.uz** · [Quick start](#quick-start) · [Landmarks](#landmarks) · [Roadmap](#roadmap)
+
+[Русская версия ниже](#по-русски)
+
+</div>
+
+---
+
+Tashkent has blue domes, Soviet modernism and glass towers standing within a few blocks of each other. This project rebuilds that mix in 3D in the browser, with one goal: someone who lives here should know where they are within two seconds.
+
+It is a city, not a set of renders. Streets have traffic, crossings have lights, pavements have people, and you can look at any of it from any angle.
+
+## What's inside
+
+- **53 landmarks**, from Chorsu Bazaar to Magic City
+- **Streets with life in them:** cars, buses, traffic lights, pedestrians, ambulances and fire engines
+- **The metro:** walk into any station; 37 are modelled after photographs
+- **A free camera**, from bird's-eye view down to the pavement, or on foot and behind the wheel
+- **Real data:** streets, buildings and bus routes from OpenStreetMap, live weather, and building sites from the public register
+
+## Quick start
+
+You need [Node.js](https://nodejs.org) 22. The city data is already in the repository.
 
 ```bash
+git clone https://github.com/TENEr98/tashkent_3D.git
+cd tashkent_3D
 npm install
-npm run dev      # http://localhost:5173
-npm test
-npm run build    # dist/
+npm run dev
 ```
 
-Готовые данные города лежат в `public/city` и хранятся в git, поэтому для запуска ничего скачивать не нужно.
+Then open http://localhost:5173. If `git clone` complains about the hash algorithm, update git: this repository uses SHA-256.
 
-## Обновить город
+## Landmarks
 
-```bash
-npm run city:fetch   # сырые данные в data-cache/ (около 280 МБ, в git не попадают)
-npm run city:build   # public/city
-```
+| Chorsu Bazaar | Tashkent Circus |
+|:---:|:---:|
+| ![Chorsu Bazaar](public/places/bazar-chorsu.jpg) | ![Tashkent Circus](public/places/tashkentskiy-tsirk.jpg) |
+| **Amir Timur Museum** | **Alisher Navoi metro station** |
+| ![Amir Timur Museum](public/places/gosudarstvennyy-muzey-istorii-temuridov.jpg) | ![Alisher Navoi metro station](docs/metro.jpg) |
 
-Уже скачанные части не запрашиваются заново: чтобы взять свежую карту, удалите `data-cache`. Если основной
-сервер отказывает, помогает зеркало: `OVERPASS_URL=https://maps.mail.ru/osm/tools/overpass/api/interpreter npm run city:fetch`.
+## What is real and what is not
 
-## Что где
+Streets, building outlines, parks, metro lines and bus routes come from the map. Landmarks are built by hand from map outlines and photographs. Ordinary facades, most trees, cars, people and bus intervals are invented, and about 92% of building heights are estimates. The full list is in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) (in Russian).
 
-| Файл | Что делает |
-| --- | --- |
-| `scripts/build-city.ts` | превращает карту в компактную модель по клеткам 1 км |
-| `scripts/heights.ts` | высота мостов, съездов и подземных проездов |
-| `scripts/roads.ts` | где прерывается разметка, куда ведут полосы, островки у съездов |
-| `src/city/scene.ts` | сцена, камера, подгрузка кварталов, свет и погода |
-| `src/city/actors.ts` | всё, что движется, и городская мебель |
-| `src/city/traffic.ts` | поведение машин и людей, светофоры, рейсы |
-| `src/city/geometry.ts` | здания, крыши, дороги, мосты, стройки |
-| `src/city/models.ts` | машины, люди, памятники, знаки |
-| `src/city/assets.ts` | скачанные модели из `public/models` и замена типовых домов ими |
-| `src/city/station*.ts` | станции метро изнутри: `stationDesigns.ts` описывает каждую, остальные строят |
-| `src/ui` | интерфейс |
+## Roadmap
 
-## Что настоящее, а что нет
+- [ ] Morning, day, sunset and night, with lit windows and street lamps (in progress)
+- [ ] Traffic without jams, and emergency vehicles that drive to a real call
+- [ ] Districts with their own character: mahallas, Soviet blocks, business towers
+- [ ] Better trees, including plane trees and poplars
+- [ ] The cars Tashkent actually drives: Cobalt, Gentra, Spark
+- [ ] All the museums
 
-- **Настоящее** (OpenStreetMap): контуры зданий, дороги, парки, метро, маршруты и остановки автобусов, места светофоров,
-  мечетей, церквей, памятников, аттракционов, заправок и строек. Погода и воздух приходят из Open-Meteo.
-- **Стройки:** реестр Минстроя (`dshk.shaffofqurilish.uz`): статус, сроки, заказчик, подрядчик, этажи и фото проверок. Место настоящее, форма блоков и готовность по календарю приблизительные.
-  Частные дома из реестра намеренно не берутся: там имена и адреса людей. Обновление: `npm run city:sites`, раз в неделю это делает GitHub Actions (`.github/workflows/sites.yml`).
-  Условия: только некоммерческий сайт, смысл не менять, рядом активная ссылка на источник ([правила Минстроя](https://gov.uz/oz/mc/pages/sayt-ma-lumotlaridan-foydalanish-shartlari)). У самого реестра отдельных правил нет.
-- **По оценке:** высота примерно 92% зданий (в карточке написано «примерно»), год застройки (спутник, 1985–2015).
-- **Придумано:** планировка и мебель внутри домов, фасады и крыши (рядом со зрителем типовые дома в 4–8 этажей заменяются моделями похожих серий, а не снимками этих домов), узоры и мелкие детали достопримечательностей (планы и высоты у них из OpenStreetMap, облик по фотографиям), вид рядовых мечетей и памятников, 99% деревьев (в реальных парках и дворах, но не на своих местах),
-  машины, люди, очереди, интервалы автобусов, рейсы самолётов, реклама и ямы, кроме трёх провалов из новостей 2026 года
-  (улица Глинки, развязка Темура Малика и Буюк Ипак Йули, дорога у Олимпийского городка: точное место в статье не названо).
+Everything else is in the [issues](https://github.com/TENEr98/tashkent_3D/issues), each with its limits and acceptance criteria.
 
-## Выкладка
+## Contributing
 
-Сервер раздаёт содержимое `dist/` как обычные файлы. Имена в `/assets` содержат хеш, их можно кэшировать навсегда, остальное
-(`/city`, `/models`, `/textures`) браузер должен перепроверять. Для Docker есть `Dockerfile` и `docker-compose.prod.yml` (не проверялись).
+You don't need to write code to help. If you live in Tashkent and a building looks wrong, [open an issue](https://github.com/TENEr98/tashkent_3D/issues/new/choose) with a photo and one sentence about what's off.
 
-## Лицензии
+You can also add a building yourself: put a 3D model and a short description into a folder and send a pull request. The steps are in [CONTRIBUTING.md](CONTRIBUTING.md) (in Russian). Good places to start: [good first issue](https://github.com/TENEr98/tashkent_3D/labels/good%20first%20issue).
 
-Модели в `public/models`: CC BY 4.0, авторы перечислены в `public/credits.html`, ссылку на эту страницу убирать нельзя.
-Исключение: `timur.glb`, CC BY-NC 4.0. Если сайт станет коммерческим, этот файл и запись в `transport.scans` нужно убрать.
-Текстуры в `public/textures`: CC0.
-OpenStreetMap: ODbL, ссылка на авторов обязательна (есть на странице). WSF Evolution, DLR: CC BY 4.0.
-Open-Meteo: CC BY 4.0, бесплатно только для некоммерческих сайтов.
+## Built with
+
+TypeScript, React, [Three.js](https://threejs.org) and Vite. No backend: the site is static files.
+
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. Weather and air quality: [Open-Meteo](https://open-meteo.com). Settlement history: WSF Evolution, DLR. Building sites: the [Shaffof qurilish](https://dshk.shaffofqurilish.uz) register of the Ministry of Construction of Uzbekistan. Authors of the 3D models are listed in [credits.html](public/credits.html).
+
+## License
+
+The code has no license yet; it will be added soon. Models and data keep their own licenses, listed in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and [credits.html](public/credits.html). A few models and the building register may be used for non-commercial purposes only.
+
+---
+
+## По-русски
+
+**Живой 3D-Ташкент: 53 достопримечательности, улицы с движением и город, по которому можно летать.**
+
+Голубые купола, советский модернизм и стеклянные башни стоят в Ташкенте в паре кварталов друг от друга. Проект собирает всё это в 3D прямо в браузере, и цель у него одна: житель города должен за две секунды понять, где он находится.
+
+По улицам ездят машины, на перекрёстках работают светофоры, по тротуарам идут люди, можно спуститься в метро, а камеру поднять над городом или опустить до уровня пешехода.
+
+Запуск описан в разделе [Quick start](#quick-start). Если какое-то здание не похоже на настоящее, [создайте issue](https://github.com/TENEr98/tashkent_3D/issues/new/choose) с фотографией и парой слов о том, что не так. Своё здание можно добавить самому: [как это сделать](CONTRIBUTING.md).
+
+---
+
+<div align="center">
+
+If you recognised a place you know, leave a star. It helps other people find the city.
+
+</div>
