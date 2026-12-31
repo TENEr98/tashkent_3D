@@ -53,8 +53,8 @@ Streets, building outlines, parks, metro lines and bus routes come from the map.
 
 ## Roadmap
 
-- [ ] Morning, day, sunset and night, with lit windows and street lamps (in progress)
-- [ ] Traffic without jams, and emergency vehicles that drive to a real call
+- [x] Morning, day, sunset and night, with lit windows and street lamps
+- [ ] Traffic without jams (in progress), and emergency vehicles that drive to a real call
 - [ ] Districts with their own character: mahallas, Soviet blocks, business towers
 - [ ] Better trees, including plane trees and poplars
 - [ ] The cars Tashkent actually drives: Cobalt, Gentra, Spark
