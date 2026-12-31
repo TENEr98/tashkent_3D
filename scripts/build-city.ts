@@ -12,6 +12,7 @@ import { COVERED, liftWays, type Way } from './heights.ts';
 import { ARROW, approaches, type Approach, type Carriageway, clip, laneArrows, narrowed, Roads, walk as along } from './roads.ts';
 import { bend as curve } from '../engine/ground/geometry.ts';
 import { laneCount } from '../engine/traffic/lanes.ts';
+import { aloft, type Hall, hallIn, HEIGHT, type Track } from './metro.ts';
 import { centroid, inside, joinRings, joinRoute, metres, Occupancy, project, simplify, unproject, type Pt, signedArea } from './geo.ts';
 
 type LatLon = { lat: number; lon: number };
@@ -205,6 +206,30 @@ for (const d of drafts) {
   const key = cellKey(...d.centre);
   partsByCell.set(key, [...(partsByCell.get(key) ?? []), d]);
 }
+/** Stations the map has no point of its own for: without one, Sergeli would take the name of its neighbour. */
+const UNMAPPED: Element[] = [{ type: 'node', id: 0, lat: 41.2207, lon: 69.2088, tags: { station: 'subway', name: 'Sergeli', 'name:ru': 'Сергели' } }];
+const extra = [...['metro.json', 'transport.json'].flatMap(read), ...UNMAPPED];
+const METRO_NAMES: Record<string, string> = { 1: 'Чиланзарская', 2: 'Узбекистанская', 3: 'Юнусабадская', 4: 'Кольцевая' };
+/** What the map says of the metro at a point of its track. */
+const trackAt = new Map<string, Track>();
+for (const e of elements.values()) {
+  if (e.type !== 'way' || e.tags?.railway !== 'subway' || !e.geometry) continue;
+  const kind: Track = e.tags.tunnel === 'yes' ? 'tunnel' : e.tags.bridge === 'yes' ? 'bridge' : 'ground';
+  for (const q of points(e.geometry)) {
+    const k = String(q.map(round));
+    // Where two pieces meet the tunnel wins over the bridge, and both over open ground.
+    if (kind === 'tunnel' || !trackAt.has(k) || (kind === 'bridge' && trackAt.get(k) === 'ground')) trackAt.set(k, kind);
+  }
+}
+const subway = new Map<string, { line: Pt[]; raised: ReturnType<typeof aloft> }>();
+for (const { tags: t = {}, members = [] } of extra) {
+  const line = t.route === 'subway' && METRO_NAMES[t.ref];
+  if (!line || subway.has(line)) continue;
+  const track = joinRoute(members.filter(m => m.type === 'way' && m.geometry && m.role === '').map(m => points(m.geometry!)));
+  subway.set(line, { line: track, raised: aloft(track, track.map(q => trackAt.get(String(q.map(round))) ?? 'ground')) });
+}
+const viaducts = [...subway.values()].flatMap(l => l.raised);
+const halls: Hall[] = [];
 // Outlines go first: they hand their name and address on to their parts.
 drafts.sort((a, b) => Number(a.part) - Number(b.part));
 const yards: { ring: Pt[]; blocks: boolean }[] = [];
@@ -213,6 +238,9 @@ const byYear: Record<number, number> = {};
 for (const d of drafts) {
   const { tags, shape } = d;
   taken.fill(shape.outer);
+  // A station on the viaduct is built by the browser. Here it only keeps its place in line, or chance would fall differently in the whole city.
+  const hall = d.part ? null : hallIn(shape.outer, viaducts);
+  if (hall) halls.push(hall);
   buildings.fill(shape.outer);
   if (!d.part) {
     buildingCount++;
@@ -230,9 +258,9 @@ for (const d of drafts) {
       continue;
     }
   }
-  draw(d);
+  draw(d, !!hall);
 }
-function draw({ tags, shape, area, centre }: Draft) {
+function draw({ tags, shape, area, centre }: Draft, unseen = false) {
   const type = tags.building ?? tags['building:part'] ?? 'yes';
   const { height, levels, guess } = heightOf(tags, shape);
   const open = /^(roof|carport)$/.test(type) ? Math.max(0, height - 0.6) : 0; // a roof on posts has no walls
@@ -259,7 +287,7 @@ function draw({ tags, shape, area, centre }: Draft) {
     b.rs = rs;
     b.r = round(Math.min(metres(tags['roof:height']) ?? Math.sqrt(area / Math.PI), height - bottom));
   }
-  target.buildings.push(b);
+  if (!unseen) target.buildings.push(b);
 }
 
 // ---------- roads, railways, canals ----------
@@ -1139,28 +1167,38 @@ for (const { line, offset, oneway, y } of lit) {
 }
 
 // ---------- metro, buses, airport ----------
-/** Stations the map has no point of its own for: without one, Sergeli would take the name of its neighbour. */
-const UNMAPPED: Element[] = [{ type: 'node', id: 0, lat: 41.2207, lon: 69.2088, tags: { station: 'subway', name: 'Sergeli', 'name:ru': 'Сергели' } }];
-const extra = [...['metro.json', 'transport.json'].flatMap(read), ...UNMAPPED];
 const flat = (line: Pt[]): Points => line.flatMap(p => p.map(round));
 const at = (e: Partial<LatLon>) => project(e.lon!, e.lat!);
 const route = (e: Element) => joinRoute(e.members!.filter(m => m.type === 'way' && m.geometry && m.role === '').map(m => lifted.get(m.ref)?.line ?? points(m.geometry!)));
-const METRO_NAMES: Record<string, string> = { 1: 'Чиланзарская', 2: 'Узбекистанская', 3: 'Юнусабадская', 4: 'Кольцевая' };
 const METRO_COLOURS: Record<string, string> = { 1: '#e2352f', 2: '#2f6fe0', 3: '#2fa84f', 4: '#9a45e8' };
 const stations = extra.filter(e => e.type === 'node' && e.tags?.station === 'subway').map(e => ({ name: name(e.tags!), p: at(e) }));
 const transport: Transport = { metro: [], entrances: [], buses: [], busStops: [], runways: [], rails: [], stock: [], things: {}, fountains: [], levels: [], works: repairs, signals: [], posts: [], queues: [], sites, scans: [], stadiums };
 const surfaces: { p: Pt[]; w: number }[] = [];
 const entrances: Pt[] = [];
+/** The station of the viaduct at a stop as x, z, degrees and metres; nothing where the track is not up there. */
+function hallAt(stop: Pt, raised: { p: Pt[]; y: number[] }[]): number[] {
+  let best = { far: Infinity, p: stop, angle: 0, y: 0 };
+  for (const { p, y } of raised) for (let i = 1; i < p.length; i++) {
+    const far = Math.hypot(p[i][0] - stop[0], p[i][1] - stop[1]);
+    if (far < best.far) best = { far, p: p[i], angle: Math.atan2(p[i][1] - p[i - 1][1], p[i][0] - p[i - 1][0]), y: y[i] };
+  }
+  if (best.far > 60 || best.y < HEIGHT) return [];
+  const own = halls.filter(h => Math.hypot(h.p[0] - stop[0], h.p[1] - stop[1]) < 130).sort((a, b) => Math.hypot(a.p[0] - stop[0], a.p[1] - stop[1]) - Math.hypot(b.p[0] - stop[0], b.p[1] - stop[1]))[0];
+  const { p, angle, length } = own ?? { ...best, length: 100 }; // where the map has no building, one of the usual size
+  return [round(p[0]) / 10, round(p[1]) / 10, Math.round((angle * 180) / Math.PI), Math.round(length)];
+}
+for (const { p } of viaducts) taken.line(p, 7);
 for (const e of extra) {
   const t = e.tags ?? {};
   if (t.route === 'subway' && !transport.metro.some(l => l.name === METRO_NAMES[t.ref])) {
-    const line = route(e);
+    const { line, raised } = subway.get(METRO_NAMES[t.ref])!;
     const stops = e.members!.filter(m => m.type === 'node' && m.role.startsWith('stop')).map(m => {
       const p = at(m);
       const nearest = stations.reduce((a, b) => (Math.hypot(b.p[0] - p[0], b.p[1] - p[1]) < Math.hypot(a.p[0] - p[0], a.p[1] - p[1]) ? b : a));
       return [nearest.name, Math.round(p[0]), Math.round(p[1])] as [string, number, number];
     });
     transport.metro.push({ name: METRO_NAMES[t.ref], colour: METRO_COLOURS[t.ref], p: flat(line), stops });
+    if (raised.length) Object.assign(transport.metro.at(-1)!, { raised: raised.map(({ p, y }) => ({ p: flat(p), y: y.map(round), ...noColumns(p, y, 4.75, null) })), halls: stops.flatMap(([, x, z]) => hallAt([x, z], raised)) });
   } else if (t.railway === 'subway_entrance') entrances.push(at(e));
   else if (t.route === 'bus') {
     const line = route(e);
@@ -1200,6 +1238,22 @@ for (const p of entrances) {
   const towards = Math.cos((angle * Math.PI) / 180) * (station.p[0] - p[0]) + Math.sin((angle * Math.PI) / 180) * (station.p[1] - p[1]);
   transport.entrances.push(...p.map(v => Math.round(v * 10) / 10), towards < 0 ? angle + 180 : angle);
   taken.line([p, p], 11);
+}
+// Stations of the viaduct whose entrances nobody has mapped: one on each side of the track, on the nearest free ground, along the street.
+for (const { halls: list = [] } of transport.metro) for (let i = 0; i < list.length; i += 4) {
+  const [x, z, degrees] = list.slice(i, i + 3);
+  const known = transport.entrances;
+  if (known.some((_, j) => j % 3 === 0 && Math.hypot(known[j] - x, known[j + 1] - z) < 220)) continue;
+  const [dx, dz] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
+  const at = (along: number, out: number): Pt => [x + dx * along - dz * out, z + dz * along + dx * out];
+  for (const side of [1, -1]) {
+    const free = Array.from({ length: 40 }, (_, k) => 11 + k * 1.5).flatMap(out => [0, 15, -15, 30, -30, 45, -45].map(along => [along, out * side] as const))
+      .find(([along, out]) => [-7, -3.5, 0, 3.5, 6].every(u => [-3.2, 0, 3.2].every(v => !taken.taken(...at(along + u, out + v)))));
+    if (!free) continue;
+    const spot = at(...free);
+    transport.entrances.push(...spot.map(v => round(v) / 10), degrees);
+    taken.line([spot, spot], 11);
+  }
 }
 for (const e of extra) {
   if (e.tags?.highway !== 'bus_stop') continue;
@@ -1472,6 +1526,12 @@ for (const e of places) {
 }
 
 // ---------- trees ----------
+/** Squares of 5 metres with the metro overhead: a tree there would grow through the track. */
+const overhead = new Set<string>();
+const square = ([x, z]: Pt) => `${Math.floor(x / 5)}_${Math.floor(z / 5)}`;
+for (const { p } of viaducts) for (let i = 1; i < p.length; i++) for (let t = 0; t < 1; t += 0.1) for (const u of [-6, -2, 2, 6]) for (const v of [-6, -2, 2, 6]) {
+  overhead.add(square([p[i - 1][0] + (p[i][0] - p[i - 1][0]) * t + u, p[i - 1][1] + (p[i][1] - p[i - 1][1]) * t + v]));
+}
 // Mapped trees stand exactly where they are. The rest is planted: real parks, gardens and streets,
 // invented positions, never on a building, a road or water.
 let trees = 0;
@@ -1485,7 +1545,7 @@ function plant(p: Pt) {
 for (const e of elements.values()) {
   if (e.type !== 'node' || e.tags?.natural !== 'tree') continue;
   const p = project(e.lon!, e.lat!);
-  if (!inCity(p)) continue;
+  if (!inCity(p) || overhead.has(square(p))) continue;
   plant(p);
   mappedTrees++;
 }

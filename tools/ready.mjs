@@ -1,7 +1,7 @@
 // npm run ready: may this commit be sent to GitHub? Tests, types, build, secrets, and nothing private in what is new since origin/main.
 // A commit that passed is remembered; the hook in .claude lets only such a commit be pushed.
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,7 +46,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const results = await Promise.all([
     run('тесты движка', 'node', '--test', 'engine/**/*.test.ts'), run('тесты города и сайта', 'node', '--test', 'tashkent/**/*.test.ts', 'src/**/*.test.ts'), run('тесты scripts', 'node', '--test', 'scripts/**/*.test.ts'), run('тесты tools и studio', 'node', '--test', 'tools/**/*.test.mjs', 'studio/**/*.test.mjs'), run('типы', 'npx', 'tsc', '--noEmit'),
   ]);
-  results.push(await run('сборка', 'npx', 'vite', 'build', '--outDir', studio('builds', 'ready'), '--emptyOutDir'));
+  // A folder of its own: two agents may ask at the same moment.
+  const out = studio('builds', `ready-${process.pid}`);
+  results.push(await run('сборка', 'npx', 'vite', 'build', '--outDir', out, '--emptyOutDir'));
+  rmSync(out, { recursive: true, force: true });
   const secrets = await run('секреты', 'gitleaks', 'git', '--no-banner', '--redact', '--log-opts=origin/main..HEAD', '.');
   results.push(/No such file|ENOENT/.test(secrets.text) ? { ...secrets, title: 'секреты: нет программы gitleaks, пропущено', ok: true } : secrets);
   const words = existsSync(studio('private-words.txt')) ? readFileSync(studio('private-words.txt'), 'utf8').split('\n').map(w => w.trim()).filter(Boolean) : [];

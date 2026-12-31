@@ -388,7 +388,7 @@ export class Actors {
     }, error => console.error('no shoes by the topchans', error));
     this.workers = new People(BUILDERS, 140);
     const { material } = this.solid;
-    this.real = { bus: new Closeup('bus', 60), metro: new Closeup('metro', light ? 16 : 90), ambulance: new Closeup('ambulance', 260), police: new Closeup('police', 260), engine: new Closeup('engine', 160), ...(Object.fromEntries([...new Set(LORRIES)].map(k => [k, new Closeup(k, 60)])) as Record<(typeof LORRIES)[number], Closeup>) };
+    this.real = { bus: new Closeup('bus', 60), metro: new Closeup('carriage', light ? 16 : 90), ambulance: new Closeup('ambulance', 260), police: new Closeup('police', 260), engine: new Closeup('engine', 160), ...(Object.fromEntries([...new Set(LORRIES)].map(k => [k, new Closeup(k, 60)])) as Record<(typeof LORRIES)[number], Closeup>) };
     this.fleet = {
       cars: new Fleet(models.car(), material, this.cars.agents.length + 1200, ['#ffffff']),
       /** Never drawn: lends its places to the lamps of the cars that are close. */
@@ -452,7 +452,7 @@ export class Actors {
       for (const { walls, parked } of this.roadCells.values()) {
         if (Math.abs(walls.x + CELL / 2 - x) > CELL || Math.abs(walls.z + CELL / 2 - z) > CELL) continue;
         if (blocked([walls], x, z)) return true;
-        for (let i = 0; i < parked.length; i += 3) if (Math.hypot(walls.x + parked[i] - x, walls.z + parked[i + 1] - z) < 1.5) return true;
+        for (let i = 0; i < parked.length; i += 3) if (Math.hypot(walls.x + parked[i] / 10 - x, walls.z + parked[i + 1] / 10 - z) < 3) return true;
       }
       return false;
     };
@@ -570,7 +570,7 @@ export class Actors {
       );
     }
     for (const line of t.metro) {
-      if (city.metro?.raised?.includes(line.name)) this.raise(line);
+      if (line.raised) this.raise(line, doors.filter(d => d.kind === 'lift').map(d => d.place));
       // Drawn over the dimmed city: a glow, the line itself, and a white ring at every station.
       const look = (color: string, opacity = 1) => new THREE.MeshBasicMaterial({ color, depthTest: false, fog: false, toneMapped: false, transparent: true, opacity, side: THREE.DoubleSide });
       for (const [width, color, opacity, order] of [[1500, line.colour, 0.1, 50.2], [800, line.colour, 0.18, 50.4], [330, line.colour, 1, 51], [70, '#ffffff', 0.55, 51.2]] as const) {
@@ -729,27 +729,46 @@ export class Actors {
     this.grown = true;
   }
 
-  /** A viaduct with trains at their real size. */
-  private raise(line: Transport['metro'][number]) {
-    const height = 80;
-    const road = { p: line.p, w: 95, y: Array.from({ length: line.p.length / 2 }, () => height) };
+  /** The viaduct of a line, its stations and the trains on it, at their real size. */
+  private raise({ name, raised = [], halls = [] }: Transport['metro'][number], lifts: [number, number, number][]) {
+    const roads = raised.map(piece => ({ ...piece, w: 95 }));
     const concrete = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide });
-    const body = new THREE.Mesh(bridgeGeometry([road]), concrete);
+    const body = new THREE.Mesh(bridgeGeometry(roads), concrete);
     body.castShadow = body.receiveShadow = true;
-    const top = new THREE.Mesh(deckGeometry([road]), new THREE.MeshStandardMaterial({ color: '#8c8982', roughness: 1, side: THREE.DoubleSide }));
+    const top = new THREE.Mesh(deckGeometry(roads), new THREE.MeshStandardMaterial({ color: '#8c8982', roughness: 1, side: THREE.DoubleSide }));
     top.receiveShadow = true;
     this.street.add(body, top);
-    for (const points of [line.p, reversed(line.p)]) {
-      const path = makePath(points, [0, 0], 0);
-      const stops = line.stops.map(([, x, z]) => nearestOn(path, x, z).s).sort((a, b) => a - b);
-      this.viaduct.push(new Service(path, stops, 14, 25, interval(line.name)));
+
+    const stations = Array.from({ length: halls.length / 4 }, (_, i) => halls.slice(i * 4, i * 4 + 4) as [x: number, z: number, degrees: number, length: number]);
+    const mouths: [number, number, number][] = [];
+    for (const { p, y } of raised) {
+      for (const back of [false, true]) {
+        const path = makePath(back ? reversed(p) : p, [0, 0], 0, false, false, back ? [...y].reverse() : y);
+        const stops = stations.map(([x, z]) => nearestOn(path, x, z)).filter(near => near.distance < 20).map(near => near.s);
+        this.viaduct.push(new Service(path, stops.sort((a, b) => a - b), 14, 25, interval(name)));
+        const at = along(path, 0);
+        if (!at.y) mouths.push([at.x, at.z, (Math.atan2(at.dz, at.dx) * 180) / Math.PI]);
+      }
     }
-    const path = makePath(line.p, [0, 0], 0);
-    const shelter = models.station();
-    this.stand(fixed(shelter, this.solid.material, line.stops.map(([, x, z]) => {
-      const at = along(path, nearestOn(path, x, z).s);
-      return [at.x, at.z, (Math.atan2(at.dz, at.dx) * 180) / Math.PI];
-    })));
+    const { material } = this.solid;
+    this.stand(fixed(models.mouth(), material, mouths));
+    this.stand(scatter(models.station(), material, stations.length, i => {
+      const [x, z, degrees, length] = stations[i];
+      return { x, z, matrix: matrix.makeRotationY((-degrees * Math.PI) / 180).scale(new THREE.Vector3(length / 80, 1, 1)).setPosition(x, 0, z) };
+    }));
+    // The stairs to the viaduct end in a tower; from there one crosses to the platform.
+    for (const [x, z, degrees] of lifts) {
+      const [c, s] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
+      const [tx, tz] = [x + 3 * c - s, z + 3 * s + c];
+      for (const [hx, hz, turn, length] of stations) {
+        const [dx, dz] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
+        const [ahead, aside] = [(tx - hx) * dx + (tz - hz) * dz, (tz - hz) * dx - (tx - hx) * dz];
+        const [u, v] = [THREE.MathUtils.clamp(ahead, 5 - length / 2, length / 2 - 5), Math.sign(aside) * 7.8];
+        const [ex, ez] = [hx + dx * u - dz * v, hz + dz * u + dx * v];
+        const far = Math.hypot(ex - tx, ez - tz);
+        if (far > 1 && far < 90) this.stand(fixed(models.gangway(far), material, [[tx, tz, (Math.atan2(ez - tz, ex - tx) * 180) / Math.PI]]));
+      }
+    }
   }
 
   /** Whether what moves casts shadows just now. */
@@ -1004,7 +1023,7 @@ flying.put(x, y, z, Math.atan2(Math.cos(t * 1.3) * 1.3, -Math.sin(t)), 0);
         }
         if (hour >= 5) for (const service of this.viaduct) for (const s of service.positions(clock)) {
           const at = pose(service.path, s, 8);
-          add('metro', { x: at.x - at.dz * 2.2, y: 8.06, z: at.z + at.dx * 2.2 }, Math.atan2(at.dz, at.dx), measured(real.metro));
+          add('metro', { x: at.x - at.dz * 2.2, y: at.y + 0.06, z: at.z + at.dx * 2.2 }, Math.atan2(at.dz, at.dx), measured(real.metro));
         }
         break;
       default: {
@@ -1160,7 +1179,9 @@ flying.put(x, y, z, Math.atan2(Math.cos(t * 1.3) * 1.3, -Math.sin(t)), 0);
               const at = pose(service.path, s - wagon * 19.6, 8);
               const [x, z] = [at.x - at.dz * 2.2, at.z + at.dx * 2.2];
               const heading = Math.atan2(at.dz, at.dx);
-              if (!(Math.hypot(x - view.x, z - view.z) < 1200 && metro.put(x, 8.06, z, heading, 0))) this.elevated.put(0, x, 8.06, z, heading);
+              const [y, pitch] = [at.y + 0.06, Math.atan(at.climb)];
+              if (s - wagon * 19.6 < 0) continue; // still in the tunnel
+              if (!(Math.hypot(x - view.x, z - view.z) < 1200 && metro.put(x, y, z, heading, pitch))) this.elevated.put(0, x, y, z, heading, pitch);
             }
           }
         }

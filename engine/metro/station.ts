@@ -579,7 +579,7 @@ export function buildStation(design: Design, colour: string) {
   }
 }
 
-/** The carriage of the city keeps its shape only from afar; this one is whole. Both come from the same model. */
+/** The same carriage as on the viaduct. */
 async function loadCarriage(): Promise<Model> {
   const { scene } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/carriage.glb`);
   scene.updateMatrixWorld(true);
