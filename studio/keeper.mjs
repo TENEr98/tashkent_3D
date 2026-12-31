@@ -24,15 +24,15 @@ export function keep({ port = PORT, silence = MINUTE, longest = 3 * MINUTE, heav
   let [browser, site, shown, hear] = [null, null, '', () => {}];
   let [jobs, line, timer, retired] = [0, Promise.resolve(), undefined, false];
 
-  /** Opens the page of this job, unless it is open already. */
+  /** Opens the page of this job, unless it is open already. Another city gets a new browser: in the old one the memory of the first would stay taken. */
   async function enter({ folders, page, stamp }) {
     const wanted = JSON.stringify([folders, page, stamp]);
-    if (browser?.closed) browser = null;
-    if (browser && shown === wanted) return;
+    if (shown === wanted && !browser.closed) return;
     shown = '';
     hear('открываю город');
-    browser ??= await open({ nice: 10, flags: FLAGS, hear: text => hear(text) });
+    browser?.close();
     site?.close();
+    browser = await open({ nice: 10, flags: FLAGS, hear: text => hear(text) });
     site = await serve(...folders);
     await browser.send('Page.navigate', { url: site.url + page });
     while (!(await browser.run('!!window.shoot'))) await sleep(50);

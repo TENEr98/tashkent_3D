@@ -19,7 +19,7 @@ async function studio({ silence = 60_000, megabytes = 100, take = async order =>
       send: async (method, params) => (params ? did.push(`${method} ${params.url.split('/').pop()}`) : tidied.push(method)),
       weigh: async () => megabytes,
       run: async code => (code.startsWith('shoot(') ? take(JSON.parse(code.slice(6, -1)), page) : true),
-      close() { page.closed = true; },
+      close() { page.closed = true; did.push('close'); },
     };
     return page;
   };
@@ -39,13 +39,13 @@ test('two at once get a picture each, out of one browser with one city, one afte
   server.close();
 });
 
-test('the city is opened again when the code or a model has changed, in the same browser', async () => {
+test('the city is opened again when the code or a model has changed, and then in a new browser', async () => {
   const { did, order, server } = await studio();
   await order(1);
   await order(1, 'a.html', '2');
   await order(1, 'a.html?town', '2');
   await order(2, 'a.html?town', '2');
-  assert.deepEqual(did.filter(d => d !== 'turn'), ['open', 'Page.navigate a.html', 'Page.navigate a.html', 'Page.navigate a.html?town']);
+  assert.deepEqual(did.filter(d => d !== 'turn'), ['open', 'Page.navigate a.html', 'close', 'open', 'Page.navigate a.html', 'close', 'open', 'Page.navigate a.html?town']);
   server.close();
 });
 
