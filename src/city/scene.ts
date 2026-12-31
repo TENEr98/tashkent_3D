@@ -745,7 +745,7 @@ export class CityScene {
     }
     const trees = openTrees(key, cell);
     if (trees.length) group.add((group.userData.trees = this.plant(trees)));
-    if (cell.lamps.length) {
+    if (cell.lamps.length || cell.bridgeLamps) {
       group.userData.unlit = cell; // their kind depends on the main roads, which may come later
     }
     if (cell.pavements.length) group.userData.bare = cell;
@@ -869,7 +869,7 @@ export class CityScene {
   }
 
   /** Avenues have tall white lamps, side streets old yellow ones, and paths far from any road have lanterns. */
-  private lamps(key: string, { lamps, roads }: Cell) {
+  private lamps(key: string, { lamps, bridgeLamps = [], roads }: Cell) {
     const [ox, oz] = cellOrigin(key);
     const near = (list: Road[], x: number, z: number, wanted: (c: number) => boolean) => list.some(({ p, w, c }) => {
       if (!wanted(c)) return false;
@@ -886,16 +886,20 @@ export class CityScene {
     const places: THREE.Matrix4[][] = [[], [], []];
     const well: boolean[][] = [[], [], []];
     const spots: number[] = [];
-    for (let i = 0; i < lamps.length; i += 3) {
-      const [x, z, angle] = [lamps[i], lamps[i + 1], (lamps[i + 2] * Math.PI) / 180];
-      const kind = near(mains, x, z, c => c < 2) ? 0 : near(roads, x, z, c => c < 2) ? 1 : near(roads, x, z, c => c === 3) ? 2 : 0;
+    const stand = (x: number, z: number, degrees: number, y: number, kind: number) => {
+      const angle = (degrees * Math.PI) / 180;
       // The light falls a little further out over the road than the lamp itself hangs.
       const out = [3, 1.5, 0][kind];
       const spot = [ox + x / 10 + Math.cos(angle) * out, oz + z / 10 + Math.sin(angle) * out];
       spots.push(...spot, kind);
       well[kind].push(health(spot[0], spot[1]) !== 'dead');
-      places[kind].push(new THREE.Matrix4().makeRotationY(-angle).setPosition(x / 10, 0, z / 10));
+      places[kind].push(new THREE.Matrix4().makeRotationY(-angle).setPosition(x / 10, y / 10, z / 10));
+    };
+    for (let i = 0; i < lamps.length; i += 3) {
+      const [x, z] = [lamps[i], lamps[i + 1]];
+      stand(x, z, lamps[i + 2], 0, near(mains, x, z, c => c < 2) ? 0 : near(roads, x, z, c => c < 2) ? 1 : near(roads, x, z, c => c === 3) ? 2 : 0);
     }
+    for (let i = 0; i < bridgeLamps.length; i += 4) stand(bridgeLamps[i], bridgeLamps[i + 1], bridgeLamps[i + 2], bridgeLamps[i + 3], 0);
     this.lampCells.set(key, { spots, x: ox, z: oz });
     this.lampVersion++;
     const group = new THREE.Group();

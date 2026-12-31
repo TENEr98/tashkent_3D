@@ -116,6 +116,8 @@ export interface Cell {
   crossings: number[];
   /** x, z, direction towards the road in degrees. */
   lamps: number[];
+  /** The same on bridges, and the height of the road there, decimetres. */
+  bridgeLamps?: number[];
 }
 
 export interface Mark {
