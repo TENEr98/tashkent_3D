@@ -1111,7 +1111,9 @@ export class CityScene {
     }
     for (const group of this.landmarks.children) {
       const { landmark, building } = group.userData as { landmark?: Landmark; building: Building };
-      if (landmark) group.visible = away(landmark) < 2500 + building.h * 8 && (building.y ?? YEAR_ZERO) - YEAR_ZERO <= shared.upTo.value;
+      if (!landmark) continue;
+      group.visible = away(landmark) < 2500 + building.h * 8 && (building.y ?? YEAR_ZERO) - YEAR_ZERO <= shared.upTo.value;
+      for (const mesh of group.children) if (mesh.name === 'fine') mesh.visible = away(landmark) < 500;
     }
   }
 

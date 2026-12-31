@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { humoArena, mdis, nestOne, stadium } from '../landmarks.ts';
 import type { Building, Cell, Stadium, Transport } from '../types.ts';
-import { cellOrigin, Kind } from '../types.ts';
+import { CELL, cellOrigin, Kind } from '../types.ts';
 import * as capital from './capital.ts';
 import * as gates from './gates.ts';
 import type { XZ } from './kit.ts';
+import { MUSEUMS } from './museums.ts';
 import * as old from './oldCity.ts';
 import * as soviet from './soviet.ts';
 
@@ -18,6 +19,8 @@ export interface Landmark {
   face: XZ;
   /** First year it can be seen in the history of the city; without it, always. */
   since?: number;
+  /** No page for search engines: too small for one, or its picture is still to be taken. */
+  page?: false;
   build(): THREE.Group;
 }
 
@@ -83,6 +86,7 @@ export const LANDMARKS: Landmark[] = [
   { name: 'Humo Arena', face: [-1, 0.1], about: 'Ледовая арена открыта в марте 2019 года, около 12 500 зрителей. Названа в честь Хумо, птицы счастья.', clear: [[-2322, 384, 8]], since: 2016, build: humoArena },
   { name: 'Nest One', face: [0.3, 1], about: 'Самое высокое здание Узбекистана: 266,5 метра и 51 этаж.', clear: [[-2320, -76, 8]], since: 2016, build: nestOne },
   { name: 'MDIS Tashkent', face: [-0.5, -0.86], about: 'Ташкентский филиал сингапурского института MDIS.', clear: [[-6433, 4640, 8]], since: 2008, build: mdis },
+  ...MUSEUMS,
 ];
 
 const ARENAS: Record<string, string> = {
@@ -104,27 +108,31 @@ const middle = (p: number[]): XZ => {
   }
   return [(x * 2) / p.length, (z * 2) / p.length];
 };
-const covered = (x: number, z: number) => LANDMARKS.some(l => l.clear.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r));
+const covered = (x: number, z: number, circles = LANDMARKS.flatMap(l => l.clear)) => circles.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r);
+/** Only the circles that reach a cell, for it has thousands of trees; the middle of a large building may lie in the next cell. */
+const reaching = (ox: number, oz: number, edge = 300) => LANDMARKS.flatMap(l => l.clear).filter(([x, z, r]) => Math.abs(x - ox - CELL / 2) < CELL / 2 + edge + r && Math.abs(z - oz - CELL / 2) < CELL / 2 + edge + r);
 
 /** Buildings of a cell without those a landmark stands in for. */
 export function plain(key: string, cell: Cell) {
   const [ox, oz] = cellOrigin(key);
+  const near = reaching(ox, oz);
   return cell.buildings.filter(b => {
     const [x, z] = middle(b.p);
-    return !covered(ox + x / 10, oz + z / 10);
+    return !covered(ox + x / 10, oz + z / 10, near);
   });
 }
 
 /** Trees of a cell that do not grow through a landmark. */
 export function openTrees(key: string, { trees }: Cell) {
   const [ox, oz] = cellOrigin(key);
-  return trees.filter((_, i) => !covered(ox + trees[i - (i % 2)] / 10, oz + trees[i - (i % 2) + 1] / 10));
+  const near = reaching(ox, oz);
+  return near.length ? trees.filter((_, i) => !covered(ox + trees[i - (i % 2)] / 10, oz + trees[i - (i % 2) + 1] / 10, near)) : trees;
 }
 
 /** Takes the generic monuments out of the places where a landmark has its own. */
 export function clearThings({ things }: Transport) {
   for (const [kind, list] of Object.entries(things) as [keyof Transport['things'], number[]][]) {
-    if (!/statue|sculpture|bust|obelisk|stele|flame/.test(kind)) continue;
+    if (!/statue|sculpture|bust|obelisk|stele|flame|locomotive|plane|tank/.test(kind)) continue;
     things[kind] = list.filter((_, i) => !covered(list[i - (i % 4)], list[i - (i % 4) + 1]));
   }
 }

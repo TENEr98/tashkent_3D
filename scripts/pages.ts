@@ -20,7 +20,7 @@ export function view({ name, clear: [[x, z, radius]], face: [fx, fz] }: Landmark
   return [x, z, x + fx * away, up, z + fz * away].map(Math.round).join(',');
 }
 
-export const places = LANDMARKS.filter(l => l.name !== 'Ряды базара Чорсу');
+export const places = LANDMARKS.filter(l => l.page !== false && l.name !== 'Ряды базара Чорсу');
 
 const text = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const data = (value: object) => `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', ...value }).replace(/</g, '\\u003c')}</script>`;
