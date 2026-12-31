@@ -375,6 +375,7 @@ const make = () => {
     sash: panes(pane('#e9e6dc', ['#2b3a44', '#55656c'], [['x', 0.5, 7], ['y', 0.3, 5]], 8, true), 0.5),
     glazing: panes(pane('#2b2f33', ['#3f5e72', '#2a3f4c'], [], 4), 0.42),
     blueGlazing: panes(pane('#20303f', ['#3f7fb4', '#2f6596'], [], 4), 0.42),
+    mirror: panes(pane('#20303f', ['#3f7fb4', '#2f6596'], [], 4), 0.05),
     lobby: panes(pane('#23262a', ['#3a4a50', '#1e2628'], [['y', 0.22, 4]], 4), 1),
     // Each takes a colour of its own: 'stone#c4a677'. All colours of one kind are drawn in one go.
     paint: look('flood', { map: grain(), vertexColors: true, roughness: 0.88 }),

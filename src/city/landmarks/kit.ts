@@ -209,7 +209,7 @@ export function dome(m: Model, look: Look, r: number, x: number, z: number, y: n
   });
   m.turned(look, profile, x, y + drum + r * 0.03, z, ribs ? ribs * 4 : 40, ribs);
   const top = y + drum + r * (tall + 0.02);
-  m.turned('gold', [[r * 0.05, 0], [r * 0.03, r * 0.08], [r * 0.075, r * 0.15], [r * 0.02, r * 0.22], [r * 0.045, r * 0.28], [0.03, r * 0.36], [0.02, r * 0.55]], x, top - r * 0.03, z, 10);
+  m.turned(look.includes('#') ? 'shine#e0ae3c' : 'gold', [[r * 0.05, 0], [r * 0.03, r * 0.08], [r * 0.075, r * 0.15], [r * 0.02, r * 0.22], [r * 0.045, r * 0.28], [0.03, r * 0.36], [0.02, r * 0.55]], x, top - r * 0.03, z, 10);
 }
 
 /**
