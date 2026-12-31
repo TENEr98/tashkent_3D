@@ -12,6 +12,9 @@ export const face = (x: number, y: number, z: number, w: number, h: number) => n
 export const flat = (g: THREE.BufferGeometry, y: number) => g.rotateX(-Math.PI / 2).translate(0, y, 0);
 export const times = <T>(n: number, each: (i: number) => T) => Array.from({ length: n }, (_, i) => each(i));
 
+/** What the material of the trims draws on a face by itself, see withYears() in scene.ts: it goes to v of the uv. */
+export const BRICK = 1, PLASTER = 2;
+
 /** Uneven on purpose, the same every time: 0..1. */
 export const jitter = (i: number) => ((Math.sin(i * 127.1) * 43758.5) % 1 + 1) % 1;
 

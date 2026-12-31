@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { cyl, flat, hash, insideOf, jitter, lathe, length, times, toBox, toSegment } from './kit.ts';
+import { BRICK, cyl, flat, hash, insideOf, jitter, lathe, length, PLASTER, times, toBox, toSegment } from './kit.ts';
 import { box, part } from './models.ts';
 import { CELL, cellOrigin, Kind, type Cell, type Road, type Transport } from './types.ts';
 
@@ -36,6 +36,12 @@ function sheet(points: number[][], faces: number[][], css: string, single = fals
   g.computeVertexNormals();
   return part(g, css);
 }
+/** Thin cloth lets the light through: no side of it is quite in the shade. */
+function thin(g: THREE.BufferGeometry) {
+  const n = g.getAttribute('normal');
+  for (let i = 0; i < n.count; i++) n.setXYZ(i, n.getX(i) * 0.5, 0.86, n.getZ(i) * 0.5);
+  return g;
+}
 /** A flat four-cornered piece, corners in order. */
 const quad = (a: number[], b: number[], c: number[], d: number[], css: string) => sheet([a, b, c, d], [[0, 1, 2], [0, 2, 3]], css);
 /** A rectangle that looks at +x. */
@@ -44,6 +50,8 @@ const ball = (r: number, x: number, y: number, z: number, css: string, sx = 1, s
 const bit = (r: number, x: number, y: number, z: number, css: string) => part(new THREE.OctahedronGeometry(r).translate(x, y, z), css);
 const tube = (points: number[][], r: number, segments: number, sides: number, css: string) =>
   part(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...(p as [number, number, number])))), segments, r, sides), css);
+/** A part on which the material draws bricks or blotches and dust. */
+const grainy = (g: THREE.BufferGeometry, grain: number) => g.setAttribute('uv', new THREE.Float32BufferAttribute(times(g.getAttribute('position').count, () => [0, grain]).flat(), 2));
 /** The cheapest lump there is: four triangles. */
 const chip = (r: number, x: number, y: number, z: number, css: string) => part(new THREE.TetrahedronGeometry(r).translate(x, y, z), css);
 
@@ -66,12 +74,12 @@ function cloth(x: number, z0: number, z1: number, drop: number, css: string, fro
       faces.push([a, a + 3, a + 4], [a, a + 4, a + 1]);
     }
   }
-  return sheet(points, faces, css);
+  return thin(sheet(points, faces, css));
 }
 /** A garment cut from an outline: z to the side of its middle, y down from the line. */
 function garment(x: number, z: number, outline: [number, number][], css: string) {
   const faces = THREE.ShapeUtils.triangulateShape(outline.map(([a, b]) => new THREE.Vector2(a, b)), []);
-  return sheet(outline.map(([a, b]) => [x, sag(z + a) - b, z + a]), faces, css);
+  return thin(sheet(outline.map(([a, b]) => [x, sag(z + a) - b, z + a]), faces, css));
 }
 const SHIRT: [number, number][] = [[-0.19, 0], [0.19, 0], [0.42, 0.2], [0.33, 0.33], [0.2, 0.22], [0.2, 0.72], [-0.2, 0.72], [-0.2, 0.22], [-0.33, 0.33], [-0.42, 0.2]];
 const TROUSERS: [number, number][] = [[-0.19, 0], [0.19, 0], [0.24, 0.92], [0.07, 0.92], [0, 0.3], [-0.07, 0.92], [-0.24, 0.92]];
@@ -316,6 +324,7 @@ const swan = () => {
   ];
 };
 
+const ROSES = [[0.55, -1.8], [0.6, -0.55], [-0.45, -1.2], [-0.5, 1.9], [0.55, 1.75]];
 const garden = () => {
   const fence = ['#4f86a6', WHITE];
   const pickets: [number, number][] = [
@@ -327,21 +336,35 @@ const garden = () => {
     ...pickets.map(([x, z], i) => part(cyl(0.02, 0, 0.45 + (i % 2) * 0.02, x, z, 3, 0.02, true), fence[i % 2])),
     ...[-1.18, 1.18].map(x => part(box(0.03, 0.035, 4.99, x, 0.33), fence[0])),
     ...[-2.48, 2.48].map(z => part(box(2.4, 0.035, 0.03, 0, 0.33, z), fence[0])),
-    // Roses.
-    ...[[0.55, -1.8], [0.6, -0.55], [-0.45, -1.2], [-0.5, 1.9], [0.55, 1.75]].flatMap(([x, z], n) => [
-      ball(0.27, x, 0.34, z, '#3f6338', 1, 1.1, 1),
-      bit(0.2, x + 0.13, 0.52, z - 0.1, '#4c7343'),
-      ...times(5, i => bit(0.075, x + Math.cos(i * 2.4) * 0.19, 0.44 + jitter(i + n * 7) * 0.25, z + Math.sin(i * 2.4) * 0.19, n % 2 ? '#e58aa0' : '#b8303a')),
-    ]),
-    // Raihon: low round bushes, green and purple.
-    ...[[-0.6, -0.1], [-0.55, 0.45], [-0.6, 1.0], [0.05, -2.0], [0.65, 1.05]].map(([x, z], i) => ball(0.19, x, 0.17, z, ['#6f9a47', '#6a4a68', '#83a851'][i % 3], 1, 0.85, 1)),
+    // The flowers of the roses; the bushes themselves are among the leaves.
+    ...ROSES.flatMap(([x, z], n) => times(8, i => bit(0.045 + jitter(i + n) * 0.02, x + Math.cos(i * 2.4) * (0.1 + jitter(i + 40) * 0.2), 0.4 + jitter(i + n * 7) * 0.36, z + Math.sin(i * 2.4) * (0.1 + jitter(i + 40) * 0.2), n % 2 ? '#e58aa0' : '#b8303a'))),
     // A sapling tied to a stake, its trunk whitened.
     part(cyl(0.03, 0, 0.3, 0.05, 0.55, 5), WHITE),
     part(cyl(0.022, 0.3, 0.95, 0.05, 0.55, 5), '#6d533c'),
     part(cyl(0.012, 0, 0.8, 0.13, 0.55, 3, 0.012, true), WOOD),
-    ...times(4, i => ball(0.15, 0.05 + Math.cos(i * 2.5) * 0.14, i === 3 ? 1.05 : 0.88 + i * 0.04, 0.55 + Math.sin(i * 2.5) * 0.14, i % 2 ? '#72a04c' : '#5c8a40', 1, 0.99, 1)),
   ];
 };
+
+/** A bush of crossed cards that take their leaves from the crown of a tree in the photographs, see leafMaterial() in scene.ts. */
+function bush(x: number, z: number, r: number, from: number, to: number, turn: number) {
+  return times(3, i => {
+    const g = new THREE.PlaneGeometry(r * 2, to - from).rotateY(turn + (i * Math.PI) / 3).translate(x, (from + to) / 2, z);
+    const [p, n, uv] = [g.getAttribute('position'), g.getAttribute('normal'), g.getAttribute('uv')];
+    for (let k = 0; k < p.count; k++) {
+      // Lit as one round volume.
+      const v = new THREE.Vector3(p.getX(k) - x, (p.getY(k) - from) * 0.8 + 0.1, p.getZ(k) - z).normalize();
+      n.setXYZ(k, v.x, v.y, v.z);
+      uv.setXY(k, 0.14 + uv.getX(k) * 0.72, 0.42 + uv.getY(k) * 0.56);
+    }
+    return g;
+  });
+}
+const gardenLeaves = () => mergeGeometries([
+  ...ROSES.flatMap(([x, z], i) => bush(x, z, 0.4, 0.04, 0.82, i)),
+  // Raihon: low and round.
+  ...[[-0.6, -0.1], [-0.55, 0.45], [-0.6, 1.0], [0.05, -2.0], [0.65, 1.05]].flatMap(([x, z], i) => bush(x, z, 0.26, 0.0, 0.42, i)),
+  ...bush(0.05, 0.55, 0.34, 0.62, 1.24, 0.5),
+]);
 
 // ---------- the far edge ----------
 
@@ -360,13 +383,14 @@ const garage = () => {
     front(3.008, 0, 1.0, 0.3, 0.05, IRON),
     part(box(0.03, 0.13, 0.11, 3.0, 0.93, 0.06), '#33383a'),
     // Rust creeping up from the ground and down from the hinges.
-    ...[[-1.2, 0.2, 0.5, 0.28], [-0.5, 0.13, 0.62, 0.14], [0.7, 0.24, 0.9, 0.36], [1.34, 0.75, 0.09, 0.42], [-1.34, 1.5, 0.08, 0.3], [0.35, 1.72, 0.3, 0.1]].map(([z, y, w, h]) => front(3.01, z, y, w, h, rust)),
+    ...[[-1.1, 0.14, 0.6, 0.24], [-0.5, 0.12, 0.62, 0.14], [0.7, 0.18, 0.9, 0.3], [1.34, 0.75, 0.09, 0.42], [-1.34, 1.5, 0.08, 0.3], [0.35, 1.72, 0.3, 0.1]].map(([z, y, w, h], i) =>
+      part(new THREE.CircleGeometry(0.5, 6, i).scale(w, h, 1).rotateY(Math.PI / 2).translate(3.01, y, z), rust)),
     ...[-1, 1].flatMap(s => [
       // Ribs of the iron sheet and rust along the foot.
       ...times(6, i => part(box(0.05, 2.0, 0.02, -2.5 + i, 1.0, s * 1.58), dim)),
-      part(new THREE.PlaneGeometry(2.3, 0.3).rotateY(s < 0 ? Math.PI : 0).translate(s * 1.3, 0.16, s * 1.574), rust),
+      part(new THREE.CircleGeometry(0.5, 7).scale(2.3, 0.3, 1).rotateY(s < 0 ? Math.PI : 0).translate(s * 1.3, 0.16, s * 1.574), rust),
     ]),
-  ];
+  ].map(g => grainy(g, PLASTER));
 };
 
 const bins = () => {
@@ -400,14 +424,9 @@ const bins = () => {
 };
 
 const booth = () => {
-  const brick = '#a86a4c', mortar = '#c9b49a', door = '#66737a';
+  const door = '#66737a';
   return [
-    part(box(3.9, 3.15, 4.9, 0, 1.575), brick),
-    // Courses of the brickwork.
-    ...times(9, i => [
-      ...[-1, 1].map(s => part(new THREE.PlaneGeometry(4.9, 0.025).rotateY((s * Math.PI) / 2).translate(s * 1.955, 0.35 + i * 0.32, 0), mortar)),
-      ...[-1, 1].map(s => part(new THREE.PlaneGeometry(3.9, 0.025).rotateY(s < 0 ? Math.PI : 0).translate(0, 0.35 + i * 0.32, s * 2.455), mortar)),
-    ]).flat(),
+    grainy(part(box(3.9, 3.15, 4.9, 0, 1.575), '#a86a4c'), BRICK),
     part(box(4.0, 0.25, 5.0, 0, 3.275), '#8d8a82'),
     // Iron doors with louvres and the sign of high voltage.
     ...[-1.2, 0.7].flatMap(z => [
@@ -441,13 +460,24 @@ const pipe = () => {
 
 export interface YardThing {
   make(): THREE.BufferGeometry;
+  /** For the photographs of the trees. */
+  leaves?(): THREE.BufferGeometry;
   /** Half of the longer side on the ground, metres. */
   reach: number;
   /** Colours that each one standing is multiplied by, so that a row of them is not a copy. */
   tints?: string[];
 }
 
-const thing = (parts: () => THREE.BufferGeometry[], reach: number, tints?: string[]): YardThing => ({ make: () => mergeGeometries(parts()), reach, tints });
+const thing = (parts: () => THREE.BufferGeometry[], reach: number, more: Partial<YardThing> = {}): YardThing => ({
+  make: () => {
+    const all = parts();
+    // They merge only when all have the same attributes.
+    if (all.some(g => g.hasAttribute('uv'))) for (const g of all) if (!g.hasAttribute('uv')) grainy(g, 0);
+    return mergeGeometries(all);
+  },
+  reach,
+  ...more,
+});
 
 export const YARD = {
   linen: thing(linen, 2.5),
@@ -459,11 +489,11 @@ export const YARD = {
   domino: thing(domino, 1),
   seat: thing(seat, 0.9),
   swan: thing(swan, 1.5),
-  garage: thing(garage, 3, ['#b98a6c', '#d9a878', '#9fb0a0', '#93a9bd', '#e6e2d6', '#a47c68', '#b5b9b4']),
+  garage: thing(garage, 3, { tints: ['#b98a6c', '#d9a878', '#9fb0a0', '#93a9bd', '#e6e2d6', '#a47c68', '#b5b9b4'] }),
   bins: thing(bins, 2.5),
   booth: thing(booth, 2.5),
   pipe: thing(pipe, 3.5),
-  garden: thing(garden, 2.5),
+  garden: thing(garden, 2.5, { leaves: gardenLeaves }),
 } satisfies Record<string, YardThing>;
 export type YardKind = keyof typeof YARD;
 

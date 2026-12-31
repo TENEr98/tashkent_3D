@@ -454,8 +454,9 @@ export function washesIn(key: string, washes: Wash[]) {
 export function groundOf([, , , bays, kind, , drive]: Wash): number[][] {
   const [x0, x1, z0, z1] = footprint(bays, kind), row = washParts(bays, kind, 0).filter(p => p.kind === 'bay' || p.kind === 'tunnel');
   if (!row.length) return [[x0, x1, z0, z1]];
-  const middle = (row[0].aside + row[row.length - 1].aside) / 2;
-  return [[x0, x1 + Math.min(drive, 7), z0, z1], [x1, x1 + drive + 0.4, middle - 2.8, middle + 2.8]];
+  const middle = (row[0].aside + row[row.length - 1].aside) / 2, road = drive + 0.4;
+  // The two only touch: what lies in both would count as outside, see insideOf().
+  return [[x0, x1 + Math.min(road, 7), z0, z1], ...(road > 7 ? [[x1 + 7, x1 + road, middle - 2.8, middle + 2.8]] : [])];
 }
 
 /** Whether something `room` metres around stands in the way of a wash. */
@@ -471,8 +472,8 @@ export function onWash(washes: Wash[], x: number, z: number, room: number) {
 
 /** The asphalt under the bays and out to the road, flat, in the axes of the wash; u and v in metres, as on the streets. */
 export function apron(wash: Wash): THREE.BufferGeometry {
-  const [first, lane] = groundOf(wash), z = washParts(wash[3], wash[4], 0).flatMap(p => (/bay|tunnel/.test(p.kind) ? [p.aside - WASH[p.kind].size[1] / 2, p.aside + WASH[p.kind].size[1] / 2] : []));
-  const slabs = [[first[0], first[1], Math.min(...z) - 0.3, Math.max(...z) + 0.3], lane].map(([x0, x1, z0, z1]) => flat(x1 - x0, z1 - z0, (x0 + x1) / 2, 0, (z0 + z1) / 2));
+  const [[x0, x1], ...lane] = groundOf(wash), z = washParts(wash[3], wash[4], 0).flatMap(p => (/bay|tunnel/.test(p.kind) ? [p.aside - WASH[p.kind].size[1] / 2, p.aside + WASH[p.kind].size[1] / 2] : []));
+  const slabs = [[x0, x1, Math.min(...z) - 0.3, Math.max(...z) + 0.3], ...lane].map(([a, b, c, d]) => flat(b - a, d - c, (a + b) / 2, 0, (c + d) / 2));
   const g = mergeGeometries(slabs), p = g.getAttribute('position');
   for (let i = 0; i < p.count; i++) g.getAttribute('uv').setXY(i, p.getX(i), p.getZ(i));
   return g;

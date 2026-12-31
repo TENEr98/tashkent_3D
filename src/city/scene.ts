@@ -8,7 +8,7 @@ import { Droppings, underTrees } from './droppings.ts';
 import { loadModel, loadModels, type Model, photo, type Stand, standIn } from './assets.ts';
 import { carOf, colourOf } from './cars.ts';
 import { worn } from './asphalt.ts';
-import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, fenceGeometry, footGeometry, frontLights, frontOf, goreGeometry, holeGeometry, kerbGeometry, markingGeometry, middleGeometry, panelGeometry, pavementGeometry, PAVEMENT, pitGeometry, railGeometry, ribbonGeometry, roadGeometry, signGeometry, spanGeometry, stainGeometry, stopGeometry, trackGeometry, worksGeometry, YEAR_ZERO } from './geometry.ts';
+import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, fenceGeometry, footGeometry, frontLights, frontOf, goreGeometry, holeGeometry, KERB, kerbGeometry, markingGeometry, middleGeometry, panelGeometry, pavementGeometry, PAVEMENT, pitGeometry, railGeometry, ribbonGeometry, roadGeometry, signGeometry, spanGeometry, stainGeometry, stopGeometry, trackGeometry, worksGeometry, YEAR_ZERO } from './geometry.ts';
 import { arena, card, clearThings, type Landmark, LANDMARKS, openTrees, plain } from './landmarks/index.ts';
 import * as models from './models.ts';
 import { pitch } from './pitch.ts';
@@ -26,6 +26,7 @@ import { type Dressed, Dressing } from './dressing.ts';
 import { furnish } from './furnish.ts';
 import { waysAround } from './kit.ts';
 import { gateLights, type Lot, lotsGeometry, vines, walls, wallsAfar } from './mahalla.ts';
+import { STREET } from './street.ts';
 import { YARD } from './yard.ts';
 import { apron, BRUSHES, clearWashes, onWash, type Wash, washGeometry, washLights, washLooks, washParts, washWalls } from './wash.ts';
 import { moonVector, sunVector, tashkentNow } from './sun.ts';
@@ -221,8 +222,8 @@ function withYears<T extends THREE.Material>(material: T, windows?: { value: num
         // Bricks and rough plaster are too small to be made of triangles: they are drawn by the place on the wall.
         .replace('#include <color_fragment>', `#include <color_fragment>
           if (vTrim.y > 0.5) {
-            vec3 out_ = cross(dFdx(vCity), dFdy(vCity));
-            vec2 p = vec2(dot(vCity.xz, normalize(vec2(-out_.z, out_.x) + 0.00001)), vCity.y);
+            vec3 face = normalize(cross(dFdx(vCity), dFdy(vCity)));
+            vec2 p = vec2(dot(vCity.xz, normalize(vec2(-face.z, face.x) + 0.00001)), vCity.y);
             if (vTrim.y < 1.5) {
               vec2 brick = p * vec2(3.85, 11.8), blur = fwidth(brick);
               brick.x += 0.5 * mod(floor(brick.y), 2.0);
@@ -344,8 +345,6 @@ export class CityScene {
   private series: Partial<Record<Stand['model'], Model>> = {};
   private dark = false;
   private lifted = false;
-  private dressing = new Dressing();
-  private yards = new Dressing(YARD, () => 0);
   private washes: Wash[] = [];
   /** Walls with their gates by square, car washes under an empty key. */
   private plots = new Map<string, Plot[]>();
@@ -455,6 +454,8 @@ export class CityScene {
   private leaves = leafMaterial(this.time, this.breeze);
   private trim = withYears(new THREE.MeshStandardMaterial({ name: 'trim', vertexColors: true, roughness: 0.8 }));
   private plaster = new THREE.MeshStandardMaterial({ roughness: 0.95 });
+  private dressing = new Dressing(STREET, kind => (kind === 'grate' ? 0.02 : KERB), this.trim, this.leaves); // a grate lies on the ground beside the raised pavement
+  private yards = new Dressing(YARD, () => 0, this.trim, this.leaves);
   private metal = models.actorMaterial().material;
   private bulb = new THREE.MeshBasicMaterial({ toneMapped: false });
   /** Dark ground along the walls. */
@@ -1029,9 +1030,9 @@ export class CityScene {
     else this.shadowsLater = true;
   }
 
-  /** Goes on with the long work, but for no more than a few milliseconds: the picture has to move. */
+  /** Goes on with the long work, but for no more than a few milliseconds: the picture has to move. Where it moves slowly anyway an eighth more is not seen. */
   private work() {
-    const until = performance.now() + 3.5;
+    const until = performance.now() + Math.max(3.5, this.pace.ms / 8);
     while (performance.now() < until && (this.job ??= this.nextJob())) if (this.job.next().done) this.job = null;
   }
   /** The nearest thing left to be done: a square to furnish, walls or a car wash to build. Drops those left behind on the way. */

@@ -1,10 +1,9 @@
 import * as THREE from 'three';
-import { KERB } from './geometry.ts';
 import { hash } from './kit.ts';
-import { STREET } from './street.ts';
 
 export interface Dressed { kind: string; x: number; z: number; angle: number }
-type Models = Record<string, { make(): THREE.BufferGeometry; reach: number; tints?: string[] }>;
+/** `leaves`: what is drawn with the photographs of the trees; `tints` are for the rest. */
+type Models = Record<string, { make(): THREE.BufferGeometry; leaves?(): THREE.BufferGeometry; reach: number; tints?: string[] }>;
 
 /** From how far a thing as big as a bin or a bench is seen, the height of the viewer counted in, and how far one goes before they are picked anew; metres. */
 const FAR = 280;
@@ -16,24 +15,27 @@ const farOf = (reach: number) => FAR * Math.max(1, reach / 1.3);
 export class Dressing {
   readonly group = new THREE.Group();
   private cells = new Map<string, Dressed[]>();
-  private shapes = new Map<string, THREE.BufferGeometry>();
+  /** Of every kind, the thing itself and its leaves if it has any. */
+  private shapes = new Map<string, THREE.BufferGeometry[]>();
   private meshes = new Map<string, THREE.InstancedMesh>();
-  private material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.1 });
+  private materials: THREE.Material[];
   private models: Models;
   private lift: (kind: string) => number;
   private picked: { x: number; z: number; height: number } | null = null;
 
-  // A grate lies on the ground beside the raised pavement, everything else of the street stands on it.
-  constructor(models: Models = STREET, lift: (kind: string) => number = kind => (kind === 'grate' ? 0.02 : KERB)) {
+  /** `lift`: the height each kind stands at. */
+  constructor(models: Models, lift: (kind: string) => number, material: THREE.Material, leaves: THREE.Material) {
     this.models = models;
     this.lift = lift;
+    this.materials = [material, leaves];
   }
 
   /** Makes the models that these need and that have not been wanted before, by steps; to be called before add(). */
   *prepare(things: Dressed[]): Generator<void, void> {
     for (const { kind } of things) {
       if (this.shapes.has(kind)) continue;
-      this.shapes.set(kind, this.models[kind].make());
+      const { make, leaves } = this.models[kind];
+      this.shapes.set(kind, leaves ? [make(), leaves()] : [make()]);
       yield;
     }
   }
@@ -57,31 +59,35 @@ export class Dressing {
       else near.set(t.kind, [t]);
     }
     let changed = false;
-    for (const [kind, mesh] of this.meshes) {
+    for (const mesh of this.meshes.values()) {
       changed ||= mesh.visible;
-      mesh.visible = near.has(kind);
+      mesh.visible = false;
     }
     const matrix = new THREE.Matrix4();
     const colour = new THREE.Color();
-    for (const [kind, list] of near) {
-      let mesh = this.meshes.get(kind);
+    for (const [kind, list] of near) for (const [part, shape] of this.shapes.get(kind)!.entries()) {
+      let mesh = this.meshes.get(`${kind} ${part}`);
       if (!mesh || mesh.instanceMatrix.count < list.length) {
         mesh?.removeFromParent();
         mesh?.dispose();
-        mesh = new THREE.InstancedMesh(this.shapes.get(kind), this.material, Math.ceil(list.length * 1.5) + 4);
+        mesh = new THREE.InstancedMesh(shape, this.materials[part], Math.ceil(list.length * 1.5) + 4);
         mesh.castShadow = mesh.receiveShadow = true;
         mesh.frustumCulled = false;
         this.group.add(mesh);
-        this.meshes.set(kind, mesh);
+        this.meshes.set(`${kind} ${part}`, mesh);
       }
       const { tints } = this.models[kind];
       list.forEach((t, i) => {
         mesh.setMatrixAt(i, matrix.makeRotationY((-t.angle * Math.PI) / 180).setPosition(t.x, this.lift(kind), t.z));
         // By the place, so the same one keeps its colour when picked anew.
-        if (tints) mesh.setColorAt(i, colour.set(tints[Math.floor(hash(Math.round(t.x * 10), Math.round(t.z * 10), 5) * tints.length)]));
+        const luck = hash(Math.round(t.x * 10), Math.round(t.z * 10), 5);
+        // The photographs of leaves are dark, see plant() in scene.ts.
+        if (part) mesh.setColorAt(i, colour.setRGB(1.5 + luck * 0.3, 1.9, 1.3));
+        else if (tints) mesh.setColorAt(i, colour.set(tints[Math.floor(luck * tints.length)]));
       });
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       mesh.count = list.length;
+      mesh.visible = true;
       mesh.instanceMatrix.needsUpdate = true;
     }
     return changed || near.size > 0;

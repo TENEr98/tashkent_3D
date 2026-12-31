@@ -3,7 +3,7 @@
 import { BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, InstancedMesh, Matrix4, type Material } from 'three';
 import { figures } from './doorways.ts';
 import { Mesher, type V3 } from './geometry.ts';
-import { hash } from './kit.ts';
+import { BRICK, hash, PLASTER } from './kit.ts';
 import { CELL, cellOrigin, Kind, type Cell, type Points, type Road } from './types.ts';
 
 /** A yard along a street: the line of its wall, metres from the corner of the cell. */
@@ -347,8 +347,6 @@ function paint(css: string, light = 1) {
 }
 
 const FRONT = 1, BACK = 2, TOP = 4, ENDS = 8, UNDER = 16, ALL = 31;
-/** What the material of the trims draws on a face by itself, see withYears() in scene.ts: it goes to v of the uv. */
-const BRICK = 1, PLASTER = 2;
 type Point = [u: number, y: number, o: number];
 
 /** Shapes on a line: u along it from (ax, az), y up, o out of the wall towards the road. */

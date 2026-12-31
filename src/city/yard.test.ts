@@ -5,7 +5,7 @@ import { frontLights } from './geometry.ts';
 import { finish, waysAround } from './kit.ts';
 import type { ParksData } from './parks-layout.ts';
 import { cellOrigin, type Cell, type Transport } from './types.ts';
-import { plan, YARD, yards, type YardKind } from './yard.ts';
+import { plan, YARD, yards, type YardKind, type YardThing } from './yard.ts';
 
 // Across (x), along (z), height in metres, and the most triangles: the table of the task.
 const SIZES: Record<YardKind, [number, number, number, number]> = {
@@ -18,9 +18,11 @@ const SIZES: Record<YardKind, [number, number, number, number]> = {
 test('yard things keep their sizes, stand on the ground and stay cheap', () => {
   assert.deepEqual(Object.keys(YARD).sort(), Object.keys(SIZES).sort());
   for (const [kind, [across, along, height, most]] of Object.entries(SIZES)) {
-    const g = YARD[kind as YardKind].make();
+    const { make, leaves } = YARD[kind as YardKind] as YardThing;
+    const g = make();
     g.computeBoundingBox();
     const { min, max } = g.boundingBox!;
+    if (leaves) max.y = Math.max(max.y, ...leaves().getAttribute('position').array.filter((_, i) => i % 3 === 1));
     for (const [got, want] of [[max.x - min.x, across], [max.z - min.z, along], [max.y, height]]) assert.ok(Math.abs(got / want - 1) <= 0.05, `${kind}: ${got.toFixed(3)} instead of ${want}`);
     assert.ok(Math.abs(min.y) < 0.012, `${kind}: bottom at ${min.y}`);
     const triangles = g.getAttribute('position').count / 3;
