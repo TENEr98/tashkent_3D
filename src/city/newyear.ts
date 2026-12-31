@@ -22,7 +22,8 @@ export const ELKA = { x: -470, z: -524, fence: 11 };
 const LAUNCH: [number, number][] = [[0, 0], [-950, -150], [-690, 170], [-440, -490], [-2650, -345]];
 
 const SHELLS = 20;
-const [ARMS, TRAIL, TAIL] = [120, 3, 24];
+/** Sparks of a burst, how many points draw the streak behind each, and behind the rocket. */
+const [ARMS, TRAIL, TAIL] = [150, 8, 24];
 const PER_SHELL = ARMS * TRAIL + TAIL;
 export const SPARKS = SHELLS * PER_SHELL;
 
@@ -251,7 +252,7 @@ function fireworks() {
           float arm = mod(part, ${ARMS}.0), trail = floor(part / ${ARMS}.0);
           float willow = float(s.shape == 2.0);
           float life = 3.0 + willow * 1.8;
-          float t = s.u - rise - trail * (0.045 + willow * 0.13);
+          float t = s.u - rise - trail * (0.028 + willow * 0.045);
           float turn = arm * 2.39996 + s.top.x, up = 1.0 - 2.0 * (arm + 0.5) / ${ARMS}.0;
           vec3 d = vec3(cos(turn) * sqrt(1.0 - up * up), up, sin(turn) * sqrt(1.0 - up * up));
           float speed = mix(92.0, 66.0, willow) * (0.55 + 0.45 * sqrt(hash(arm + s.top.y)));
@@ -263,14 +264,14 @@ function fireworks() {
           }
           p = s.top + d * speed * (1.0 - exp(-2.2 * max(t, 0.0)));
           p.y -= (3.5 + willow * 3.5) * t * t;
-          alpha = step(0.0, t) * pow(clamp(1.0 - t / life, 0.0, 1.0), 1.3) * (1.0 - trail * 0.3) * smoothstep(0.02, 0.25, t); // no white blot while all sparks are still in one point
+          alpha = step(0.0, t) * pow(clamp(1.0 - t / life, 0.0, 1.0), 1.3) * pow(1.0 - trail / ${TRAIL}.0, 1.5) * smoothstep(0.02, 0.25, t); // no white blot while all sparks are still in one point
           colour = mix(vec3(1.0, 0.96, 0.9), colour, smoothstep(0.0, 0.3, t));
-          size = 4.4 - trail * 1.0;
+          size = trail < 0.5 ? 6.5 : 4.2 - trail * 0.3;
         }
         spark = vec4(colour, alpha);
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         // The floor of two and a half pixels keeps a burst in sight from six kilometres.
-        gl_PointSize = alpha > 0.0 ? clamp(size * tall * projectionMatrix[1][1] * 0.5 / gl_Position.w, 2.8, 18.0) : 0.0;
+        gl_PointSize = alpha > 0.0 ? clamp(size * tall * projectionMatrix[1][1] * 0.5 / gl_Position.w, 2.8, 26.0) : 0.0;
         #include <logdepthbuf_vertex>
       }`,
     fragmentShader: `#include <logdepthbuf_pars_fragment>
@@ -278,9 +279,10 @@ function fireworks() {
       void main() {
         #include <logdepthbuf_fragment>
         float d = length(gl_PointCoord - 0.5) * 2.0;
-        float a = spark.a * smoothstep(1.0, 0.2, d);
+        // A small hot core in a wide soft glow.
+        float a = spark.a * (0.8 * smoothstep(0.55, 0.1, d) + 0.3 * pow(max(0.0, 1.0 - d), 2.0));
         if (a < 0.01) discard;
-        gl_FragColor = vec4(mix(spark.rgb, vec3(1.0), smoothstep(0.45, 0.0, d) * 0.5), a);
+        gl_FragColor = vec4(mix(spark.rgb, vec3(1.0), smoothstep(0.35, 0.0, d) * 0.6), a);
       }`,
   });
   const points = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(id, 3)), material);

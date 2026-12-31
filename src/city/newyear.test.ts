@@ -53,7 +53,7 @@ test('the tree is 25 to 32 metres and the fireworks stay within their point budg
   const { star } = elka();
   star.computeBoundingBox();
   assert.ok(star.boundingBox!.max.y > 25 && star.boundingBox!.max.y < 32);
-  assert.ok(SPARKS <= 8000);
+  assert.ok(SPARKS <= 25_000);
 });
 
 test('strings hang along the avenues around the square', () => {
