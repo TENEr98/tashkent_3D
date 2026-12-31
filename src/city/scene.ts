@@ -54,6 +54,18 @@ export interface SceneEvents {
 const shared = { upTo: { value: 254 }, history: { value: 0 }, snow: { value: 0 }, /** Lit share of windows, brightness of shops, and of whatever burns all night. */ lit: { value: 0 }, shops: { value: 0 }, dusk: { value: 0 }, now: { value: 0 } };
 
 const css = (value: string) => new THREE.Color(value);
+
+/** Markers hanging over places of the map. */
+function pinMesh(spots: { x: number; y: number; z: number; colour: string }[]) {
+  const shape = mergeGeometries([new THREE.ConeGeometry(5, 11, 12).rotateX(Math.PI).translate(0, 5.5, 0), new THREE.SphereGeometry(5.4, 14, 10).translate(0, 13, 0)]);
+  const pins = new THREE.InstancedMesh(shape, new THREE.MeshBasicMaterial({ toneMapped: false, fog: false }), spots.length);
+  const matrix = new THREE.Matrix4();
+  spots.forEach((s, i) => {
+    pins.setMatrixAt(i, matrix.makeTranslation(s.x, s.y, s.z));
+    pins.setColorAt(i, css(s.colour));
+  });
+  return pins;
+}
 const lerp = THREE.MathUtils.lerp;
 
 async function json<T>(file: string, signal: AbortSignal): Promise<T> {
@@ -1554,13 +1566,7 @@ export class CityScene {
   /** A marker over every site of the register, coloured by its state. */
   private placePins(cards: SiteCard[]) {
     this.cards = cards;
-    const shape = mergeGeometries([new THREE.ConeGeometry(5, 11, 12).rotateX(Math.PI).translate(0, 5.5, 0), new THREE.SphereGeometry(5.4, 14, 10).translate(0, 13, 0)]);
-    this.pins = new THREE.InstancedMesh(shape, new THREE.MeshBasicMaterial({ toneMapped: false, fog: false }), cards.length);
-    const matrix = new THREE.Matrix4();
-    cards.forEach((c, i) => {
-      this.pins!.setMatrixAt(i, matrix.makeTranslation(c.x, c.blocks[0] * 3.2 + 26, c.z));
-      this.pins!.setColorAt(i, css({ building: '#ff8a1f', stopped: '#e0352b', frozen: '#4aa3ff', finished: '#35b558' }[c.status]));
-    });
+    this.pins = pinMesh(cards.map(c => ({ x: c.x, y: c.blocks[0] * 3.2 + 26, z: c.z, colour: { building: '#ff8a1f', stopped: '#e0352b', frozen: '#4aa3ff', finished: '#35b558' }[c.status] })));
     this.pins.visible = this.sitesShown;
     this.scene.add(this.pins);
   }
@@ -1568,6 +1574,13 @@ export class CityScene {
     this.sitesShown = on;
     if (this.pins) this.pins.visible = on;
     this.dirty = true;
+  }
+
+  private personPicked?: (index: number) => void;
+  /** Pins over the places of famous people; null takes them away. */
+  showPeople(spots: { x: number; z: number }[] | null, onPick?: (index: number) => void) {
+    this.personPicked = onPick;
+    this.show('people', spots && pinMesh(spots.map(({ x, z }) => ({ x, y: 40, z, colour: '#7048e8' }))));
   }
 
   private pickSite(ray: THREE.Raycaster): { card: SiteCard; distance: number } | null {
@@ -1710,6 +1723,9 @@ export class CityScene {
       const stop = ground && this.nearestStop(ground.x, ground.z);
       if (stop && Math.hypot(stop.x - ground.x, stop.z - ground.z) < Math.max(60, this.camera.position.distanceTo(ground) * 0.03)) return this.flyTo(stop.x, stop.z, 700);
     }
+    const people = this.extras.get('people');
+    const person = people && this.ray(e).intersectObject(people, false)[0];
+    if (person) return this.personPicked?.(person.instanceId!);
     const site = this.pickSite(this.ray(e));
     for (const hit of this.ray(e).intersectObjects(this.pickable, false)) {
       if (site && site.distance < hit.distance) break;
