@@ -158,7 +158,7 @@ export class Crowd {
     this.kind = kind;
     this.random = random;
     this.driving = new Driving(net, random);
-    this.agents = Array.from({ length: count }, (_, rank) => ({ rank, waited: 0, turning: 0, braking: false, track: [], pilot: { route: [], s: 0, offset: 0, hold: 0, turned: 0 }, done: 0, taken: 0, why: '', pause: 0, red: Infinity, look: 0, known: 0, past: [], trip: null, goal: null, plan: [], passed: new Set<number>(), parked: 0, held: false, blocked: 0, crossed: new Set<Agent>(), aside: 0, leans: 0, slim: kind === 'foot', path: null, dir: 1, s: 0, taste: random(), offset: 0, x: 0, z: 0, heading: 0, speed: 0 }));
+    this.agents = Array.from({ length: count }, (_, rank) => ({ rank, waited: 0, turning: 0, braking: false, track: [], pilot: { route: [], s: 0, since: 0, offset: 0, hold: 0, turned: 0 }, done: 0, taken: 0, why: '', pause: 0, red: Infinity, look: 0, known: 0, past: [], trip: null, goal: null, plan: [], passed: new Set<number>(), parked: 0, held: false, blocked: 0, crossed: new Set<Agent>(), aside: 0, leans: 0, slim: kind === 'foot', path: null, dir: 1, s: 0, taste: random(), offset: 0, x: 0, z: 0, heading: 0, speed: 0 }));
   }
 
   /** Where to go: for somebody passing here, or starting out from here. Without it cars wander. */

@@ -1,4 +1,4 @@
-// Three minutes of the streets without a picture: jams, collisions, red lights run, people stuck. Usage: node scripts/check-traffic.ts [minutes] [part of the name of a place, or ''] [seed]
+// Three minutes of the streets without a picture: jams, collisions, red lights run, people stuck, cars that fall off a step in the road. Usage: node scripts/check-traffic.ts [minutes] [part of the name of a place, or ''] [seed]
 import { readFileSync } from 'node:fs';
 import { isLorry, sizeFor } from '../engine/traffic/cars.ts';
 import { along, makePath, Network } from '../engine/traffic/net.ts';
@@ -81,14 +81,14 @@ for (const [name, x, z] of PLACES) {
   const still = new Map<Agent, number>();
   const looked = new Map<Agent, number[]>();
   const stuck = new Set<Agent>();
-  let [crashes, red, vanished, worst, moving, samples, jumps, total, spent, busy, hurt] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  let [crashes, red, vanished, worst, moving, samples, jumps, total, spent, busy, hurt, falls, deepest] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   /** Closer than this somebody may be looking. */
   const inView = (b: Body) => Math.hypot(b.x - x, b.z - z) < 400;
-  const before = new Map<Agent, { x: number; z: number; waited: number }>();
+  const before = new Map<Agent, { x: number; y: number; z: number; waited: number }>();
   for (let t = 0; t < seconds; t += STEP) {
     const near = new Neighbours();
     for (const a of people.agents) if (a.path) near.add(a);
-    for (const a of cars.agents) if (a.path) before.set(a, { x: a.x, z: a.z, waited: a.waited });
+    for (const a of cars.agents) if (a.path) before.set(a, { x: a.x, y: a.y ?? 0, z: a.z, waited: a.waited });
     const [began, worked] = [performance.now(), process.cpuUsage()];
     cars.update(STEP, x, z, 500, near, a => signals.ahead(a, t));
     spent += performance.now() - began;
@@ -100,6 +100,11 @@ for (const [name, x, z] of PLACES) {
       if (!a.path || Math.hypot(a.x - was.x, a.z - was.z) > 3) {
         if (was.waited > 40) vanished++;
         if (Math.hypot(was.x - x, was.z - z) < 400) jumps++;
+      } else {
+        // A step in the road: up or down by more than a hand's length between two frames.
+        const drop = Math.abs((a.y ?? 0) - was.y);
+        deepest = Math.max(deepest, drop);
+        if (drop > 0.3) falls++;
       }
     }
     if (t > 5) for (const a of seen) if (!before.has(a) && inView(a)) jumps++;
@@ -160,5 +165,5 @@ for (const [name, x, z] of PLACES) {
     }
   }
   const on = cars.agents.filter(a => a.path).length;
-  console.log(`${name.padEnd(15)} машин ${on}, едут ${Math.round((100 * moving) / total)}%, столкновений ${crashes}, кадров с наездом на человека ${hurt}, на красный ${red}, стояли дольше 40 с ${stuck.size} (самое долгое ${Math.round(worst)} с), растворились в пробке ${vanished}, исчезли или возникли на виду ${jumps}; с целью ${Math.round((100 * aimed) / total)}%, доехали ${arrived}, стоят у цели в среднем ${Math.round(waiting / samples)}, путь длиннее кратчайшего в ${(ratios.reduce((x, y) => x + y, 0) / ratios.length).toFixed(2)} раза, кружат ${circling.size}; людей ${people.agents.filter(a => a.path).length}; ${(spent / (seconds / STEP)).toFixed(2)} мс на кадр, из них процессор ${(busy / (seconds / STEP)).toFixed(2)}`);
+  console.log(`${name.padEnd(15)} машин ${on}, едут ${Math.round((100 * moving) / total)}%, столкновений ${crashes}, кадров с наездом на человека ${hurt}, на красный ${red}, стояли дольше 40 с ${stuck.size} (самое долгое ${Math.round(worst)} с), растворились в пробке ${vanished}, исчезли или возникли на виду ${jumps}, скачков по высоте больше 0,3 м за кадр ${falls} (самый большой ${deepest.toFixed(2)} м); с целью ${Math.round((100 * aimed) / total)}%, доехали ${arrived}, стоят у цели в среднем ${Math.round(waiting / samples)}, путь длиннее кратчайшего в ${(ratios.reduce((x, y) => x + y, 0) / ratios.length).toFixed(2)} раза, кружат ${circling.size}; людей ${people.agents.filter(a => a.path).length}; ${(spent / (seconds / STEP)).toFixed(2)} мс на кадр, из них процессор ${(busy / (seconds / STEP)).toFixed(2)}`);
 }

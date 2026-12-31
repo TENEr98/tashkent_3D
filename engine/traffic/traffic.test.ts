@@ -161,6 +161,22 @@ test('a car drives round a corner in an arc: it moves the way it points and neve
   assert.ok(arrived);
 });
 
+test('a car on a ramp is as high as the road under it, also behind the top', () => {
+  const ramp = makePath([0, 0, 2000, 0, 2200, 0, 2400, 0, 6000, 0], [0, 0], 14, true, false, [0, 0, 28, 0, 0]);
+  const net = new Network();
+  net.add(ramp);
+  const cars = new Crowd(net, 'car', 10, seeded());
+  let highest = 0;
+  for (let i = 0; i < 600; i++) {
+    cars.update(0.05, 300, 0, 400);
+    for (const a of cars.agents) if (a.path) {
+      highest = Math.max(highest, a.y!);
+      assert.ok(Math.abs(a.y! - along(ramp, a.x).y) < 0.15, `${a.y} at ${a.x}`);
+    }
+  }
+  assert.ok(highest > 2.5, 'some went over it');
+});
+
 test('one stays on the level one is on, and falls neither off a bridge nor into an underpass', () => {
   const deck = (y: number[], cover?: number[]) => ({ path: makePath([0, 0, 1000, 0], [0, 0], 8, false, false, y), cover });
   assert.equal(footing([deck([60, 60])], 50, 0, 6)!.y, 6);

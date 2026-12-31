@@ -45,7 +45,7 @@ interface Entry { path: Path; dir: 1 | -1; fx: number; fz: number; rank: number;
 /** A road between two crossings: indices of points on its path. */
 interface Leg { path: Path; dir: 1 | -1; from: number; to: number; turn: -1 | 0 | 1; angle: number }
 /** The point the track is steered to, and the roads it follows after that. */
-export interface Pilot { route: Leg[]; s: number; offset: number; /** Metres in which it does not change lanes. */ hold: number; /** Metre of the track where it last turned into another road. */ turned: number; /** The track ends at the goal. */ over?: boolean }
+export interface Pilot { route: Leg[]; s: number; /** Where on the road it is on it came in. */ since: number; offset: number; /** Metres in which it does not change lanes. */ hold: number; /** Metre of the track where it last turned into another road. */ turned: number; /** The track ends at the goal. */ over?: boolean }
 
 /** Metres from the middle of a narrow street at which two cars still pass each other, with the outer wheels on the verge. */
 const SQUEEZE = 1.3;
@@ -172,7 +172,7 @@ export class Driving {
     const at = along(path, s);
     const [fx, fz] = [at.dx * dir, at.dz * dir];
     Object.assign(a, { path, dir, s, offset, x: at.x - fz * offset, z: at.z + fx * offset, y: at.y, climb: at.climb * dir, heading: Math.atan2(fz, fx), speed: 0, waited: 0, blocked: 0, aside: 0, leans: 0, turning: 0, braking: false, why: '', pause: 0, look: 0, red: Infinity, known: 0, past: [], back: undefined, goal, plan: [], passed: new Set(), parked: 0 });
-    a.pilot = { route: [{ path, dir, from: to, to, turn: 0, angle: 0 }], s, offset, hold: 0, turned: -99 };
+    a.pilot = { route: [{ path, dir, from: to, to, turn: 0, angle: 0 }], s, since: s - dir * REACH, offset, hold: 0, turned: -99 };
     a.done = 0;
     const entry: Entry = { path, dir, fx, fz, rank: 0, turn: 0 };
     const pose: Pose = { owner: a, n: 0, x: a.x, z: a.z, y: at.y, climb: a.climb!, heading: a.heading, fx, fz, bend: 0, limit: 10, crossing: false, free: !this.net.busy(path, s, halfLength(a) + SPARE), turn: 0, entry, state: 'gone', stand: true, ticket: 0, after: [], pilot: { ...a.pilot, route: [...a.pilot.route] } };
@@ -300,8 +300,11 @@ export class Driving {
       }
       away = Math.hypot(x, z);
       astray = Math.abs(x * dz - z * dx);
-      climb = at.climb * dir;
-      y = at.y - climb * Math.min(away, REACH);
+      // As high as the road is here, not as it looks from the point ahead: behind the top of a ramp that would be a jump.
+      const back = Math.min(away, REACH);
+      const here = (pilot.s - pilot.since) * dir > back ? along(path, pilot.s - dir * back) : null;
+      climb = (here ?? at).climb * dir;
+      y = here?.y ?? at.y - climb * back;
       // The point always moves on, or a car could circle round it for ever.
       if ((away >= REACH && tries) || tries > 60) break;
       const step = tries ? Math.max(0.3, REACH - away) : 0.5;
@@ -331,7 +334,7 @@ export class Driving {
       const clip = (v: number) => Math.max(-22, Math.min(22, v));
       const out = crossing ? clip((pilot.offset * cos - offset) / sin) : 0;
       if ((pilot.s - path.at[to]) * dir < out) continue;
-      pilot.s = next.path.at[next.from] + next.dir * (crossing ? clip((pilot.offset - offset * cos) / sin) : 0);
+      pilot.s = pilot.since = next.path.at[next.from] + next.dir * (crossing ? clip((pilot.offset - offset * cos) / sin) : 0);
       pilot.offset = offset;
       if (next.turn) pilot.turned = last.n;
       pilot.route.shift();
