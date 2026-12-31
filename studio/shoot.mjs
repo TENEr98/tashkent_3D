@@ -33,10 +33,10 @@ async function again(name) {
 
 async function shoot(args) {
   const { order, town } = read(args);
-  const { at, view } = order;
+  const { at, view, side, around } = order;
   let subject;
   // Five numbers are a camera already, unless another view of the same place is asked for.
-  if (typeof at === 'string' || at.length === 2 || view || order.around) {
+  if (typeof at === 'string' || at.length === 2 || view || side || around) {
     const { place, spot, square } = await import('./places.mjs');
     const { others = [], ...found } = typeof at === 'string' ? place(at) : town ? square(at[0], at[1]) : spot(at[0], at[1]);
     subject = found;
@@ -47,16 +47,16 @@ async function shoot(args) {
   // The same order always lands in the same file.
   const mark = createHash('sha256').update(JSON.stringify([order, town])).digest('hex').slice(0, 4);
   const plain = text => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replaceAll(' ', '-');
-  const { out = [town && 'town', typeof at === 'string' ? plain(subject.name) : at.join(','), view && plain(view), order.around && 'around', mark].filter(Boolean).join('-') } = order;
+  const { out = [town && 'town', typeof at === 'string' ? plain(subject.name) : at.join(','), view && plain(view), around && 'around', mark].filter(Boolean).join('-') } = order;
   const file = out.includes('/') ? resolve(out) : draft(out);
   save(extname(file) ? file : `${file}.jpg`, picture);
   if (camera) writeFileSync(draft(`${bare(file)}.json`), JSON.stringify({ order: { ...order, after }, camera, town, picture: extname(file) ? file : `${file}.jpg` }, null, 2));
-  if (order.around) console.error(`понравился пятый: --view "${view ? `${view} ` : ''}5" вместо --around`);
+  if (around) console.error(`понравился пятый: --view "${view ? `${view} ` : ''}5" вместо --around`);
 }
 
 try {
-  const [first, name, ...rest] = process.argv.slice(2);
-  await (first === 'again' && name && !rest.length ? again(name) : shoot(process.argv.slice(2)));
+  const [first, ...rest] = process.argv.slice(2);
+  await (first === 'again' ? again(rest.join(' ')) : shoot(process.argv.slice(2)));
   console.error(`готово за ${process.uptime().toFixed(1).replace('.', ',')} с`);
   process.exit(0);
 } catch (error) {

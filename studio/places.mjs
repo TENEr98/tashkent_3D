@@ -142,12 +142,12 @@ function street(ring, h) {
     return line;
   };
   const line = grow(grow([...road.line]).reverse());
-  let [at, best2, sum] = [0, Infinity, 0];
+  let [at, least, gone] = [0, Infinity, 0];
   for (const [i, b] of line.slice(1).entries()) {
     const [qx, qz] = nearest(line[i], b, px, pz);
     const off = Math.hypot(qx - px, qz - pz);
-    if (off < best2) [at, best2] = [sum + Math.hypot(qx - line[i][0], qz - line[i][1]), off];
-    sum += Math.hypot(b[0] - line[i][0], b[1] - line[i][1]);
+    if (off < least) [at, least] = [gone + Math.hypot(qx - line[i][0], qz - line[i][1]), off];
+    gone += Math.hypot(b[0] - line[i][0], b[1] - line[i][1]);
   }
   return { p: line.flat().map(v => Math.round(v * 10) / 10), at, width: road.width, x: px, z: pz };
 }
@@ -163,6 +163,7 @@ function front(ring, line) {
   return degrees(out * best.nx, out * best.nz);
 }
 
+// shortcut: places of community/ are not known by their names here, read their place.json when the first of them comes.
 const landmarks = () => [...LANDMARKS, ...city('transport').stadiums.map(arena)];
 const stops = () => city('transport').metro.flatMap(line => line.stops.map(([name, x, z]) => ({ name: `Станция «${name}»`, stop: name, line, x, z })));
 /** In the shape of search.json. */
@@ -193,11 +194,15 @@ function describe(name, x, z) {
   if (stop) return around(station(stop));
   const road = normalize(name).search(STREET) >= 0;
   const here = house(x, z, 0);
+  const park = parkAt(city('parks').parks, x, z);
+  // The point of every fourth park is in some small house inside it.
+  const same = park && [[park.n, name], [name, park.n]].some(([a, b]) => normalize(a).includes(normalize(b)));
+  if (park && (same || (!here && /парк|сквер|сад|аллея|bog|xiyobon|park/i.test(name)))) {
+    // Higher than its trees: they belong to it and hide nothing.
+    return around({ name, p: points(park.p.find(p => contains(p, x * 10, z * 10))).flat(), h: 20, heart: [x, z] });
+  }
   if (here) return around({ name, ...here });
   if (!road) {
-    const park = /парк|сквер|сад|аллея|bog|xiyobon|park/i.test(name) && parkAt(city('parks').parks, x, z);
-    // Higher than its trees: they belong to it and hide nothing.
-    if (park) return around({ name, p: points(park.p.find(p => contains(p, x * 10, z * 10))).flat(), h: 20, heart: [x, z] });
     const near = house(x, z, 12);
     if (near) return around({ name, ...near });
   }

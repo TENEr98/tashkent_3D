@@ -1,8 +1,12 @@
 import type { Addresses, OldStreet, SearchEntry } from '../../engine/types.ts';
 import { normalize } from '../../engine/words.ts';
 
-export type Prepared = { entry: SearchEntry; text: string }[];
-export const prepare = (entries: SearchEntry[]): Prepared => entries.map(entry => ({ entry, text: ` ${normalize(`${entry[0]} ${entry[3] ?? ''}`)}` }));
+/** `own`: where the name itself ends in the text and its other names begin. */
+export type Prepared = { entry: SearchEntry; text: string; own: number }[];
+export const prepare = (entries: SearchEntry[]): Prepared => entries.map(entry => {
+  const name = ` ${normalize(entry[0])}`;
+  return { entry, text: `${name} ${normalize(entry[3] ?? '')}`, own: name.length };
+});
 
 // People say "Амира Темура" and "Улугбека" where the map has "Amir Temur" and "Ulugʻbek".
 const bare = (word: string) => (word.length > 4 ? word.replace(/a$/, '') : word);
@@ -12,12 +16,12 @@ const either = <T>(words: string[], ask: (words: string[]) => T[]) => {
   return found.length ? found : ask(words.map(bare));
 };
 
-/** Every typed word must begin a word of the name; shorter names first, and of the same names the one nearer to the middle of the city. */
+/** Every typed word must begin a word of the name. First what is called so itself and not by another name only, then shorter names, and of the same ones the nearer to the middle of the city. */
 export function find(places: Prepared, query: string, limit = 8) {
   const words = normalize(query).split(/\s+/).filter(Boolean);
   if (!words.length) return [];
-  return either(words, all => places.filter(p => all.every(w => p.text.includes(` ${w}`))))
-    .sort(({ entry: a }, { entry: b }) => a[0].length - b[0].length || Math.hypot(a[1], a[2]) - Math.hypot(b[1], b[2]))
+  return either(words, all => places.filter(p => all.every(w => p.text.includes(` ${w}`))).map(({ entry, text, own }) => ({ entry, other: all.some(w => text.indexOf(` ${w}`) >= own) })))
+    .sort(({ entry: a, other: s }, { entry: b, other: t }) => Number(s) - Number(t) || a[0].length - b[0].length || Math.hypot(a[1], a[2]) - Math.hypot(b[1], b[2]))
     .slice(0, limit)
     .map(p => p.entry);
 }

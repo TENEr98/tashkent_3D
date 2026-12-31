@@ -21,6 +21,10 @@ test('a street named after somebody is found by the name as people say it', () =
   assert.deepEqual(findAddress(all, streets, 'Амира Темура 7').map(e => e[0]), ['Проспект Амира Темура, 7']);
 });
 
+test('what is called so itself comes before what only has it among its other names', () => {
+  assert.deepEqual(find(prepare([['Мечеть', 1, 1, 'Yunusobod Юнусабад'], ['Юнусабад рынок', 2, 2], ['Юнусабад', 3, 3]]), 'Юнусабад').map(e => e[1]), [3, 2, 1]);
+});
+
 test('of the same names the one in the middle of the city comes first', () => {
   const squares = prepare([['Сквер', 5000, 5000], ['Сквер', 15, 20], ['Сквер', -87, 129]]);
   assert.deepEqual(find(squares, 'сквер').map(e => e[1]), [15, -87, 5000]);

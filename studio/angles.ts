@@ -281,10 +281,10 @@ export function angle(wish: Wish, whole: Subject, between: Between): Shot {
   const fenced = (from: Spot, axes: Axes, mm: number) => posts.reduce((sum, post) => {
     if (Math.abs(post.x - from.x) > 12 || Math.abs(post.z - from.z) > 12) return sum;
     const [wide, tall] = frame(mm);
-    // Any part of it, from the foot up to the lamp.
+    // Any part of it, from the foot up to the lamp, and the plate of a sign to each side.
     return sum + Math.max(0, ...[1, 3, 5, 7].map(y => {
       const [box, deep] = [spread(from, axes, [{ ...post, y }]), apart(from, { ...post, y })];
-      return box && deep < 12 && Math.abs(box[0]) < wide && Math.abs(box[2]) < tall ? 0.3 / deep / 2 / wide : 0;
+      return box && deep < 12 && Math.abs(box[0]) - 0.4 / deep < wide && Math.abs(box[2]) < tall ? 0.3 / deep / 2 / wide : 0;
     }));
   }, 0);
   /** The subject itself is looked through, so that one stands outside of it has to be seen to here. */
@@ -328,7 +328,7 @@ export function angle(wish: Wish, whole: Subject, between: Between): Shot {
       // Eyes see like a lens from 28 to 50.
       const mm = wish.lens ?? clamp((28 * view.fills) / seen.takes, 28, 50);
       const takes = (seen.takes * mm) / lens;
-      return [{ cost: Math.abs(turn) * dear + Math.abs(Math.log2(takes / view.fills)) * 45 + Math.max(0, takes - 1) * 60 + more, turn, shot: () => shoot(from, mm, body, true) }];
+      return [{ cost: Math.abs(turn) * dear + Math.abs(Math.log2(takes / view.fills)) * 45 + Math.max(0, takes - 1) * 150 + more, turn, shot: () => shoot(from, mm, body, true) }];
     });
   };
 
