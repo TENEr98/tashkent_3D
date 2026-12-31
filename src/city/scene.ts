@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Weather } from '../weather.ts';
 import { air, awake, HAZE, health, LAMPS, LampLight, relate, skyAt } from './air.ts';
 import { Actors } from './actors.ts';
+import { Droppings, underTrees } from './droppings.ts';
 import { loadModel, loadModels, type Model, photo, type Stand, standIn } from './assets.ts';
 import { carOf, colourOf } from './cars.ts';
 import { worn } from './asphalt.ts';
@@ -329,6 +330,7 @@ export class CityScene {
   private light = matchMedia('(pointer: coarse)').matches;
   private events: SceneEvents;
   private actors = new Actors(this.light);
+  private droppings = new Droppings();
   private player = new Player();
   private mode: Mode = 'fly';
   private spoken = -1;
@@ -506,7 +508,7 @@ export class CityScene {
     this.dim.frustumCulled = false;
     this.dim.renderOrder = 50;
     this.dim.visible = false;
-    this.scene.add(plane, this.dome, this.sun, this.sun.target, this.wide, this.wide.target, this.sky, this.actors.group, this.falling, this.dim, this.stars.group, this.dressing.group);
+    this.scene.add(plane, this.dome, this.sun, this.sun.target, this.wide, this.wide.target, this.sky, this.actors.group, this.droppings.group, this.falling, this.dim, this.stars.group, this.dressing.group);
 
     this.camera.rotation.order = 'YXZ';
     this.controls = new MapControls(this.camera, canvas);
@@ -750,6 +752,8 @@ export class CityScene {
       cars.userData = { places: cell.parked, away: new Map<number, THREE.Matrix4>() };
     }
     const trees = openTrees(key, cell);
+    const parked = group.userData.parked as THREE.InstancedMesh | undefined;
+    if (parked) parked.userData.under = underTrees(cell.parked, trees);
     if (trees.length) group.add((group.userData.trees = this.plant(trees)));
     group.userData.heard = { trees, areas: cell.areas.filter(a => a.k === 'water'), waterways: cell.waterways };
     if (cell.lamps.length || cell.bridgeLamps) {
@@ -1032,7 +1036,7 @@ export class CityScene {
 
   /** The parked cars nearest to the viewer are drawn by the actors, with real models; their plain copies step aside. */
   private valet(x: number, z: number, close: boolean) {
-    const near: { number: number; x: number; z: number; heading: number; range: number; mesh: THREE.InstancedMesh; i: number }[] = [];
+    const near: { number: number; x: number; z: number; heading: number; under: boolean; range: number; mesh: THREE.InstancedMesh; i: number }[] = [];
     const meshes: THREE.InstancedMesh[] = [];
     const reach = this.light ? 35 : 75;
     for (const [key, group] of this.cells) {
@@ -1044,7 +1048,7 @@ export class CityScene {
       const places = mesh.userData.places as number[];
       for (let i = 0; i < places.length; i += 3) {
         const range = Math.hypot(cx + places[i] / 10 - x, cz + places[i + 1] / 10 - z);
-        if (range < reach) near.push({ number: places[i] + places[i + 1], x: cx + places[i] / 10, z: cz + places[i + 1] / 10, heading: (places[i + 2] * Math.PI) / 180, range, mesh, i: i / 3 });
+        if (range < reach) near.push({ number: places[i] + places[i + 1], x: cx + places[i] / 10, z: cz + places[i + 1] / 10, heading: (places[i + 2] * Math.PI) / 180, under: mesh.userData.under[i / 3], range, mesh, i: i / 3 });
       }
     }
     this.actors.parked = near.sort((a, b) => a.range - b.range).slice(0, this.light ? 15 : 60);
@@ -1217,6 +1221,7 @@ export class CityScene {
       this.findMetro(target.x, target.z);
     }
     if (this.actors.update(dt, now, view, visitor)) this.dirty = true;
+    if (this.droppings.update(now, { x: view.x, z: view.z, clock, cars: this.actors.parked, light: this.light, own: visitor?.driving ? visitor.body : null, birds: this.actors.droppers, rain: this.weather?.rain ?? 0, surface: this.actors.surface }, this.camera)) this.dirty = true;
     if (this.fountains?.update(now, view, this.breeze.value)) this.dirty = true;
     if (this.parks?.update(now, view)) this.dirty = true;
     // Moving shadows at a third of the frame rate look just as good.
