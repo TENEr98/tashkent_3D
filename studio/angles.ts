@@ -328,7 +328,7 @@ export function angle(wish: Wish, whole: Subject, between: Between): Shot {
       // Eyes see like a lens from 28 to 50.
       const mm = wish.lens ?? clamp((28 * view.fills) / seen.takes, 28, 50);
       const takes = (seen.takes * mm) / lens;
-      return [{ cost: Math.abs(turn) * dear + Math.abs(Math.log2(takes / view.fills)) * 45 + Math.max(0, takes - 1) * 150 + more, turn, shot: () => shoot(from, mm, body, true) }];
+      return [{ cost: Math.abs(turn) * dear + Math.abs(Math.log2(takes / view.fills)) * 45 + Math.max(0, takes - 1) * 100 + more, turn, shot: () => shoot(from, mm, body, true) }];
     });
   };
 
@@ -389,9 +389,11 @@ export function angle(wish: Wish, whole: Subject, between: Between): Shot {
       cost: Math.abs(turned(out - base)) * dear + Math.abs(turn) / 2 + Math.abs(share - 0.5) * 8, wall: true,
       shot() {
         const from = step({ ...step(a, wall, long * share), y }, out, 0.7);
-        const to = { ...step(from, out + turn, 50), y: y - 6 };
+        // Down into the street, but not into the grass from the ground floor.
+        const to = { ...step(from, out + turn, 50), y: y - Math.min(6, y / 2) };
+        const axes = facing(from, to);
         const yard = [-24, -12, 0, 12, 24].flatMap(aside => [[25, 0.95], [60, 0.7], [60, 1.1]].map(([metres, height]) => ({ ...step(from, out + turn + aside, metres), y: Math.max(0.5, y * height) })));
-        return { from, to, lens, sights: yard, close: close(from, facing(from, to), frame(lens), 8), posts: 0 };
+        return { from, to, lens, sights: yard, close: close(from, axes, frame(lens), 8), posts: fenced(from, axes, lens) };
       },
     })));
   });
