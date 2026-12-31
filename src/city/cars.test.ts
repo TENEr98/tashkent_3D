@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import test from 'node:test';
-import { CARS, carOf } from './cars.ts';
+import { CARS, carOf, colourOf } from './cars.ts';
 
 test('a number always means the same car, and all models are met as often as they should be', () => {
   assert.equal(carOf(41), carOf(41));
@@ -15,4 +15,18 @@ test('a number always means the same car, and all models are met as often as the
 
 test('every car has its file', () => {
   for (const c of CARS) assert.ok(existsSync(`public/models/${c.model}.glb`), c.model);
+});
+
+test('the Cobalt is the commonest, mostly white, and comes in all its colours', () => {
+  const met = new Map<string, number>();
+  let cobalts = 0;
+  for (let i = 0; i < 20_000; i++) {
+    const car = carOf(i);
+    if (car.model !== 'cobalt' && car.model !== 'cobalt-ltz') continue;
+    cobalts++;
+    met.set(colourOf(car, i), (met.get(colourOf(car, i)) ?? 0) + 1);
+  }
+  assert.ok(cobalts / 20_000 > 0.2);
+  assert.equal(met.size, 6);
+  assert.ok(met.get('#f4f4f2')! / cobalts > 0.5);
 });

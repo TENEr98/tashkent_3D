@@ -8,6 +8,7 @@ import { entrance, ENTRANCES, entranceKind, PITS } from './stationEntrances.ts';
 import { along, makePath, Network, type Path } from './net.ts';
 import { BUILDERS, dressed, People, waiting } from './people.ts';
 import * as textures from './textures.ts';
+import { dress, marks } from './variety.ts';
 import { type Body, Crowd, nearestOn, Neighbours, Service, Signals, signalState } from './traffic.ts';
 import { type Cell, cellOrigin, type SiteCard, STOCK, type Stock, type Thing, type Transport } from './types.ts';
 
@@ -47,6 +48,8 @@ class Closeup {
   private meshes: THREE.InstancedMesh[] = [];
   private capacity: number;
   private tint: string | null;
+  /** What sets each copy apart: only for the cars made for this city, see variety.ts. */
+  private marks: THREE.InstancedBufferAttribute | null = null;
   instanceMatrix: THREE.InstancedBufferAttribute;
   count = 0;
   constructor(name: ModelName, capacity: number, tint: string | null = null) {
@@ -55,12 +58,14 @@ class Closeup {
     this.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 16), 16).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
     loadModel(name).then(
       parts => {
+        const ours = parts.some(p => p.material.name === 'Plate');
         for (const { geometry, material } of parts) {
           const mesh = new THREE.InstancedMesh(geometry, material, capacity);
           mesh.frustumCulled = false;
           mesh.instanceMatrix = this.instanceMatrix;
           mesh.castShadow = mesh.receiveShadow = true;
           mesh.count = 0;
+          if (ours) this.marks = dress(mesh, this.marks);
           if (material.name === this.tint) mesh.setColorAt(0, new THREE.Color('#fff'));
           this.meshes.push(mesh);
           this.group.add(mesh);
@@ -73,16 +78,18 @@ class Closeup {
     this.count = 0;
   }
   /** False when it has not loaded or all copies are in use: draw the simple one. */
-  put(x: number, y: number, z: number, heading: number, pitch: number, colour?: THREE.Color) {
+  put(x: number, y: number, z: number, heading: number, pitch: number, colour?: THREE.Color, number = 0) {
     if (!this.meshes.length || this.count >= this.capacity) return false;
     matrix.compose(position.set(x, y, z), turn.setFromEuler(euler.set(0, -heading, pitch)), one);
     matrix.toArray(this.instanceMatrix.array, this.count * 16);
     if (colour) for (const mesh of this.meshes) if (mesh.instanceColor) mesh.setColorAt(this.count, colour);
+    if (this.marks) this.marks.array[this.count] = marks(number);
     this.count++;
     return true;
   }
   end() {
     this.instanceMatrix.needsUpdate = true;
+    if (this.marks) this.marks.needsUpdate = true;
     for (const mesh of this.meshes) {
       mesh.count = this.count;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
@@ -321,6 +328,9 @@ export class Actors {
       cars: new Fleet(models.car(), material, this.cars.agents.length + 1200, ['#ffffff']),
       /** Never drawn: lends its places to the lamps of the cars that are close. */
       nearby: new Fleet(models.headlights(2.24, 0.6, 0.72), this.glow, 300, ['#ffffff']),
+      /** Lends the places of the cars made for this city to their own lamps. */
+      own: Object.fromEntries(models.OWN_NAMES.map(k => [k, new Fleet(models.ownLamps(k), this.glow, 200, ['#ffffff'])])) as Record<models.Own, Fleet>,
+      ownBrakes: Object.fromEntries(models.OWN_NAMES.map(k => [k, new Fleet(models.ownBrakes(k), this.glow, 200, ['#ffffff'])])) as Record<models.Own, Fleet>,
       brakes: new Fleet(models.brakes(2.17, 0.62, 0.8), this.glow, 300, ['#ffffff']),
       /** Dark ground under whatever stands on it, or it would hover. */
       blots: new Fleet(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0.045, 0), new THREE.MeshBasicMaterial({ color: '#000', alphaMap: textures.spot(), transparent: true, opacity: 0.75, depthWrite: false }), 900, ['#ffffff']),
@@ -329,9 +339,10 @@ export class Actors {
       trains: new Fleet(models.train(), new THREE.MeshBasicMaterial({ color: '#ffffff', depthTest: false, fog: false, toneMapped: false }), 1200, ['#ffffff']),
     };
     const lit = (Object.keys(LAMPS) as Vehicle[]).map(k => [this.real[k], LAMPS[k]] as const);
-    for (const [of, place] of [[this.fleet.cars.mesh, [2.24, 0.6, 0.72]], [this.fleet.nearby.mesh, [2.13, 0.6, 0.72]], [this.fleet.buses.mesh, [6.03, 0.95, 0.8]], ...lit] as [Closeup, [number, number, number]][]) {
-      for (const [shape, look] of [[models.headlights(...place), this.glow], [models.beam(), this.beams], [models.cones(...place), this.cones]] as const) {
-        const lamps = new THREE.InstancedMesh(shape, look, of.instanceMatrix.count);
+    const own = models.OWN_NAMES.map(k => [this.fleet.own[k].mesh, models.OWN[k].cones, models.ownLamps(k)] as const);
+    for (const [of, place, shape = models.headlights(...place)] of [[this.fleet.cars.mesh, [2.24, 0.6, 0.72]], [this.fleet.nearby.mesh, [2.13, 0.6, 0.72]], [this.fleet.buses.mesh, [6.03, 0.95, 0.8]], ...lit, ...own] as unknown as [Closeup, [number, number, number], THREE.BufferGeometry?][]) {
+      for (const [geometry, look] of [[shape, this.glow], [models.beam(), this.beams], [models.cones(...place), this.cones]] as const) {
+        const lamps = new THREE.InstancedMesh(geometry, look, of.instanceMatrix.count);
         lamps.instanceMatrix = of.instanceMatrix;
         lamps.frustumCulled = false;
         if (look !== this.glow) lamps.renderOrder = 2;
@@ -357,7 +368,7 @@ export class Actors {
     this.metro.visible = false;
     this.metro.add(trains.mesh);
     this.fleet.blots.mesh.renderOrder = 1;
-    this.street.add(cars.mesh, buses.mesh, this.fleet.brakes.mesh, this.fleet.blots.mesh, this.folk.group, this.elevated.mesh, this.workers.group, this.sparks.mesh, ...STOCK.map(k => this.carriages[k].mesh), ...this.lights.map(l => l.lamps));
+    this.street.add(cars.mesh, buses.mesh, this.fleet.brakes.mesh, ...Object.values(this.fleet.ownBrakes).map(f => f.mesh), this.fleet.blots.mesh, this.folk.group, this.elevated.mesh, this.workers.group, this.sparks.mesh, ...STOCK.map(k => this.carriages[k].mesh), ...this.lights.map(l => l.lamps));
     this.group.add(this.street, planes.mesh, this.metro);
   }
 
@@ -664,19 +675,21 @@ export class Actors {
 
   /** Draws the car with this number: the real model close by, a simple one of the same size and colour further away. */
   private car(view: View, number: number, x: number, y: number, z: number, heading: number, pitch = 0, moving = true) {
-    const { cars, nearby } = this.fleet;
+    const { cars, nearby, own } = this.fleet;
     const car = carOf(number, this.light);
     const colour = paint(colourOf(car, number));
     const far = this.light ? 60 : 170;
-    if (view.distance < 420 && Math.hypot(x - view.x, z - view.z) < far && this.model(car.model).put(x, y, z, heading, pitch, colour)) {
-      if (moving) nearby.put(0, x, y, z, heading, pitch, sizeOf(car));
+    const away = Math.hypot(x - view.x, z - view.z);
+    const model = car.far && away + view.distance > 110 ? car.far : car.model;
+    if (view.distance < 420 && away < far && this.model(model).put(x, y, z, heading, pitch, colour, number)) {
+      if (moving) car.own ? own[car.own].put(0, x, y, z, heading, pitch) : nearby.put(0, x, y, z, heading, pitch, sizeOf(car));
     } else cars.put(colour, x, y, z, heading, pitch, sizeOf(car));
   }
 
   private model(name: ModelName) {
     let found = this.garage.get(name);
     if (!found) {
-      this.garage.set(name, (found = new Closeup(name, this.light ? 12 : 60, 'Body')));
+      this.garage.set(name, (found = new Closeup(name, this.light ? 12 : name.endsWith('-far') ? 200 : 60, 'Body')));
       this.street.add(found.group);
     }
     return found;
@@ -769,7 +782,8 @@ flying.put(x, y, z, Math.atan2(Math.cos(t * 1.3) * 1.3, -Math.sin(t)), 0);
   /** Returns whether anything visible may have moved. */
   update(dt: number, now: number, view: View, visitor: { body: Body; driving: boolean } | null) {
     this.solid.time.value = 0;
-    const { cars, nearby, brakes, blots, buses, planes, trains } = this.fleet;
+    const { cars, nearby, own, ownBrakes, brakes, blots, buses, planes, trains } = this.fleet;
+    const ours = [...Object.values(own), ...Object.values(ownBrakes)];
     const { bus, metro } = this.real;
     const services = SERVICES.map(k => this.real[k]);
     const lorries = LORRIES.map(k => this.real[k]);
@@ -815,6 +829,7 @@ flying.put(x, y, z, Math.atan2(Math.cos(t * 1.3) * 1.3, -Math.sin(t)), 0);
       cars.begin();
       for (const l of [...services, ...lorries]) l.begin();
       nearby.begin();
+      for (const f of ours) f.begin();
       brakes.begin();
       blots.begin();
       for (const c of this.garage.values()) c.begin();
@@ -835,7 +850,11 @@ flying.put(x, y, z, Math.atan2(Math.cos(t * 1.3) * 1.3, -Math.sin(t)), 0);
         // Slower than a moment ago, or standing in traffic.
         const slows = a.speed < 0.3 || a.speed < (this.speeds[i] ?? 0) - dt;
         this.speeds[i] = a.speed;
-        if (slows && view.distance < 420 && Math.hypot(a.x - view.x, a.z - view.z) < 170) brakes.put(0, a.x, y, a.z, a.heading, pitch, sizeOf(carOf(a.rank, this.light)));
+        if (slows && view.distance < 420 && Math.hypot(a.x - view.x, a.z - view.z) < 170) {
+          const car = carOf(a.rank, this.light);
+          if (car.own) ownBrakes[car.own].put(0, a.x, y, a.z, a.heading, pitch);
+          else brakes.put(0, a.x, y, a.z, a.heading, pitch, sizeOf(car));
+        }
       });
       this.queue(view);
       for (const p of this.parked) {
@@ -853,6 +872,7 @@ flying.put(x, y, z, Math.atan2(Math.cos(t * 1.3) * 1.3, -Math.sin(t)), 0);
       });
       cars.end();
       nearby.end();
+      for (const f of ours) f.end();
       brakes.end();
       for (const c of this.garage.values()) c.end();
       for (const l of [...services, ...lorries]) l.end();
