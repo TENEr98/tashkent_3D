@@ -146,8 +146,9 @@ export class Walkers {
 
   /** How far the viewer is, the longer way of the two; nothing while nobody has looked yet. */
   private from = (x: number, z: number) => (this.eye ? Math.max(Math.abs(x - this.eye.x), Math.abs(z - this.eye.z)) : 0);
-  /** What stands on the pavements of a square, as street.ts places it. */
-  dress(key: string, things: readonly Placed[]) {
+  /** What stands on the pavements of a square, as street.ts places it; nothing when the square is left behind. */
+  dress(key: string, things?: readonly Placed[]) {
+    if (!things) return void this.atlas.things.delete(key);
     this.atlas.things.set(key, things);
     this.stale ||= 20;
   }

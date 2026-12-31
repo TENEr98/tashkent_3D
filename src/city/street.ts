@@ -21,14 +21,14 @@ const PALE = '#d8d5cb';
 const DARK = '#22272a';
 const GLASS = '#384a50';
 
-const cyl = (r: number, from: number, to: number, x = 0, z = 0, sides = 8, top = r, open = false) =>
+export const cyl = (r: number, from: number, to: number, x = 0, z = 0, sides = 8, top = r, open = false) =>
   new THREE.CylinderGeometry(top, r, to - from, sides, 1, open).translate(x, (from + to) / 2, z);
 /** A turned shape from radius and height pairs. */
-const lathe = (profile: [r: number, y: number][], sides: number) => new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), sides);
+export const lathe = (profile: [r: number, y: number][], sides: number) => new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), sides);
 /** A flat patch on a face that looks at the road: paper, screens, slits. */
-const face = (x: number, y: number, z: number, w: number, h: number) => new THREE.PlaneGeometry(w, h).rotateY(Math.PI / 2).translate(x, y, z);
-const flat = (g: THREE.BufferGeometry, y: number) => g.rotateX(-Math.PI / 2).translate(0, y, 0);
-const times = <T>(n: number, each: (i: number) => T) => Array.from({ length: n }, (_, i) => each(i));
+export const face = (x: number, y: number, z: number, w: number, h: number) => new THREE.PlaneGeometry(w, h).rotateY(Math.PI / 2).translate(x, y, z);
+export const flat = (g: THREE.BufferGeometry, y: number) => g.rotateX(-Math.PI / 2).translate(0, y, 0);
+export const times = <T>(n: number, each: (i: number) => T) => Array.from({ length: n }, (_, i) => each(i));
 
 const bin = () => [
   part(lathe([[0.001, 0.2], [0.15, 0.2], [0.175, 0.23], [0.185, 0.6], [0.19, 0.66]], 9), '#565d5f'),
@@ -116,9 +116,10 @@ const pump = () => {
   ];
 };
 
+/** Uneven on purpose, the same every time: 0..1. */
+export const jitter = (i: number) => ((Math.sin(i * 127.1) * 43758.5) % 1 + 1) % 1;
+
 const planter = () => {
-  // Uneven on purpose, the same every time.
-  const jitter = (i: number) => ((Math.sin(i * 127.1) * 43758.5) % 1 + 1) % 1;
   return [
     ...[-0.62, 0.62].map(z => part(box(0.6, 0.45, 0.06, 0, 0.225, z), CONCRETE)),
     ...[-0.27, 0.27].map(x => part(box(0.06, 0.45, 1.18, x, 0.225), CONCRETE)),
@@ -544,7 +545,7 @@ export function dress(cell: Cell, key: string, stops: number[], doors: number[])
           continue;
         }
         const h = hash(Math.round((ox + x) * 10), Math.round((oz + z) * 10), 98);
-        next += Math.hypot(ox + x, oz + z) < 3000 ? 9 + 4 * h : 14 + 10 * h;
+        next += Math.hypot(ox + x, oz + z) < 3000 ? 6 + 3 * h : 9 + 6 * h;
       }
       from += size;
     }

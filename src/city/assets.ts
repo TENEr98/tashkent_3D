@@ -16,6 +16,11 @@ interface Source {
   skip?: string[];
 }
 const SOURCES = {
+  cobalt: { front: '+x', length: 4.495 },
+  'cobalt-far': { front: '+x', length: 4.49 },
+  'cobalt-ltz': { front: '+x', length: 4.495 },
+  'cobalt-taxi': { front: '+x', length: 4.495 },
+  'cobalt-taxi-far': { front: '+x', length: 4.49 },
   nexia: { front: '+x', length: 4.48 },
   damas: { front: '+x', length: 3.5 },
   police: { front: '+x', length: 4.48 },
@@ -102,9 +107,10 @@ const SOURCES = {
   stonelantern: { front: '+x', length: 0.64 },
   timur: { front: '+x', length: 32.16 },
   pigeon: { front: '+z', length: 0.33 },
-  rook: { front: '+z', length: 0.46 },
-  myna: { front: '+x', length: 0.25 },
-  sparrow: { front: '+z', length: 0.15 },
+  // They stand upright: measured along the ground they are shorter than the books say.
+  rook: { front: '+z', length: 0.27 },
+  myna: { front: '+x', length: 0.2 },
+  sparrow: { front: '+z', length: 0.1 },
   gliding: { front: '+z', length: 0.4 },
   block4: { front: '+z' },
   block5: { front: '+z' },

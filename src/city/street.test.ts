@@ -140,8 +140,8 @@ test('things on real streets stand in nobody\'s way', () => {
     }
     const per100 = (placed.length / fillable) * 100;
     const kinds = new Set(placed.map(p => p.kind)).size;
-    if (name === 'centre') assert.ok(per100 >= 8 && per100 <= 11 && kinds >= 6, `${name}: ${per100.toFixed(1)} per 100 m, ${kinds} kinds`);
-    else assert.ok(per100 >= 4 && per100 <= 7, `${name}: ${per100.toFixed(1)} per 100 m`);
+    if (name === 'centre') assert.ok(per100 >= 11 && per100 <= 15 && kinds >= 8, `${name}: ${per100.toFixed(1)} per 100 m, ${kinds} kinds`);
+    else assert.ok(per100 >= 6 && per100 <= 10, `${name}: ${per100.toFixed(1)} per 100 m`);
     console.log(`${name}: ${placed.length} things, ${per100.toFixed(1)} per 100 m, ${kinds} kinds`);
   }
   assert.notDeepEqual(found[0].slice(0, 5).map(p => p.kind), found[1].slice(0, 5).map(p => p.kind));
