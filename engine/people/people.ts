@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { firstView } from '../models/assets.ts';
+import { counted, firstView } from '../models/assets.ts';
 import { bake, BONES, bytes, type Clips, FEET, type Motion, MOTIONS, ON_MAT, readClips, type Rig, RIGHT_HAND, skeleton } from './motions.ts';
 import { bowl, china } from '../tea/china.ts';
 
@@ -82,7 +82,7 @@ const SOCKS = `
 
 let movements: Promise<Clips> | undefined;
 /** Sitting, drinking tea and the like come when somebody first does it. */
-const learnt = () => (movements ??= fetch(`${import.meta.env.BASE_URL}models/people/motions.json`).then(res => (res.ok ? res.json() : Promise.reject(new Error(`motions.json: HTTP ${res.status}`)))).then(readClips));
+const learnt = () => (movements ??= counted(fetch(`${import.meta.env.BASE_URL}models/people/motions.json`).then(res => (res.ok ? res.json() : Promise.reject(new Error(`motions.json: HTTP ${res.status}`)))).then(readClips)));
 
 const table = (numbers: Uint16Array<ArrayBuffer>, bones: number) => {
   const texture = new THREE.DataTexture(numbers, bones * 3, numbers.length / (bones * 12), THREE.RGBAFormat, THREE.HalfFloatType);
@@ -195,6 +195,11 @@ export class People {
     // Tipped a little at the lips.
     const tip = THREE.MathUtils.smoothstep(at(1), 0.45, 0.7) * 0.5;
     this.bowls.setMatrixAt(this.bowls.count++, hold.makeRotationZ(tip).setPosition(at(0), at(1), at(2)).premultiply(person));
+  }
+  /** Nobody has been seen yet: the next ones get their faces anew. */
+  forget() {
+    this.gaits.clear();
+    this.now = 0;
   }
   /** `now` in milliseconds. */
   begin(now: number) {

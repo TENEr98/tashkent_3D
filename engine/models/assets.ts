@@ -89,7 +89,7 @@ const SOURCES = {
   oka: { front: '+x', length: 3.2 },
   mosk: { front: '+x', length: 4.12 },
   bus: { front: '+x', length: 9.4 },
-  metro: { front: '+x', length: 19.2, skip: ['hrom', 'kolesa_metall', 'kolesa_metall_obod', 'kolesa_prujini'] },
+  carriage: { front: '+x', length: 19.2 },
   isuzu: { front: '+x', length: 6.5 },
   kamaz: { front: '+x', length: 7.4 },
   tipper: { front: '+z', length: 6.9 },
@@ -140,6 +140,16 @@ const SOURCES = {
   block6: { front: '+z' },
 } satisfies Record<string, Source>;
 export type ModelName = keyof typeof SOURCES;
+
+let coming = false;
+Object.assign(THREE.DefaultLoadingManager, { onStart: () => { coming = true; }, onLoad: () => { coming = false; } });
+/** Is any model, picture or file of the city still on its way? */
+export const isLoading = () => coming;
+/** three.js counts what it loads itself; whatever else is fetched has to be counted with it. */
+export function counted<T>(file: Promise<T>): Promise<T> {
+  THREE.DefaultLoadingManager.itemStart('');
+  return file.finally(() => THREE.DefaultLoadingManager.itemEnd(''));
+}
 
 /** Models wait until the first view stands: they are heavy and the city can do without them for a moment. */
 export let loadModels!: () => void;

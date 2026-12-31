@@ -29,6 +29,7 @@ export const release = () => {
   try { if (mine && Number(readFileSync(LOCK, 'utf8')) === process.pid) unlinkSync(LOCK); } catch { /* already gone */ }
   mine = false;
 };
+process.on('exit', release);
 const first = () => {
   for (const name of readdirSync(LINE).sort()) {
     if (alive(Number(name.split('-')[1]))) return name;
@@ -36,36 +37,39 @@ const first = () => {
   }
 };
 
+/** Is somebody at work? What was left by one who is no more is taken away. */
+const busy = () => {
+  try {
+    if (alive(Number(readFileSync(LOCK, 'utf8')))) return true;
+    drop(LOCK);
+  } catch { /* nobody is */ }
+  return false;
+};
+
 /** Resolves when it is our turn and the machine is free. */
 export async function turn(say = console.error) {
   mkdirSync(LINE, { recursive: true });
-  process.on('exit', release);
   ticket = `${Date.now()}-${process.pid}`;
   writeFileSync(join(LINE, ticket), '');
   for (let told = ''; !mine; ) {
-    const why = first() !== ticket ? 'очередь' : reason();
+    const why = first() !== ticket || busy() ? 'очередь' : reason();
     if (why) {
       if (why.split(' ')[0] !== told) say(`жду: ${why}`);
       told = why.split(' ')[0];
-      await pause(700);
+      await pause(why === 'очередь' ? 300 : 700);
       continue;
     }
     try {
       writeFileSync(LOCK, String(process.pid), { flag: 'wx' });
       mine = true;
-    } catch {
-      let holder = 0;
-      try { holder = Number(readFileSync(LOCK, 'utf8')); } catch { /* just released */ }
-      if (holder && !alive(holder)) drop(LOCK);
-      await pause(300);
-    }
+    } catch { /* somebody was faster */ }
   }
   drop(join(LINE, ticket));
   ticket = null;
 }
 
-/** Every process below this one, itself included. */
-function family(pid) {
+/** Every process below this one, itself included, and the megabytes they take as ps counts them. */
+export function family(pid) {
   const rows = execFileSync('ps', ['-Ao', 'pid=,ppid=,rss=']).toString().trim().split('\n').map(line => line.trim().split(/\s+/).map(Number));
   const found = [pid];
   for (const parent of found) for (const [child, of] of rows) if (of === parent && !found.includes(child)) found.push(child);

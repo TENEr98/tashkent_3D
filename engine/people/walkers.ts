@@ -7,7 +7,7 @@ import { type Atlas, FAR, know, Neighbourhood, type Seat, type Spot, type Where 
 import type { Placed } from '../ground/street.ts';
 import { type Body, nearestOn, Neighbours, Service, type Signals } from '../traffic/traffic.ts';
 import type { Transport } from '../types.ts';
-import { type Crossing, type Ground, LANE, PAVED, type Quarter, ROAD, SIDES, THING, WALL, type Way } from './ways.ts';
+import { type Crossing, type Ground, LANE, PAVED, type Quarter, SIDES, THING, type Way } from './ways.ts';
 
 export interface Walker extends Body {
   id: number;
@@ -51,12 +51,12 @@ export interface Walker extends Body {
 /** Where the viewer looks, and when. */
 export interface Eye { x: number; z: number; clock: number; month: number; rest: boolean }
 export interface Street { signals: Signals | null; cars: Iterable<Body>; buses: Body[] }
-interface Trip { at: number; where: Where; seed: number; /** Set for those who sit in a bus already. */ errand?: Errand; end?: Where }
+interface Trip { at: number; where: Where; seed: number; /** How many come together to an occasion. */ party?: number; /** Set for those who sit in a bus already. */ errand?: Errand; end?: Where }
 
 /** The point they walk towards keeps so far ahead. */
 const LEAD = 0.8;
-/** How much it matters that there is room in this metre and in the next ones. */
-const AHEAD = [2, 4, 4, 3, 2];
+/** How much it matters that there is room in this metre and in the next ones: nobody weaves in and out between parked cars. */
+const AHEAD = [2, 4, 4, 3, 2, 1.5, 1.2, 1, 0.8, 0.6];
 /** Errands are given out for so many seconds at once. */
 const SLOT = 30;
 const BUS_SPEED = 8.5;
@@ -90,7 +90,7 @@ function turnTo(body: Body, heading: number, most: number) {
 /** Height of what one stands on; under a shelter or on a mat it is what it was. */
 function floor(ground: Ground, x: number, z: number, now: number) {
   const what = ground.at(x, z);
-  return what === PAVED ? KERB : what === THING || what === WALL ? now : 0;
+  return what === PAVED ? KERB : what >= THING ? now : 0;
 }
 const when = (clock: number, { rest, month }: Eye): When => ({ hour: (((clock / 3600) % 24) + 24) % 24, rest, month });
 
@@ -148,8 +148,9 @@ export class Walkers {
 
   /** How far the viewer is, the longer way of the two; nothing while nobody has looked yet. */
   private from = (x: number, z: number) => (this.eye ? Math.max(Math.abs(x - this.eye.x), Math.abs(z - this.eye.z)) : 0);
-  /** What stands on the pavements of a square, as street.ts places it. */
-  dress(key: string, things: readonly Placed[]) {
+  /** What stands on the pavements of a square, as street.ts places it; nothing when the square is left behind. */
+  dress(key: string, things?: readonly Placed[]) {
+    if (!things) return void this.atlas.things.delete(key);
     this.atlas.things.set(key, things);
     this.stale ||= 20;
   }
@@ -221,15 +222,21 @@ export class Walkers {
       this.told.set(p.id, Math.max(first, slot));
       for (let s = first + 1; s <= slot; s++) {
         const seed = Math.imul(p.id, 31) + s;
+        const trip = { where: p, seed: Math.imul(seed, 101) };
+        const list = first < slot - 1 ? this.late : this.due;
         const groups = p.event ? Math.max(0, guestsAt(p.event, when((s + 1) * SLOT, eye).hour) - guestsAt(p.event, when(s * SLOT, eye).hour)) : (at(p.place, s).groups * p.size * share * SLOT) / 3600;
-        for (let k = 0; k < Math.floor(groups + chance(seed, 7)); k++) {
-          (first < slot - 1 ? this.late : this.due).push({ at: (s + chance(seed, 20 + k)) * SLOT, where: p, seed: Math.imul(seed, 101) + k });
+        // Guests are counted by heads: they come one by one, a few at a time or all behind one another.
+        for (let k = 0, party = 1; k < Math.floor(p.event ? groups : groups + chance(seed, 7)); k += party) {
+          if (p.event) party = Math.min(groups - k, { alone: 1, party: 1 + Math.floor(chance(seed, 40 + k) * 4), procession: 8 }[p.event.walk]);
+          list.push({ ...trip, at: (s + chance(seed, 20 + k)) * SLOT, seed: trip.seed + k, ...(p.event && { party }) });
         }
       }
     }
     this.due.sort((a, b) => b.at - a.at);
-    // Whoever left last is surely still on the way.
-    this.late.sort((a, b) => a.at - b.at);
+    // Those who sit for an hour come first, or there would be no places left for them, and of them whoever came first.
+    // Of the others whoever left last: they are surely still on the way.
+    const sits = ({ where }: Trip) => Number(where.place === 'teahouse' || !!where.event);
+    this.late.sort((a, b) => sits(a) - sits(b) || (sits(a) ? b.at - a.at : a.at - b.at));
   }
 
   private hidden = (x: number, z: number) => Math.hypot(x - this.seen.x, z - this.seen.z) > this.seen.radius;
@@ -240,7 +247,7 @@ export class Walkers {
     if (this.guest && seats.some(s => Math.hypot(s.x - this.guest!.x, s.z - this.guest!.z) < 1.3)) return false;
     const [x, z] = [area.ways.xs[node], area.ways.zs[node]];
     const there = this.agents.filter(a => !a.spot.door && Math.hypot(a.way.path.p.at(-2)! - x, a.way.path.p.at(-1)! - z) < 0.3).length;
-    return !there || (place === 'stop' ? there < 14 : !tables && there + party <= seats.length);
+    return !there || place === 'event' || (place === 'stop' ? there < 14 : place === 'bazaar' ? there < 3 : !tables && there + party <= seats.length);
   }
 
   /** Sends a company on its way: from a door, off a bus, or, when they left long ago, from where they have got to. */
@@ -249,7 +256,7 @@ export class Walkers {
     if (late && this.agents.some(a => a.trip === seed)) return; // on the way already
     const now = when(eye.clock, eye);
     const { event } = where;
-    const e = trip.errand ?? (event ? { who: event.who[Math.floor(chance(seed, 6) * event.who.length)], from: 'home' as const, to: 'event' as const, out: false, far: [...RIDE, 'home' as const], party: event.walk === 'alone' ? 1 : 1 + Math.floor(chance(seed, 4) * 4) } : errand(where.place, when(trip.at, eye), seed));
+    const e = trip.errand ?? (event ? { who: event.who[Math.floor(chance(seed, 6) * event.who.length)], from: 'home' as const, to: 'event' as const, out: false, far: [...RIDE, 'home' as const], party: trip.party ?? 1, words: event.words } : errand(where.place, when(trip.at, eye), seed));
     if (!e || this.free.length < e.party) return;
     const other = trip.end ?? area.pick(e.far, where.x, where.z, where.spots[0].node, seed);
     if (!other) return;
@@ -275,14 +282,14 @@ export class Walkers {
     const { path } = way;
     let s = late * pace;
     if (s > path.length && (b.door || late > path.length / pace + rest)) return;
-    if (late) {
+    const away = ({ x, z }: { x: number; z: number }) => Math.hypot(x - eye.x, z - eye.z);
+    // They come from beyond the picture.
+    if (!late && away(along(path, 0)) > reach) while (s < path.length && away(along(path, s)) > reach - 4) s += 3;
+    if (s) {
+      // Nobody is met in the middle of a road: a car may stand there.
+      for (const c of way.crossings) if (s > c.from - 1.3 && s < c.to + e.party * 0.5) s = c.to + e.party * 0.5;
       const at = along(path, s);
-      if (!this.hidden(at.x, at.z) || Math.hypot(at.x - eye.x, at.z - eye.z) > reach) return;
-    } else if (Math.hypot(along(path, 0).x - eye.x, along(path, 0).z - eye.z) > reach) {
-      // They come from beyond the picture.
-      let at = along(path, 0);
-      while (s < path.length && Math.hypot(at.x - eye.x, at.z - eye.z) > reach - 4) at = along(path, (s += 3));
-      if (s >= path.length || !this.hidden(at.x, at.z)) return;
+      if ((!late && s >= path.length) || !this.hidden(at.x, at.z) || away(at) > reach) return;
     }
     // Whom the rule calls far away is in fact what there is nearby: a bench instead of a park.
     const near = [from.place, end.place].map(p => (RIDE.includes(p) || p === 'home' ? null : p));
@@ -292,11 +299,14 @@ export class Walkers {
       const child = e.who === 'parent' && i > 0;
       const slot = this.free.pop()!;
       const start = along(path, Math.max(0, s - i * 0.5));
+      // Those met on the way are beside whatever stands there, not in it.
+      const metre = Math.floor(s);
+      const aside = s ? ([...SIDES].sort((p, q) => Math.abs(p) - Math.abs(q)).find(side => [0, 1, 2, 3].every(m => (way.free[metre + m] ?? 1 << 5) & (1 << (Math.round(side * 5) + 5)))) ?? 0) : 0;
       const w: Walker = {
-        x: start.x, z: start.z, y: start.y, heading: Math.atan2(start.dz, start.dx), speed: pace, slim: true,
+        x: start.x - start.dz * aside, z: start.z + start.dx * aside, y: start.y, heading: Math.atan2(start.dz, start.dx), speed: pace, slim: true,
         // The number of the place and a number of their own: nobody inherits a face.
         id: slot + this.count * ((seed >>> 3) % 499), who: e.who, child, look: child ? LOOKS.schoolchild : mine.to === 'teahouse' || mine.from === 'teahouse' ? TEA_LOOKS : LOOKS[e.who], errand: mine, end, spot: b, way,
-        s: Math.min(path.length, Math.max(0, s - i * 0.5) + LEAD), aside: 0, side: e.party > 1 ? 0 : 0.1 + chance(seed, 13) * 0.5, pace, next: 0, doing: 'walk', motion: 'stand', until: 0, post: { x: 0, z: 0, turn: 0 }, steps: [], seat: null, lead, nth: i, waited: 0, met: e.party > 1 || chance(seed, 14) > 0.3, trip: seed, seed: seed + i,
+        s: Math.min(path.length, Math.max(0, s - i * 0.5) + LEAD), aside, side: e.party > 1 ? 0 : 0.1 + chance(seed, 13) * 0.5, pace, next: 0, doing: 'walk', motion: 'stand', until: 0, post: { x: 0, z: 0, turn: 0 }, steps: [], seat: null, lead, nth: i, waited: 0, met: e.party > 1 || chance(seed, 14) > 0.3, trip: seed, seed: seed + i,
       };
       while (way.crossings[w.next] && way.crossings[w.next].from < s) w.next++;
       if (bus) {
@@ -332,10 +342,12 @@ export class Walkers {
       while (taken.has(place)) place++;
       return void Object.assign(w, { nth: place, lead: null, motion: idle < 0.3 ? 'phone' : 'stand', post: post(-0.1 + chance(w.seed, 15) * 0.5, (place % 2 ? 1 : -1) * Math.ceil(place / 2) * 0.8, (chance(w.seed, 16) - 0.5) * 1.4) });
     }
-    const [ahead, aside, turn] = company > 1 ? formation(end.event?.stand ?? 'circle', w.nth, company) : [0, 0, 0];
+    // A company stands in a ring; whoever comes alone finds a place beside those who are there.
+    const ring = company > 1 && end.place !== 'bazaar';
+    const [ahead, aside, turn] = end.event ? formation(end.event.stand, others.length, end.event.guests) : ring ? formation('circle', w.nth, company) : [0, [0, 0.75, -0.75, 1.5, -1.5].find(a => !others.some(o => Math.hypot(o.post.x - post(0, a, 0).x, o.post.z - post(0, a, 0).z) < 0.5)) ?? 0, 0];
     let place = post(ahead, aside, turn);
-    if ([LANE, ROAD, THING, WALL].includes(area.ways.ground.at(place.x, place.z))) place = post(0, 0, 0);
-    Object.assign(w, { post: place, motion: company > 1 && !end.event ? (idle < 0.6 ? 'talk' : 'stand') : idle < 0.2 ? 'phone' : 'stand' });
+    if (area.ways.ground.at(place.x, place.z) >= LANE) place = post(0, 0, 0);
+    Object.assign(w, { post: place, motion: ring && !end.event ? (idle < 0.6 ? 'talk' : 'stand') : idle < 0.2 ? 'phone' : 'stand' });
   }
 
   /** After a rest or a visit home, with those they came with; or on to where they were going, when the plan has moved with the viewer. */
@@ -378,14 +390,16 @@ export class Walkers {
     }
     return true;
   }
-  /** A car has stopped right where one is about to step. */
+  /** A car is right where one is about to step. One that waits for them does not count, or both would wait for ever. */
   private barred(w: Walker, cars: Iterable<Body>) {
-    const [x, z] = [w.x + Math.cos(w.heading) * 0.9, w.z + Math.sin(w.heading) * 0.9];
+    const [ux, uz] = [Math.cos(w.heading) * 0.9, Math.sin(w.heading) * 0.9];
     for (const c of cars) {
-      const [dx, dz] = [x - c.x, z - c.z];
+      const [dx, dz] = [w.x - c.x, w.z - c.z];
       if (Math.abs(dx) > 6 || Math.abs(dz) > 6 || Math.abs((c.y ?? 0) - w.y) > 2) continue;
       const [fx, fz] = [Math.cos(c.heading), Math.sin(c.heading)];
-      if (Math.abs(dx * fx + dz * fz) < 2.6 + (c.long ?? 0) && Math.abs(dz * fx - dx * fz) < 1.2) return true;
+      const [ahead, aside] = [dx * fx + dz * fz, dz * fx - dx * fz];
+      if (c.speed < 0.1 && ahead > 0 && Math.abs(aside) < 1.9) continue; // see Neighbours.gap
+      if (Math.abs(ahead + ux * fx + uz * fz) < 2.6 + (c.long ?? 0) && Math.abs(aside + uz * fx - ux * fz) < 1.2) return true;
     }
     return false;
   }
@@ -401,15 +415,15 @@ export class Walkers {
     if (lead) {
       // Two abreast, or behind one another where it is narrow.
       const wide = lead.way.free[Math.max(0, Math.floor(lead.s - LEAD))];
-      const file = !(wide & 0x1e0) || !(wide & 0x3c);
+      const file = !(wide & 0x1e0) || !(wide & 0x3c) || w.end.event?.walk === 'procession';
       const back = file ? w.nth * 0.8 : (w.nth >> 1) * 0.9 + (w.nth % 2) * 0.15;
       if (!file && w.nth % 2) like = lead.aside > 0.1 ? lead.aside - 0.62 : lead.aside + 0.62;
       else like = lead.aside;
       wanted = Math.max(0, Math.min(w.pace * 1.5, w.pace + (lead.s - back - w.s) * 1.5));
       w.next = Math.max(w.next, lead.next);
       w.waited = lead.waited;
-    } else if (crossing && here > crossing.from - 0.9) {
-      // A glance to both sides before a wide road.
+    } else if (crossing && here > crossing.from - 1.3) {
+      // A step away from the kerb, as cars cut their corners; and a glance to both sides before a wide road.
       if ((w.waited > 0.7 || !crossing.main) && this.clear(w, crossing, eye.clock, street)) w.next++;
       else {
         wanted = 0;
@@ -431,7 +445,7 @@ export class Walkers {
       if (ahead < -0.4 || ahead > 3.2 || Math.abs(aside) > 1.8) continue;
       const same = fx * Math.cos(o.heading) + fz * Math.sin(o.heading) > 0.3;
       if (ahead > 0.1 && ahead < 0.75 && Math.abs(aside) < 0.4) {
-        if (o.waited && o.doing === 'walk' && crossing && here > crossing.from - 4) wanted = 0; // the queue at a kerb
+        if (o.waited && o.doing === 'walk' && crossing && here > crossing.from - 4) [wanted, w.waited] = [0, w.waited || dt]; // the queue at a kerb
         else if (same || o.speed < 0.1) wanted = Math.min(wanted, Math.max(0.35, o.speed));
       }
       // Who goes the same way as fast is nobody's hindrance.
@@ -442,11 +456,16 @@ export class Walkers {
     SIDES.forEach((side, k) => {
       let cost = Math.abs(side - like) + Math.abs(side - w.aside) * 0.3;
       AHEAD.forEach((matters, m) => !((free[metre + m] ?? 1 << 5) & (1 << k)) && (cost += matters));
-      for (const o of others) cost += (Math.max(0, 0.6 - Math.abs(side - o.at)) * 6) / (0.6 + Math.max(0, o.ahead));
+      let crowded = 0;
+      for (const o of others) crowded += (Math.max(0, 0.6 - Math.abs(side - o.at)) * 6) / (0.6 + Math.max(0, o.ahead));
+      cost += Math.min(3, crowded); // better to be jostled than to walk into a wall
       if (cost < least) [best, least] = [side, cost];
     });
-    const shift = 0.8 * dt * Math.min(1, w.speed + 0.15);
-    w.aside += Math.max(-shift, Math.min(shift, best - w.aside));
+    const shift = dt * Math.min(1, w.speed + 0.15);
+    const aside = w.aside + Math.max(-shift, Math.min(shift, best - w.aside));
+    // Not before one has passed what stands beside.
+    const open = (side: number) => (free[metre] ?? 1 << 5) & (1 << (Math.round(side * 5) + 5));
+    if (open(aside) || !open(w.aside)) w.aside = aside;
 
     w.speed += Math.max(-4 * dt, Math.min(2.5 * dt, wanted - w.speed));
     let [x, z, left] = [0, 0, 0];

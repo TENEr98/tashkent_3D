@@ -18,8 +18,7 @@ export const tashkent: City = {
   stadiums: ARENAS,
   cars: CARS,
   birds: BIRDS,
-  // The ring line runs above the streets.
-  metro: { entrance, intervals: INTERVALS, raised: ['Кольцевая'], exit: 'Chiqish · Выход · Exit' },
+  metro: { entrance, intervals: INTERVALS, exit: 'Chiqish · Выход · Exit' },
   // Those of the lunar calendar are announced every year and are not here.
   holidays: ['01-01', '03-08', '03-21', '05-09', '09-01', '10-01', '12-08'],
   /**

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { counted } from '../models/assets.ts';
 import { centuries, horizonRows } from './sun.ts';
 
 /** public/sky/stars.json, written by scripts/stars.ts: hundredths of a degree of right ascension and declination (J2000), tenths of magnitude and of B-V. */
@@ -130,7 +131,7 @@ export class Stars {
     if (this.loading) return;
     this.loading = true;
     try {
-      const res = await fetch(`${import.meta.env.BASE_URL}sky/stars.json`, { signal: this.abort.signal });
+      const res = await counted(fetch(`${import.meta.env.BASE_URL}sky/stars.json`, { signal: this.abort.signal }));
       if (!res.ok) throw new Error(`stars.json: HTTP ${res.status}`);
       this.build(await res.json());
       this.redraw();
@@ -150,8 +151,9 @@ export class Stars {
       look.set([mag / 10, bv / 10], i * 2);
     }
     const geometry = new THREE.BufferGeometry()
-      .setAttribute('position', new THREE.BufferAttribute(position, 3))
-      .setAttribute('look', new THREE.BufferAttribute(look, 2));
+      // The planets among them move, see movePlanets().
+      .setAttribute('position', new THREE.BufferAttribute(position, 3).setUsage(THREE.DynamicDrawUsage))
+      .setAttribute('look', new THREE.BufferAttribute(look, 2).setUsage(THREE.DynamicDrawUsage));
     const material = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false, // still tested against houses and everything else solid
