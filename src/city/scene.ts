@@ -19,6 +19,7 @@ import { Parks } from './parks.ts';
 import { type Park, parkAt, type ParksData } from './parks-layout.ts';
 import { makePath } from './net.ts';
 import { type Deck, footing } from './traffic.ts';
+import { CLOUDS, Stars } from './stars.ts';
 import { moonVector, sunVector, tashkentNow } from './sun.ts';
 import * as textures from './textures.ts';
 import { type Building, CELL, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Mark, type Road, type Site, type SiteCard, type Transport } from './types.ts';
@@ -320,6 +321,7 @@ export class CityScene {
   private shaded = ['', ''];
 
   private time = { value: 0 };
+  private stars = new Stars(this.time, () => (this.dirty = true));
   private flat = (color: string, extra: THREE.MeshStandardMaterialParameters = {}) =>
     new THREE.MeshStandardMaterial({ color, roughness: 0.95, depthWrite: false, ...extra });
   // Everything flat lies at height 0 and is painted in this order without writing depth, so nothing flickers.
@@ -428,17 +430,7 @@ export class CityScene {
         // Colours are mixed as they look on the screen, like the haze over the city, or there would be a seam at the horizon.
         fragmentShader: `varying vec3 dir; uniform vec3 zenith, sun; uniform vec4 moon; uniform float glow, night, cover, time;
           ${HAZE}
-          float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-          float noise(vec2 p) {
-            vec2 i = floor(p), f = fract(p);
-            f = f * f * (3.0 - 2.0 * f);
-            return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-          }
-          float clouds(vec2 p) {
-            float v = 0.0, a = 0.5;
-            for (int i = 0; i < 5; i++) { v += a * noise(p); p = p * 2.03 + 11.0; a *= 0.5; }
-            return v;
-          }
+          ${CLOUDS}
           void main() {
             vec3 d = normalize(dir), low = haze(d);
             float s = max(dot(d, airSun.xyz), 0.0), m = dot(d, moon.xyz);
@@ -446,17 +438,14 @@ export class CityScene {
             // Dust scatters light forward: a wide aureole, a bright one, and the disc.
             c = mix(c, airGlow, airSun.w * 0.55 * pow(s, 9.0));
             c += vec3(1.0, 0.9, 0.72) * (pow(s, 90.0) * 0.22 + pow(s, 2600.0) * 2.0) * glow;
-            // The lit side of the moon looks at the sun.
-            vec3 across = normalize(cross(moon.xyz, vec3(0.0, 1.0, 0.0)) + 0.0001);
-            float disc = smoothstep(0.99990, 0.99993, m), side = dot(d - moon.xyz, across) / 0.0122;
-            c = mix(c, vec3(0.96, 0.95, 0.88), disc * night * smoothstep(-0.1, 0.1, side + (moon.w * 2.0 - 1.0)));
+            // The lit side of the moon looks at the sun; the edge of the shadow is half an ellipse.
+            vec3 across = normalize(airSun.xyz - moon.xyz * dot(airSun.xyz, moon.xyz) + 0.0001), q = (d - moon.xyz) / 0.0122;
+            float disc = smoothstep(0.99990, 0.99993, m), side = dot(q, across), up = dot(q, q) - side * side;
+            c = mix(c, vec3(0.96, 0.95, 0.88), disc * night * smoothstep(-0.1, 0.1, side + (moon.w * 2.0 - 1.0) * sqrt(max(1.0 - up, 0.0))));
             c += vec3(0.35, 0.4, 0.55) * night * moon.w * 0.3 * pow(max(m, 0.0), 60.0);
             if (d.y > 0.02) {
-              vec2 star = d.xz / (d.y + 0.35) * 190.0;
-              float shine = hash(floor(star));
-              c += night * smoothstep(0.05, 0.4, d.y) * smoothstep(0.35, 0.0, length(fract(star) - 0.5)) * step(0.9955, shine) * (shine - 0.9955) * 160.0;
-              vec2 p = d.xz / (d.y + 0.12) * 1.6 + time * vec2(0.006, 0.002);
-              float thick = smoothstep(0.72 - cover * 0.5, 0.95 - cover * 0.4, clouds(p) + 0.12);
+              vec2 p = cloudPlane(d, time);
+              float thick = cloudThickness(p, cover);
               // Clouds take the colour of the low sun from below, and at night are a little lighter than the sky.
               vec3 lit = mix(mix(low, vec3(1.0), 0.6 * (1.0 - night)), airGlow, airSun.w * (0.25 + 0.5 * s) * (1.0 - cover));
               lit *= 1.0 + night * 0.25;
@@ -493,7 +482,7 @@ export class CityScene {
     this.dim.frustumCulled = false;
     this.dim.renderOrder = 50;
     this.dim.visible = false;
-    this.scene.add(plane, this.dome, this.sun, this.sun.target, this.wide, this.wide.target, this.sky, this.actors.group, this.falling, this.dim);
+    this.scene.add(plane, this.dome, this.sun, this.sun.target, this.wide, this.wide.target, this.sky, this.actors.group, this.falling, this.dim, this.stars.group);
 
     this.camera.rotation.order = 'YXZ';
     this.controls = new MapControls(this.camera, canvas);
@@ -1191,6 +1180,7 @@ export class CityScene {
     this.camera.near = this.mode === 'fly' ? Math.max(1, distance * 0.02) : 0.25;
     this.camera.updateProjectionMatrix();
     this.dome.position.copy(this.camera.position);
+    this.stars.group.position.copy(this.camera.position);
     const smog = this.haze ? Math.min(1, (this.weather?.pm25 ?? 0) / 160) : 0;
     const wet = Math.min(1, ((this.weather?.rain ?? 0) + (this.weather?.snow ?? 0)) / 3);
     const murk = Math.max(smog, wet * 0.7);
@@ -1405,6 +1395,11 @@ export class CityScene {
     this.redraw();
   }
 
+  showConstellations(on: boolean) {
+    this.stars.figures.visible = on;
+    this.dirty = true;
+  }
+
   setHaze(on: boolean) {
     this.haze = on;
     this.relight();
@@ -1456,6 +1451,7 @@ export class CityScene {
     Object.assign(air.airGlow.value, { r, g, b });
     Object.assign(air.airSun.value, { x, y: height, z, w: look.tint * (1 - overcast * 0.85) });
     uniforms.moon.value.set(...moon.to, moon.lit);
+    this.stars.setMoment(this.date, this.hour, height, cloud, smog, moon.to);
     uniforms.night.value = night * (1 - overcast);
     uniforms.cover.value = cloud / 100;
     uniforms.glow.value = THREE.MathUtils.smoothstep(height, -0.03, 0.02) * (1 - overcast * 0.95);
@@ -1751,6 +1747,7 @@ export class CityScene {
 
   dispose() {
     this.abort.abort();
+    this.stars.dispose();
     this.renderer.setAnimationLoop(null);
     this.observer.disconnect();
     this.controls.dispose();

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { tashkentNow } from '../city/sun.ts';
+import { sunVector, tashkentNow } from '../city/sun.ts';
 import { addDays, airQuality, loadDay, type Weather } from '../weather.ts';
 
 const clock = (h: number) => `${String(Math.floor(h) % 24).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
@@ -8,13 +8,14 @@ const clock = (h: number) => `${String(Math.floor(h) % 24).padStart(2, '0')}:${S
 export interface Asked { date?: string; hour?: number }
 
 /** Calendar, clock, weather and air of the chosen moment. */
-export function Moment({ asked, onChange, onHaze }: { asked: Asked | null; onChange(date: string, hour: number, weather: Weather | null): void; onHaze(on: boolean): void }) {
+export function Moment({ asked, onChange, onHaze, onConstellations }: { asked: Asked | null; onChange(date: string, hour: number, weather: Weather | null): void; onHaze(on: boolean): void; onConstellations(on: boolean): void }) {
   const [live, setLive] = useState(true);
   const [{ date, hour }, setMoment] = useState(tashkentNow);
   const [day, setDay] = useState<{ date: string; hours: (Weather | null)[] } | null>(null);
   const [failed, setFailed] = useState(false);
   const [haze, setHaze] = useState(true);
   const [open, setOpen] = useState(false);
+  const [figures, setFigures] = useState(false);
 
   const [borrowed, setBorrowed] = useState(false);
   useEffect(() => {
@@ -80,6 +81,12 @@ export function Moment({ asked, onChange, onHaze }: { asked: Asked | null; onCha
         <input type="range" aria-label="Время суток" min={0} max={23.75} step={0.25} value={hour} aria-valuetext={clock(hour)} onChange={e => pick({ hour: e.target.valueAsNumber })} />
       </label>
       <p>{weather ? <><b>{Math.round(weather.temperature)}°</b> {sky}, ветер {Math.round(weather.wind / 3.6)} м/с</> : failed ? 'Погода не загрузилась' : 'Узнаём погоду…'}</p>
+      {/* Only when there are stars to join: the same limits as in stars.ts. */}
+      {sunVector(date, hour)[1] < -0.05 && (weather?.cloud ?? 0) <= 80 && (
+        <div className="row">
+          <button aria-pressed={figures} onClick={() => { setFigures(!figures); onConstellations(!figures); }}>Созвездия</button>
+        </div>
+      )}
       {weather && (
         <div className="air">
           {air ? <p><i style={{ background: air[1] }} /> Воздух {air[0]}<br /><small>PM2.5 {Math.round(weather.pm25 ?? 0)} мкг/м³, индекс {Math.round(weather.aqi!)}</small></p> : <p><small>О воздухе за этот день данных нет</small></p>}

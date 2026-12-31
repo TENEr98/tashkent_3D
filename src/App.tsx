@@ -256,7 +256,7 @@ export function App() {
       {inside && <Suspense><Interior building={inside} onClose={() => { setInside(null); scene.current?.pause(false); }} /></Suspense>}
       {stop && !station && !inside && <button className="to-station" style={{ borderColor: stop.colour }} onClick={() => { scene.current?.pause(true); setStation(stop); }}>Войти на станцию «{stop.name}»</button>}
       {station && <Suspense><Station name={station.name} line={station.line} colour={station.colour} onClose={() => { setStation(null); scene.current?.pause(false); }} /></Suspense>}
-      <Moment asked={asked} onChange={(day, hour, weather) => { setDate(day); scene.current?.setMoment(day, hour, weather); }} onHaze={on => scene.current?.setHaze(on)} />
+      <Moment asked={asked} onChange={(day, hour, weather) => { setDate(day); scene.current?.setMoment(day, hour, weather); }} onHaze={on => scene.current?.setHaze(on)} onConstellations={on => scene.current?.showConstellations(on)} />
       {!served && !problem && <Tea share={built} onServed={() => setServed(true)} />}
       <div className={served ? 'status' : 'status unseen'} role="status">{loading && !problem && 'Строим город…'}</div>
       {problem && (
