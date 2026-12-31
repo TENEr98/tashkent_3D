@@ -4,6 +4,7 @@ import { CityScene, type MetroStop, type Spot, type TaxiView, type WalkerView } 
 import { Sound } from '../engine/sound.ts';
 import type { Building, OldStreet, SiteCard } from '../engine/types.ts';
 import type { Table } from '../engine/tea/seat.ts';
+import { PLACES } from './content/places.ts';
 import type { Stop } from './content/tours.ts';
 import { Access } from './ui/Access.tsx';
 import { BuildingCard } from './ui/BuildingCard.tsx';
@@ -31,14 +32,6 @@ type Tool = 'sites' | 'history' | 'tour' | 'lesson' | 'house' | 'access' | 'peop
 const Interior = lazy(() => import('./ui/Interior.tsx').then(m => ({ default: m.Interior })));
 const Station = lazy(() => import('./ui/Station.tsx').then(m => ({ default: m.Station })));
 const People = lazy(() => import('./ui/People.tsx'));
-const PLACES: [name: string, x: number, z: number, distance: number][] = [
-  ['Сквер Амира Темура', 4, 25, 170],
-  ['Телебашня', 427, -3814, 900],
-  ['Tashkent City', -2324, -78, 900],
-  ['Чорсу', -3613, -1646, 600],
-  ['Хазрати Имам', -3313, -2880, 500],
-  ['Аэропорт', 100, 5900, 2600],
-];
 const TOOLS = [['tour', 'Экскурсии'], ['lesson', 'Уроки'], ['history', 'Как рос город'], ['house', 'Новый дом и солнце'], ['access', 'Маршрут без ступенек'], ['people', 'Известные ташкентцы']] as const;
 const PAINTS: [name: string, css: string][] = [['Белая', '#f7f7f5'], ['Красная', '#d0241c'], ['Синяя', '#1d5fd0'], ['Жёлтая', '#f5b800'], ['Чёрная', '#1b1c1e']];
 const PAD: [Command, string, string][] = [['up', '▲', 'Вперёд'], ['left', '◀', 'Влево'], ['down', '▼', 'Назад'], ['right', '▶', 'Вправо']];

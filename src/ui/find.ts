@@ -4,20 +4,27 @@ import { normalize } from '../../engine/words.ts';
 export type Prepared = { entry: SearchEntry; text: string }[];
 export const prepare = (entries: SearchEntry[]): Prepared => entries.map(entry => ({ entry, text: ` ${normalize(`${entry[0]} ${entry[3] ?? ''}`)}` }));
 
-/** Every typed word must begin a word of the name; shorter names first. */
+// People say "Амира Темура" and "Улугбека" where the map has "Amir Temur" and "Ulugʻbek".
+const bare = (word: string) => (word.length > 4 ? word.replace(/a$/, '') : word);
+/** Asks for the words as they were typed, and only when there is nothing of the kind for their bare forms. */
+const either = <T>(words: string[], ask: (words: string[]) => T[]) => {
+  const found = ask(words);
+  return found.length ? found : ask(words.map(bare));
+};
+
+/** Every typed word must begin a word of the name; shorter names first, and of the same names the one nearer to the middle of the city. */
 export function find(places: Prepared, query: string, limit = 8) {
   const words = normalize(query).split(/\s+/).filter(Boolean);
   if (!words.length) return [];
-  return places
-    .filter(p => words.every(w => p.text.includes(` ${w}`)))
-    .sort((a, b) => a.entry[0].length - b.entry[0].length)
+  return either(words, all => places.filter(p => all.every(w => p.text.includes(` ${w}`))))
+    .sort(({ entry: a }, { entry: b }) => a[0].length - b[0].length || Math.hypot(a[1], a[2]) - Math.hypot(b[1], b[2]))
     .slice(0, limit)
     .map(p => p.entry);
 }
 
 /** Streets with their normalized names, without the words for "street" that everybody types differently. */
 export const prepareStreets = (all: Addresses) => Object.keys(all).map(street => ({ street, text: ` ${normalize(street).replace(STREET, ' ')}` }));
-const STREET = /(^|\s)(kochasi|kocha|ulisa|ul\.?|shoh|prospekt|pr\.?|tor|proezd|yoli|street|str\.?|dom|d\.?|uy)(?=\s|,|$)/g;
+export const STREET = /(^|\s)(kochasi|kocha|ulisa|ul\.?|shoh|prospekt|pr\.?|tor|proezd|yoli|street|str\.?|dom|d\.?|uy)(?=\s|,|$)/g;
 const house = (text: string) => normalize(text).replace(/[^0-9a-z/]/g, '').replace(/uy$/, '');
 
 /** "Чиланзар 12": words name the street, the last word with a digit the house. */
@@ -25,14 +32,11 @@ export function findAddress(all: Addresses, streets: { street: string; text: str
   const words = normalize(query).replace(/,/g, ' ').replace(STREET, ' ').split(/\s+/).filter(Boolean);
   const number = words.length > 1 && /^\d/.test(words.at(-1)!) ? house(words.pop()!) : null;
   if (number === null || !words.length) return [];
-  const found: { entry: SearchEntry; exact: boolean }[] = [];
-  for (const { street, text } of streets) {
-    if (!words.every(w => text.includes(` ${w}`))) continue;
-    for (const [n, x, z] of all[street]) {
+  const found = either(words, typed => streets.filter(({ text }) => typed.every(w => text.includes(` ${w}`))).flatMap(({ street }) =>
+    all[street].flatMap(([n, x, z]): { entry: SearchEntry; exact: boolean }[] => {
       const h = house(n);
-      if (h.startsWith(number)) found.push({ entry: [`${street}, ${n}`, x, z], exact: h === number });
-    }
-  }
+      return h.startsWith(number) ? [{ entry: [`${street}, ${n}`, x, z], exact: h === number }] : [];
+    })));
   return found.sort((a, b) => Number(b.exact) - Number(a.exact) || a.entry[0].length - b.entry[0].length).slice(0, limit).map(f => f.entry);
 }
 
