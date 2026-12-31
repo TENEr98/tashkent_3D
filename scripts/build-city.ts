@@ -271,7 +271,7 @@ const lit: { line: Pt[]; offset: number; oneway: boolean; /** Metres above the g
 /** Road direction and width at every road point: crossings are points of the road they cross. */
 const raised: { road: Road; street: Street }[] = [];
 const footbridges: { road: Road; line: Pt[] }[] = [];
-interface Street extends Carriageway { pavement: boolean; up: boolean; type: string; link: boolean; bridge: boolean; tags: Record<string, string>; reversed: boolean }
+interface Street extends Carriageway { /** Its line on the map, along which chance deals; none for roads raised from the start. */ dealt?: Pt[]; pavement: boolean; up: boolean; type: string; link: boolean; bridge: boolean; tags: Record<string, string>; reversed: boolean }
 const carriageways: Street[] = [];
 const railAt = new Map<string, number>();
 /** How many roads meet at a point. */
@@ -288,6 +288,16 @@ function widthOf(t: Record<string, string>) {
   const lanes = Number.parseInt(t.lanes ?? '', 10);
   return Math.min(32, metres(t.width) ?? (lanes ? lanes * 3.4 : t.highway?.endsWith('_link') ? 7 : WIDTH[kindOf(t)]));
 }
+/**
+ * Ways raised or levelled when the heights were corrected, after the city had been furnished. Chance goes along the roads in turn and passes
+ * over the raised ones: these keep the place in line they had, or every pothole, parked car and yard tree of the city would move.
+ */
+const CORRECTED = new Set([
+  31960687, 108212707, 132792429, 140908739, 141625274, 150333478, 150333480, 150333481, 150333482, 150333483, 150939434, 151342938, 166001574, 170842069, 171032476,
+  171032482, 178305045, 178355385, 179393389, 180801749, 199296757, 240143211, 275187154, 352884484, 423325839, 440550980, 448811595, 537225954, 619134812, 619139637,
+  619139638, 628661500, 732174078, 776717904, 777224755, 780556234, 784774992, 942454614, 1015320175, 1068267764, 1225800395, 1264115644, 1308436537, 1355297786,
+  1381869688, 1381869689, 1381869691, 1381869692, 1383513880, 1418239966, 1453950795, 1456778058, 1462649975, 1476301304, 1476565488, 1477323319, 1501132692, 1501677699,
+]);
 const underground = (t: Record<string, string>) => !t.highway && ((t.tunnel && t.tunnel !== 'no') || Number(t.layer) < 0);
 const ways: Way[] = [];
 for (const e of elements.values()) {
@@ -360,15 +370,17 @@ for (const e of elements.values()) {
     if (t.oneway === '-1') line.reverse();
     const oneway = /^(yes|-1)$/.test(t.oneway ?? '') || t.junction === 'roundabout' || (type === 'motorway' && t.oneway !== 'no');
     const pavement = !link && /^(primary|secondary|tertiary|unclassified|residential)$/.test(type);
+    // Such a street is raised at one end only and keeps what stands along it.
+    const bare = !!up && !(pavement && CORRECTED.has(e.id));
     const width = tight.get(e.id) ?? widthOf(t);
     // Some wide city streets are mapped as residential ones; their lanes tell.
     const main = MAIN.test(type) || (type !== 'service' && Number.parseInt(t.lanes ?? '', 10) >= 3 && width > 9);
     const { cell: target, local } = cell(main ? 'overview' : 'detail', line[0]);
-    target.roads.push({ p: local(line), w: round(width), c: main ? 1 : 0, ...(oneway && { o: 1 }), ...(pavement && !up && { s: 1 }), ...(up && heights(line)) });
+    target.roads.push({ p: local(line), w: round(width), c: main ? 1 : 0, ...(oneway && { o: 1 }), ...(pavement && !bare && { s: 1 }), ...(up && heights(line)) });
     const road = target.roads.at(-1)!;
     const bus = oneway && /designated$/.test(t['bus:lanes'] ?? '');
     const rank = (RANK[type] ?? (main ? 2.5 : 1.2)) - (link ? 0.5 : 0) + width / 1000;
-    const street: Street = { line, y: line.map(p => (up && heightAt.get(p.map(round).join())) ?? 0), half: width / 2, oneway, rank, main, ...(t.junction === 'roundabout' && { ring: true }), ...(bus && { bus }), name: t.name, pavement: pavement && !up, up: !!up, type, link, bridge: !!t.bridge && t.bridge !== 'no', tags: t, reversed: t.oneway === '-1' };
+    const street: Street = { line, y: line.map(p => (up && heightAt.get(p.map(round).join())) ?? 0), half: width / 2, oneway, rank, main, ...(t.junction === 'roundabout' && { ring: true }), ...(bus && { bus }), name: t.name, pavement: pavement && !bare, up: bare, type, link, bridge: !!t.bridge && t.bridge !== 'no', tags: t, reversed: t.oneway === '-1', ...(!!up === CORRECTED.has(e.id) && { dealt: up ? points(e.geometry) : line }) };
     if (road.y) raised.push({ road, street });
     line.forEach((p, i) => {
       const ends = i === 0 || i === line.length - 1 ? 1 : 2;
@@ -377,10 +389,10 @@ for (const e of elements.values()) {
       roadAt.set(p.map(round).join(), { angle: degrees(b[0] - a[0], b[1] - a[1]), width, road: street });
     });
     if (main) lit.push({ line, offset: width / 2 + 0.9, oneway, bare: link || !!up, ...(up && { y: street.y }) });
-    taken.line(line, width / 2 + 0.5);
+    taken.line(street.dealt ?? line, width / 2 + 0.5);
     carriageways.push(street);
     for (let i = 1; i < line.length; i++) roadKm += Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]) / 1000;
-    if (/^(primary|secondary|tertiary|residential)$/.test(type) && !link) streetTrees.push({ line, offset: width / 2 + 3.4 });
+    if (/^(primary|secondary|tertiary|residential)$/.test(type) && !link) streetTrees.push({ line: street.dealt ?? line, offset: width / 2 + 3.4 });
   } else if (t.railway === 'rail' || t.railway === 'light_rail') {
     const { cell: target, local } = cell('overview', line[0]);
     target.roads.push({ p: local(line), w: 30, c: 2, ...(up && heights(line)) });
@@ -497,8 +509,9 @@ for (const road of carriageways) {
   openings.set(road, [...(openings.get(road) ?? []), ...clipped.cut.filter(([n, from, to]) => n < 2 && to - from > 3.5)]); // shorter ones are only bends where two ways meet
   if (!road.line.some(inCity)) continue;
   const { cell: target, local } = cell('overview', road.line[0]);
-  const kept = road.up ? road.line : simplify(road.line, 0.08);
-  target.marks.push({ p: local(kept), w: round(road.half * 2), ...(road.oneway && { o: 1 }), ...(road.bus && { b: 1 }), ...(clipped.cut.length && { cut: decimetres(clipped.cut) }), ...(road.up && heights(kept)) });
+  const flat = road.y.every(h => !h);
+  const kept = flat ? simplify(road.line, 0.08) : road.line;
+  target.marks.push({ p: local(kept), w: round(road.half * 2), ...(road.oneway && { o: 1 }), ...(road.bus && { b: 1 }), ...(clipped.cut.length && { cut: decimetres(clipped.cut) }), ...(!flat && heights(kept)) });
   for (const gore of clipped.gores) {
     goreCount++;
     const up = gore.y.some(h => Math.abs(h) > 0.04);
@@ -665,7 +678,7 @@ function clear([x, z]: Pt) {
 }
 /** Pavements with the road on their left, still in pieces. */
 const slabs: { line: Pt[]; main: boolean }[] = [];
-for (const { line, half, pavement, oneway, main } of carriageways) {
+for (const { line, y, half, pavement, oneway, main } of carriageways) {
   if (!pavement) continue;
   for (const side of oneway ? [1] : [1, -1]) {
     const offset = side * (half + PAVEMENT / 2);
@@ -686,7 +699,8 @@ for (const { line, half, pavement, oneway, main } of carriageways) {
       for (let k = 0; k <= steps; k++) {
         const t = (length * k) / steps;
         const p: Pt = [a[0] + ux * t - uz * offset, a[1] + uz * t + ux * offset];
-        if (clear(p)) run.push(p);
+        // It ends where the street leaves the ground.
+        if (!y[i - 1] && !y[i] && clear(p)) run.push(p);
         else finish();
       }
     }
@@ -1045,8 +1059,8 @@ function hole(p: Pt, angle: number, size: number) {
   const { cell: target, local } = cell('detail', p);
   target.holes.push(...local([p]), angle, round(size));
 }
-for (const { line, half, main, up } of carriageways) {
-  if (half < 2.4 || up) continue;
+for (const { dealt: line, half, main, up } of carriageways) {
+  if (!line || half < 2.4) continue;
   for (let i = 1; i < line.length; i++) {
     const [a, b] = [line[i - 1], line[i]];
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -1056,7 +1070,9 @@ for (const { line, half, main, up } of carriageways) {
     for (let t = chance() * 120; t < length; t += (main ? 160 : 55) + chance() * 120) {
       const side = (chance() - 0.5) * 2 * (half - 0.9);
       const p: Pt = [a[0] + ux * t - uz * side, a[1] + uz * t + ux * side];
-      if (inCity(p)) hole(p, degrees(ux, uz), chance() < 0.35 ? -0.8 : 0.6 + chance() ** 2 * 1.9);
+      if (!inCity(p)) continue;
+      const size = chance() < 0.35 ? -0.8 : 0.6 + chance() ** 2 * 1.9;
+      if (!up) hole(p, degrees(ux, uz), size);
     }
   }
 }
@@ -1550,8 +1566,8 @@ for (const { line, offset } of streetTrees) {
 }
 
 // Cars left at the side of yards and lanes. They come before the yard trees, which grow around them.
-for (const { line, half, main, up } of carriageways) {
-  if (main || up || half < 1.7 || half > 3.6) continue;
+for (const { dealt: line, half, main, up } of carriageways) {
+  if (!line || main || half < 1.7 || half > 3.6) continue;
   for (let i = 1; i < line.length; i++) {
     const [a, b] = [line[i - 1], line[i]];
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -1562,7 +1578,7 @@ for (const { line, half, main, up } of carriageways) {
       const out = side * (half + 1.6);
       const p: Pt = [a[0] + ux * t - uz * out, a[1] + uz * t + ux * out];
       const [q, r]: [Pt, Pt] = [[p[0] + ux * 2.4 - uz * side, p[1] + uz * 2.4 + ux * side], [p[0] - ux * 2.4 - uz * side, p[1] - uz * 2.4 + ux * side]];
-      if (!inCity(p) || buildings.taken(...q) || buildings.taken(...r) || !clear(p)) continue;
+      if (up || !inCity(p) || buildings.taken(...q) || buildings.taken(...r) || !clear(p)) continue;
       const { cell: target, local } = cell('detail', p);
       target.parked.push(...local([p]), degrees(ux * side, uz * side));
       taken.line([q, r], 1);
