@@ -24,6 +24,11 @@ export class Dressing {
     if (this.cells.delete(key)) this.picked = null;
   }
 
+  /** What is near is picked anew even if the viewer has hardly moved. */
+  forget() {
+    this.picked = null;
+  }
+
   /** True when the picture has changed. */
   update(x: number, z: number, height: number) {
     const shown = height < HIGH;

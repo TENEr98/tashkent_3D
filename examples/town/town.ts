@@ -1,7 +1,7 @@
 // A made-up town in the format of engine/types.ts: streets every 250 metres, blocks of flats, little houses with gardens and a park.
 // A real city is made from a map in the same format, see scripts/build-city.ts.
 import * as THREE from 'three';
-import { type Building, type Cell, cellKey, cellOrigin, Kind, type Landmark, type Road } from '../../engine/index.ts';
+import { type Building, type Cell, cellKey, cellOrigin, type City, Kind, type Landmark, type Road } from '../../engine/index.ts';
 
 const [HALF, STEP] = [750, 250];
 const LINES = Array.from({ length: (HALF * 2) / STEP + 1 }, (_, i) => i * STEP - HALF);
@@ -107,4 +107,12 @@ export const files: Record<string, unknown> = {
   'marks.json': {},
   'search.json': [['Парк', 125, 125]],
   'parks.json': { parks: [], pools: [], slides: [], towers: [], coasters: [], rails: [], props: {}, signs: [] },
+};
+
+export const town: City = {
+  name: 'Городок',
+  at: { lat: 43, lon: 44, zone: 3 },
+  // Any source will do: files made from a map, a server, or, as here, a few objects made on the spot.
+  load: async <T>(file: string) => files[file] as T,
+  landmarks: [tower],
 };

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { type Catalogue, equatorial, planets, skyMatrix, starlight } from './stars.ts';
+import { type Catalogue, equatorial, planets, skyMatrix, starlight, Stars } from './stars.ts';
 import { moonVector } from './sun.ts';
 import { open } from '../../engine/city.ts';
 import { tashkent } from '../../tashkent/index.ts';
@@ -71,4 +71,11 @@ test('no stars by day or under heavy cloud, and they come gradually', () => {
 
 test('every figure joins stars that are in the file', () => {
   for (const { name, lines } of catalogue.figures) assert.ok(lines.length % 2 === 0 && lines.every(i => i >= 0 && i < catalogue.stars.length / 4), name);
+});
+
+test('the planets move on another night, so the sky says that its numbers change', () => {
+  // A city run from outside lets go of all numbers that are never going to change, see CityScene.lighten.
+  const sky = new Stars({ value: 0 }, () => {}) as unknown as { build(c: Catalogue): void; points: THREE.Points };
+  sky.build({ stars: catalogue.stars, figures: [] });
+  for (const numbers of Object.values(sky.points.geometry.attributes)) assert.equal((numbers as THREE.BufferAttribute).usage, THREE.DynamicDrawUsage);
 });

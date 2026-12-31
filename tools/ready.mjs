@@ -44,7 +44,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const commit = git('rev-parse', 'HEAD');
   const loose = git('status', '--porcelain', '--untracked-files=no');
   const results = await Promise.all([
-    run('тесты движка', 'node', '--test', 'engine/**/*.test.ts'), run('тесты города и сайта', 'node', '--test', 'tashkent/**/*.test.ts', 'src/**/*.test.ts'), run('тесты scripts', 'node', '--test', 'scripts/**/*.test.ts'), run('тесты tools', 'node', '--test', 'tools/**/*.test.mjs'), run('типы', 'npx', 'tsc', '--noEmit'),
+    run('тесты движка', 'node', '--test', 'engine/**/*.test.ts'), run('тесты города и сайта', 'node', '--test', 'tashkent/**/*.test.ts', 'src/**/*.test.ts'), run('тесты scripts', 'node', '--test', 'scripts/**/*.test.ts'), run('тесты tools и studio', 'node', '--test', 'tools/**/*.test.mjs', 'studio/**/*.test.mjs'), run('типы', 'npx', 'tsc', '--noEmit'),
   ]);
   // A folder of its own: two agents may ask at the same moment.
   const out = studio('builds', `ready-${process.pid}`);

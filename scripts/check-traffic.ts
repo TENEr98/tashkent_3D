@@ -57,7 +57,7 @@ for (const [name, x, z] of PLACES) {
       const near = read<Cell>(key);
       places.set(key, placesOf(near, [ox, oz]));
       walls.push(obstacles(ox, oz, near.buildings));
-      for (let i = 0; i < near.parked.length; i += 3) parked.push(ox + near.parked[i], oz + near.parked[i + 1]);
+      for (let i = 0; i < near.parked.length; i += 3) parked.push(ox + near.parked[i] / 10, oz + near.parked[i + 1] / 10);
     }
     for (const source of [cell, ...(Math.abs(ox + 500 - x) < 1200 && Math.abs(oz + 500 - z) < 1200 ? [read<Cell>(key)] : [])]) {
       for (const r of source.roads) if (r.c < 2) roads.add(makePath(r.p, [ox, oz], r.w / 10, !!r.o, !!r.s, r.y));
@@ -71,7 +71,7 @@ for (const [name, x, z] of PLACES) {
   const people = new Crowd(walks, 'foot', 220, random);
   cars.active = 330;
   cars.aim = (a, at, starts) => places.trip(at, HOUR, random, { starts, lorry: isLorry(a.rank) });
-  cars.solid = (px, pz) => blocked(walls, px, pz) || parked.some((v, i) => i % 2 === 0 && Math.hypot(v - px, parked[i + 1] - pz) < 1.5);
+  cars.solid = (px, pz) => blocked(walls, px, pz) || parked.some((v, i) => i % 2 === 0 && Math.hypot(v - px, parked[i + 1] - pz) < 3);
   /** The trip a car is on, where it began, and the crossings it has passed on it. */
   const trips = new Map<Agent, { trip: Trip; from: Pick<Agent, 'path' | 'dir'> & { to: number; s: number }; done: number; passed: Map<string, number> }>();
   const ratios: number[] = [];
