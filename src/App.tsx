@@ -18,6 +18,7 @@ import { type Near, SitesPanel, SiteStory } from './ui/Sites.tsx';
 import { TaxiHud } from './ui/TaxiHud.tsx';
 import { siteOfHash } from './ui/tools.ts';
 import { Tea } from './ui/Tea.tsx';
+import { Where } from './ui/Where.tsx';
 
 /** The one panel open on the right. */
 type Tool = 'sites' | 'history' | 'tour' | 'lesson' | 'house' | 'access';
@@ -189,6 +190,7 @@ export function App() {
           </>
         )}
       </header>
+      <Where scene={scene} quiet={!served || tool === 'tour' || tool === 'lesson' || metro || !!taxi || !!station || !!inside} />
 
       {mode === 'fly' ? (
         <div className="modes">

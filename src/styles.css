@@ -100,6 +100,14 @@ small { color: #4a5e64; font-size: 13px; }
 .credit { position: fixed; right: 12px; bottom: 12px; margin: 0; padding: 3px 8px; font-size: 12px; background: #ffffffd0; border-radius: 6px; }
 .credit a { color: #11272d; }
 
+/* The district on coming into it: a title over the city, nothing to click */
+.where { position: fixed; left: 66px; right: 66px; top: 110px; text-align: center; color: #fff; text-shadow: 0 1px 3px #000c, 0 0 18px #0009; pointer-events: none; }
+.where p { margin: 0; display: grid; gap: 2px; animation: where 3s both; }
+.where b { font-size: clamp(22px, 4vw, 40px); font-weight: 650; line-height: 1.15; overflow-wrap: anywhere; }
+.where span { font-size: clamp(14px, 1.6vw, 18px); }
+@keyframes where { 0%, 100% { opacity: 0; } 15%, 80% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .where p { animation: none; } }
+
 /* Old street names */
 .history .toggle { padding: 7px 10px; border: 1px solid #b9c7ca; border-radius: 6px; background: #fff; }
 .history .toggle[aria-pressed='true'], .letters button[aria-pressed='true'] { background: var(--accent); color: #fff; }
