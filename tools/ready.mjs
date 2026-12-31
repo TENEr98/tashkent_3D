@@ -11,6 +11,9 @@ import { ROOT, studio } from './studio.mjs';
 const git = (...args) => execFileSync('git', args, { cwd: ROOT, maxBuffer: 1 << 30 }).toString().trim();
 export const stamp = commit => join(HOME, 'ready', commit);
 
+/** City data and the lock file are full of numbers that look like addresses; this check and its test hold the patterns themselves. */
+const SKIP = /^(public\/city|package-lock|tools\/ready\.)/;
+
 /** Lines that must not leave this computer. Own words, such as addresses of servers, go into .studio/private-words.txt, one a line. */
 export function priv(diff, words = []) {
   const rules = [
@@ -23,7 +26,7 @@ export function priv(diff, words = []) {
   const found = [];
   for (const line of diff.split('\n')) {
     if (line.startsWith('+++ ')) file = line.slice(6);
-    else if (line.startsWith('+') && line.length < 5000 && !/^(public\/city|package-lock)/.test(file)) for (const [what, rule] of rules) if (rule.test(line)) found.push(`${what}: ${file}: ${line.slice(1, 120)}`);
+    else if (line.startsWith('+') && line.length < 5000 && !SKIP.test(file)) for (const [what, rule] of rules) if (rule.test(line)) found.push(`${what}: ${file}: ${line.slice(1, 120)}`);
   }
   return found;
 }
