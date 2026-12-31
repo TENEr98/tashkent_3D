@@ -1105,7 +1105,7 @@ export class CityScene {
     const { body } = player;
     const { x, z } = body;
     // Houses do not reach down into an underpass.
-    player.step(this.mode as 'walk' | 'drive', dt, (body.y ?? 0) < -2.5 ? [] : this.nearby(x, z), this.actors.cars.agents);
+    player.step(this.mode as 'walk' | 'drive', dt, (body.y ?? 0) < -2.5 ? [] : this.nearby(x, z), this.actors.cars.agents.filter(c => c.path)); // the others are not on the road now
     const [cx, cz] = cellKey(x, z).split('_').map(Number);
     const decks = this.bridges.filter(({ key }) => key.split('_').map(Number).every((n, i) => Math.abs(n - [cx, cz][i]) < 2));
     const under = footing(decks, body.x, body.z, body.y ?? 0);
