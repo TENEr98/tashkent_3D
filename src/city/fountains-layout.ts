@@ -115,6 +115,8 @@ export function jetsOf(f: Fountain, ox = 0, oz = 0): Jet[] {
     const drop = y - water;
     const vy = Math.sqrt(2 * GRAVITY * height);
     const flight = vy / GRAVITY + Math.sqrt((2 * (height + drop)) / GRAVITY);
+    // Outlines have corners and waists the plain patterns know nothing about: no water beside the basin.
+    if (ring && !(holds(ring, x, z) && holds(ring, x + dx, z + dz))) return;
     const one = { x, z, vx: dx / flight, vy, vz: dz / flight, spread: 0.1 + Math.sqrt(height) * 0.09, pulse: PULSE.steady, size: 0.03 + Math.sqrt(height) * 0.022, phase: 0, hue: base, ...look, y, drop };
     // Tall jets need more drops than one set has.
     for (let i = 0; i < Math.min(16, Math.max(1, Math.round(height / 4))); i++) jets.push(one);
@@ -193,7 +195,7 @@ export function jetsOf(f: Fountain, ox = 0, oz = 0): Jet[] {
     // Bent and ring-shaped basins: jets follow the outline.
     const depth = areaDepth(ring);
     const path = inset(ring, depth * 0.9);
-    along([...path, path[0]], Math.max(1, depth * 0.8)).forEach(([x, z], i, all) => holds(ring, x, z) && jet(x, z, Math.min(2.5, depth * 1.1 + 0.4), 0, 0, { phase: (i / all.length) * 6, hue: base + i / all.length, pulse: PULSE.dance }));
+    along([...path, path[0]], Math.max(1, depth * 0.8)).forEach(([x, z], i, all) => jet(x, z, Math.min(2.5, depth * 1.1 + 0.4), 0, 0, { phase: (i / all.length) * 6, hue: base + i / all.length, pulse: PULSE.dance }));
   } else if (long > wide * 2.4) {
     const step = Math.min(3, Math.max(0.8, wide * 0.7));
     const n = Math.min(60, Math.max(2, Math.round((long * 1.8) / step)));
@@ -201,7 +203,6 @@ export function jetsOf(f: Fountain, ox = 0, oz = 0): Jet[] {
       const s = (i / n - 0.5) * 1.8 * long;
       const look = { phase: (i / n) * 3, hue: base + (i / n) * 0.4 };
       const [x, z] = [cx + ux * s, cz + uz * s];
-      if (!holds(ring, x, z)) continue;
       if (wide < 1.2 || seed % 2) jet(x, z, Math.min(3.5, 0.6 + wide * 0.8), 0, 0, { ...look, pulse: PULSE.dance });
       if (wide >= 1.2) for (const side of [-0.75, 0.75]) jet(x - uz * wide * side, z + ux * wide * side, Math.min(3, 0.5 + wide * 0.4), uz * wide * side * 0.85, -ux * wide * side * 0.85, look);
     }
@@ -210,7 +211,7 @@ export function jetsOf(f: Fountain, ox = 0, oz = 0): Jet[] {
     for (let i = 0; i < groups; i++) {
       const s = ((i + 0.5) / groups - 0.5) * 2 * long;
       const [x, z] = [cx + ux * s, cz + uz * s];
-      if (holds(ring, x, z)) round(x, z, Math.min(wide * 0.92, 10), seed % 3);
+      round(x, z, Math.min(wide * 0.92, 10), seed % 3);
     }
   }
   return jets;

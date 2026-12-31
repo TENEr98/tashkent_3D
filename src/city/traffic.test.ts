@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { planeAt } from './flights.ts';
 import { along, makePath, Network } from './net.ts';
-import { Crowd, nearestOn, Neighbours, Service, Signals, signalState } from './traffic.ts';
+import { type Agent, Crowd, nearestOn, Neighbours, Service, Signals, signalState } from './traffic.ts';
 
 const seeded = () => {
   let n = 7;
@@ -124,4 +124,16 @@ test('crossing directions never have green together, and cars wait at red', () =
   assert.equal(lights.ahead(car, 10), Infinity); // green
   assert.equal(lights.ahead(car, 40), 20);
   assert.equal(lights.ahead({ ...car, heading: Math.PI }, 40), Infinity); // already behind it
+});
+
+test('a car keeps a longer gap to a lorry than to another car', () => {
+  const gap = (long?: number) => {
+    const me = { x: 0, z: 0, heading: 0, speed: 5, rank: 1 } as Agent;
+    const near = new Neighbours();
+    near.add(me);
+    near.add({ x: 9, z: 0, heading: 0, speed: 0, rank: 2, long });
+    return near.gap(me);
+  };
+  assert.equal(gap(), 9);
+  assert.equal(gap(1.3), 7.7);
 });

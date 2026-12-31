@@ -1,6 +1,8 @@
 // The format scripts/build-city.ts writes and the browser reads.
 // Coordinates are decimetres from cellOrigin(): x grows east, z grows south.
 
+import type { Fountain } from './fountains.ts';
+
 export const CELL = 1000; // metres
 
 /** Flat list x0, z0, x1, z1, ... of a ring or a line. Rings are not closed. */
@@ -39,10 +41,14 @@ export interface Building {
 
 export interface Road {
   p: Points;
-  /** Height of every point above the ground, decimetres, when the road rises to a bridge. */
+  /** Height of every point above the ground, decimetres, when the road rises to a bridge; negative in an underpass. */
   y?: number[];
-  /** For every stretch of a raised road what it must leave out: 1 the left parapet, 2 the right one, 4 a column. */
-  open?: number[];
+  /** For every stretch of a raised road: 1 where no column may stand. */
+  open?: (0 | 1)[];
+  /** Where a raised or sunk road has no parapet, because others join it: 0 left or 1 right, from, to, decimetres along the road. */
+  rim?: number[];
+  /** Part of an underpass that has a ceiling: from, to, decimetres along the road. */
+  cover?: [from: number, to: number];
   /** Width, decimetres. */
   w: number;
   /** 0 street, 1 avenue (has a centre line), 2 railway, 3 footpath, 4 runway or taxiway. */
@@ -69,8 +75,31 @@ export interface Cell {
   waterways: { p: Points; w: number }[];
   /** x, z pairs. */
   trees: Points;
-  /** Main roads as stretches between junctions, where lane lines are painted. */
-  marks: { p: Points; w: number; o?: 1; y?: number[] }[];
+  /** Main roads, where lane lines are painted. */
+  marks: Mark[];
+  /** Painted wedges where a slip road parts from a road: points on the edge of one and of the other by turns. */
+  gores?: { p: Points; y?: number[] }[];
+  /** Arrows on the lanes: x, z, direction in degrees, number of the picture. */
+  arrows?: number[];
+  /** Lines to stop at: x, z of the middle, direction of the traffic in degrees, length in decimetres, negative where one only gives way. */
+  stops?: number[];
+  /** Index in SIGNS, x, z, direction of the traffic it is for in degrees. */
+  signs?: number[];
+  boards?: Board[];
+  /** Asphalt that rounds off corners: corner, begin and end of the curve. */
+  corners?: Points;
+  /** The same where a road gets narrower, with an edge line along the curve. */
+  tapers?: Points;
+  /** Guard rails of fast roads. */
+  guards?: Points[];
+  /** Kerbs around the islands of roundabouts. */
+  kerbs?: Points[];
+  /** Parapets of level bridges over water. */
+  spans?: Points[];
+  /** Railway crossings: x, z, direction of the track in degrees, width of the road measured along the track, decimetres; direction of the road. */
+  tracks?: number[];
+  /** Fenced off for repair: x, z, direction of the road in degrees. */
+  works?: number[];
   /** x, z, direction of the road in degrees, size in decimetres; negative size is a manhole. */
   holes: number[];
   /** Cars left in yards and side streets: x, z, direction in degrees. */
@@ -85,13 +114,28 @@ export interface Cell {
   lamps: number[];
 }
 
+export interface Mark {
+  p: Points;
+  w: number;
+  o?: 1;
+  y?: number[];
+  /** The rightmost lane is for buses. */
+  b?: 1;
+  /** Where lines are interrupted: number of the line in laneLines, from, to, decimetres along the road. */
+  cut?: number[];
+}
+/** Direction board: names of the streets to the left, ahead and to the right. */
+export interface Board { x: number; z: number; a: number; l?: string; f?: string; r?: string }
+export const SIGNS = ['main', 'yield', 'crossing', 'noStopping', 'roundabout', 'noEntry', 'railway', 'works', 'speed20', 'speed30', 'speed40', 'speed50', 'speed60', 'speed70', 'speed80', 'speed100'] as const;
+export type SignKind = (typeof SIGNS)[number];
+
 /** Both ends, metres. */
 export type Runway = [ax: number, az: number, bx: number, bz: number];
 
 export const STOCK = ['engine', 'coach', 'box', 'tank', 'hopper'] as const;
 export type Stock = (typeof STOCK)[number];
 
-export const THINGS = ['rider', 'statue', 'bust', 'obelisk', 'stele', 'sculpture', 'flame', 'plane', 'tank', 'locomotive', 'fountain', 'bench', 'playground', 'fuel', 'pumps', 'wheel', 'carousel', 'ride', 'billboard', 'hospital', 'police', 'fire'] as const;
+export const THINGS = ['rider', 'statue', 'bust', 'obelisk', 'stele', 'sculpture', 'flame', 'plane', 'tank', 'locomotive', 'bench', 'playground', 'fuel', 'pumps', 'wheel', 'carousel', 'ride', 'billboard', 'hospital', 'police', 'fire'] as const;
 export type Thing = (typeof THINGS)[number];
 
 /** A building going up. Outline in decimetres from the city centre. */
@@ -150,6 +194,7 @@ export interface Transport {
   stock: number[];
   /** Monuments and park furniture: x, z, direction in degrees, size in decimetres. */
   things: Partial<Record<Thing, number[]>>;
+  fountains: Fountain[];
   sites: Site[];
   stadiums: Stadium[];
   /** Places where a scan of the real thing stands: x, z in metres, direction it faces in degrees. */

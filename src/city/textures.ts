@@ -1,5 +1,6 @@
 import { CanvasTexture, NoColorSpace, RepeatWrapping, SRGBColorSpace } from 'three';
 import { LOGGIAS, TEXTURE_WINDOWS as N } from './geometry.ts';
+import { type Board, SIGNS } from './types.ts';
 
 const SIZE = 1024;
 const STEP = SIZE / N;
@@ -237,31 +238,229 @@ export const netting = () =>
     c.stroke();
   }, 128);
 
-/** Lane arrows side by side: left, straight on, right. Up is the way the traffic goes. */
+/** Pictures painted on lanes, four in a row, as numbered in ARROW of scripts/roads.ts. Up is the way the traffic goes. */
 export const arrows = () =>
   canvas(c => {
-    c.clearRect(0, 0, 768, 768);
-    c.fillStyle = '#f1efe8';
-    for (const [i, turn] of [-1, 0, 1].entries()) {
-      const x = i * 256 + 128;
-      if (!turn) {
-        c.fillRect(x - 14, 230, 28, 500);
-        c.beginPath();
-        c.moveTo(x, 30);
-        c.lineTo(x + 62, 260);
-        c.lineTo(x - 62, 260);
-        c.fill();
-        continue;
-      }
-      c.fillRect(x - turn * 34 - 14, 230, 28, 500);
-      c.fillRect(Math.min(x - turn * 34, x + turn * 40) - (turn < 0 ? 0 : 14), 205, 86, 52);
+    c.clearRect(0, 0, 1024, 1024);
+    c.fillStyle = c.strokeStyle = '#f1efe8';
+    c.lineWidth = 26;
+    const head = (x: number, y: number, dx: number, dy: number) => {
       c.beginPath();
-      c.moveTo(x + turn * 116, 231);
-      c.lineTo(x + turn * 34, 80);
-      c.lineTo(x + turn * 34, 382);
+      c.moveTo(x + dx * 90, y + dy * 130);
+      c.lineTo(x - dy * 52, y + dx * 90);
+      c.lineTo(x + dy * 52, y - dx * 90);
       c.fill();
+    };
+    const picture = (n: number, draw: (x: number, y: number) => void) => draw((n % 4) * 256 + 128, n < 4 ? 0 : 512);
+    const shaft = (x: number, y: number, to: number) => c.fillRect(x - 13, y + to, 26, 490 - to);
+    const straight = (x: number, y: number) => {
+      shaft(x, y, 140);
+      head(x, y + 150, 0, -1);
+    };
+    const turn = (x: number, y: number, side: number) => {
+      c.beginPath();
+      c.moveTo(x, y + 330);
+      c.quadraticCurveTo(x, y + 235, x + side * 45, y + 235);
+      c.stroke();
+      head(x + side * 30, y + 235, side, 0);
+    };
+    picture(0, (x, y) => (shaft(x + 40, y, 320), turn(x + 40, y, -1)));
+    picture(1, straight);
+    picture(2, (x, y) => (shaft(x - 40, y, 320), turn(x - 40, y, 1)));
+    picture(3, (x, y) => (straight(x + 40, y), turn(x + 40, y, -1)));
+    picture(4, (x, y) => (straight(x - 40, y), turn(x - 40, y, 1)));
+    picture(5, (x, y) => (shaft(x, y, 320), turn(x, y, -1), turn(x, y, 1)));
+    picture(6, (x, y) => {
+      shaft(x + 50, y, 200);
+      c.beginPath();
+      c.arc(x, y + 200, 50, Math.PI, 0);
+      c.stroke();
+      head(x - 50, y + 240, 0, 1);
+    });
+    picture(7, (x, y) => {
+      c.textAlign = 'center';
+      c.font = '700 300px Arial, sans-serif';
+      c.save();
+      c.translate(x, y + 430);
+      c.scale(0.95, 1.6);
+      c.fillText('A', 0, 0);
+      c.restore();
+    });
+  });
+
+/** Hatching between two roads that part: chevrons with a line along each side. */
+export const chevrons = () =>
+  canvas(c => {
+    c.clearRect(0, 0, 256, 256);
+    c.fillStyle = '#f1efe8';
+    c.fillRect(0, 0, 14, 256);
+    c.fillRect(242, 0, 14, 256);
+    c.beginPath();
+    for (const [x, y] of [[0, 90], [128, 190], [256, 90], [256, 0], [128, 100], [0, 0]]) c.lineTo(x, y);
+    c.fill();
+  }, 256);
+
+/** Four metres of a steel guard rail on posts. */
+export const guardRail = () =>
+  canvas(c => {
+    c.clearRect(0, 0, 256, 256);
+    c.fillStyle = '#7c8488';
+    c.fillRect(20, 40, 12, 216);
+    c.fillRect(148, 40, 12, 216);
+    for (const [y, h, css] of [[20, 110, '#b9c0c3'], [58, 26, '#7f888c'], [20, 8, '#dfe4e6'], [94, 8, '#dfe4e6']] as const) {
+      c.fillStyle = css;
+      c.fillRect(0, y, 256, h);
     }
-  }, 768);
+  }, 256);
+
+/** Faces of all road signs, four in a row, in the order of SIGNS. */
+export const signFaces = () =>
+  canvas(c => {
+    c.clearRect(0, 0, 1024, 1024);
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.lineJoin = 'round';
+    const shape = (points: number[][], css: string, edge?: string, wide = 0) => {
+      c.beginPath();
+      for (const [x, y] of points) c.lineTo(x, y);
+      c.closePath();
+      c.fillStyle = css;
+      c.fill();
+      if (!edge) return;
+      c.strokeStyle = edge;
+      c.lineWidth = wide;
+      c.stroke();
+    };
+    const disc = (r: number, css: string) => {
+      c.beginPath();
+      c.arc(0, 0, r, 0, 7);
+      c.fillStyle = css;
+      c.fill();
+    };
+    const [RED, BLUE, WHITE, BLACK] = ['#cc1f1f', '#1450a8', '#f7f8f8', '#17191b'];
+    const warning = (up: number) => [[0, -104 * up], [108, 86 * up], [-108, 86 * up]];
+    const walker = () => {
+      c.lineWidth = 13;
+      c.strokeStyle = BLACK;
+      c.beginPath();
+      for (const [a, b, d, e] of [[2, -14, -4, 26], [-4, 26, -26, 60], [-4, 26, 18, 60], [2, -8, -22, 14], [2, -8, 24, 10]]) {
+        c.moveTo(a, b);
+        c.lineTo(d, e);
+      }
+      c.stroke();
+      c.beginPath();
+      c.arc(4, -34, 11, 0, 7);
+      c.fillStyle = BLACK;
+      c.fill();
+    };
+    const draw: Record<string, () => void> = {
+      main: () => {
+        const diamond = (r: number) => [[0, -r], [r, 0], [0, r], [-r, 0]];
+        shape(diamond(118), WHITE, BLACK, 4);
+        shape(diamond(82), '#f2b705', BLACK, 4);
+      },
+      yield: () => shape(warning(-1), WHITE, RED, 26),
+      crossing: () => {
+        shape([[-112, -112], [112, -112], [112, 112], [-112, 112]], BLUE);
+        shape([[0, -88], [92, 76], [-92, 76]], WHITE);
+        walker();
+      },
+      noStopping: () => {
+        disc(116, RED);
+        disc(92, BLUE);
+        c.strokeStyle = RED;
+        c.lineWidth = 22;
+        c.beginPath();
+        c.moveTo(-70, -70);
+        c.lineTo(70, 70);
+        c.moveTo(70, -70);
+        c.lineTo(-70, 70);
+        c.stroke();
+      },
+      roundabout: () => {
+        disc(116, BLUE);
+        c.strokeStyle = WHITE;
+        c.lineWidth = 18;
+        for (let i = 0; i < 3; i++) {
+          c.rotate((Math.PI * 2) / 3);
+          c.beginPath();
+          c.arc(0, 0, 58, 0.35, 1.75);
+          c.stroke();
+          shape([[86, 28], [30, 28], [58, -14]], WHITE);
+        }
+      },
+      noEntry: () => {
+        disc(116, RED);
+        shape([[-80, -20], [80, -20], [80, 20], [-80, 20]], WHITE);
+      },
+      railway: () => {
+        shape(warning(1), WHITE, RED, 22);
+        c.fillStyle = BLACK;
+        c.fillRect(-44, 28, 88, 9);
+        c.fillRect(-44, 50, 88, 9);
+        for (const x of [-40, -20, 0, 20, 32]) c.fillRect(x, 14, 9, 52);
+      },
+      works: () => {
+        shape(warning(1), '#f2b705', RED, 22);
+        c.fillStyle = BLACK;
+        c.beginPath();
+        c.arc(-6, -34, 11, 0, 7);
+        c.fill();
+        shape([[-12, -20], [6, -16], [14, 26], [26, 58], [12, 58], [-2, 30], [-20, 58], [-34, 58], [-14, 20]], BLACK);
+        shape([[24, 58], [44, 36], [64, 58]], BLACK);
+      },
+    };
+    SIGNS.forEach((kind, i) => {
+      c.save();
+      c.translate((i % 4) * 256 + 128, Math.floor(i / 4) * 256 + 128);
+      if (kind.startsWith('speed')) {
+        disc(116, RED);
+        disc(90, WHITE);
+        c.fillStyle = BLACK;
+        c.font = `700 ${kind.length > 7 ? 84 : 112}px Arial, sans-serif`;
+        c.fillText(kind.slice(5), 0, 8);
+      } else draw[kind]();
+      c.restore();
+    });
+  });
+
+/** Direction boards, one below the other: an arrow and the name of the street for every way on. */
+export function directions(boards: Board[]) {
+  const element = document.createElement('canvas');
+  [element.width, element.height] = [512, 232 * boards.length];
+  const c = element.getContext('2d')!;
+  c.fillStyle = '#1450a8';
+  c.fillRect(0, 0, element.width, element.height);
+  boards.forEach(({ l, f, r }, i) => {
+    const top = i * 232;
+    c.strokeStyle = c.fillStyle = '#f7f8f8';
+    c.lineWidth = 5;
+    c.strokeRect(8, top + 8, 496, 216);
+    const lines = [[f, 0], [l, -1], [r, 1]].filter(([text]) => text) as [string, number][];
+    lines.forEach(([text, turn], n) => {
+      const y = top + 116 + (n - (lines.length - 1) / 2) * 66;
+      const x = turn > 0 ? 466 : 46;
+      c.save();
+      c.translate(x, y);
+      c.rotate((turn * Math.PI) / 2);
+      c.fillRect(-5, -12, 10, 36);
+      c.beginPath();
+      c.moveTo(0, -28);
+      c.lineTo(20, -2);
+      c.lineTo(-20, -2);
+      c.fill();
+      c.restore();
+      c.font = '600 40px Arial, sans-serif';
+      c.textBaseline = 'middle';
+      c.textAlign = turn > 0 ? 'right' : 'left';
+      c.fillText(text, turn > 0 ? 428 : 84, y + 3, 400);
+    });
+  });
+  const texture = new CanvasTexture(element);
+  texture.colorSpace = SRGBColorSpace;
+  texture.anisotropy = 8;
+  return texture;
+}
 
 /** Two metres of white railing. */
 export const railing = () =>

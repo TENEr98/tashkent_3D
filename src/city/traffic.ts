@@ -11,6 +11,8 @@ export interface Body {
   /** Height of the road under it, and how steeply it climbs. */
   y?: number;
   climb?: number;
+  /** Metres by which each end of a lorry sticks out further than a car's. */
+  long?: number;
   /** A person rather than a vehicle. */
   slim?: boolean;
 }
@@ -62,12 +64,13 @@ export class Neighbours {
       const [dx, dz] = [other.x - me.x, other.z - me.z];
       const ahead = dx * fx + dz * fz;
       const aside = Math.abs(dz * fx - dx * fz);
-      if (ahead >= best) continue;
+      const longer = (me.long ?? 0) + (other.long ?? 0);
+      if (ahead - longer >= best) continue;
       const together = fx * Math.cos(other.heading) + fz * Math.sin(other.heading) > 0.6;
       const first = (other.rank ?? -1) < me.rank;
       // Side by side in one lane: the lower rank goes first.
-      const inTheWay = together ? aside < 1.9 && (ahead > 1 || (ahead > -4.5 && first)) : ahead > 0 && ((first && ahead < 10 && aside < (other.slim ? 1.5 : 3)) || (ahead < 5.5 && aside < 1.9));
-      if (inTheWay) best = Math.max(0, ahead);
+      const inTheWay = together ? aside < 1.9 && (ahead > 1 || (ahead > -4.5 - longer && first)) : ahead > 0 && ((first && ahead < 10 + longer && aside < (other.slim ? 1.5 : 3)) || (ahead < 5.5 + longer && aside < 1.9));
+      if (inTheWay) best = Math.max(0, ahead - longer);
     }
     return best;
   }
@@ -77,7 +80,7 @@ export class Neighbours {
     for (const other of this.around(to.x, to.z)) {
       if (other === to || other.slim || Math.abs((other.y ?? 0) - (to.y ?? 0)) > 3) continue;
       const [dx, dz] = [other.x - to.x, other.z - to.z];
-      if (Math.abs(dx * fx + dz * fz) < 4.6 && Math.abs(dz * fx - dx * fz) < 1.95 && Math.hypot(dx, dz) < Math.hypot(other.x - from.x, other.z - from.z)) return true;
+      if (Math.abs(dx * fx + dz * fz) < 4.6 + (to.long ?? 0) + (other.long ?? 0) && Math.abs(dz * fx - dx * fz) < 1.95 && Math.hypot(dx, dz) < Math.hypot(other.x - from.x, other.z - from.z)) return true;
     }
     return false;
   }

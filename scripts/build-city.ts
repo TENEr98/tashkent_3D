@@ -5,8 +5,12 @@
 //   index.json     which cells exist, and totals;  search.json  named places
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fromArrayBuffer } from 'geotiff';
-import { type Addresses, type Area, type Building, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Points, type Road, type Runway, type SearchEntry, type SiteCard, type Sport, type Thing, type Transport, WALK, type WalkEdge } from '../src/city/types.ts';
-import { liftWays, type Way } from './heights.ts';
+import { type Addresses, type Area, type Building, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Points, type Road, type Runway, type SearchEntry, type SignKind, SIGNS, type SiteCard, type Sport, type Thing, type Transport, WALK, type WalkEdge } from '../src/city/types.ts';
+import { fountains } from './fountains.ts';
+import { COVERED, liftWays, type Way } from './heights.ts';
+import { ARROW, approaches, type Approach, type Carriageway, clip, laneArrows, Roads, walk as along } from './roads.ts';
+import { bend as curve } from '../src/city/geometry.ts';
+import { laneCount } from '../src/city/lanes.ts';
 import { centroid, inside, joinRings, joinRoute, metres, Occupancy, project, simplify, unproject, type Pt, signedArea } from './geo.ts';
 
 type LatLon = { lat: number; lon: number };
@@ -31,6 +35,8 @@ for (const file of files) {
 
 const points = (line: LatLon[]) => line.map(p => project(p.lon, p.lat));
 const round = (n: number) => Math.round(n * 10);
+/** Heights are finer than places: a slope must not go up in steps. */
+const level = (n: number) => Math.round(n * 100) / 10;
 
 function shapes(e: Element): Shape[] {
   if (e.type === 'way') return joinRings([points(e.geometry ?? [])]).map(outer => ({ outer, holes: [] }));
@@ -262,29 +268,38 @@ const walkways: { line: Pt[]; f: number }[] = [];
 const streetTrees: { line: Pt[]; offset: number }[] = [];
 const lit: { line: Pt[]; offset: number; oneway: boolean }[] = [];
 /** Road direction and width at every road point: crossings are points of the road they cross. */
-const raised: { road: Road; line: Pt[]; half: number }[] = [];
-const carriageways: { line: Pt[]; half: number; pavement: boolean; oneway: boolean; main: boolean; up: boolean }[] = [];
+const raised: { road: Road; street: Street }[] = [];
+interface Street extends Carriageway { pavement: boolean; up: boolean; type: string; link: boolean; bridge: boolean; tags: Record<string, string>; reversed: boolean }
+const carriageways: Street[] = [];
+const railAt = new Map<string, number>();
 /** How many roads meet at a point. */
 const meetings = new Map<string, number>();
-const roadAt = new Map<string, { angle: number; width: number }>();
+const roadAt = new Map<string, { angle: number; width: number; road: Street }>();
 const degrees = (dx: number, dz: number) => Math.round((Math.atan2(dz, dx) * 180) / Math.PI);
 let roadKm = 0;
-// Road tunnels here are short underpasses. shortcut: drawn at street level so the road stays whole, model the ramps when heights matter.
+const MAIN = /^(motorway|trunk|primary|secondary|tertiary)$/;
+const kindOf = (t: Record<string, string>) => (t.highway ?? '').replace('_link', '');
+/** Underpasses for cars; passages through buildings and culverts stay level. */
+const underpass = (t: Record<string, string>) => t.tunnel === 'yes' && (MAIN.test(kindOf(t)) || t.highway === 'unclassified') && Number(t.layer) < 0;
+function widthOf(t: Record<string, string>) {
+  const lanes = Number.parseInt(t.lanes ?? '', 10);
+  return Math.min(32, metres(t.width) ?? (lanes ? lanes * 3.4 : t.highway?.endsWith('_link') ? 7 : WIDTH[kindOf(t)]));
+}
 const underground = (t: Record<string, string>) => !t.highway && ((t.tunnel && t.tunnel !== 'no') || Number(t.layer) < 0);
 const ways: Way[] = [];
 for (const e of elements.values()) {
   const t = e.tags ?? {};
-  if (e.type !== 'way' || !e.geometry || t.area === 'yes' || !(t.highway || t.railway === 'rail' || t.railway === 'light_rail') || (t.tunnel && t.tunnel !== 'no')) continue;
+  if (e.type !== 'way' || !e.geometry || t.area === 'yes' || !(t.highway || t.railway === 'rail' || t.railway === 'light_rail') || (t.tunnel && t.tunnel !== 'no' && !underpass(t))) continue;
   const bridge = !!t.bridge && t.bridge !== 'no';
-  ways.push({ id: e.id, line: points(e.geometry), minor: !/^(motorway|trunk|primary|secondary|tertiary)/.test(t.highway ?? 'primary'), bridge, layer: Number(t.layer) || (bridge ? 1 : 0), rail: !t.highway });
+  ways.push({ id: e.id, line: points(e.geometry), minor: !!t.highway && !MAIN.test(kindOf(t)), bridge, layer: Number(t.layer) || (bridge ? 1 : 0), rail: !t.highway, ...(kindOf(t) in WIDTH && { half: widthOf(t) / 2, link: t.highway.endsWith('_link'), tunnel: underpass(t) }) });
 }
 const lifted = liftWays(ways);
 /** Heights of all raised road points, for bus routes. */
 const heightAt = new Map<string, number>();
 for (const { line, y } of lifted.values()) line.forEach((p, i) => y[i] && heightAt.set(p.map(round).join(), y[i]));
 const heights = (line: Pt[]) => {
-  const y = line.map(p => round(heightAt.get(p.map(round).join()) ?? 0));
-  return y.some(v => v > 0) ? { y } : {};
+  const y = line.map(p => level(heightAt.get(p.map(round).join()) ?? 0));
+  return y.some(v => v) ? { y } : {};
 };
 for (const e of elements.values()) {
   const t = e.tags ?? {};
@@ -310,27 +325,33 @@ for (const e of elements.values()) {
     if (t.oneway === '-1') line.reverse();
     const oneway = /^(yes|-1)$/.test(t.oneway ?? '') || t.junction === 'roundabout' || (type === 'motorway' && t.oneway !== 'no');
     const pavement = !link && /^(primary|secondary|tertiary|unclassified|residential)$/.test(type);
-    const lanes = Number.parseInt(t.lanes ?? '', 10);
-    const width = metres(t.width) ?? (lanes ? lanes * 3.4 : link ? 7 : WIDTH[type]);
-    const main = /^(motorway|trunk|primary|secondary|tertiary)$/.test(type);
+    const width = widthOf(t);
+    const main = MAIN.test(type);
     const { cell: target, local } = cell(main ? 'overview' : 'detail', line[0]);
-    target.roads.push({ p: local(line), w: round(Math.min(width, 32)), c: main && !link ? 1 : 0, ...(oneway && { o: 1 }), ...(pavement && !up && { s: 1 }), ...heights(line) });
+    target.roads.push({ p: local(line), w: round(width), c: main ? 1 : 0, ...(oneway && { o: 1 }), ...(pavement && !up && { s: 1 }), ...heights(line) });
     const road = target.roads.at(-1)!;
-    if (road.y) raised.push({ road, line, half: Math.min(width, 32) / 2 });
+    const bus = oneway && /designated$/.test(t['bus:lanes'] ?? '');
+    const rank = (6 - ['trunk', 'primary', 'secondary', 'tertiary'].indexOf(type.replace('motorway', 'trunk')) * (main ? 1 : 0)) * (main ? 1 : 0.2) - (link ? 0.5 : 0) + width / 1000;
+    const street: Street = { line, y: line.map(p => heightAt.get(p.map(round).join()) ?? 0), half: width / 2, oneway, rank, main, ...(t.junction === 'roundabout' && { ring: true }), ...(bus && { bus }), name: t.name, pavement: pavement && !up, up: !!up, type, link, bridge: !!t.bridge && t.bridge !== 'no', tags: t, reversed: t.oneway === '-1' };
+    if (road.y) raised.push({ road, street });
     line.forEach((p, i) => {
       const ends = i === 0 || i === line.length - 1 ? 1 : 2;
       meetings.set(p.map(round).join(), (meetings.get(p.map(round).join()) ?? 0) + ends);
       const [a, b] = [line[Math.max(0, i - 1)], line[Math.min(line.length - 1, i + 1)]];
-      roadAt.set(p.map(round).join(), { angle: degrees(b[0] - a[0], b[1] - a[1]), width: Math.min(width, 32) });
+      roadAt.set(p.map(round).join(), { angle: degrees(b[0] - a[0], b[1] - a[1]), width, road: street });
     });
     if (main && !link && !up) lit.push({ line, offset: width / 2 + 0.6, oneway });
     taken.line(line, width / 2 + 0.5);
-    carriageways.push({ line, half: Math.min(width, 32) / 2, pavement: pavement && !up, oneway, main: main && !link, up: !!up });
+    carriageways.push(street);
     for (let i = 1; i < line.length; i++) roadKm += Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]) / 1000;
     if (/^(primary|secondary|tertiary|residential)$/.test(type) && !link) streetTrees.push({ line, offset: width / 2 + 3.4 });
   } else if (t.railway === 'rail' || t.railway === 'light_rail') {
     const { cell: target, local } = cell('overview', line[0]);
     target.roads.push({ p: local(line), w: 30, c: 2, ...heights(line) });
+    line.forEach((p, i) => {
+      const [a, b] = [line[Math.max(0, i - 1)], line[Math.min(line.length - 1, i + 1)]];
+      railAt.set(p.map(round).join(), degrees(b[0] - a[0], b[1] - a[1]));
+    });
     taken.line(line, 3);
   } else if (/^(river|canal|stream)$/.test(t.waterway ?? '')) {
     const width = metres(t.width) ?? { river: 14, canal: 8, stream: 2.5 }[t.waterway]!;
@@ -346,7 +367,7 @@ for (const e of elements.values()) {
   const t = e.tags ?? {};
   if (e.type === 'node' || t.building) continue;
   const kind: Area['k'] | undefined =
-    t.natural === 'water' ? 'water' : t.leisure === 'pitch' ? 'pitch'
+    t.natural === 'water' && t.amenity !== 'fountain' ? 'water' : t.leisure === 'pitch' ? 'pitch'
     : /^(wood|scrub)$/.test(t.natural ?? '') || /^(park|garden|golf_course)$/.test(t.leisure ?? '') || /^(grass|forest|cemetery|recreation_ground|orchard)$/.test(t.landuse ?? '') ? 'green' : undefined;
   if (!kind) continue;
   for (const shape of shapes(e)) {
@@ -362,52 +383,181 @@ for (const e of elements.values()) {
   }
 }
 
-// ---------- junctions of bridges ----------
+// ---------- lane lines, junctions ----------
 const SQUARE = 40;
-// A parapet must not run across the lanes where a ramp joins, nor a column stand on the road below.
-interface Stretch { a: Pt; b: Pt; ha: number; hb: number; half: number; line: Pt[] }
-const stretches = new Map<string, Stretch[]>();
-for (const { line, half } of carriageways) {
-  for (let i = 1; i < line.length; i++) {
-    const [a, b] = [line[i - 1], line[i]];
-    const [ha, hb] = [a, b].map(p => heightAt.get(p.map(round).join()) ?? 0);
-    const stretch = { a, b, ha, hb, half, line };
-    for (let x = Math.floor((Math.min(a[0], b[0]) - 20) / SQUARE); x <= Math.floor((Math.max(a[0], b[0]) + 20) / SQUARE); x++) {
-      for (let z = Math.floor((Math.min(a[1], b[1]) - 20) / SQUARE); z <= Math.floor((Math.max(a[1], b[1]) + 20) / SQUARE); z++) {
-        const list = stretches.get(`${x}_${z}`);
-        if (list) list.push(stretch);
-        else stretches.set(`${x}_${z}`, [stretch]);
-      }
+const roads = new Roads(carriageways);
+const signals = read('signals.json').map(e => project(e.lon!, e.lat!));
+/** Zebras are points of the road they cross. */
+const zebras = new Map<string, Pt[]>();
+for (const e of elements.values()) {
+  if (e.type !== 'node' || e.tags?.highway !== 'crossing' || e.tags.crossing === 'unmarked') continue;
+  const p = project(e.lon!, e.lat!);
+  const at = roadAt.get(p.map(round).join());
+  if (!at || !inCity(p)) continue;
+  const { cell: target, local } = cell('detail', p);
+  target.crossings.push(...local([p]), at.angle, round(at.width));
+  const k = `${Math.floor(p[0] / SQUARE)}_${Math.floor(p[1] / SQUARE)}`;
+  zebras.set(k, [...(zebras.get(k) ?? []), p]);
+}
+const around = <T>(map: Map<string, T[]>, [x, z]: Pt) => [-1, 0, 1].flatMap(i => [-1, 0, 1].flatMap(j => map.get(`${Math.floor(x / SQUARE) + i}_${Math.floor(z / SQUARE) + j}`) ?? []));
+/** Where the road is `s` metres from its start. */
+function pointAt(road: Carriageway, s: number) {
+  let walked = 0;
+  for (let i = 1; i < road.line.length; i++) {
+    const [a, b] = [road.line[i - 1], road.line[i]];
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (s <= walked + length || i === road.line.length - 1) {
+      const t = Math.max(0, Math.min(1, (s - walked) / (length || 1)));
+      return { p: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t] as Pt, dx: (b[0] - a[0]) / (length || 1), dz: (b[1] - a[1]) / (length || 1), h: road.y[i - 1] + (road.y[i] - road.y[i - 1]) * t };
+    }
+    walked += length;
+  }
+  return { p: road.line[0], dx: 1, dz: 0, h: 0 };
+}
+/** Stands on the right-hand side for those who drive along (dx, dz), and only where there is no other road. */
+function sign(kind: SignKind, p: Pt, dx: number, dz: number, half: number, h = 0) {
+  const at: Pt = [p[0] - dz * (half + 0.6), p[1] + dx * (half + 0.6)];
+  if (!inCity(at) || Math.abs(h) > 0.3 || roads.covered(at, null, 0, 0.1)) return;
+  const { cell: target, local } = cell('detail', at);
+  (target.signs ??= []).push(SIGNS.indexOf(kind), ...local([at]), degrees(dx, dz));
+}
+const endsAt = new Map<string, Street[]>();
+for (const road of carriageways) for (const p of [road.line[0], road.line.at(-1)!]) endsAt.set(p.map(round).join(), [...(endsAt.get(p.map(round).join()) ?? []), road]);
+/** The point `back` metres before `s` for those who drive that way, also on the pieces of road before this one. */
+function upstream(road: Street, s: number, way: 1 | -1, back: number): { road: Street; at: ReturnType<typeof pointAt>; way: 1 | -1 } | null {
+  const length = [...along(road)].at(-1)?.s ?? 0;
+  const to = s - way * back;
+  if (to >= 0 && to <= length) return { road, at: pointAt(road, to), way };
+  const end = way > 0 ? road.line[0] : road.line.at(-1)!;
+  const before = (endsAt.get(end.map(round).join()) ?? []).filter(r => r !== road && r.main && r.name === road.name && r.oneway === road.oneway);
+  const next = before.find(r => !r.oneway || r.line.at(-1)!.map(round).join() === end.map(round).join());
+  if (!next || before.length > 1) return null;
+  const forward = next.line.at(-1)!.map(round).join() === end.map(round).join() ? 1 : -1;
+  return upstream(next, forward > 0 ? [...along(next)].at(-1)!.s : 0, forward, way > 0 ? -to : to - length);
+}
+const boards = new Map<string, Pt[]>();
+/** Blue board over the avenue before a crossing of named streets. */
+function board(road: Street, { s, way, names }: Approach) {
+  if (road.rank < 3.9 || !(names.left || names.right) || laneCount(road.half * 2, road.oneway) < 2) return;
+  const found = upstream(road, s, way, 48) ?? upstream(road, s, way, 30);
+  if (!found || Math.abs(found.at.h) > 0.3) return;
+  const [dx, dz] = [found.at.dx * found.way, found.at.dz * found.way];
+  const at: Pt = [found.at.p[0] - dz * (found.road.half + 0.7), found.at.p[1] + dx * (found.road.half + 0.7)];
+  if (!inCity(at) || roads.covered(at, null, 0, 0.1) || around(boards, at).some(q => Math.hypot(q[0] - at[0], q[1] - at[1]) < 25)) return;
+  const k = `${Math.floor(at[0] / SQUARE)}_${Math.floor(at[1] / SQUARE)}`;
+  boards.set(k, [...(boards.get(k) ?? []), at]);
+  const { cell: target, local } = cell('detail', at);
+  const [x, z] = local([at]);
+  (target.boards ??= []).push({ x, z, a: degrees(dx, dz), ...(names.left && { l: names.left }), f: names.ahead ?? road.name, ...(names.right && { r: names.right }) });
+}
+/** Stretches of an edge, metres from the start of the road, where parapets and guard rails would stand in the way. */
+const openings = new Map<Carriageway, [side: number, from: number, to: number][]>();
+const decimetres = (cuts: [number, number, number][]) => cuts.flatMap(([n, from, to]) => [n, round(from), round(to)]);
+let goreCount = 0;
+let boardCount = 0;
+for (const road of carriageways) {
+  if (!road.main) continue;
+  const clipped = clip(road, roads);
+  openings.set(road, [...(openings.get(road) ?? []), ...clipped.cut.filter(c => c[0] < 2)]);
+  if (!road.line.some(inCity)) continue;
+  const { cell: target, local } = cell('overview', road.line[0]);
+  const kept = road.up ? road.line : simplify(road.line, 0.08);
+  target.marks.push({ p: local(kept), w: round(road.half * 2), ...(road.oneway && { o: 1 }), ...(road.bus && { b: 1 }), ...(clipped.cut.length && { cut: decimetres(clipped.cut) }), ...heights(kept) });
+  for (const gore of clipped.gores) {
+    goreCount++;
+    const up = gore.y.some(h => Math.abs(h) > 0.04);
+    (target.gores ??= []).push({ p: local(gore.p), ...(up && { y: gore.y.map(level) }) });
+    // Neither road may have a parapet across the gore, which is part of the road.
+    for (const [i, p] of gore.p.entries()) for (const o of roads.near(p, null)) {
+      if (Math.abs(Math.abs(o.side) - o.road.half) < 0.5 && Math.abs(o.h - gore.y[i]) < 0.8) openings.set(o.road, [...(openings.get(o.road) ?? []), [o.side > 0 ? 1 : 0, o.s - 1.6, o.s + 1.6]]);
+    }
+  }
+  const mark = (p: Pt, dx: number, dz: number, kind: number) => {
+    const { cell: near, local: spot } = cell('detail', p);
+    (near.arrows ??= []).push(...spot([p]), degrees(dx, dz), kind);
+  };
+  const lanes = laneCount(road.half * 2, road.oneway);
+  const usable = road.oneway ? road.half * 2 : road.half;
+  const lane = (i: number) => (road.oneway ? -road.half : 0) + ((i + 0.5) * usable) / lanes;
+  if (road.bus) for (let s = 12; s < clipped.length - 5; s += 70) {
+    const { p, dx, dz, h } = pointAt(road, s);
+    if (h === 0) mark([p[0] - dz * lane(lanes - 1), p[1] + dx * lane(lanes - 1)], dx, dz, ARROW.bus);
+  }
+  if (road.ring) continue;
+  for (const a of approaches(road, roads, clipped)) {
+    const edge = pointAt(road, a.s);
+    if (Math.abs(edge.h) > 0.3) continue;
+    const light = signals.some(p => Math.hypot(p[0] - edge.p[0], p[1] - edge.p[1]) < 32);
+    if (!light && !a.crossing.ring && Math.floor(a.crossing.rank) < Math.floor(road.rank)) continue; // the others give way
+    // Before the zebra, not on it.
+    let s = a.s;
+    for (const q of around(zebras, edge.p)) {
+      const [ux, uz] = [q[0] - edge.p[0], q[1] - edge.p[1]];
+      const ahead = (ux * edge.dx + uz * edge.dz) * a.way;
+      if (ahead > -18 && ahead < 1 && Math.abs(uz * edge.dx - ux * edge.dz) < 2) s = a.way > 0 ? Math.min(s, a.s + ahead - 3) : Math.max(s, a.s - ahead + 3);
+    }
+    if (s < 1 || s > clipped.length - 1) continue;
+    const { p, dx, dz } = pointAt(road, s);
+    const [ux, uz] = [dx * a.way, dz * a.way];
+    const middle = road.oneway ? 0 : road.half / 2;
+    const stop: Pt = [p[0] - uz * middle, p[1] + ux * middle];
+    if (!inCity(stop)) continue;
+    const { cell: near, local: spot } = cell('detail', stop);
+    (near.stops ??= []).push(...spot([stop]), degrees(ux, uz), round(usable - 0.8) * (light ? 1 : -1));
+    if (!light) {
+      const yields = pointAt(road, a.way > 0 ? Math.max(0, s - 2) : Math.min(clipped.length, s + 2));
+      sign(a.crossing.ring ? 'roundabout' : 'yield', yields.p, ux, uz, road.half);
+    }
+    board(road, a);
+    const turns = road.tags[road.oneway ? 'turn:lanes' : (a.way > 0) !== road.reversed ? 'turn:lanes:forward' : 'turn:lanes:backward'];
+    for (const back of [9, 34]) {
+      const from = s - a.way * back;
+      if (from < 4 || from > clipped.length - 4) continue;
+      const here = pointAt(road, from);
+      laneArrows(road, a, turns).forEach((kind, i) => {
+        if (kind !== null && !(road.bus && i === lanes - 1)) mark([here.p[0] - uz * lane(i), here.p[1] + ux * lane(i)], ux, uz, kind);
+      });
     }
   }
 }
-/** Is the point on another carriageway whose surface passes the test? */
-function onRoad([x, z]: Pt, own: Pt[], margin: number, fits: (height: number) => boolean) {
-  return (stretches.get(`${Math.floor(x / SQUARE)}_${Math.floor(z / SQUARE)}`) ?? []).some(({ a, b, ha, hb, half, line }) => {
-    if (line === own) return false;
-    const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
-    const t = ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1);
-    // Not beyond its ends: the next way of the same road starts there.
-    return t >= 0 && t <= 1 && Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) < half + margin && fits(ha + (hb - ha) * t);
-  });
-}
-for (const { road, line, half } of raised) {
-  road.open = line.slice(1).map((b, i) => {
+for (const c of cells.detail.values()) boardCount += c.boards?.length ?? 0;
+
+/** Does another road pass below, where a column would stand? */
+for (const { road, street } of raised) {
+  const { line, y, half } = street;
+  const rim = openings.get(street) ?? [];
+  if (!street.main) for (const { p, dx, dz, h, s } of along(street)) {
+    for (const [side, n] of [[-1, 0], [1, 1]] as const) if (roads.covered([p[0] - dz * half * side, p[1] + dx * half * side], street, h, 0.2)) rim.push([n, s - 1.1, s + 1.1]);
+  }
+  if (rim.length) road.rim = decimetres(merged(rim));
+  const open = line.slice(1).map((b, i) => {
     const a = line[i];
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
     const [nx, nz] = [-(b[1] - a[1]) / length, (b[0] - a[0]) / length];
-    let flags = 0;
-    for (const t of [0.15, 0.5, 0.85]) {
-      const p: Pt = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-      const h = ((road.y![i] + (road.y![i + 1] - road.y![i]) * t) / 10);
-      for (const [side, flag] of [[-1, 1], [1, 2]]) {
-        if (onRoad([p[0] + nx * half * side, p[1] + nz * half * side], line, 0.2, other => Math.abs(other - h) < 1.7)) flags |= flag;
-      }
-      if ([-0.55, 0, 0.55].some(o => onRoad([p[0] + nx * half * o, p[1] + nz * half * o], line, 1.2, other => other < h - 2.5))) flags |= 4;
-    }
-    return flags;
+    return [0.15, 0.5, 0.85].some(t => [-0.55, 0, 0.55].some(o => {
+      const h = y[i] + (y[i + 1] - y[i]) * t;
+      const p: Pt = [a[0] + (b[0] - a[0]) * t + nx * half * o, a[1] + (b[1] - a[1]) * t + nz * half * o];
+      for (const other of roads.near(p, street)) if (Math.abs(other.side) < other.road.half + 1.2 && other.h < h - 2.5) return true;
+      return false;
+    })) ? 1 as const : 0 as const;
   });
+  if (open.some(v => v)) road.open = open;
+  if (underpass(street.tags)) {
+    const deep = [...along(street, 1)].filter(q => q.h < -COVERED);
+    if (deep.length) road.cover = [round(deep[0].s), round(deep.at(-1)!.s)];
+  }
 }
+/** Overlapping stretches of one side joined into one. */
+function merged(list: [number, number, number][]) {
+  const result: [number, number, number][] = [];
+  for (const [side, from, to] of [...list].sort((a, b) => a[0] - b[0] || a[1] - b[1])) {
+    const last = result.at(-1);
+    if (last && last[0] === side && from <= last[2] + 0.5) last[2] = Math.max(last[2], to);
+    else result.push([side, Math.max(0, from), to]);
+  }
+  return result;
+}
+console.log(`${goreCount} gores, ${boardCount} direction boards`);
 
 // ---------- pavements ----------
 const PAVEMENT = 2.4;
@@ -415,7 +565,8 @@ const segments = new Map<string, [Pt, Pt, number][]>();
 for (const { line, half } of carriageways) {
   for (let i = 1; i < line.length; i++) {
     const [a, b] = [line[i - 1], line[i]];
-    if ((heightAt.get(b.map(round).join()) ?? 0) > 2) continue; // passes overhead
+    const h = heightAt.get(b.map(round).join()) ?? 0;
+    if (h > 2 || h < -COVERED) continue; // passes overhead, or below
     for (let x = Math.floor((Math.min(a[0], b[0]) - 20) / SQUARE); x <= Math.floor((Math.max(a[0], b[0]) + 20) / SQUARE); x++) {
       for (let z = Math.floor((Math.min(a[1], b[1]) - 20) / SQUARE); z <= Math.floor((Math.max(a[1], b[1]) + 20) / SQUARE); z++) {
         const list = segments.get(`${x}_${z}`);
@@ -426,8 +577,19 @@ for (const { line, half } of carriageways) {
   }
 }
 const stairs = read('metro.json').filter(e => e.tags?.railway === 'subway_entrance').map(e => project(e.lon!, e.lat!));
+/** Zebras by every square they reach into. */
+const dropped = new Map<string, { p: Pt; ux: number; uz: number; reach: number }[]>();
+for (const p of [...zebras.values()].flat()) {
+  const { angle, width } = roadAt.get(p.map(round).join())!;
+  const it = { p, ux: Math.cos((angle * Math.PI) / 180), uz: Math.sin((angle * Math.PI) / 180), reach: width / 2 + PAVEMENT };
+  for (const k of new Set([-1, 1].flatMap(i => [-1, 1].map(j => `${Math.floor((p[0] + i * it.reach) / SQUARE)}_${Math.floor((p[1] + j * it.reach) / SQUARE)}`)))) dropped.set(k, [...(dropped.get(k) ?? []), it]);
+}
 /** Is a pavement centred here clear of every carriageway, and of the stairs down to the metro? */
 function clear([x, z]: Pt) {
+  for (const { p, ux, uz, reach } of dropped.get(`${Math.floor(x / SQUARE)}_${Math.floor(z / SQUARE)}`) ?? []) {
+    const [dx, dz] = [x - p[0], z - p[1]];
+    if (Math.abs(dx * ux + dz * uz) < 1.2 && Math.abs(dz * ux - dx * uz) < reach) return false; // the kerb is dropped there
+  }
   if (stairs.some(p => Math.hypot(p[0] - x, p[1] - z) < 7.5)) return false;
   for (const [a, b, half] of segments.get(`${Math.floor(x / SQUARE)}_${Math.floor(z / SQUARE)}`) ?? []) {
     const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
@@ -436,7 +598,9 @@ function clear([x, z]: Pt) {
   }
   return true;
 }
-for (const { line, half, pavement, oneway } of carriageways) {
+/** Pavements with the road on their left, still in pieces. */
+const slabs: { line: Pt[]; main: boolean }[] = [];
+for (const { line, half, pavement, oneway, main } of carriageways) {
   if (!pavement) continue;
   for (const side of oneway ? [1] : [1, -1]) {
     const offset = side * (half + PAVEMENT / 2);
@@ -444,8 +608,7 @@ for (const { line, half, pavement, oneway } of carriageways) {
     const finish = () => {
       if (run.length > 1 && Math.hypot(run[0][0] - run.at(-1)![0], run[0][1] - run.at(-1)![1]) > 3 && inCity(run[0])) {
         const kept = simplify(run, 0.08);
-        const { cell: target, local } = cell('detail', run[0]);
-        target.pavements.push(local(side > 0 ? kept : kept.reverse())); // the road is always on the left
+        slabs.push({ line: side > 0 ? kept : kept.reverse(), main });
       }
       run = [];
     };
@@ -466,9 +629,207 @@ for (const { line, half, pavement, oneway } of carriageways) {
   }
 }
 
+// Two pavements that meet at a corner become one that goes round it, and so does the kerb.
+{
+  const starts = new Map<string, typeof slabs>();
+  const squareOf = ([x, z]: Pt) => `${Math.floor(x / SQUARE)}_${Math.floor(z / SQUARE)}`;
+  for (const slab of slabs) starts.set(squareOf(slab.line[0]), [...(starts.get(squareOf(slab.line[0])) ?? []), slab]);
+  const heading = (a: Pt, b: Pt): Pt => {
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+  };
+  const follows = new Map<(typeof slabs)[number], (typeof slabs)[number]>();
+  const led = new Set<(typeof slabs)[number]>();
+  for (const slab of slabs) {
+    const [end, before] = [slab.line.at(-1)!, slab.line.at(-2)!];
+    const u = heading(before, end);
+    for (const next of around(starts, end)) {
+      if (next === slab || led.has(next) || Math.hypot(next.line[0][0] - end[0], next.line[0][1] - end[1]) > 6) continue;
+      const v = heading(next.line[0], next.line[1]);
+      const turn = u[0] * v[1] - u[1] * v[0]; // > 0 to the right, away from the road
+      if (turn < 0.35 || u[0] * v[0] + u[1] * v[1] < -0.8) continue;
+      // Where their middle lines meet.
+      const [dx, dz] = [next.line[0][0] - end[0], next.line[0][1] - end[1]];
+      const [toCorner, fromCorner] = [(dx * v[1] - dz * v[0]) / turn, -(dx * u[1] - dz * u[0]) / turn];
+      const [roomA, roomB] = [Math.hypot(end[0] - before[0], end[1] - before[1]) + toCorner, Math.hypot(next.line[1][0] - next.line[0][0], next.line[1][1] - next.line[0][1]) - fromCorner];
+      if (Math.abs(toCorner) > 7 || Math.abs(fromCorner) > 7) continue;
+      const corner: Pt = [end[0] + u[0] * toCorner, end[1] + u[1] * toCorner];
+      const reach = Math.min(slab.main && next.main ? 6 : slab.main || next.main ? 4 : 2.6, roomA * 0.8, roomB * 0.45);
+      if (reach < 1) continue;
+      const [a, b]: Pt[] = [[corner[0] - u[0] * reach, corner[1] - u[1] * reach], [corner[0] + v[0] * reach, corner[1] + v[1] * reach]];
+      const round = curve(a, corner, b);
+      slab.line.splice(-1, 1, ...Array.from({ length: round.length / 2 }, (_, i): Pt => [round[i * 2], round[i * 2 + 1]]));
+      next.line[0] = b;
+      follows.set(slab, next);
+      led.add(next);
+      if (inCity(corner)) {
+        // The kerb lies half a pavement to the left of the middle line.
+        const kerb = ([x, z]: Pt, [dx, dz]: Pt): Pt => [x + (dz * PAVEMENT) / 2, z - (dx * PAVEMENT) / 2];
+        const k = ((1 - (u[0] * v[0] + u[1] * v[1])) / turn) * (PAVEMENT / 2);
+        const [ka, kb] = [kerb(a, u), kerb(b, v)];
+        const peak: Pt = [kerb(corner, u)[0] + u[0] * k, kerb(corner, u)[1] + u[1] * k];
+        const { cell: target, local } = cell('detail', peak);
+        (target.corners ??= []).push(...local([peak, ka, kb]));
+      }
+      break;
+    }
+  }
+  const done = new Set<(typeof slabs)[number]>();
+  for (const loose of [slabs.filter(s => !led.has(s)), slabs]) for (const first of loose) {
+    const line: Pt[] = [];
+    for (let slab: typeof first | undefined = first; slab && !done.has(slab); slab = follows.get(slab)) {
+      line.push(...(line.length ? slab.line.slice(1) : slab.line));
+      done.add(slab);
+    }
+    if (line.length < 2) continue;
+    const { cell: target, local } = cell('detail', line[0]);
+    target.pavements.push(local(line));
+  }
+}
+
+// ---------- where roads get narrower ----------
+for (const [at, all] of endsAt) {
+  const here = all.filter(r => r.main);
+  if (here.length !== 2 || meetings.get(at) !== 2 || here.some(r => r.up) || Math.abs(here[0].half - here[1].half) < 0.6) continue;
+  const [wide, narrow] = here[0].half > here[1].half ? here : [here[1], here[0]];
+  const p = narrow.line[0].map(round).join() === at ? narrow.line[0] : narrow.line.at(-1)!;
+  if (!inCity(p) || narrow.half * 2 + 12 < wide.half * 2) continue;
+  const from = p === narrow.line[0];
+  const [length, reach] = [[...along(narrow)].at(-1)!.s, 14];
+  if (length < reach + 4) continue;
+  const [near, far] = [pointAt(narrow, from ? 0 : length), pointAt(narrow, from ? reach : length - reach)];
+  const { cell: target, local } = cell('detail', p);
+  for (const side of [-1, 1]) {
+    const beside = (q: typeof near, out: number): Pt => [q.p[0] - q.dz * out * side, q.p[1] + q.dx * out * side];
+    (target.tapers ??= []).push(...local([beside(near, narrow.half - 0.1), beside(near, wide.half - 0.2), beside(far, narrow.half - 0.3)]));
+  }
+}
+
+// ---------- islands of roundabouts, guard rails, bridges over water ----------
+/** Stretches of a line beside the road for which `there` holds, as lines `at` metres to the right of the road. */
+function edges(road: Street, at: number, least: number, there: (q: Pt, s: number) => boolean) {
+  const result: Pt[][] = [];
+  let run: Pt[] = [];
+  const finish = () => {
+    if (run.length > 1 && Math.hypot(run[0][0] - run.at(-1)![0], run[0][1] - run.at(-1)![1]) > least && inCity(run[0])) result.push(simplify(run, 0.08));
+    run = [];
+  };
+  for (const { p, dx, dz, s } of along(road)) {
+    const q: Pt = [p[0] - dz * at, p[1] + dx * at];
+    if (there(q, s)) run.push(q);
+    else finish();
+  }
+  finish();
+  return result;
+}
+const water = new Map<string, [Pt, Pt, number][]>();
+const wet = (a: Pt, b: Pt, half: number) => {
+  for (let x = Math.floor((Math.min(a[0], b[0]) - 20) / SQUARE); x <= Math.floor((Math.max(a[0], b[0]) + 20) / SQUARE); x++)
+    for (let z = Math.floor((Math.min(a[1], b[1]) - 20) / SQUARE); z <= Math.floor((Math.max(a[1], b[1]) + 20) / SQUARE); z++) water.set(`${x}_${z}`, [...(water.get(`${x}_${z}`) ?? []), [a, b, half]]);
+};
+for (const e of elements.values()) {
+  const t = e.tags ?? {};
+  if (e.type !== 'way' || !e.geometry || !/^(river|canal|stream|ditch|drain)$/.test(t.waterway ?? '') || underground(t)) continue;
+  const line = points(e.geometry);
+  line.slice(1).forEach((b, i) => wet(line[i], b, 2));
+}
+let spanCount = 0;
+for (const road of carriageways) {
+  if (road.ring && road.half < 20) for (const line of edges(road, -road.half - 0.3, 1, q => !roads.covered(q, road, 0))) {
+    const { cell: target, local } = cell('detail', line[0]);
+    (target.kerbs ??= []).push(local(line));
+  }
+  if (road.up) continue;
+  const rim = openings.get(road) ?? [];
+  if (road.main && /^(motorway|trunk)$/.test(road.type) && !road.pavement && !road.ring) for (const side of [-1, 1]) {
+    // On the left the fence between the directions does the same service where there is one.
+    for (const line of edges(road, side * (road.half + 0.45), 15, (q, s) => !roads.covered(q, road, 0, 0.3) && !rim.some(([n, from, to]) => n === (side < 0 ? 0 : 1) && s > from && s < to))) {
+      const { cell: target, local } = cell('detail', line[0]);
+      (target.guards ??= []).push(local(line));
+    }
+  }
+  const crossesWater = road.bridge && road.line.some((b, i) => i && (water.get(`${Math.floor((b[0] + road.line[i - 1][0]) / 2 / SQUARE)}_${Math.floor((b[1] + road.line[i - 1][1]) / 2 / SQUARE)}`) ?? []).some(([c, d]) => {
+    const a = road.line[i - 1];
+    const side = (p: Pt, q: Pt, r: Pt) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+    return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+  }));
+  if (!crossesWater) continue;
+  for (const side of [-1, 1]) {
+    const out = road.half + 0.3 + (road.pavement && (side > 0 || !road.oneway) ? PAVEMENT : 0);
+    for (const line of edges(road, side * out, 3, q => !roads.covered(q, road, 0, 0.2))) {
+      const { cell: target, local } = cell('detail', line[0]);
+      (target.spans ??= []).push(local(line));
+      spanCount++;
+    }
+  }
+}
+
+// ---------- railway crossings, signs ----------
+let trackCount = 0;
+for (const [k, rail] of railAt) {
+  const at = roadAt.get(k);
+  if (!at || at.road.up || heightAt.has(k)) continue;
+  const p = at.road.line.find(q => q.map(round).join() === k)!;
+  if (!inCity(p)) continue;
+  const sharp = Math.max(0.35, Math.abs(Math.sin(((rail - at.angle) * Math.PI) / 180)));
+  const { cell: target, local } = cell('detail', p);
+  (target.tracks ??= []).push(...local([p]), rail, round(at.width / sharp), at.angle);
+  trackCount++;
+  for (const way of at.road.oneway ? [1] : [1, -1]) {
+    const [dx, dz] = [Math.cos((at.angle * Math.PI) / 180) * way, Math.sin((at.angle * Math.PI) / 180) * way];
+    sign('railway', [p[0] - dx * 9, p[1] - dz * 9], dx, dz, at.width / 2);
+  }
+}
+for (const list of zebras.values()) for (const p of list) {
+  const { angle, width, road } = roadAt.get(p.map(round).join())!;
+  if (width < 6) continue;
+  for (const way of road.oneway ? [1] : [1, -1]) {
+    const [dx, dz] = [Math.cos((angle * Math.PI) / 180) * way, Math.sin((angle * Math.PI) / 180) * way];
+    sign('crossing', [p[0] - dx * 2.6, p[1] - dz * 2.6], dx, dz, width / 2, heightAt.get(p.map(round).join()));
+  }
+}
+for (const [i, road] of carriageways.entries()) {
+  const length = [...along(road)].at(-1)?.s ?? 0;
+  const speed = SIGNS.find(k => k === `speed${road.tags.maxspeed}`);
+  for (const way of road.oneway ? [1] as const : [1, -1] as const) {
+    const put = (kind: SignKind, s: number) => {
+      const { p, dx, dz, h } = pointAt(road, way > 0 ? s : length - s);
+      sign(kind, p, dx * way, dz * way, road.half, h);
+    };
+    // On long pieces of road only, or there would be a forest of them.
+    if (road.main && !road.link && !road.ring && length > 110) put('main', 14);
+    if (speed && road.half > 2.4 && length > 180) put(speed, 45);
+    if (road.rank >= 5 && !road.link && length > 260 && i % 2) put('noStopping', 75);
+    // Side streets give way to main roads.
+    if (road.main || road.half < 2.4 || length < 25) continue;
+    const end = way > 0 ? road.line.at(-1)! : road.line[0];
+    const across = roadAt.get(end.map(round).join())?.road.main ? roadAt.get(end.map(round).join())!.road : carriageways.length && [...roads.near(end, road)].find(o => o.road.main && Math.abs(o.side) < 0.2 && Math.abs(o.h) < 0.5)?.road;
+    if (!across || Math.abs(road.y[0]) + Math.abs(road.y.at(-1)!) > 0) continue;
+    const back = across.half + 1;
+    const { p, dx, dz } = pointAt(road, way > 0 ? length - back : back);
+    const [ux, uz] = [dx * way, dz * way];
+    const middle = road.oneway ? 0 : road.half / 2;
+    const stop: Pt = [p[0] - uz * middle, p[1] + ux * middle];
+    if (!inCity(stop) || roads.covered(stop, road, 0)) continue;
+    const { cell: target, local } = cell('detail', stop);
+    (target.stops ??= []).push(...local([stop]), degrees(ux, uz), -round((road.oneway ? road.half * 2 : road.half) - 0.6));
+    put('yield', length - back - 3);
+  }
+  // Nobody may drive into a one-way street from its far end.
+  if (road.oneway && !road.ring && length > 30 && (road.link || !road.main)) {
+    const { p, dx, dz, h } = pointAt(road, length - 1);
+    const onward = [...roads.near([p[0] + dx * 6, p[1] + dz * 6], road)].some(o => o.dx * dx + o.dz * dz > 0.8 && Math.abs(o.side) < o.road.half);
+    if (!onward) {
+      const back = pointAt(road, length - 12);
+      sign('noEntry', back.p, -dx, -dz, road.half, h);
+    }
+  }
+}
+console.log(`${spanCount} parapets over water, ${trackCount} railway crossings`);
+
 // ---------- strips between the directions ----------
-for (const { line, half, main, oneway, up } of carriageways) {
-  if (!main || !oneway || up || half < 4.5) continue;
+for (const { line, half, main, link, oneway, up } of carriageways) {
+  if (!main || link || !oneway || up || half < 4.5) continue;
   let run: Pt[] = [];
   const finish = () => {
     if (run.length > 6 && inCity(run[0])) {
@@ -500,7 +861,7 @@ for (const { line, half, main, oneway, up } of carriageways) {
   finish();
 }
 
-// ---------- lane lines, holes ----------
+// ---------- holes ----------
 /** Does another carriageway, going another way, cover this point? */
 function junction([x, z]: Pt, dx: number, dz: number) {
   for (const [a, b, half] of segments.get(`${Math.floor(x / SQUARE)}_${Math.floor(z / SQUARE)}`) ?? []) {
@@ -514,40 +875,24 @@ function junction([x, z]: Pt, dx: number, dz: number) {
 }
 let holeSeed = 7;
 const chance = () => ((holeSeed = (holeSeed * 48271) % 2147483647) / 2147483647);
+/** Holes the press wrote about are fenced off. */
+function repair(p: Pt, angle: number) {
+  const { cell: target, local } = cell('detail', p);
+  (target.works ??= []).push(...local([p]), angle);
+  const [dx, dz] = [Math.cos((angle * Math.PI) / 180), Math.sin((angle * Math.PI) / 180)];
+  sign('works', [p[0] - dx * 26, p[1] - dz * 26], dx, dz, roads.near(p, null).next().value!.road.half);
+}
 function hole(p: Pt, angle: number, size: number) {
   const { cell: target, local } = cell('detail', p);
   target.holes.push(...local([p]), angle, round(size));
 }
-for (const { line, half, oneway, main, up } of carriageways) {
-  let run: Pt[] = [];
-  const finish = () => {
-    if (run.length > 2) {
-      const { cell: target, local } = cell('overview', run[0]);
-      const kept = up ? run : simplify(run, 0.08);
-      target.marks.push({ p: local(kept), w: round(half * 2), ...(oneway && { o: 1 }), ...heights(kept) });
-    }
-    run = [];
-  };
+for (const { line, half, main, up } of carriageways) {
+  if (half < 2.4 || up) continue;
   for (let i = 1; i < line.length; i++) {
     const [a, b] = [line[i - 1], line[i]];
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (length < 0.1) continue;
     const [ux, uz] = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
-    if (up && main) {
-      // Keep the points that carry the heights.
-      for (const p of [a, b]) {
-        if ((heightAt.get(p.map(round).join()) ?? 0) < 2 && junction(p, ux, uz)) finish();
-        else if (run.at(-1) !== p) run.push(p);
-      }
-    } else if (main) {
-      const steps = Math.ceil(length / 2.5);
-      for (let k = 0; k <= steps; k++) {
-        const p: Pt = [a[0] + (ux * length * k) / steps, a[1] + (uz * length * k) / steps];
-        if (junction(p, ux, uz)) finish();
-        else run.push(p);
-      }
-    }
-    if (half < 2.4 || up) continue;
     // Nobody publishes a register of potholes: these are strewn at random, more of them on small streets.
     for (let t = chance() * 120; t < length; t += (main ? 160 : 55) + chance() * 120) {
       const side = (chance() - 0.5) * 2 * (half - 0.9);
@@ -555,15 +900,15 @@ for (const { line, half, oneway, main, up } of carriageways) {
       if (inCity(p)) hole(p, degrees(ux, uz), chance() < 0.35 ? -0.8 : 0.6 + chance() ** 2 * 1.9);
     }
   }
-  finish();
 }
 // Collapses reported by the press in 2026: Glinka street (gazeta.uz, 3 September), the Temur Malik and
-// Buyuk Ipak Yo'li interchange (daryo.uz, 12 March), the road by the Olympic town (upl.uz, 22 April).
+// Buyuk Ipak Yo'li interchange (daryo.uz, 12 March), and the road by the Olympic town on Yangi O'zbekiston avenue
+// (upl.uz, 22 April): the article names no street, so it lies on the side road nearest to the ministry of sports, which is in the town.
 const REPORTED: [street: RegExp, near: RegExp | null, size: number][] = [
   [/глинк|glinka/i, null, 7],
   [/темур\w* малик|temur malik|тимур\w* малик/i, /буюк ипак|buyuk ipak/i, 6],
-  [/олимпи|olimpi/i, null, 5],
 ];
+const TOWN: Pt = [11608, -1352];
 for (const [street, near, size] of REPORTED) {
   const all = [...elements.values()].filter(e => e.type === 'way' && e.tags?.highway && e.geometry);
   const named = (pattern: RegExp) => all.filter(e => pattern.test(Object.entries(e.tags!).filter(([k]) => k.startsWith('name')).map(([, v]) => v).join(' ')));
@@ -577,23 +922,22 @@ for (const [street, near, size] of REPORTED) {
   const from = (p: Pt) => Math.min(...others.map(o => Math.hypot(o[0] - p[0], o[1] - p[1])));
   const best = near && others.length ? spots.reduce((a, b) => (from(b.p) < from(a.p) ? b : a)) : spots[spots.length >> 1];
   hole(best.p, best.angle, size);
+  repair(best.p, best.angle);
   console.log('reported collapse', String(street), best.p.map(Math.round));
 }
 
-// ---------- crossings, street lamps ----------
+{
+  const spots = carriageways.filter(r => /yangi o.?zbekiston/i.test(r.name ?? '') && r.type === 'secondary').flatMap(r => [...along(r, 5)]).filter(q => inCity(q.p));
+  const best = spots.reduce((a, b) => (Math.hypot(b.p[0] - TOWN[0], b.p[1] - TOWN[1]) < Math.hypot(a.p[0] - TOWN[0], a.p[1] - TOWN[1]) ? b : a));
+  console.log('collapse by the Olympic town', best.p.map(Math.round));
+  hole(best.p, degrees(best.dx, best.dz), 5);
+  repair(best.p, degrees(best.dx, best.dz));
+}
+
+// ---------- street lamps ----------
 function lamp(p: Pt, angle: number) {
   const { cell: target, local } = cell('detail', p);
   target.lamps.push(...local([p]), angle);
-}
-for (const e of elements.values()) {
-  if (e.type !== 'node' || !e.tags?.highway) continue;
-  const p = project(e.lon!, e.lat!);
-  if (!inCity(p)) continue;
-  const road = roadAt.get(p.map(round).join());
-  if (e.tags.highway === 'crossing' && road && e.tags.crossing !== 'unmarked') {
-    const { cell: target, local } = cell('detail', p);
-    target.crossings.push(...local([p]), road.angle, round(road.width));
-  }
 }
 // Hardly any lamps are mapped, so main roads get one every 35 m, on the right-hand side.
 for (const { line, offset, oneway } of lit) {
@@ -620,7 +964,7 @@ const route = (e: Element) => joinRoute(e.members!.filter(m => m.type === 'way' 
 const METRO_NAMES: Record<string, string> = { 1: 'Чиланзарская', 2: 'Узбекистанская', 3: 'Юнусабадская', 4: 'Кольцевая' };
 const METRO_COLOURS: Record<string, string> = { 1: '#e2352f', 2: '#2f6fe0', 3: '#2fa84f', 4: '#9a45e8' };
 const stations = extra.filter(e => e.type === 'node' && e.tags?.station === 'subway').map(e => ({ name: name(e.tags!), p: at(e) }));
-const transport: Transport = { metro: [], entrances: [], buses: [], busStops: [], runways: [], rails: [], stock: [], things: {}, signals: [], queues: [], sites, scans: [], stadiums };
+const transport: Transport = { metro: [], entrances: [], buses: [], busStops: [], runways: [], rails: [], stock: [], things: {}, fountains: [], signals: [], queues: [], sites, scans: [], stadiums };
 const surfaces: { p: Pt[]; w: number }[] = [];
 const entrances: Pt[] = [];
 for (const e of extra) {
@@ -841,7 +1185,7 @@ for (const e of places) {
     continue;
   }
   if (t.amenity === 'bench') thing('bench', p, t.direction && Number(t.direction) >= 0 ? Number(t.direction) - 90 : facing(p), 1);
-  else if (t.amenity === 'fountain') thing('fountain', p, 0, e.geometry ? Math.min(30, Math.sqrt(Math.abs(signedArea(points(e.geometry))))) : 5);
+  else if (t.amenity === 'fountain') continue; // drawn from their real outlines below
   else if (t.leisure === 'playground') thing('playground', p, facing(p), 8);
   else if (/мозаик|mosaic|mural|graffiti|relief/.test(kind)) continue; // on walls
   else if (t.historic === 'locomotive' || /паровоз|тепловоз/i.test(full)) thing('locomotive', p, facing(p) + 90, 12);
@@ -854,6 +1198,13 @@ for (const e of places) {
   else if (kind === 'plaque' || kind === 'war_memorial' || kind === 'stele') thing('stele', p, facing(p), height ?? 2.2);
   else if (t.tourism === 'artwork') thing('sculpture', p, facing(p), height ?? 3.5);
   else if (/^(monument|memorial)$/.test(t.historic ?? '')) thing(/памяти|погибш|войн|героя/i.test(full) ? 'obelisk' : t.historic === 'monument' ? 'statue' : 'stele', p, facing(p), height ?? (t.historic === 'monument' ? 6 : 2.6));
+}
+transport.fountains = fountains(places, elements.values());
+for (const f of transport.fountains) {
+  const line = (f.p ?? f.j)!;
+  const ring = Array.from({ length: line.length / 2 }, (_, i): Pt => [line[i * 2] / 10, line[i * 2 + 1] / 10]);
+  if (f.p) taken.fill(ring);
+  else for (const p of ring) taken.line([p, p], 3);
 }
 for (const e of read('fun.json')) {
   const t = e.tags ?? {};

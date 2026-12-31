@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, Color, ShapeUtils, Vector2 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { type Area, type Building, Kind, type Points, type Road } from './types.ts';
+import { laneLines } from './lanes.ts';
+import { type Area, type Building, Kind, type Mark, type Points, type Road } from './types.ts';
 
 /** Windows per side of the facade texture. */
 export const TEXTURE_WINDOWS = 8;
@@ -483,14 +484,21 @@ export function areaGeometry(areas: Area[]) {
   return g;
 }
 
-interface Strip { p: Points; from: number; to: number; y?: number | number[] }
+/** Six points of the curve from a to b that is drawn towards c. */
+export const bend = (a: Points, c: Points, b: Points): Points =>
+  [0, 1, 2, 3, 4, 5].flatMap(k => {
+    const t = k / 5;
+    return [0, 1].map(i => a[i] * (1 - t) ** 2 + 2 * c[i] * t * (1 - t) + b[i] * t * t);
+  });
+
+interface Strip { p: Points; from: number; to: number; y?: number | number[]; /** Metres already gone, for the pattern along the strip. */ start?: number }
 
 /** Flat strips with mitred corners, `from` and `to` metres to the right of the line. v runs along it in metres, u from 0 to 1 across. */
 function stripGeometry(strips: Strip[]) {
   const position: number[] = [];
   const uv: number[] = [];
   const index: number[] = [];
-  for (const { p, from, to, y = 0 } of strips) {
+  for (const { p, from, to, y = 0, start = 0 } of strips) {
     const line: Vector2[] = [];
     const heights: number[] = [];
     for (let i = 0; i < p.length; i += 2) {
@@ -500,7 +508,7 @@ function stripGeometry(strips: Strip[]) {
       heights.push(typeof y === 'number' ? y : y[i / 2]);
     }
     if (line.length < 2) continue;
-    let along = 0;
+    let along = start;
     line.forEach((point, i) => {
       const before = point.clone().sub(line[i - 1] ?? point).normalize();
       const after = (line[i + 1] ?? point).clone().sub(point).normalize();
@@ -525,26 +533,49 @@ function stripGeometry(strips: Strip[]) {
 
 export const ribbonGeometry = (lines: { p: Points; w: number }[]) => grounded(stripGeometry(lines.map(({ p, w }) => ({ p, from: -w / 20, to: w / 20 }))));
 
+/** What is left of a line without the stretches `cuts`: [from, to, from, to, ...], metres from its start. */
+export function pieces(p: Points, y: number[] | undefined, cuts: number[]) {
+  const result: { p: Points; y?: number[]; start: number }[] = [];
+  const free: [number, number][] = [];
+  let at = 0;
+  for (const [from, to] of Array.from({ length: cuts.length / 2 }, (_, i) => [cuts[i * 2], cuts[i * 2 + 1]]).sort((a, b) => a[0] - b[0])) {
+    if (from > at + 0.3) free.push([at, from]);
+    at = Math.max(at, to);
+  }
+  free.push([at, Infinity]);
+  for (const [from, to] of free) {
+    const piece = { p: [] as Points, y: y && ([] as number[]), start: from };
+    let walked = 0;
+    for (let i = 2; i < p.length; i += 2) {
+      const [ax, az, bx, bz] = [p[i - 2], p[i - 1], p[i], p[i + 1]];
+      const length = Math.hypot(bx - ax, bz - az) / 10;
+      const [t0, t1] = [(from - walked) / length, (to - walked) / length];
+      walked += length;
+      if (!length || t1 <= 0 || t0 >= 1) continue;
+      for (const t of piece.p.length ? [Math.min(1, t1)] : [Math.max(0, t0), Math.min(1, t1)]) {
+        piece.p.push(ax + (bx - ax) * t, az + (bz - az) * t);
+        piece.y?.push(y![i / 2 - 1] + (y![i / 2] - y![i / 2 - 1]) * t);
+      }
+    }
+    if (piece.p.length > 2) result.push(piece);
+  }
+  return result;
+}
+/** The stretches of `list` (number, from, to, ... in decimetres) that belong to line n, in metres. */
+const cutsOf = (list: number[] | undefined, n: number) => (list ?? []).filter((_, i, all) => i % 3 && all[i - (i % 3)] === n).map(v => v / 10);
+
+/** Paint lies this high above the surface of a raised or sunk road. */
+const PAINT = 0.11; // DECK and a little more
 /** Lane lines by the real width of each road: solid edges, a double line between directions, dashes between lanes. */
-export function markingGeometry(roads: { p: Points; w: number; o?: 1; y?: number[] }[]) {
+export function markingGeometry(roads: Mark[]) {
   const solid: Strip[] = [];
   const dashed: Strip[] = [];
-  for (const { p, w, o, y } of roads) {
-    const half = w / 20;
-    const line = (list: Strip[], at: number, thick = 0.14) => list.push({ p, from: at - thick / 2, to: at + thick / 2, y: y?.map(h => h / 10 + DECK + 0.03) });
-    line(solid, -half + 0.35);
-    line(solid, half - 0.35);
-    const usable = o ? w / 10 : half;
-    const lanes = Math.max(1, Math.floor(usable / 3.2));
-    for (let i = 1; i < lanes; i++) {
-      const at = (i * usable) / lanes;
-      if (o) line(dashed, at - half);
-      else [at, -at].forEach(x => line(dashed, x));
-    }
-    if (!o) {
-      if (lanes > 1) [-0.16, 0.16].forEach(x => line(solid, x));
-      else line(dashed, 0);
-    }
+  for (const { p, w, o, b, y, cut } of roads) {
+    laneLines(w / 10, o, b).forEach((line, n) => {
+      for (const piece of pieces(p, y, cutsOf(cut, n))) {
+        (line.solid ? solid : dashed).push({ p: piece.p, from: line.at - 0.07, to: line.at + 0.07, start: piece.start, y: piece.y?.map(h => h / 10 + PAINT) });
+      }
+    });
   }
   return { solid: stripGeometry(solid), dashed: stripGeometry(dashed) };
 }
@@ -588,43 +619,108 @@ export function capGeometry(roads: Road[]) {
 export const DECK = 0.06;
 const CONCRETE = new Color('#b7b3aa');
 const RAIL = new Color('#8b9498');
+const RED = new Color('#c9281f');
+const SLAB = new Color('#9a968d');
+const WALL = new Color('#a39f96');
+const LAMP = new Color('#fff3d2');
 
-/** Everything of a bridge but its surface: sides, underside, parapets and columns. */
-export function bridgeGeometry(roads: { p: Points; y?: number[]; w: number; open?: number[] }[]) {
+/** Points `at` metres to the right of a line, with mitred corners. */
+function beside(p: Points, at: number) {
+  const g = stripGeometry([{ p, from: at, to: at }]);
+  const v = g.getAttribute('position');
+  return Array.from({ length: v.count / 2 }, (_, i) => [v.getX(i * 2), v.getZ(i * 2)] as const);
+}
+/** The line without repeated points, as stripGeometry reads it, with its heights in metres. */
+function tidy(p: Points, y: number[]) {
+  const line: Points = [];
+  const h: number[] = [];
+  for (let i = 0; i < y.length; i++) {
+    if (h.length && Math.hypot(p[i * 2] - line.at(-2)!, p[i * 2 + 1] - line.at(-1)!) <= 0.5) continue;
+    line.push(p[i * 2], p[i * 2 + 1]);
+    h.push(y[i] / 10 + DECK);
+  }
+  return { line, h };
+}
+const CEILING = -0.75;
+
+/** Everything of a raised or sunk road but its surface: sides, underside, parapets, columns; walls, ceilings and portals of underpasses. */
+export function bridgeGeometry(roads: { p: Points; y?: number[]; w: number; open?: (0 | 1)[]; rim?: number[]; cover?: [number, number] }[]) {
   const mesh = new Mesher();
   const quad = (a: V3, b: V3, c: V3, d: V3, tint: Color) => {
     mesh.triangle(a, b, c, tint);
     mesh.triangle(a, c, d, tint);
   };
-  for (const { p, y, w, open } of roads) {
+  /** A band between two lines beside the road, whose heights depend on the height of the road. */
+  const band = (p: Points, h: number[], [out0, up0]: [number, (h: number) => number], [out1, up1]: [number, (h: number) => number], tint: Color, there: (h: number) => boolean) => {
+    const [a, b] = [beside(p, out0), beside(p, out1)];
+    for (let i = 1; i < Math.min(a.length, b.length, h.length); i++) {
+      if (!there(h[i - 1]) && !there(h[i])) continue;
+      quad([a[i - 1][0], up0(h[i - 1]), a[i - 1][1]], [b[i - 1][0], up1(h[i - 1]), b[i - 1][1]], [b[i][0], up1(h[i]), b[i][1]], [a[i][0], up0(h[i]), a[i][1]], tint);
+    }
+  };
+  // Low ramps stand on an earth bank, high ones on columns.
+  const under = (h: number) => (h < 2.5 ? 0 : h - 1.1);
+  const above = (up: number) => (h: number) => h + up;
+  const at = (up: number) => () => up;
+  for (const { p, y, w, open, rim, cover } of roads) {
     if (!y) continue;
     const half = w / 20;
+    const raised = (h: number) => h >= 0.3;
+    const sunk = (h: number) => h <= -0.2;
+    for (const s of [-1, 1]) {
+      const o = s * half;
+      for (const piece of pieces(p, y, cutsOf(rim, s < 0 ? 0 : 1))) {
+        const { line, h } = tidy(piece.p, piece.y!);
+        if (h.length < 2) continue;
+        band(line, h, [o, under], [o, above(0.75)], CONCRETE, raised);
+        band(line, h, [o - s * 0.3, above(0)], [o - s * 0.3, above(0.75)], CONCRETE, raised);
+        band(line, h, [o, above(0.75)], [o - s * 0.3, above(0.75)], CONCRETE, raised);
+        band(line, h, [o - s * 0.15, above(1.05)], [o - s * 0.15, above(1.15)], RAIL, raised);
+        band(line, h, [o, above(0)], [o, at(0)], WALL, sunk);
+      }
+      if (!cover) continue;
+      for (const piece of pieces(p, y, [...cutsOf(rim, s < 0 ? 0 : 1), cover[0] / 10, cover[1] / 10])) {
+        const { line, h } = tidy(piece.p, piece.y!);
+        if (h.length < 2) continue;
+        band(line, h, [o, at(0)], [o, at(0.8)], CONCRETE, sunk);
+        band(line, h, [o, at(0.8)], [o + s * 0.35, at(0.8)], CONCRETE, sunk);
+        band(line, h, [o + s * 0.35, at(0)], [o + s * 0.35, at(0.8)], CONCRETE, sunk);
+      }
+    }
+    const whole = tidy(p, y);
+    band(whole.line, whole.h, [-half, under], [half, under], CONCRETE, h => h >= 2.5);
+    if (cover) {
+      const [inside] = pieces(p, y, [0, cover[0] / 10, cover[1] / 10, Infinity]);
+      if (inside) {
+        const { line, h } = tidy(inside.p, inside.y!);
+        band(line, h, [-half, at(CEILING)], [half, at(CEILING)], WALL, sunk);
+        // Lamps along the ceiling.
+        for (const o of [-half * 0.45, half * 0.45]) band(line, h, [o - 0.12, at(CEILING - 0.05)], [o + 0.12, at(CEILING - 0.05)], LAMP, sunk);
+        const [left, right] = [beside(line, -half - 0.35), beside(line, half + 0.35)];
+        for (const [i, j] of [[0, 1], [left.length - 1, left.length - 2]]) {
+          const [a, b] = [left[i], right[i]];
+          // The portal: a beam over the mouth, half a metre thick, with a parapet for those who walk above.
+          const [dx, dz] = [left[j][0] - a[0], left[j][1] - a[1]];
+          const k = 0.5 / (Math.hypot(dx, dz) || 1);
+          const [c, d] = [[a[0] + dx * k, a[1] + dz * k], [b[0] + dx * k, b[1] + dz * k]];
+          quad([a[0], CEILING, a[1]], [a[0], 1, a[1]], [b[0], 1, b[1]], [b[0], CEILING, b[1]], CONCRETE);
+          quad([a[0], 1, a[1]], [c[0], 1, c[1]], [d[0], 1, d[1]], [b[0], 1, b[1]], CONCRETE);
+          quad([c[0], 0, c[1]], [c[0], 1, c[1]], [d[0], 1, d[1]], [d[0], 0, d[1]], CONCRETE);
+        }
+      }
+    }
     let walked = 0;
     let column = 6;
     for (let i = 1; i < y.length; i++) {
       const [ax, az, bx, bz] = [p[i * 2 - 2] / 10, p[i * 2 - 1] / 10, p[i * 2] / 10, p[i * 2 + 1] / 10];
       const [ha, hb] = [y[i - 1] / 10 + DECK, y[i] / 10 + DECK];
       const length = Math.hypot(bx - ax, bz - az);
-      if (length < 0.05 || (ha < 0.3 && hb < 0.3)) continue;
+      if (length < 0.05) continue;
       const [nx, nz] = [-(bz - az) / length, (bx - ax) / length];
-      const a = (out: number, up: number): V3 => [ax + nx * out, ha + up, az + nz * out];
-      const b = (out: number, up: number): V3 => [bx + nx * out, hb + up, bz + nz * out];
-      // Low ramps stand on an earth bank, high ones on columns.
-      const under = (h: number) => (h < 2.5 ? -h : -1.1);
-      for (const s of [-1, 1]) {
-        const o = s * half;
-        if ((open?.[i - 1] ?? 0) & (s < 0 ? 1 : 2)) continue;
-        quad(a(o, under(ha)), a(o, 0), b(o, 0), b(o, under(hb)), CONCRETE);
-        quad(a(o, 0), a(o, 0.75), b(o, 0.75), b(o, 0), CONCRETE);
-        quad(a(o - s * 0.3, 0), a(o - s * 0.3, 0.75), b(o - s * 0.3, 0.75), b(o - s * 0.3, 0), CONCRETE);
-        quad(a(o, 0.75), a(o - s * 0.3, 0.75), b(o - s * 0.3, 0.75), b(o, 0.75), CONCRETE);
-        quad(a(o - s * 0.15, 1.05), a(o - s * 0.15, 1.15), b(o - s * 0.15, 1.15), b(o - s * 0.15, 1.05), RAIL);
-      }
-      if (ha >= 2.5 || hb >= 2.5) quad(a(-half, under(ha)), a(half, under(ha)), b(half, under(hb)), b(-half, under(hb)), CONCRETE);
       for (; column < walked + length; column += 24) {
         const t = (column - walked) / length;
         const h = ha + (hb - ha) * t - 1.1;
-        if (h < 2.2 || (open?.[i - 1] ?? 0) & 4) continue;
+        if (h < 2.2 || open?.[i - 1]) continue;
         for (const o of half > 5 ? [-half * 0.55, half * 0.55] : [0]) {
           const [x, z] = [ax + (bx - ax) * t + nx * o, az + (bz - az) * t + nz * o];
           const corner = (u: number, v: number, up: number): V3 => [x + ((bx - ax) / length) * u + nx * v, up, z + ((bz - az) / length) * u + nz * v];
@@ -637,6 +733,55 @@ export function bridgeGeometry(roads: { p: Points; y?: number[]; w: number; open
   }
   return mesh.build();
 }
+/** Holes in the ground over the ramps of underpasses: where the ground must not hide what lies below. */
+export function pitGeometry(roads: Road[]) {
+  const strips: Strip[] = [];
+  for (const { p, y, w, cover } of roads) {
+    if (!y?.some(h => h < 0)) continue;
+    for (const piece of pieces(p, y, (cover ?? []).map(v => v / 10))) {
+      // Only as far as the road is below the street.
+      let run: Points = [];
+      const finish = () => {
+        if (run.length > 2) strips.push({ p: run, from: -w / 20, to: w / 20 });
+        run = [];
+      };
+      piece.y!.forEach((h, i) => (h < -1 ? run.push(piece.p[i * 2], piece.p[i * 2 + 1]) : finish()));
+      finish();
+    }
+  }
+  return stripGeometry(strips);
+}
+
+/** Wedges between roads that part: the asphalt, and the hatching painted on it. */
+export function goreGeometry(gores: { p: Points; y?: number[] }[]) {
+  const position: number[] = [];
+  const paint: number[] = [];
+  const uv: number[] = [];
+  for (const { p, y } of gores) {
+    const n = p.length / 2;
+    const v = (i: number, up: number): V3 => [p[i * 2] / 10, y ? y[i] / 10 + up : 0, p[i * 2 + 1] / 10];
+    let along = 0;
+    // Which edge is on the left decides which way the triangles face.
+    const flip = (p[2] - p[0]) * (p[n * 2 - 3] - p[1]) - (p[3] - p[1]) * (p[n * 2 - 4] - p[0]) > 0;
+    for (let i = 2; i < n; i += 2) {
+      const step = Math.hypot(p[i * 2] - p[i * 2 - 4], p[i * 2 + 1] - p[i * 2 - 3]) / 10;
+      const corners = flip ? [i - 2, i, i - 1, i - 1, i, i + 1] : [i - 2, i - 1, i, i - 1, i + 1, i];
+      for (const c of corners) {
+        position.push(...v(c, DECK));
+        paint.push(...v(c, PAINT));
+        uv.push(c % 2, (along + (c >= i ? step : 0)) / 3);
+      }
+      along += step;
+    }
+  }
+  const flat = (list: number[]) => {
+    const g = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(list), 3));
+    g.setAttribute('normal', new BufferAttribute(new Float32Array(list.map((_, i) => (i % 3 === 1 ? 1 : 0))), 3));
+    return g.setAttribute('uv', new BufferAttribute(new Float32Array((list.length / 3) * 2), 2));
+  };
+  return { surface: grounded(flat(position)), hatching: flat(paint).setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2)) };
+}
+
 export const deckGeometry = (roads: { p: Points; y?: number[]; w: number }[]) =>
   grounded(stripGeometry(roads.filter(r => r.y).map(({ p, y, w }) => ({ p, from: -w / 20, to: w / 20, y: y!.map(h => h / 10 + DECK) }))));
 
@@ -661,8 +806,19 @@ export const KERB = 0.16;
 /** Raised slabs with a kerb stone along the road, which lies to the left of every line. */
 export function pavementGeometry(lines: Points[]) {
   const half = PAVEMENT / 2;
-  const top = stripGeometry(lines.map(p => ({ p, from: -half + 0.18, to: half, y: KERB })));
-  const stone = stripGeometry(lines.map(p => ({ p, from: -half, to: -half + 0.18, y: KERB })));
+  // Every end comes down to the road over its last metre: a dropped kerb.
+  const slabs = lines.map(line => {
+    const p = [...line];
+    const y = [0.02, ...Array.from({ length: line.length / 2 }, () => KERB), 0.02];
+    const inward = (x: number, z: number, tx: number, tz: number) => {
+      const t = Math.min(0.4, 10 / (Math.hypot(tx - x, tz - z) || 1));
+      return [x + (tx - x) * t, z + (tz - z) * t];
+    };
+    const [first, last] = [inward(p[0], p[1], p[2], p[3]), inward(p.at(-2)!, p.at(-1)!, p.at(-4)!, p.at(-3)!)];
+    return { p: [p[0], p[1], ...first, ...p.slice(2, -2), ...last, p.at(-2)!, p.at(-1)!], y };
+  });
+  const top = stripGeometry(slabs.map(s => ({ ...s, from: -half + 0.18, to: half })));
+  const stone = stripGeometry(slabs.map(s => ({ ...s, from: -half, to: -half + 0.18 })));
   // The two upright sides: the edge vertices of a flat strip, pulled down to the road.
   const upright = (source: BufferGeometry, edge: 0 | 1) => {
     const [from, index] = [source.getAttribute('position'), source.index!];
@@ -670,7 +826,8 @@ export function pavementGeometry(lines: Points[]) {
     for (let i = 0; i < index.count; i += 6) {
       const [a, b] = [index.getX(i) + edge, index.getX(i + 1) + edge];
       const [ax, az, bx, bz] = [from.getX(a), from.getZ(a), from.getX(b), from.getZ(b)];
-      const quad = !edge ? [[ax, 0, az], [bx, 0, bz], [ax, KERB, az], [ax, KERB, az], [bx, 0, bz], [bx, KERB, bz]] : [[ax, 0, az], [ax, KERB, az], [bx, 0, bz], [bx, 0, bz], [ax, KERB, az], [bx, KERB, bz]];
+      const [ay, by] = [from.getY(a), from.getY(b)];
+      const quad = !edge ? [[ax, 0, az], [bx, 0, bz], [ax, ay, az], [ax, ay, az], [bx, 0, bz], [bx, by, bz]] : [[ax, 0, az], [ax, ay, az], [bx, 0, bz], [bx, 0, bz], [ax, ay, az], [bx, by, bz]];
       position.push(...quad.flat());
     }
     const g = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(position), 3));
@@ -694,75 +851,199 @@ export function railGeometry(roads: Road[]) {
   return { bed: strip(-1.75, 1.75, 0.08), rails: [...rail(-0.76), ...rail(0.76)] };
 }
 
-/** Arrows before every junction, one per lane, and the line to stop at. */
-export function arrowGeometry(marks: { p: Points; w: number; o?: 1; y?: number[] }[]) {
-  const position: number[] = [];
-  const uv: number[] = [];
-  const stops: Strip[] = [];
-  for (const { p, w, o, y } of marks) {
-    if (y) continue;
-    for (const end of o ? [1] : [1, -1]) {
-      // The last stretch long enough to take an arrow.
-      const n = p.length / 2;
-      const [i, j] = end > 0 ? [n - 2, n - 1] : [1, 0];
-      const [ax, az, bx, bz] = [p[i * 2] / 10, p[i * 2 + 1] / 10, p[j * 2] / 10, p[j * 2 + 1] / 10];
-      const length = Math.hypot(bx - ax, bz - az);
-      if (length < 22) continue;
-      const [dx, dz] = [(bx - ax) / length, (bz - az) / length];
-      const usable = o ? w / 10 : w / 20;
-      const lanes = Math.max(1, Math.floor(usable / 3.2));
-      const from = o ? -usable / 2 : 0;
-      const at = (forward: number, right: number) => [bx + dx * forward - dz * right, 0, bz + dz * forward + dx * right];
-      const [s, e] = [at(-0.6, from + 0.3), at(-0.6, from + usable - 0.3)];
-      stops.push({ p: [s[0] * 10, s[2] * 10, e[0] * 10, e[2] * 10], from: -0.2, to: 0.2 });
-      if (lanes < 2) continue;
-      for (let lane = 0; lane < lanes; lane++) {
-        // Left lane turns left, right lane turns right, the others go straight on.
-        const kind = lane === 0 ? 0 : lane === lanes - 1 ? 2 : 1;
-        const middle = from + ((lane + 0.5) * usable) / lanes;
-        const [a, b, c, d] = [at(-13, middle - 1), at(-13, middle + 1), at(-7.5, middle - 1), at(-7.5, middle + 1)];
-        position.push(...a, ...b, ...c, ...b, ...d, ...c);
-        const [l, r] = [kind / 3 + 0.01, (kind + 1) / 3 - 0.01];
-        uv.push(l, 0, r, 0, l, 1, r, 0, r, 1, l, 1);
-      }
+/** Pictures on the road, `arrows` as in Cell; the texture holds eight of them in two rows. */
+export function arrowGeometry(arrows: number[]) {
+  const strips: Strip[] = [];
+  for (let i = 0; i < arrows.length; i += 4) {
+    const [x, z, angle] = arrows.slice(i, i + 3);
+    const [dx, dz] = [Math.cos((angle * Math.PI) / 180) * 27, Math.sin((angle * Math.PI) / 180) * 27];
+    strips.push({ p: [x - dx, z - dz, x + dx, z + dz], from: -1, to: 1 });
+  }
+  const g = stripGeometry(strips);
+  const uv = g.getAttribute('uv');
+  for (let i = 0; i < uv.count; i++) {
+    const kind = arrows[(i >> 2) * 4 + 3];
+    uv.setXY(i, ((kind % 4) + (i % 2 ? 0.02 : 0.98)) / 4, (kind < 4 ? 0.5 : 0) + (i % 4 < 2 ? 0.005 : 0.495));
+  }
+  return g;
+}
+/** Lines to stop at, `stops` as in Cell: whole ones, and rows of dashes where one gives way. */
+export function stopGeometry(stops: number[]) {
+  const strips: Strip[] = [];
+  for (let i = 0; i < stops.length; i += 4) {
+    const [x, z, angle, size] = stops.slice(i, i + 4);
+    const [dx, dz] = [-Math.sin((angle * Math.PI) / 180), Math.cos((angle * Math.PI) / 180)];
+    const half = Math.abs(size) / 2;
+    const step = size > 0 ? half * 2 : 9;
+    for (let at = -half; at < half - 2; at += step) {
+      const end = size > 0 ? half : Math.min(half, at + 6);
+      strips.push({ p: [x + dx * at, z + dz * at, x + dx * end, z + dz * end], from: -0.2, to: 0.2 });
     }
   }
-  const arrows = new BufferGeometry();
-  arrows.setAttribute('position', new BufferAttribute(new Float32Array(position), 3));
-  arrows.setAttribute('normal', new BufferAttribute(new Int8Array(position.length).map((_, i) => (i % 3 === 1 ? 127 : 0)), 3, true));
-  arrows.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
-  return { arrows, stops: stripGeometry(stops) };
+  return stripGeometry(strips);
 }
 
-/** Kerbed strip of an avenue and, standing on it, panels for the fence texture. */
-export function fenceGeometry(lines: Points[]) {
-  const kerb = stripGeometry(lines.map(p => ({ p, from: -0.28, to: 0.28, y: 0.17 })));
+/** Asphalt between a corner and the curve that rounds it: corner, begin, end in decimetres, see Cell. `line` is paint along the curve. */
+export function cornerGeometry(corners: Points) {
+  const position: number[] = [];
+  const line: Strip[] = [];
+  for (let i = 0; i < corners.length; i += 6) {
+    const [cx, cz, ax, az, bx, bz] = corners.slice(i, i + 6);
+    const curve = bend([ax, az], [cx, cz], [bx, bz]);
+    const flip = (ax - cx) * (bz - cz) - (az - cz) * (bx - cx) > 0;
+    for (let k = 2; k < curve.length; k += 2) {
+      const [a, b] = [curve.slice(k - 2, k), curve.slice(k, k + 2)];
+      position.push(...[[cx, cz], ...(flip ? [b, a] : [a, b])].flatMap(([x, z]) => [x / 10, 0, z / 10]));
+    }
+    line.push({ p: curve, from: -0.07, to: 0.07 });
+  }
+  const g = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(position), 3));
+  g.setAttribute('normal', new BufferAttribute(new Float32Array(position.map((_, i) => (i % 3 === 1 ? 1 : 0))), 3));
+  g.setAttribute('uv', new BufferAttribute(new Float32Array((position.length / 3) * 2), 2));
+  return { surface: grounded(g), line: stripGeometry(line) };
+}
+
+const upward = (list: number[]) => {
+  const g = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(list), 3));
+  g.computeVertexNormals();
+  return g;
+};
+/** Kerb stones on both sides of a strip 0.56 m wide. */
+export function kerbGeometry(lines: Points[], height = 0.17) {
+  const top = stripGeometry(lines.map(p => ({ p, from: -0.28, to: 0.28, y: height }))).toNonIndexed();
+  top.deleteAttribute('uv');
+  top.deleteAttribute('normal');
+  top.computeVertexNormals();
+  const sides: number[] = [];
+  for (const p of lines) {
+    const [l, r] = [beside(p, -0.28), beside(p, 0.28)];
+    for (let i = 1; i < l.length; i++) for (const [side, s] of [[r, 1], [l, -1]] as const) {
+      const [a, b] = [side[i - 1], side[i]];
+      const [c, d, e, f] = [[a[0], 0, a[1]], [b[0], 0, b[1]], [a[0], height, a[1]], [b[0], height, b[1]]];
+      sides.push(...(s > 0 ? [c, d, e, e, d, f] : [c, e, d, e, f, d]).flat());
+    }
+  }
+  return mergeGeometries([top, upward(sides)]);
+}
+/** Upright panels along lines; `period` metres to one repeat of the texture. */
+export function panelGeometry(lines: Points[], bottom: number, top: number, period: number) {
   const mesh: number[] = [];
   const uv: number[] = [];
-  const sides: number[] = [];
   for (const p of lines) {
     let along = 0;
     for (let i = 2; i < p.length; i += 2) {
       const [ax, az, bx, bz] = [p[i - 2] / 10, p[i - 1] / 10, p[i] / 10, p[i + 1] / 10];
       const length = Math.hypot(bx - ax, bz - az);
-      mesh.push(ax, 0.17, az, bx, 0.17, bz, ax, 1.2, az, ax, 1.2, az, bx, 0.17, bz, bx, 1.2, bz);
-      const [u, v] = [along / 2, (along + length) / 2];
+      mesh.push(ax, bottom, az, bx, bottom, bz, ax, top, az, ax, top, az, bx, bottom, bz, bx, top, bz);
+      const [u, v] = [along / period, (along + length) / period];
       uv.push(u, 0, v, 0, u, 1, u, 1, v, 0, v, 1);
-      const [nx, nz] = [(-(bz - az) / length) * 0.28, ((bx - ax) / length) * 0.28];
-      for (const s of [1, -1]) {
-        const [a, b, c, d] = [[ax + nx * s, 0, az + nz * s], [bx + nx * s, 0, bz + nz * s], [ax + nx * s, 0.17, az + nz * s], [bx + nx * s, 0.17, bz + nz * s]];
-        sides.push(...(s > 0 ? [a, b, c, c, b, d] : [a, c, b, c, d, b]).flat());
-      }
       along += length;
     }
   }
-  const plain = (list: number[]) => {
-    const g = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(list), 3));
-    g.computeVertexNormals();
-    return g;
-  };
-  return { kerb, sides: plain(sides), panels: plain(mesh).setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2)) };
+  return upward(mesh).setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
 }
+/** Parapets of level bridges over water: a low wall with a railing on it and a pillar at each end. */
+export function spanGeometry(lines: Points[]) {
+  const mesh = new Mesher();
+  for (const p of lines) {
+    const count = p.length / 2;
+    for (let i = 1; i < count; i++) {
+      const [ax, az, bx, bz] = p.slice(i * 2 - 2, i * 2 + 2).map(v => v / 10);
+      const length = Math.hypot(bx - ax, bz - az);
+      if (length < 0.05) continue;
+      const d = new Vector2((bx - ax) / length, (bz - az) / length);
+      const [x, z] = [(ax + bx) / 2, (az + bz) / 2];
+      post(mesh, x, z, 0, length, 0.45, 0.35, CONCRETE, d);
+      post(mesh, x, z, 0.95, length, 0.12, 0.14, RAIL, d);
+      for (let at = 1; at < length; at += 2) post(mesh, ax + d.x * at, az + d.y * at, 0.45, 0.1, 0.5, 0.1, RAIL, d);
+      if (i === 1) post(mesh, ax, az, 0, 0.6, 1.3, 0.6, CONCRETE, d);
+      if (i === count - 1) post(mesh, bx, bz, 0, 0.6, 1.3, 0.6, CONCRETE, d);
+    }
+  }
+  return mesh.build();
+}
+/** Where a railway crosses a street: slabs level with the rails, and barriers standing open on the right of both approaches. */
+export function trackGeometry(tracks: number[]) {
+  const mesh = new Mesher();
+  for (let i = 0; i < tracks.length; i += 5) {
+    const [x, z, rail, width, road] = tracks.slice(i, i + 5);
+    const along = new Vector2(Math.cos((rail * Math.PI) / 180), Math.sin((rail * Math.PI) / 180));
+    for (const [out, w] of [[0, 1.36], [-1.4, 1], [1.4, 1]]) post(mesh, x / 10 - along.y * out, z / 10 + along.x * out, 0, width / 10 + 1, 0.2, w, SLAB, along);
+    for (const turn of [0, 180]) {
+      const a = ((road + turn) * Math.PI) / 180;
+      const d = new Vector2(Math.cos(a), Math.sin(a));
+      const cross = Math.max(0.35, Math.abs(d.x * along.y - d.y * along.x));
+      const half = (width / 20) * cross + 0.8;
+      const [px, pz] = [x / 10 - d.x * 5 - d.y * half, z / 10 - d.y * 5 + d.x * half];
+      post(mesh, px, pz, 0, 0.5, 1.1, 0.4, DARK, d);
+      // The raised arm, white and red by turns.
+      for (let k = 0; k < 6; k++) post(mesh, px, pz, 1.1 + k * 0.7, 0.12, 0.7, 0.12, k % 2 ? WHITE : RED, d);
+    }
+  }
+  return mesh.build();
+}
+/** Repair of a collapsed road: barriers with lamps around it and cones before it. */
+export function worksGeometry(works: number[]) {
+  const mesh = new Mesher();
+  for (let i = 0; i < works.length; i += 3) {
+    const [x, z] = [works[i] / 10, works[i + 1] / 10];
+    const a = (works[i + 2] * Math.PI) / 180;
+    const [d, n] = [new Vector2(Math.cos(a), Math.sin(a)), new Vector2(-Math.sin(a), Math.cos(a))];
+    const at = (u: number, v: number): [number, number] => [x + d.x * u + n.x * v, z + d.y * u + n.y * v];
+    for (const [u, v, dir] of [[-4.5, 0, n], [4.5, 0, n], [0, -3.4, d], [0, 3.4, d]] as const) {
+      for (const shift of [-1.6, 0, 1.6]) {
+        const [px, pz] = dir === n ? at(u, v + shift) : at(u + shift * 1.6, v);
+        for (let k = 0; k < 4; k++) post(mesh, px + dir.x * (k * 0.35 - 0.53), pz + dir.y * (k * 0.35 - 0.53), 0.65, 0.35, 0.3, 0.05, k % 2 ? WHITE : RED, dir);
+        for (const e of [-0.6, 0.6]) post(mesh, px + dir.x * e, pz + dir.y * e, 0, 0.06, 0.95, 0.4, RAIL, dir);
+      }
+    }
+    for (let k = 0; k < 6; k++) turned(mesh, ...at(-7 - k * 2.4, 2.8 - k * 1.1), 0, [[0.2, 0.04], [0.15, 0.04], [0.11, 0.3], [0.09, 0.45], [0.03, 0.7], [0, 0.7]], part => (part === 3 ? WHITE : RED), 7);
+  }
+  return mesh.build();
+}
+/** Road signs of a cell, `signs` as in Cell: the posts with the backs of the plates, and the faces cut out of one texture. */
+export function signGeometry(signs: number[]) {
+  const mesh = new Mesher();
+  const face: number[] = [];
+  const uv: number[] = [];
+  for (let i = 0; i < signs.length; i += 4) {
+    const [kind, sx, sz, angle] = signs.slice(i, i + 4);
+    const [x, z] = [sx / 10, sz / 10];
+    const a = (angle * Math.PI) / 180;
+    const [d, n] = [new Vector2(Math.cos(a), Math.sin(a)), new Vector2(-Math.sin(a), Math.cos(a))];
+    post(mesh, x, z, 0, 0.07, 2.95, 0.07, RAIL, d);
+    // The face looks back at the driver: his left is -n.
+    const corner = (v: number, up: number) => [x - d.x * 0.06 + n.x * v, 2.62 + up, z - d.y * 0.06 + n.y * v];
+    const [tl, tr, bl, br] = [corner(-0.38, 0.38), corner(0.38, 0.38), corner(-0.38, -0.38), corner(0.38, -0.38)];
+    face.push(...bl, ...br, ...tl, ...tl, ...br, ...tr);
+    const [u, v] = [(kind % 4) / 4, 1 - Math.floor(kind / 4) / 4];
+    uv.push(u, v - 0.25, u + 0.25, v - 0.25, u, v, u, v, u + 0.25, v - 0.25, u + 0.25, v);
+  }
+  return { posts: mesh.build(), faces: upward(face).setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2)) };
+}
+/** Direction boards on a post with an arm over the road, `rows` of them in one texture, one below the other. */
+export function boardGeometry(boards: { x: number; z: number; a: number }[]) {
+  const mesh = new Mesher();
+  const face: number[] = [];
+  const uv: number[] = [];
+  boards.forEach(({ x: bx, z: bz, a: angle }, i) => {
+    const [x, z] = [bx / 10, bz / 10];
+    const a = (angle * Math.PI) / 180;
+    const [d, n] = [new Vector2(Math.cos(a), Math.sin(a)), new Vector2(-Math.sin(a), Math.cos(a))];
+    post(mesh, x, z, 0, 0.24, 7.6, 0.24, RAIL, d);
+    post(mesh, x - n.x * 3, z - n.y * 3, 7.3, 0.16, 0.16, 6.2, RAIL, d);
+    post(mesh, x - n.x * 3.6, z - n.y * 3.6, 5.6, 0.06, 2.1, 4.6, RAIL, d);
+    const corner = (v: number, up: number) => [x - d.x * 0.05 - n.x * (3.6 - v), 5.6 + up, z - d.y * 0.05 - n.y * (3.6 - v)];
+    const [tl, tr, bl, br] = [corner(-2.3, 2.1), corner(2.3, 2.1), corner(-2.3, 0), corner(2.3, 0)];
+    face.push(...bl, ...br, ...tl, ...tl, ...br, ...tr);
+    const [top, bottom] = [1 - i / boards.length, 1 - (i + 1) / boards.length];
+    uv.push(0, bottom, 1, bottom, 0, top, 0, top, 1, bottom, 1, top);
+  });
+  return { posts: mesh.build(), faces: upward(face).setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2)) };
+}
+
+/** Kerbed strip of an avenue and, standing on it, panels for the fence texture. */
+export const fenceGeometry = (lines: Points[]) => ({ kerb: kerbGeometry(lines), panels: panelGeometry(lines, 0.17, 1.2, 2) });
 
 /** Where the front entrance of a university stands: the middle of its longest wall. */
 export function frontOf(b: Building) {

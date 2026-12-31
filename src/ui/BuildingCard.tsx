@@ -2,7 +2,7 @@ import { type Building, Kind } from '../city/types.ts';
 
 const KIND = { [Kind.house]: 'Дом', [Kind.block]: 'Многоэтажное здание', [Kind.public]: 'Общественное здание', [Kind.tower]: 'Высотное здание' };
 
-export function BuildingCard({ building: b, onClose, onFly, onWalk, onNear }: { building: Building; onClose(): void; onFly(): void; onWalk(): void; onNear(name: string): void }) {
+export function BuildingCard({ building: b, onClose, onFly, onWalk, onNear, onInside }: { building: Building; onClose(): void; onFly(): void; onWalk(): void; onNear(name: string): void; onInside(): void }) {
   return (
     <aside className="card" aria-label="Выбранное здание">
       <button className="close" onClick={onClose} aria-label="Закрыть">×</button>
@@ -17,6 +17,7 @@ export function BuildingCard({ building: b, onClose, onFly, onWalk, onNear }: { 
       <div className="row">
         <button onClick={onFly}>Подлететь</button>
         <button onClick={onWalk}>Встать здесь</button>
+        <button onClick={onInside}>Заглянуть внутрь</button>
       </div>
       <div className="row">
         <button onClick={() => onNear(b.a ?? b.n ?? 'Выбранный дом')}>Что строится рядом</button>

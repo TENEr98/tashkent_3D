@@ -91,7 +91,19 @@ const drum = (top: number, bottom: number, y0: number, y1: number, sides: number
 /** The boll of the theatre fountain: stepped granite, a bowl, and a bronze bud that opens in five leaves. */
 function cotton(x: number, z: number) {
   const bud = new THREE.LatheGeometry([[0.5, 2.3], [1.05, 2.55], [1.4, 3.1], [1.42, 3.6], [1.2, 4.2], [0.95, 4.55], [0, 4.3]].map(([r, y]) => new THREE.Vector2(r, y)), 20);
-  const leaf = (a: number, r: number, h: number, y: number, lean: number) => new THREE.ConeGeometry(r, h, 5).scale(1, 1, 0.4).rotateX(lean).translate(0, y, 1.08).rotateY(a);
+  /** A pointed leaf that hugs the bud and leans out at the tip. */
+  const leaf = (turn: number, y: number, h: number, r: number, lean: number) => {
+    const g = new THREE.PlaneGeometry(2, 1, 6, 8);
+    const p = g.getAttribute('position');
+    for (let i = 0; i < p.count; i++) {
+      const t = p.getY(i) + 0.5;
+      const a = turn + p.getX(i) * 0.62 * (1 - t ** 2.5);
+      const out = r * (0.72 + 0.32 * Math.sin(Math.min(1, t * 1.5) * Math.PI * 0.75)) + lean * t * t;
+      p.setXYZ(i, Math.sin(a) * out, y + t * h, Math.cos(a) * out);
+    }
+    g.computeVertexNormals();
+    return g;
+  };
   const five = (offset: number) => Array.from({ length: 5 }, (_, i) => ((i + offset) / 5) * Math.PI * 2);
   return [
     painted(drum(4.3, 4.4, 0.05, 0.75, 8), '#6e3f38'),
@@ -99,8 +111,8 @@ function cotton(x: number, z: number) {
     painted(drum(1.5, 1.9, 1.1, 1.8, 16), '#6e3f38'),
     painted(drum(2.6, 1.5, 1.8, 2.15, 24), '#8a5247'),
     painted(bud, '#4a4a3d'),
-    ...five(0).map(a => painted(leaf(a, 0.55, 1.7, 4.55, 0.12), '#565745')),
-    ...five(0.5).map(a => painted(leaf(a, 0.5, 1.1, 2.75, 0.75), '#3f4035')),
+    ...five(0).map(a => painted(leaf(a, 2.6, 2.9, 1.52, 0), '#565745')),
+    ...five(0.5).map(a => painted(leaf(a, 2.25, 1.3, 1.5, 0.55), '#3f4035')),
     ...Array.from({ length: 8 }, (_, i) => painted(new THREE.BoxGeometry(0.7, 0.5, 0.6).translate(3.9, 0.95, 0).rotateY((i / 8) * Math.PI * 2), '#5b3a35')),
   ].map(g => g.translate(x, 0, z));
 }
@@ -258,7 +270,7 @@ export class Fountains {
   private tiles = new Map<string, Tile>();
   private uniforms = { time: { value: 0 }, night: { value: 0 }, wind: { value: new THREE.Vector2() } };
   private running = true;
-  private stone = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 });
+  private stone = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide });
   private water = waterMaterial(this.uniforms);
   private spray = new THREE.ShaderMaterial({ uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...this.uniforms }, vertexShader: JET_VERTEX, fragmentShader: JET_FRAGMENT, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true });
   private quads = new THREE.BufferGeometry();

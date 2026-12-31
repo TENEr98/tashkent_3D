@@ -4,13 +4,15 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Weather } from '../weather.ts';
 import { Actors } from './actors.ts';
 import { loadModel, type Model, photo, type Stand, standIn } from './assets.ts';
-import { areaGeometry, arrowGeometry, bridgeGeometry, buildingGeometry, capGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, fenceGeometry, frontOf, holeGeometry, markingGeometry, pavementGeometry, PAVEMENT, railGeometry, ribbonGeometry, YEAR_ZERO } from './geometry.ts';
+import { carOf, colourOf } from './cars.ts';
+import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, fenceGeometry, frontOf, goreGeometry, holeGeometry, kerbGeometry, markingGeometry, panelGeometry, pavementGeometry, PAVEMENT, pitGeometry, railGeometry, ribbonGeometry, signGeometry, spanGeometry, stopGeometry, trackGeometry, worksGeometry, YEAR_ZERO } from './geometry.ts';
 import { humoArena, mdis, nestOne, stadium } from './landmarks.ts';
 import * as models from './models.ts';
 import { pitch } from './pitch.ts';
 import { type Command, commandFor, type Mode, Player } from './player.ts';
 import { type Block, sunMinutes } from './shade.ts';
 import { Taxi, type TaxiState } from './taxi.ts';
+import { Fountains } from './fountains.ts';
 import { along, makePath, type Path } from './net.ts';
 import { nearestOn } from './traffic.ts';
 import { sunVector } from './sun.ts';
@@ -46,7 +48,6 @@ const SKY = {
 };
 const css = (value: string) => new THREE.Color(value);
 const lerp = THREE.MathUtils.lerp;
-const PARKED = ['#f2f3f2', '#f2f3f2', '#e9ebea', '#c4c9cb', '#7f868a', '#2b2e31', '#34527c', '#8a302b'];
 
 async function json<T>(file: string, signal: AbortSignal): Promise<T> {
   const res = await fetch(`${import.meta.env.BASE_URL}city/${file}`, { signal });
@@ -221,6 +222,8 @@ function precipitation() {
   return points;
 }
 
+type Add = (geometry: THREE.BufferGeometry, material: THREE.Material, order: number) => THREE.Mesh;
+
 export class CityScene {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -254,6 +257,7 @@ export class CityScene {
   private shadowsDue = true;
   private shadowsAt = 0;
   private beat = 0;
+  private valetAt = 0;
   private loading = true;
   private failedUntil = 0;
   private last = 0;
@@ -290,6 +294,7 @@ export class CityScene {
   private net = new THREE.MeshStandardMaterial({ map: textures.netting(), transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.6 });
   private goal = new THREE.MeshStandardMaterial({ color: '#f5f6f6', roughness: 0.5 });
   private landmarks = new THREE.Group();
+  private fountains: Fountains | null = null;
   private plaza = this.flat('#e6e0d4', { map: photo('pavers.jpg') });
   private pothole = this.flat('#ffffff', { map: textures.pothole(), transparent: true });
   private manhole = this.flat('#ffffff', { map: textures.manhole(), transparent: true });
@@ -313,7 +318,9 @@ export class CityScene {
   private deck = new THREE.MeshStandardMaterial({ color: '#8f9092', map: this.avenue.map, roughness: 0.95 });
   private gravel = new THREE.MeshStandardMaterial({ color: '#8f877b', roughness: 1 });
   private deckPath = new THREE.MeshStandardMaterial({ color: '#cdbfa8', roughness: 0.95 });
-  private zebra = this.flat('#f3f1ea');
+  private chevrons = this.flat('#ffffff', { map: textures.chevrons(), transparent: true });
+  private guard = new THREE.MeshStandardMaterial({ map: textures.guardRail(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.45, metalness: 0.3 });
+  private signFaces = new THREE.MeshStandardMaterial({ map: textures.signFaces(), alphaTest: 0.5, roughness: 0.5 });
   private walls: THREE.MeshStandardMaterial;
   private glass: THREE.MeshStandardMaterial;
   private wallDepth = withYears(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
@@ -330,14 +337,13 @@ export class CityScene {
     parked: models.parkedCar(),
     parkedNear: models.car(),
     lamp: models.lamp(),
-    signs: { crossing: models.signs.crossing(), priority: models.signs.priority(), speed: models.signs.speed() },
     bulb: new THREE.BoxGeometry(0.66, 0.06, 0.26).translate(1.9, 7.88, 0),
     pool: new THREE.PlaneGeometry(26, 26).rotateX(-Math.PI / 2).translate(3, 0.05, 0),
   };
 
   constructor(container: HTMLElement, events: SceneEvents) {
     this.events = events;
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true, stencil: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1;
@@ -363,6 +369,11 @@ export class CityScene {
     this.scene.fog = this.fog;
     const plane = new THREE.Mesh(new THREE.PlaneGeometry(120_000, 120_000).rotateX(-Math.PI / 2), this.ground);
     plane.renderOrder = -20;
+    // The ground writes no depth, so once all that is painted on it is there, an unseen plane hides what lies below, except in the pits.
+    const lid = new THREE.Mesh(plane.geometry, models.LID);
+    lid.position.y = -0.015;
+    lid.renderOrder = -1;
+    this.scene.add(lid);
     plane.receiveShadow = true;
     this.dome = new THREE.Mesh(
       new THREE.SphereGeometry(30_000, 32, 16),
@@ -491,6 +502,8 @@ export class CityScene {
         this.actors.addRoads(key, cell);
       }
       this.actors.setTransport(transport, cards);
+      this.fountains = new Fountains(transport.fountains);
+      this.scene.add(this.fountains.group);
       this.placePins(cards);
       this.fence(transport);
       this.landmarks.add(humoArena(), nestOne(), mdis(), ...transport.stadiums.map(stadium));
@@ -530,7 +543,7 @@ export class CityScene {
     const group = new THREE.Group();
     const [x, z] = cellOrigin(key);
     group.position.set(x, 0, z);
-    const add = (geometry: THREE.BufferGeometry, material: THREE.Material, order: number) => {
+    const add: Add = (geometry, material, order) => {
       const mesh = new THREE.Mesh(geometry, material);
       mesh.renderOrder = order;
       mesh.receiveShadow = true;
@@ -578,33 +591,25 @@ export class CityScene {
     roads(3, this.path, -13);
     roads(0, this.street, -11);
     roads(1, this.avenue, -10);
-    const flatMarks = cell.marks.filter(m => !m.y);
-    if (flatMarks.length) {
-      const { solid, dashed } = markingGeometry(flatMarks);
-      const { arrows, stops } = arrowGeometry(flatMarks);
-      add(mergeGeometries([solid, stops]), this.paint, -9);
-      add(dashed, this.dashes, -9);
-      add(arrows, this.arrows, -9);
-    }
+    this.paintRoads(cell, add);
     if (cell.fences.length) {
-      const { kerb, sides, panels } = fenceGeometry(cell.fences);
+      const { kerb, panels } = fenceGeometry(cell.fences);
       add(kerb, this.kerb, 0);
-      add(sides, this.kerb, 0);
       add(panels, this.railing, 0).castShadow = true;
     }
+    if (cell.kerbs) add(kerbGeometry(cell.kerbs), this.kerb, 0);
+    if (cell.guards) add(panelGeometry(cell.guards, 0, 0.8, 4), this.guard, 0);
     this.raise(cell, add);
     if (cell.holes.length) {
       add(holeGeometry(cell.holes, false), this.pothole, -8);
       add(holeGeometry(cell.holes, true), this.manhole, -8);
     }
-    const signs = this.signs(cell);
-    if (signs.length) group.add(...signs);
+    this.signs(cell, add);
     if (cell.pavements.length) {
       const { top, stone } = pavementGeometry(cell.pavements);
       add(top, this.pavement, 0);
       add(stone, this.kerb, 0);
     }
-    if (cell.crossings.length) add(crossingGeometry(cell.crossings), this.zebra, -9);
     for (const tower of [false, true]) {
       const list = cell.buildings.filter(b => (b.k === Kind.tower) === tower);
       if (!list.length) continue;
@@ -620,11 +625,14 @@ export class CityScene {
       const matrix = new THREE.Matrix4();
       for (let i = 0; i < cars.count; i++) {
         const [px, pz, degrees] = cell.parked.slice(i * 3, i * 3 + 3);
-        cars.setMatrixAt(i, matrix.makeRotationY((-degrees * Math.PI) / 180).setPosition(px / 10, 0, pz / 10));
-        cars.setColorAt(i, css(PARKED[(px + pz) % PARKED.length] ?? PARKED[0]));
+        const car = carOf(px + pz, this.light);
+        const [length, height, width] = car.size;
+        cars.setMatrixAt(i, matrix.makeRotationY((-degrees * Math.PI) / 180).scale(new THREE.Vector3(length / 4.4, height / 1.44, width / 1.74)).setPosition(px / 10, 0, pz / 10));
+        cars.setColorAt(i, css(colourOf(car, px + pz)));
       }
       cars.castShadow = cars.receiveShadow = true;
       group.add((group.userData.parked = cars));
+      cars.userData = { places: cell.parked, away: new Map<number, THREE.Matrix4>() };
     }
     if (cell.trees.length) group.add((group.userData.trees = this.plant(cell.trees)));
     if (cell.lamps.length) group.add(...this.lamps(cell.lamps));
@@ -636,49 +644,64 @@ export class CityScene {
     return group;
   }
 
-  /** Bridges with their ramps. */
-  private raise(cell: Cell, add: (g: THREE.BufferGeometry, m: THREE.Material, order: number) => THREE.Mesh) {
+  /** Everything painted on level roads, and the asphalt in their corners. */
+  private paintRoads(cell: Cell, add: Add) {
+    const { solid, dashed } = markingGeometry(cell.marks.filter(m => !m.y));
+    const tapers = cornerGeometry(cell.tapers ?? []);
+    const lines = [solid, tapers.line, stopGeometry(cell.stops ?? []), crossingGeometry(cell.crossings)].filter(g => g.index!.count);
+    if (lines.length) add(mergeGeometries(lines), this.paint, -9);
+    if (dashed.index!.count) add(dashed, this.dashes, -9);
+    if (cell.tapers) add(tapers.surface, this.avenue, -10);
+    if (cell.corners) add(cornerGeometry(cell.corners).surface, this.avenue, -11);
+    if (cell.arrows) add(arrowGeometry(cell.arrows), this.arrows, -8);
+    const gores = cell.gores?.filter(g => !g.y);
+    if (!gores?.length) return;
+    const { surface, hatching } = goreGeometry(gores);
+    // Drawn in the order of the paint on the ground, not by height.
+    add(surface, this.avenue, -10);
+    add(hatching, this.chevrons, -9);
+  }
+
+  /** Bridges with their ramps, and underpasses. */
+  private raise(cell: Cell, add: Add) {
     const up = cell.roads.filter(r => r.y);
+    const solids = [bridgeGeometry(up), spanGeometry(cell.spans ?? []), trackGeometry(cell.tracks ?? []), worksGeometry(cell.works ?? [])].filter(g => g.getAttribute('position').count);
+    if (solids.length) add(mergeGeometries(solids), this.concrete, 0).castShadow = true;
     if (!up.length) return;
     for (const [list, look] of [[up.filter(r => r.c < 2), this.deck], [up.filter(r => r.c === 2), this.gravel], [up.filter(r => r.c === 3), this.deckPath]] as const) {
       if (!list.length) continue;
       add(deckGeometry(list), look, 0).castShadow = true;
       add(capGeometry(list), look, 0);
     }
-    add(bridgeGeometry(up), this.concrete, 0).castShadow = true;
+    const pits = pitGeometry(up);
+    if (pits.index!.count) add(pits, models.PIT, -2);
+    const gores = cell.gores?.filter(g => g.y);
+    if (gores?.length) {
+      const { surface, hatching } = goreGeometry(gores);
+      add(surface, this.deck, 0);
+      add(hatching, this.chevrons, 1);
+    }
     const marks = cell.marks.filter(m => m.y);
     if (!marks.length) return;
     const { solid, dashed } = markingGeometry(marks);
-    add(solid, this.paint, 1);
-    add(dashed, this.dashes, 1);
+    if (solid.index!.count) add(solid, this.paint, 1);
+    if (dashed.index!.count) add(dashed, this.dashes, 1);
   }
 
-  private signs(cell: Cell) {
-    const places: Record<keyof typeof models.signs, [number, number, number][]> = { crossing: [], priority: [], speed: [] };
-    /** On the right-hand kerb of a road that runs at angle a. */
-    const right = (x: number, z: number, a: number, half: number): [number, number, number] => [x - Math.sin(a) * (half + 0.9), z + Math.cos(a) * (half + 0.9), a];
-    for (let i = 0; i < cell.crossings.length; i += 4) {
-      const [x, z, degrees, width] = cell.crossings.slice(i, i + 4);
-      if (width < 60) continue;
-      for (const turn of [0, Math.PI]) {
-        const a = (degrees * Math.PI) / 180 + turn;
-        places.crossing.push(right(x / 10 - Math.cos(a) * 3, z / 10 - Math.sin(a) * 3, a, width / 20));
-      }
+  private signs(cell: Cell, add: Add) {
+    const posts: THREE.BufferGeometry[] = [];
+    if (cell.signs) {
+      const signs = signGeometry(cell.signs);
+      posts.push(signs.posts);
+      add(signs.faces, this.signFaces, 0);
     }
-    cell.marks.forEach(({ p, w, y }, i) => {
-      const [x, z, qx, qz] = p;
-      const length = Math.hypot(p.at(-2)! - x, p.at(-1)! - z) / 10;
-      if (y || length < 90) return;
-      const a = Math.atan2(qz - z, qx - x);
-      places[i % 2 ? 'priority' : 'speed'].push(right(x / 10 + Math.cos(a) * 14, z / 10 + Math.sin(a) * 14, a, w / 20));
-    });
-    const matrix = new THREE.Matrix4();
-    return (Object.keys(places) as (keyof typeof places)[]).filter(kind => places[kind].length).map(kind => {
-      const mesh = new THREE.InstancedMesh(this.shapes.signs[kind], this.metal, places[kind].length);
-      places[kind].forEach(([x, z, a], i) => mesh.setMatrixAt(i, matrix.makeRotationY(-a).setPosition(x, 0, z)));
-      mesh.castShadow = true;
-      return mesh;
-    });
+    if (cell.boards) {
+      const boards = boardGeometry(cell.boards);
+      posts.push(boards.posts);
+      const look = new THREE.MeshStandardMaterial({ map: textures.directions(cell.boards), roughness: 0.6 });
+      add(boards.faces, look, 0).userData.own = look;
+    }
+    if (posts.length) add(mergeGeometries(posts), this.concrete, 0).castShadow = true;
   }
 
   private plant(trees: number[]) {
@@ -737,6 +760,9 @@ export class CityScene {
         if (!child.geometry) continue; // models standing in for blocks share theirs
         if (child instanceof THREE.InstancedMesh) child.dispose(); // the shape itself is shared
         else child.geometry.dispose();
+        const own: THREE.MeshStandardMaterial | undefined = child.userData.own;
+        own?.map?.dispose();
+        own?.dispose();
       }
       this.cells.delete(key);
       this.redraw();
@@ -811,6 +837,43 @@ export class CityScene {
         wall.parent!.add(group);
       }
       this.redraw();
+    }
+  }
+
+  /** The parked cars nearest to the viewer are drawn by the actors, with real models; their plain copies step aside. */
+  private valet(x: number, z: number, close: boolean) {
+    const near: { number: number; x: number; z: number; heading: number; range: number; mesh: THREE.InstancedMesh; i: number }[] = [];
+    const meshes: THREE.InstancedMesh[] = [];
+    const reach = this.light ? 35 : 75;
+    for (const [key, group] of this.cells) {
+      const mesh = group?.userData.parked as THREE.InstancedMesh | undefined;
+      if (!mesh) continue;
+      const [cx, cz] = cellOrigin(key);
+      if (mesh.userData.away.size) meshes.push(mesh);
+      if (!close || !group!.visible || x < cx - reach || z < cz - reach || x > cx + 1000 + reach || z > cz + 1000 + reach) continue;
+      const places = mesh.userData.places as number[];
+      for (let i = 0; i < places.length; i += 3) {
+        const range = Math.hypot(cx + places[i] / 10 - x, cz + places[i + 1] / 10 - z);
+        if (range < reach) near.push({ number: places[i] + places[i + 1], x: cx + places[i] / 10, z: cz + places[i + 1] / 10, heading: (places[i + 2] * Math.PI) / 180, range, mesh, i: i / 3 });
+      }
+    }
+    this.actors.parked = near.sort((a, b) => a.range - b.range).slice(0, this.light ? 15 : 60);
+    const wanted = new Map<THREE.InstancedMesh, Set<number>>(meshes.map(m => [m, new Set()]));
+    for (const { mesh, i } of this.actors.parked as typeof near) wanted.set(mesh, (wanted.get(mesh) ?? new Set()).add(i));
+    for (const [mesh, set] of wanted) {
+      const away = mesh.userData.away as Map<number, THREE.Matrix4>;
+      for (const [i, matrix] of away) if (!set.has(i)) {
+        mesh.setMatrixAt(i, matrix);
+        away.delete(i);
+        mesh.instanceMatrix.needsUpdate = true;
+      }
+      for (const i of set) if (!away.has(i)) {
+        const matrix = new THREE.Matrix4();
+        mesh.getMatrixAt(i, matrix);
+        away.set(i, matrix);
+        mesh.setMatrixAt(i, new THREE.Matrix4().makeScale(0, 0, 0));
+        mesh.instanceMatrix.needsUpdate = true;
+      }
     }
   }
 
@@ -910,7 +973,12 @@ export class CityScene {
     const clock = this.hour * 3600 + (now - this.clockAt) / 1000;
     const view = { x: target.x, z: target.z, distance, hour: this.hour, clock, month: Number(this.date.slice(5, 7)), wind: this.weather?.windFrom ?? 90 };
     const visitor = this.mode === 'fly' ? null : { body: this.player.body, driving: this.mode === 'drive' };
+    if (now - this.valetAt > 400) {
+      this.valetAt = now;
+      this.valet(target.x, target.z, distance < 260);
+    }
     if (this.actors.update(dt, now, view, visitor)) this.dirty = true;
+    if (this.fountains?.update(now, view, this.breeze.value)) this.dirty = true;
     // Moving shadows at a third of the frame rate look just as good.
     if (this.actors.close && ++this.beat % 3 === 0) this.renderer.shadowMap.needsUpdate = true;
     if (this.falling.visible) {
@@ -1121,6 +1189,11 @@ export class CityScene {
   }
 
   /** Sun, sky, seasons and weather for the chosen moment. */
+  /** Stops drawing while something covers the city. */
+  pause(on: boolean) {
+    this.player.held.clear();
+    this.renderer.setAnimationLoop(on ? null : now => this.frame(now));
+  }
   private relight() {
     const [x, height, z] = sunVector(this.date, this.hour);
     const { cloud = 0, rain = 0, snow = 0, snowDepth = 0, pm25 = 0, wind = 6, windFrom = 90 } = this.weather ?? {};
@@ -1173,6 +1246,7 @@ export class CityScene {
 
     // Seasons: April to September green, October and November yellow, then bare branches.
     const month = Number(this.date.slice(5, 7));
+    this.fountains?.setMoment(month, night);
     this.leaves.color.set(month >= 4 && month <= 9 ? '#ffffff' : month >= 10 && month <= 11 ? '#ffc06a' : month === 3 ? '#eef0c4' : '#ffe3c8');
     this.leaves.alphaTest = month === 12 || month <= 2 ? 0.8 : 0.35; // thin winter crowns
     const grass = month >= 4 && month <= 10 ? '#a9c987' : '#b5a67c';
