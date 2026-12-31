@@ -8,7 +8,7 @@ import { fromArrayBuffer } from 'geotiff';
 import { type Addresses, type Area, type Building, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Points, type Road, type Runway, type SearchEntry, type SignKind, SIGNS, type SiteCard, type Sport, type Thing, type Transport, WALK, type WalkEdge } from '../src/city/types.ts';
 import { fountains } from './fountains.ts';
 import { COVERED, liftWays, type Way } from './heights.ts';
-import { ARROW, approaches, type Approach, type Carriageway, clip, laneArrows, Roads, walk as along } from './roads.ts';
+import { ARROW, approaches, type Approach, type Carriageway, clip, laneArrows, narrowed, Roads, walk as along } from './roads.ts';
 import { bend as curve } from '../src/city/geometry.ts';
 import { laneCount } from '../src/city/lanes.ts';
 import { centroid, inside, joinRings, joinRoute, metres, Occupancy, project, simplify, unproject, type Pt, signedArea } from './geo.ts';
@@ -311,6 +311,21 @@ for (const cut of ways.filter(w => w.cutting)) {
     if (beside) Object.assign(twin, { tunnel: true, cutting: true, layer: -1 });
   }
 }
+/** Widths of roads that the map leaves less room than their lanes need, by way. */
+const tight = new Map<number, number>();
+{
+  const both = ways.filter(w => w.half).map(way => {
+    const t = elements.get(`way${way.id}`)!.tags!;
+    const line = t.oneway === '-1' ? [...way.line].reverse() : way.line;
+    return { way, line, y: line.map(() => way.layer * 6), half: way.half!, oneway: /^(yes|-1)$/.test(t.oneway ?? ''), rank: 0, main: MAIN.test(kindOf(t)), ring: t.junction === 'roundabout' };
+  });
+  for (const [road, width] of narrowed(both)) {
+    const { way } = road as (typeof both)[number];
+    way.half = width / 2;
+    tight.set(way.id, width);
+  }
+  console.log(`${tight.size} carriageways narrowed to fit side by side`);
+}
 const lifted = liftWays(ways);
 /** Heights of all raised road points, for bus routes. */
 const heightAt = new Map<string, number>();
@@ -344,7 +359,7 @@ for (const e of elements.values()) {
     if (t.oneway === '-1') line.reverse();
     const oneway = /^(yes|-1)$/.test(t.oneway ?? '') || t.junction === 'roundabout' || (type === 'motorway' && t.oneway !== 'no');
     const pavement = !link && /^(primary|secondary|tertiary|unclassified|residential)$/.test(type);
-    const width = widthOf(t);
+    const width = tight.get(e.id) ?? widthOf(t);
     // Some wide city streets are mapped as residential ones; their lanes tell.
     const main = MAIN.test(type) || (type !== 'service' && Number.parseInt(t.lanes ?? '', 10) >= 3 && width > 9);
     const { cell: target, local } = cell(main ? 'overview' : 'detail', line[0]);
@@ -593,12 +608,12 @@ for (const { road, street } of raised) {
     if (cover.length) road.cover = cover;
   }
 }
-/** Overlapping stretches of one side joined into one. */
+/** Overlapping stretches of one side joined into one; a parapet a few metres long between two openings goes as well. */
 function merged(list: [number, number, number][]) {
   const result: [number, number, number][] = [];
   for (const [side, from, to] of [...list].sort((a, b) => a[0] - b[0] || a[1] - b[1])) {
     const last = result.at(-1);
-    if (last && last[0] === side && from <= last[2] + 0.5) last[2] = Math.max(last[2], to);
+    if (last && last[0] === side && from <= last[2] + 5) last[2] = Math.max(last[2], to);
     else result.push([side, Math.max(0, from), to]);
   }
   return result;
@@ -1016,10 +1031,12 @@ function junction([x, z]: Pt, dx: number, dz: number) {
 }
 let holeSeed = 7;
 const chance = () => ((holeSeed = (holeSeed * 48271) % 2147483647) / 2147483647);
+const repairs: number[] = [];
 /** Holes the press wrote about are fenced off. */
 function repair(p: Pt, angle: number) {
   const { cell: target, local } = cell('detail', p);
   (target.works ??= []).push(...local([p]), angle);
+  repairs.push(...p.map(Math.round));
   const [dx, dz] = [Math.cos((angle * Math.PI) / 180), Math.sin((angle * Math.PI) / 180)];
   sign('works', [p[0] - dx * 26, p[1] - dz * 26], dx, dz, roads.near(p, null).next().value!.road.half);
 }
@@ -1055,7 +1072,12 @@ for (const [street, near, size] of REPORTED) {
   const named = (pattern: RegExp) => all.filter(e => pattern.test(Object.entries(e.tags!).filter(([k]) => k.startsWith('name')).map(([, v]) => v).join(' ')));
   const lines = named(street).map(e => points(e.geometry!));
   const others = near ? named(near).flatMap(e => points(e.geometry!)) : [];
-  const spots = lines.flatMap(l => l.slice(1).map((p, i) => ({ p, angle: degrees(p[0] - l[i][0], p[1] - l[i][1]) })));
+  const spots = lines.flatMap(l => l.slice(1).flatMap((b, i) => {
+    // In the middle of a stretch between two junctions, on the street and not on a bridge.
+    const a = l[i];
+    const p: Pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    return Math.hypot(b[0] - a[0], b[1] - a[1]) > 30 && !heightAt.has(a.map(round).join()) && !heightAt.has(b.map(round).join()) ? [{ p, angle: degrees(b[0] - a[0], b[1] - a[1]) }] : [];
+  }));
   if (!spots.length) {
     console.log('street not found:', String(street));
     continue;
@@ -1106,7 +1128,7 @@ const route = (e: Element) => joinRoute(e.members!.filter(m => m.type === 'way' 
 const METRO_NAMES: Record<string, string> = { 1: 'Чиланзарская', 2: 'Узбекистанская', 3: 'Юнусабадская', 4: 'Кольцевая' };
 const METRO_COLOURS: Record<string, string> = { 1: '#e2352f', 2: '#2f6fe0', 3: '#2fa84f', 4: '#9a45e8' };
 const stations = extra.filter(e => e.type === 'node' && e.tags?.station === 'subway').map(e => ({ name: name(e.tags!), p: at(e) }));
-const transport: Transport = { metro: [], entrances: [], buses: [], busStops: [], runways: [], rails: [], stock: [], things: {}, fountains: [], levels: [], signals: [], posts: [], queues: [], sites, scans: [], stadiums };
+const transport: Transport = { metro: [], entrances: [], buses: [], busStops: [], runways: [], rails: [], stock: [], things: {}, fountains: [], levels: [], works: repairs, signals: [], posts: [], queues: [], sites, scans: [], stadiums };
 const surfaces: { p: Pt[]; w: number }[] = [];
 const entrances: Pt[] = [];
 for (const e of extra) {
