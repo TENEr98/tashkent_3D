@@ -13,6 +13,8 @@ import { type Command, commandFor, type Mode, Player } from './player.ts';
 import { type Block, sunMinutes } from './shade.ts';
 import { Taxi, type TaxiState } from './taxi.ts';
 import { Fountains } from './fountains.ts';
+import { Parks } from './parks.ts';
+import { type Park, parkAt, type ParksData } from './parks-layout.ts';
 import { along, makePath, type Path } from './net.ts';
 import { nearestOn } from './traffic.ts';
 import { sunVector } from './sun.ts';
@@ -29,6 +31,7 @@ export interface Plan { x: number; z: number; floors: number; length: number; wi
 export interface SceneEvents {
   onPick(building: Building | null): void;
   onSite(site: SiteCard | null): void;
+  onPark(park: Park | null): void;
   /** True while the overview or nearby blocks are still loading. */
   onLoading(loading: boolean): void;
   onMode(mode: Mode): void;
@@ -295,6 +298,7 @@ export class CityScene {
   private goal = new THREE.MeshStandardMaterial({ color: '#f5f6f6', roughness: 0.5 });
   private landmarks = new THREE.Group();
   private fountains: Fountains | null = null;
+  private parks: Parks | null = null;
   private plaza = this.flat('#e6e0d4', { map: photo('pavers.jpg') });
   private pothole = this.flat('#ffffff', { map: textures.pothole(), transparent: true });
   private manhole = this.flat('#ffffff', { map: textures.manhole(), transparent: true });
@@ -505,6 +509,11 @@ export class CityScene {
       this.fountains = new Fountains(transport.fountains);
       this.scene.add(this.fountains.group);
       this.placePins(cards);
+      // The city works without them.
+      json<ParksData>('parks.json', signal).then(data => {
+        this.scene.add((this.parks = new Parks(data)).group);
+        this.relight();
+      }).catch(error => signal.aborted || console.error('No rides in the parks', error));
       this.fence(transport);
       this.landmarks.add(humoArena(), nestOne(), mdis(), ...transport.stadiums.map(stadium));
       this.scene.add(this.landmarks);
@@ -979,6 +988,7 @@ export class CityScene {
     }
     if (this.actors.update(dt, now, view, visitor)) this.dirty = true;
     if (this.fountains?.update(now, view, this.breeze.value)) this.dirty = true;
+    if (this.parks?.update(now, view)) this.dirty = true;
     // Moving shadows at a third of the frame rate look just as good.
     if (this.actors.close && ++this.beat % 3 === 0) this.renderer.shadowMap.needsUpdate = true;
     if (this.falling.visible) {
@@ -1247,6 +1257,7 @@ export class CityScene {
     // Seasons: April to September green, October and November yellow, then bare branches.
     const month = Number(this.date.slice(5, 7));
     this.fountains?.setMoment(month, night);
+    this.parks?.setMoment(month, night);
     this.leaves.color.set(month >= 4 && month <= 9 ? '#ffffff' : month >= 10 && month <= 11 ? '#ffc06a' : month === 3 ? '#eef0c4' : '#ffe3c8');
     this.leaves.alphaTest = month === 12 || month <= 2 ? 0.8 : 0.35; // thin winter crowns
     const grass = month >= 4 && month <= 10 ? '#a9c987' : '#b5a67c';
@@ -1462,7 +1473,9 @@ export class CityScene {
       return this.select(building, hit.object.parent!.position);
     }
     this.select(null);
-    if (site) this.events.onSite(site.card);
+    if (site) return this.events.onSite(site.card);
+    const ground = this.ray(e).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0)), new THREE.Vector3());
+    if (ground && this.parks) this.events.onPark(parkAt(this.parks.data.parks, ground.x, ground.z));
   }
 
   select(building: Building | null, origin?: THREE.Vector3) {
@@ -1483,6 +1496,7 @@ export class CityScene {
     this.dirty = true;
     this.events.onPick(building);
     this.events.onSite(null);
+    this.events.onPark(null);
   }
 
   dispose() {

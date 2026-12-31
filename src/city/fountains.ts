@@ -117,7 +117,7 @@ function cotton(x: number, z: number) {
   ].map(g => g.translate(x, 0, z));
 }
 
-function waterMaterial(uniforms: Record<string, THREE.IUniform>) {
+export function waterMaterial(uniforms: Record<string, THREE.IUniform>) {
   const material = new THREE.MeshStandardMaterial({ color: '#2f7f8c', roughness: 0.08, envMapIntensity: 1.6, transparent: true, opacity: 0.74, depthWrite: false });
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);

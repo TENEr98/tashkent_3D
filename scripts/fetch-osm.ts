@@ -46,6 +46,13 @@ const PLACES = `
   way[natural=tree_row]; way[barrier=hedge]; nwr[landuse=flowerbed];
   way[highway~"^(pedestrian|footway)$"][area=yes];
 `;
+const PARKS = `
+  nwr[leisure~"^(swimming_pool|swimming_area|water_park|miniature_golf|bandstand|fitness_station|marina)$"];
+  nwr[attraction]; way[roller_coaster]; way[aerialway];
+  way[railway~"^(miniature|narrow_gauge|monorail)$"];
+  nwr[tourism~"^(theme_park|zoo|aquarium)$"];
+  nwr[amenity~"^(theatre|boat_rental)$"];
+`;
 const TRANSPORT = `
   relation[route=bus];
   node[highway=bus_stop];
@@ -53,7 +60,7 @@ const TRANSPORT = `
 `;
 
 mkdirSync(OUT, { recursive: true });
-const jobs: { file: string; bbox: string; what: string }[] = [{ file: 'metro.json', bbox: [south, west, north, east].join(), what: METRO }, { file: 'places.json', bbox: [south, west, north, east].join(), what: PLACES }, { file: 'fun.json', bbox: [south, west, north, east].join(), what: 'nwr[attraction];nwr[advertising];nwr[tourism=theme_park];way["roller_coaster"];' }, { file: 'signals.json', bbox: [south, west, north, east].join(), what: 'node[highway=traffic_signals];' }, { file: 'transport.json', bbox: [south, west, north, east].join(), what: TRANSPORT }];
+const jobs: { file: string; bbox: string; what: string }[] = [{ file: 'metro.json', bbox: [south, west, north, east].join(), what: METRO }, { file: 'places.json', bbox: [south, west, north, east].join(), what: PLACES }, { file: 'fun.json', bbox: [south, west, north, east].join(), what: 'nwr[attraction];nwr[advertising];nwr[tourism=theme_park];way["roller_coaster"];' }, { file: 'parks.json', bbox: [south, west, north, east].join(), what: PARKS }, { file: 'signals.json', bbox: [south, west, north, east].join(), what: 'node[highway=traffic_signals];' }, { file: 'transport.json', bbox: [south, west, north, east].join(), what: TRANSPORT }];
 for (let row = 0; row < GRID; row++) {
   for (let col = 0; col < GRID; col++) {
     const lat = (i: number) => (south + ((north - south) * i) / GRID).toFixed(5);
