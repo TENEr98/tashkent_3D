@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { loadModel, type ModelName } from './assets.ts';
-import { type Car, carOf, colourOf } from './cars.ts';
+import { type Car, carOf, colourOf, isLorry, sizeFor } from './cars.ts';
 import { planeAt } from './flights.ts';
 import { bridgeGeometry, deckGeometry, KERB, ribbonGeometry, siteGeometry } from './geometry.ts';
 import * as models from './models.ts';
@@ -14,8 +14,6 @@ import { type Cell, cellOrigin, type SiteCard, STOCK, type Stock, type Thing, ty
 const BUSES = ['#1f8a5b', '#1f8a5b', '#2f7fc4'];
 /** What the lorries are, as often as one meets them. */
 const LORRIES = ['isuzu', 'kamaz', 'isuzu', 'tipper', 'zil', 'isuzu', 'tipper', 'tanker'] as const;
-/** Every ninth. */
-const isLorry = (i: number) => i % 9 === 4;
 /** In the order of the lists of their stations. */
 const SERVICES = ['ambulance', 'police', 'engine'] as const;
 type Vehicle = 'bus' | (typeof LORRIES)[number];
@@ -282,7 +280,6 @@ export class Actors {
   private lights: { lamps: THREE.InstancedMesh; of: { count: number } }[] = [];
   private beams = new THREE.MeshBasicMaterial({ fog: false, color: '#ffe9bd', map: textures.spot(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.5 });
   private cones = new THREE.MeshBasicMaterial({ fog: false, color: '#fff0cf', map: textures.fade(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: 0 });
-  private speeds: number[] = [];
   private ownColour = new THREE.Color('#f7f7f5');
   private signals: Signals | null = null;
   /** Billboards and boards that shine at night. */
@@ -311,7 +308,7 @@ export class Actors {
     this.light = light;
     const scale = light ? 0.4 : 1;
     this.cars = new Crowd(this.roads, 'car', 1100 * scale);
-    this.cars.agents.forEach((a, i) => isLorry(i) && (a.long = 1.3));
+    this.cars.agents.forEach((a, i) => Object.assign(a, sizeFor(i, this.cars.urgent(a), light)));
     this.people = new Crowd(this.walks, 'foot', 220 * scale);
     this.folk = new People([], 60);
     this.workers = new People(BUILDERS, 140);
@@ -809,7 +806,6 @@ flying.put(x, y, z, Math.atan2(Math.cos(t * 1.3) * 1.3, -Math.sin(t)), 0);
       const reach = THREE.MathUtils.clamp(view.distance * 1.6, 500, 2600);
       // Streets nearby are the fullest: from afar nobody counts the cars.
       this.cars.active = this.cars.agents.length * day * Math.min(1, (reach / 2000) ** 0.85);
-      this.cars.agents.forEach((a, i) => a.path && i < this.cars.active && neighbours.add(a));
       if (view.distance < 900) for (const a of this.people.agents) if (a.path) neighbours.add(a);
       this.cars.update(dt, view.x, view.z, reach, neighbours, a => this.signals?.ahead(a, view.clock) ?? Infinity);
       cars.begin();
@@ -824,7 +820,7 @@ flying.put(x, y, z, Math.atan2(Math.cos(t * 1.3) * 1.3, -Math.sin(t)), 0);
         else cars.put(this.ownColour, x, y, z, heading, Math.atan(climb));
       }
       this.cars.agents.forEach((a, i) => {
-        if (!a.path || i >= this.cars.active) return;
+        if (!a.path) return;
         const pitch = Math.atan(a.climb ?? 0);
         const y = a.y ?? 0;
         this.blot(view, a.x, y, a.z, a.heading, 5.4 + (a.long ?? 0) * 2, 2.7);
@@ -832,10 +828,7 @@ flying.put(x, y, z, Math.atan2(Math.cos(t * 1.3) * 1.3, -Math.sin(t)), 0);
         // Every ninth is a lorry.
         if (isLorry(i) && lorries[Math.floor(i / 9) % lorries.length].put(a.x, y, a.z, a.heading, pitch)) return;
         this.car(view, a.rank, a.x, y, a.z, a.heading, pitch);
-        // Slower than a moment ago, or standing in traffic.
-        const slows = a.speed < 0.3 || a.speed < (this.speeds[i] ?? 0) - dt;
-        this.speeds[i] = a.speed;
-        if (slows && view.distance < 420 && Math.hypot(a.x - view.x, a.z - view.z) < 170) brakes.put(0, a.x, y, a.z, a.heading, pitch, sizeOf(carOf(a.rank, this.light)));
+        if (a.braking && view.distance < 420 && Math.hypot(a.x - view.x, a.z - view.z) < 170) brakes.put(0, a.x, y, a.z, a.heading, pitch, sizeOf(carOf(a.rank, this.light)));
       });
       this.queue(view);
       for (const p of this.parked) {

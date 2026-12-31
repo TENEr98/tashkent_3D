@@ -56,6 +56,15 @@ export const CARS: Car[] = [
   { model: 'mosk', often: 1, size: [4.12, 1.47, 1.35], colour: '#4d6f8e' },
 ];
 
+/** Every ninth. */
+export const isLorry = (i: number) => i % 9 === 4;
+/** How much longer than a common car at each end, and half the width, for the car with this number. */
+export function sizeFor(i: number, urgent: boolean, light = false) {
+  if (isLorry(i) || urgent) return { long: 1.35, wide: 1.2 };
+  const [length, , width] = carOf(i, light).size;
+  return { long: Math.max(0, length / 2 - 2.3), wide: width / 2 };
+}
+
 const PAINT = ['#f4f4f2', '#f4f4f2', '#f4f4f2', '#eceeee', '#c9cdd0', '#8f9599', '#2a2d30', '#3a5a86', '#8c2f2b', '#d8d2c0'];
 export const colourOf = (car: Car, number: number) => car.colour ?? PAINT[(Math.abs(Math.round(number)) * 7) % PAINT.length];
 
