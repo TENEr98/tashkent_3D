@@ -4,6 +4,7 @@ import type { Building, Cell, Stadium, Transport } from '../types.ts';
 import { CELL, cellOrigin, Kind } from '../types.ts';
 import * as capital from './capital.ts';
 import * as gates from './gates.ts';
+import { HOTELS } from './hotels.ts';
 import type { XZ } from './kit.ts';
 import { MUSEUMS } from './museums.ts';
 import * as old from './oldCity.ts';
@@ -135,6 +136,7 @@ export const LANDMARKS: Landmark[] = [
   // https://www.mdis.uz/en/menu/overview, https://kun.uz/en/news/2016/05/28/mdis-in-tashkent-will-promote-deepening-of-relations-between-uzbekistan-and-singapore
   { name: 'MDIS Tashkent', face: [-0.5, -0.86], about: 'Ташкентский филиал сингапурского института MDIS.', clear: [[-6433, 4640, 8]], since: 2008, build: mdis },
   ...MUSEUMS,
+  ...HOTELS,
 ];
 
 const ARENAS: Record<string, string> = {
