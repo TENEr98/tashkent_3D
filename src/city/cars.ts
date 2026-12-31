@@ -55,7 +55,6 @@ export const CARS: Car[] = [
   { model: 'uaz469', often: 1, size: [4.03, 2.1, 1.58], colour: '#7c7d68' },
   { model: 'oka', often: 1, size: [3.2, 1.37, 1.38] },
   { model: 'mosk', often: 1, size: [4.12, 1.47, 1.35], colour: '#4d6f8e' },
-  { model: 'volga', often: 1, size: [4.74, 1.52, 1.67], colour: '#dfe1e2' },
 ];
 
 const PAINT = ['#f4f4f2', '#f4f4f2', '#f4f4f2', '#eceeee', '#c9cdd0', '#8f9599', '#2a2d30', '#3a5a86', '#8c2f2b', '#d8d2c0'];

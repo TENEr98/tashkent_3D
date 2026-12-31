@@ -62,7 +62,6 @@ const SOURCES = {
   uaz469: { front: '+x', length: 4.03 },
   oka: { front: '+x', length: 3.2 },
   mosk: { front: '+x', length: 4.12 },
-  volga: { front: '+x', length: 4.74 },
   bus: { front: '+x', length: 9.4 },
   metro: { front: '+x', length: 19.2, skip: ['hrom', 'kolesa_metall', 'kolesa_metall_obod', 'kolesa_prujini'] },
   isuzu: { front: '+x', length: 6.5 },
@@ -83,7 +82,12 @@ const SOURCES = {
 } satisfies Record<string, Source>;
 export type ModelName = keyof typeof SOURCES;
 
+/** Models wait until the first view stands: they are heavy and the city can do without them for a moment. */
+export let loadModels!: () => void;
+export const firstView = new Promise<void>(resolve => (loadModels = resolve));
+
 export async function loadModel(name: ModelName): Promise<Model> {
+  await firstView;
   const source: Source = SOURCES[name];
   const { scene } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/${name}.glb`);
   scene.rotation.y = { '+x': 0, '-x': Math.PI, '+z': Math.PI / 2 }[source.front];

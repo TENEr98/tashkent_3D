@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { firstView } from './assets.ts';
 
 /** Files in public/models/people; a name stands twice when one meets such people more often. */
 export const TOWNSFOLK = [
@@ -70,7 +71,7 @@ class Look {
   /** Seconds in one round of standing about. */
   idle = 10;
   constructor(name: Name, capacity: number, group: THREE.Group) {
-    new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/people/${name}.glb`).then(
+    firstView.then(() => new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/people/${name}.glb`)).then(
       ({ scene }) => {
         const source = scene.getObjectByName('p') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
         const { bones, poses, ...rest } = source.userData as { bones: number; poses: string; stride: number; frames: number; idle: number };

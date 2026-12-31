@@ -325,28 +325,6 @@ export const plane = () => {
   ]);
 };
 
-export const person = () => {
-  const limb = (r: number, l: number, y: number, z: number) => new THREE.CapsuleGeometry(r, l, 2, 7).translate(0, y, z);
-  const leg = (z: number, sign: number) => [
-    part(limb(0.078, 0.7, 0.45, z), '#2d3340', { swing: y => (0.88 - y) * sign }),
-    part(box(0.27, 0.09, 0.11, 0.05, 0.045, z), '#1d1b1a', { swing: y => (0.88 - y) * sign }),
-  ];
-  const arm = (z: number, sign: number) => [
-    part(limb(0.052, 0.46, 1.16, z), '#ffffff', { paint: true, swing: y => (1.42 - y) * sign * 0.8 }),
-    part(new THREE.SphereGeometry(0.055, 7, 5).translate(0, 0.85, z), '#c99a78', { swing: () => 0.55 * sign * 0.8 }),
-  ];
-  return mergeGeometries([
-    ...leg(0.09, 1),
-    ...leg(-0.09, -1),
-    part(new THREE.CapsuleGeometry(0.15, 0.32, 4, 10).scale(0.82, 1, 1.3).translate(0, 1.16, 0), '#ffffff', { paint: true }),
-    ...arm(0.24, -1),
-    ...arm(-0.24, 1),
-    part(new THREE.CylinderGeometry(0.05, 0.06, 0.12, 7).translate(0, 1.47, 0), '#c99a78'),
-    part(new THREE.SphereGeometry(0.105, 10, 8).scale(1, 1.2, 0.92).translate(0.01, 1.62, 0), '#c99a78'),
-    part(new THREE.SphereGeometry(0.115, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.52).scale(1.03, 1.15, 0.97).translate(-0.012, 1.64, 0), '#241d1a'),
-  ]);
-};
-
 export const spark = () => new THREE.OctahedronGeometry(0.28).scale(1, 1.6, 1);
 
 /** The arm reaches over the road, towards +x. */

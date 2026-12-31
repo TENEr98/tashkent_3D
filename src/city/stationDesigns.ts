@@ -194,7 +194,7 @@ export const DESIGNS: Record<string, Design> = {
   Чорсу: {
     latin: 'CHORSU',
     ceiling: { kind: 'vault', css: '#eceae4', ribs: { step: 6.25, width: 1.3, art: 'plain', css: '#dcb98c' } },
-    wall: { stone: ['#e0ddd2', '#d3cfc2'], plinth: '#3a3c42', letters: '#e9e6da', motif: 'waves' },
+    wall: { stone: ['#e0ddd2', '#d3cfc2'], plinth: '#3a3c42', letters: '#27346e', motif: 'waves' },
     floor: { pattern: 'cross', colours: ['#bcb9ac', '#3a3c42', '#a5a296'] },
     source: 'https://www.alamy.com/interior-of-tashkent-metro-station-chorsu-tashkent-uzbekistan-image714635680.html', sure: true,
   },
@@ -202,7 +202,7 @@ export const DESIGNS: Record<string, Design> = {
     latin: "G'AFUR G'ULOM",
     columns: { sides: 20, step: 6.25, fluted: true, rings: [[0, 0.5, '#123c3a'], [3.3, 0.48, '#17504b'], [4, 0.6, '#1e6a5e'], [4.5, 0.95, '#174f58'], [4.6, 1, '#d9d9d2']] },
     ceiling: { kind: 'coffers', css: '#e6e4dc', sides: 24, r: 0.6, count: [4, 4], back: '#fff8e6', glow: true },
-    wall: { stone: ['#d3c4a4', '#c4b08c', '#ddd2bc', '#b9a380'], plinth: '#5c322c', letters: '#1e6a5e', motif: 'band' },
+    wall: { stone: ['#d3c4a4', '#c4b08c', '#ddd2bc', '#b9a380'], plinth: '#5c322c', letters: '#e6d9b8', motif: 'band' },
     floor: { pattern: 'stripes', colours: ['#b4b2ac', '#2c2e34', '#a5664e'] },
     source: 'https://www.pexels.com/photo/platform-of-gafur-gulom-station-in-tashkent-19227977/', sure: true,
   },
@@ -231,7 +231,7 @@ export const DESIGNS: Record<string, Design> = {
   },
   Айбек: {
     latin: 'OYBEK',
-    columns: { sides: 4, step: 6.25, strip: '#2f5a44', rings: [[0, 0.55, '#2a2826'], [0.2, 0.52, '#cdb583'], [4.3, 0.52, '#d6c192']] },
+    columns: { sides: 4, step: 6.25, strip: '#2f5a44', rings: [[0, 0.55, '#2a2826'], [0.2, 0.52, '#d0c3a8'], [4.3, 0.52, '#d0c3a8']] },
     ceiling: { kind: 'nave', css: '#eeefee' },
     wall: { stone: SAND, plinth: BLACK, letters: '#4a3a20' },
     floor: { pattern: 'frames', colours: ['#aeb0ae', '#3a3d42', '#9b9d9b'] },
@@ -239,7 +239,7 @@ export const DESIGNS: Record<string, Design> = {
   },
   Ташкент: {
     latin: 'TOSHKENT',
-    columns: { sides: 4, step: 6.25, rings: [[0, 0.52, '#c4a578'], [3.4, 0.52, '#6f93b5'], [3.55, 0.6, '#27457a'], [4.3, 0.72, '#8fb0c8'], [4.6, 0.72, '#8fb0c8']] },
+    columns: { sides: 4, step: 6.25, rings: [[0, 0.52, '#cbb99a'], [3.4, 0.52, '#6f93b5'], [3.55, 0.6, '#27457a'], [4.3, 0.72, '#8fb0c8'], [4.6, 0.72, '#8fb0c8']] },
     ceiling: { kind: 'beams', css: '#eceae2' },
     wall: { stone: PEACH, plinth: BLACK, letters: '#27457a', panels: 'blue' },
     floor: { pattern: 'stripes', colours: ['#c4bca8', '#2e3034', '#b0a894'] },
@@ -247,7 +247,7 @@ export const DESIGNS: Record<string, Design> = {
   },
   Машиносозлар: {
     latin: 'MASHINASOZLAR',
-    columns: { sides: 4, step: 6.25, rings: [[0, 0.62, '#8a5238'], [4.3, 0.62, '#a0664a']] },
+    columns: { sides: 4, step: 6.25, rings: [[0, 0.62, '#8f6552'], [4.3, 0.62, '#8f6552']] },
     ceiling: { kind: 'nave', css: '#dfe2dc' },
     wall: { stone: ['#a5a8a6', '#959997', '#b3b6b3'], plinth: BLACK, letters: '#4a4c4c', motif: 'dado' },
     floor: { pattern: 'plain', colours: ['#a19f96', '#6a6962', '#b0aea4'] },
@@ -304,7 +304,7 @@ export const DESIGNS: Record<string, Design> = {
   },
   'Абдулла Кадыри': {
     latin: 'ABDULLA QODIRIY',
-    columns: { sides: 4, step: 6.25, rings: [[0, 0.62, '#5a4030'], [0.15, 0.6, '#c2a474'], [4.2, 0.6, '#cbb082']] },
+    columns: { sides: 4, step: 6.25, rings: [[0, 0.62, '#5a4030'], [0.15, 0.6, '#c8b79a'], [4.2, 0.6, '#c8b79a']] },
     ceiling: { kind: 'nave', css: '#f0f0ee' },
     wall: { stone: ['#c4b48e', '#b5a47c', '#cfc2a0'], plinth: BLACK, letters: '#c9a878', motif: 'band' },
     floor: { pattern: 'stripes', colours: ['#a5a6a2', '#4a4d50', '#a5745a'] },

@@ -84,10 +84,9 @@ function stork(m: Model, x: number, y: number, z: number, s: number, turn: numbe
     m.add(look, new THREE.SphereGeometry(0.045 * s, 8, 6).translate(s * 0.4, s * 0.28, 0));
     m.bar(look, [s * 0.43, s * 0.28, 0], [s * 0.62, s * 0.2, 0], s * 0.02, 0.01, 4);
     m.bar(look, [-s * 0.2, 0, 0], [-s * 0.46, -s * 0.12, 0], s * 0.05, s * 0.01, 5);
-    for (const side of [-1, 1]) for (let i = 0; i < 6; i++) {
-      const a = 0.35 + i * 0.16;
-      m.bar(look, [s * (0.1 - i * 0.05), s * 0.05, side * s * 0.08], [s * (0.18 - i * 0.12), s * (0.12 + spread * Math.sin(a) * 0.6), side * s * (0.72 - i * 0.07)], s * 0.045, s * 0.012, 4);
-    }
+    // Each wing is a flat fan of feathers, raised by `spread`.
+    const wing: XZ[] = [[0.16, 0.05], [0.3, 0.42], [0.26, 0.74], [0.16, 0.95], [0.12, 0.76], [0.02, 0.9], [0, 0.68], [-0.1, 0.78], [-0.1, 0.56], [-0.2, 0.6], [-0.16, 0.3], [-0.14, 0.05]];
+    for (const side of [-1, 1]) m.add(look, new THREE.ExtrudeGeometry(new THREE.Shape(wing.map(([a, b]) => new THREE.Vector2(a * s, b * s))), { depth: s * 0.03, bevelEnabled: false }).translate(0, 0, -s * 0.015).rotateX((side * (Math.PI / 2 - Math.min(1.1, spread * 0.75)))));
   }, y);
 }
 
