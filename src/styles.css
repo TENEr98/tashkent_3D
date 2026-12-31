@@ -41,7 +41,7 @@ button[aria-pressed='true'] { background: var(--accent); color: #fff; }
 .air i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
 small { color: #4a5e64; font-size: 13px; }
 .history { right: 12px; bottom: 44px; width: 320px; }
-.history h2 { margin: 0; font-size: 26px; }
+.history h2 { margin: 0 32px 0 0; font-size: 22px; }
 .modes { position: fixed; right: 12px; top: 12px; display: grid; gap: 8px; }
 .tools, .zoom { display: grid; border-radius: 10px; background: #fffffff0; box-shadow: 0 1px 6px #0003; }
 .tools button, .zoom button { position: relative; display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 10px; background: none; font-weight: 600; }
@@ -77,6 +77,7 @@ small { color: #4a5e64; font-size: 13px; }
 .film { display: flex; gap: 4px; margin-top: 6px; }
 .film button { flex: 1; padding: 5px 0; border: 1px solid #b9c7ca; border-radius: 6px; background: #fff; font-size: 13px; }
 .more button { padding: 8px 10px; border: 0; border-radius: 6px; background: #fff; text-align: left; font-size: 14px; }
+.more input { width: 100%; margin: 6px 0; accent-color: var(--accent); }
 .more button[aria-pressed='true'] { background: var(--accent); color: #fff; }
 .more button:not([aria-pressed='true']):hover { background: #e3f0f1; }
 .moment.brief { width: auto; padding: 8px 12px; border: 0; background: #fffffff0; font-weight: 600; }

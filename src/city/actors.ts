@@ -7,7 +7,9 @@ import { LANDMARKS } from './landmarks/index.ts';
 import { placeOf, roleName } from './errands.ts';
 import * as models from './models.ts';
 import { entrance, ENTRANCES, entranceKind, PITS } from './stationEntrances.ts';
-import { potOf, type Table } from './seat.ts';
+import { bowl, china, FOOT, teapot } from './china.ts';
+import type { Neighbour } from './company.ts';
+import { beside, bowlOf, CLOTH, placed, POT, shoesOf, type Table } from './seat.ts';
 import { along, makePath, Network, type Path } from './net.ts';
 import { BUILDERS, dressed, type Name, People } from './people.ts';
 import * as textures from './textures.ts';
@@ -258,7 +260,7 @@ function label(text: string, colour: string) {
   return sprite;
 }
 
-export interface View { x: number; z: number; distance: number; hour: number; clock: number; month: number; /** A weekend or a holiday. */ rest: boolean; wind: number }
+export interface View { x: number; z: number; distance: number; hour: number; clock: number; month: number; /** A weekend or a holiday. */ rest: boolean; wind: number; /** From 0 by day to 1 in the dark. */ night: number }
 
 /** Everything in the city that moves, plus stops and metro. */
 export class Actors {
@@ -279,13 +281,30 @@ export class Actors {
   private looks = new Map<readonly Name[], readonly Name[]>();
   /** The topchans of teahouses at arm's length, and a few steps away. */
   private topchans: [Closeup, Closeup];
-  /** Close topchans come without the teapot: that of the visitor's table moves. */
-  private teapots: Closeup;
-  guest: Table | null = null;
+  /** Shoes of those who sit there, one kind each. */
+  private shoes: THREE.InstancedMesh[] = [];
+  get guest() {
+    return this.table;
+  }
+  set guest(table: Table | null) {
+    this.table = this.people.guest = table;
+  }
+  private table: Table | null = null;
+  /** Those of the street whom somebody else draws, from close by. */
+  absent: (id: number) => boolean = () => false;
   private month = 0;
   /** Topchans of the teahouses around the viewer. */
   get tables(): Table[] {
     return this.people.area?.tables ?? [];
+  }
+  /** Those who sit with the visitor. */
+  get company(): Neighbour[] {
+    const { table } = this;
+    if (!table) return [];
+    return this.people.agents.flatMap(w => {
+      const like = (w.motion === 'tea' || w.motion === 'teachat') && Math.hypot(w.x - table.x, w.z - table.z) < 1.3 && this.folk.like(w.id);
+      return like ? [{ id: w.id, x: w.x, y: w.y, z: w.z, heading: w.heading, ...like }] : [];
+    });
   }
   /** Teahouses of the whole city, the nearest first. */
   teahouses(x: number, z: number, most = 5) {
@@ -344,7 +363,10 @@ export class Actors {
     this.people = new Walkers(220 * scale, LANDMARKS);
     this.folk = new People([], 120);
     this.topchans = [new Closeup('topchan', light ? 2 : 6), new Closeup('topchan-mid', light ? 6 : 24)];
-    this.teapots = new Closeup('teapot', light ? 2 : 6);
+    loadModel('shoes').then(pairs => {
+      this.shoes = pairs.map(({ geometry, material }) => Object.assign(new THREE.InstancedMesh(geometry, material, 24), { count: 0, frustumCulled: false, castShadow: true, receiveShadow: true }));
+      this.street.add(...this.shoes);
+    }, error => console.error('no shoes by the topchans', error));
     this.workers = new People(BUILDERS, 140);
     const { material } = this.solid;
     this.real = { bus: new Closeup('bus', 60), metro: new Closeup('metro', light ? 16 : 90), ambulance: new Closeup('ambulance', 260), police: new Closeup('police', 260), engine: new Closeup('engine', 160), ...(Object.fromEntries([...new Set(LORRIES)].map(k => [k, new Closeup(k, 60)])) as Record<(typeof LORRIES)[number], Closeup>) };
@@ -360,6 +382,9 @@ export class Actors {
       blots: new Fleet(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0.045, 0), new THREE.MeshBasicMaterial({ color: '#000', alphaMap: textures.spot(), transparent: true, opacity: 0.75, depthWrite: false }), 900, ['#ffffff']),
       buses: new Fleet(models.bus(), material, 1400, BUSES),
       topchans: new Fleet(models.topchan(), material, 80, ['#ffffff']),
+      // Close topchans come with nothing to drink from: at the visitor's table hands take these.
+      teapots: new Fleet(teapot(), china(), light ? 2 : 6, ['#ffffff']),
+      bowls: new Fleet(bowl(24, true), china(), light ? 8 : 24, ['#ffffff']),
       planes: new Fleet(models.plane(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, side: THREE.DoubleSide }), 4, ['#ffffff']),
       trains: new Fleet(models.train(), new THREE.MeshBasicMaterial({ color: '#ffffff', depthTest: false, fog: false, toneMapped: false }), 1200, ['#ffffff']),
     };
@@ -393,7 +418,7 @@ export class Actors {
     this.metro.visible = false;
     this.metro.add(trains.mesh);
     this.fleet.blots.mesh.renderOrder = 1;
-    this.street.add(cars.mesh, buses.mesh, this.fleet.brakes.mesh, ...Object.values(this.fleet.ownBrakes).map(f => f.mesh), this.fleet.blots.mesh, this.folk.group, ...this.topchans.map(t => t.group), this.teapots.group, this.fleet.topchans.mesh, this.elevated.mesh, this.workers.group, this.sparks.mesh, ...STOCK.map(k => this.carriages[k].mesh), ...this.lights.map(l => l.lamps));
+    this.street.add(cars.mesh, buses.mesh, this.fleet.brakes.mesh, ...Object.values(this.fleet.ownBrakes).map(f => f.mesh), this.fleet.blots.mesh, this.folk.group, ...this.topchans.map(t => t.group), this.fleet.teapots.mesh, this.fleet.bowls.mesh, this.fleet.topchans.mesh, this.elevated.mesh, this.workers.group, this.sparks.mesh, ...STOCK.map(k => this.carriages[k].mesh), ...this.lights.map(l => l.lamps));
     this.group.add(this.street, planes.mesh, this.metro);
   }
 
@@ -416,6 +441,17 @@ export class Actors {
       this.tiles.push(tile);
       this.street.add(tile.mesh);
     }
+  }
+
+  /** Who moves close to a place: what can be heard there. */
+  around(x: number, z: number) {
+    const cars = this.cars.agents.filter((a, i) => a.path && i < this.cars.active && Math.hypot(a.x - x, a.z - z) < 80);
+    const table = beside(this.tables, x, z, 60);
+    return {
+      cars: cars.length, carSpeed: cars.reduce((sum, a) => sum + a.speed, 0) / (cars.length || 1),
+      people: this.people.agents.filter(w => Math.hypot(w.x - x, w.z - z) < 40).length,
+      teahouse: table && Math.hypot(table.x - x, table.z - z),
+    };
   }
 
   setTransport(t: Transport, cards: SiteCard[]) {
@@ -756,7 +792,8 @@ export class Actors {
       standing?.begin();
       const [from, to] = kind.months;
       const here = from <= to ? view.month >= from && view.month <= to : view.month >= from || view.month <= to;
-      if (here && view.hour > 6 && view.hour < 20 && view.distance < 900) {
+      // After sunset they are all on their roosts.
+      if (here && view.night < 0.5 && view.distance < 900) {
         // Each flock circles a place of its own; swifts and swallows race, rooks row slowly.
         const swift = kind.standing || kind.name === 'домовый воробей' ? 1 : 2.4;
         for (let i = 0; i < 24; i++) {
@@ -802,18 +839,35 @@ flying.put(x, y, z, Math.atan2(Math.cos(t * 1.3) * 1.3, -Math.sin(t)), 0);
   }
   /** Topchans of the teahouses around: the model only where one can see the bowls on the table. */
   private furnishTea(view: View) {
-    const { topchans } = this.fleet;
+    const { topchans, teapots, bowls } = this.fleet;
     const [close, middling] = this.topchans;
-    for (const t of [close, middling, topchans, this.teapots]) t.begin();
+    for (const t of [close, middling, topchans, teapots, bowls]) t.begin();
+    for (const pair of this.shoes) pair.count = 0;
     for (const table of this.tables) {
       const { x, z, angle } = table;
       const near = Math.hypot(x - view.x, z - view.z);
       if (near > 500) continue;
       if (view.distance < 140 && near < 20 && close.put(x, 0, z, angle, 0)) {
-        if (x !== this.guest?.x || z !== this.guest?.z) this.teapots.put(...potOf(table), angle, 0);
+        const ours = x === this.guest?.x && z === this.guest?.z;
+        const sitting = this.people.agents.filter(w => (w.motion === 'tea' || w.motion === 'teachat') && Math.hypot(w.x - x, w.z - z) < 1.3).map(w => w.id);
+        if (ours) sitting.push(0, 2); // the visitor and the host
+        sitting.forEach((id, n) => {
+          const pair = this.shoes[id % this.shoes.length];
+          if (!pair || pair.count >= pair.instanceMatrix.count) return;
+          const [sx, sz, heading] = shoesOf(table, n, sitting.length);
+          pair.setMatrixAt(pair.count++, matrix.makeRotationY(-heading).setPosition(sx, 0.01, sz));
+          pair.instanceMatrix.needsUpdate = true;
+        });
+        if (ours) continue;
+        const [px, pz] = placed(table, ...POT);
+        teapots.put(0, px, CLOTH, pz, angle - 0.9);
+        for (const [ahead, aside] of [[0.55, 0.8], [0.55, -0.8], [0, 0.8], [0, -0.8]]) {
+          const [bx, bz] = placed(table, ...bowlOf(ahead, aside));
+          bowls.put(0, bx, CLOTH + FOOT, bz, angle + ahead + aside);
+        }
       } else if (!(view.distance < 140 && near < (this.light ? 40 : 75) && middling.put(x, 0, z, angle, 0))) topchans.put(0, x, 0, z, angle);
     }
-    for (const t of [close, middling, topchans, this.teapots]) t.end();
+    for (const t of [close, middling, topchans, teapots, bowls]) t.end();
   }
   /** Somebody under the pointer, and how far away they are. */
   personAt(ray: THREE.Ray): { walker: Walker; distance: number } | null {
@@ -996,6 +1050,7 @@ flying.put(x, y, z, Math.atan2(Math.cos(t * 1.3) * 1.3, -Math.sin(t)), 0);
         }
         this.folk.begin(now);
         for (const w of this.people.agents) {
+          if (this.absent(w.id)) continue;
           this.folk.put(w.id, w.x, w.y, w.z, w.heading, w.speed ? 'stand' : w.motion, this.look(w.look));
           if (w.y > -0.1 && w.y < 0.3) this.blot(view, w.x, w.y, w.z, w.heading, 0.95, 0.95);
         }
