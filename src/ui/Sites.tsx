@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { SiteCard } from '../city/types.ts';
+import { Report } from './Report.tsx';
+import { STATUS_WORDS } from './report.ts';
 
-const STATUS = { building: ['Строится', '#ff8a1f'], stopped: ['Остановлена', '#e0352b'], frozen: ['Заморожена', '#4aa3ff'], finished: ['Сдан', '#35b558'] } as const;
+const COLOUR = { building: '#ff8a1f', stopped: '#e0352b', frozen: '#4aa3ff', finished: '#35b558' };
 const day = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateString('ru', { day: 'numeric', month: 'long', year: 'numeric' });
 
 /** The story of one site, from the state register. */
@@ -13,7 +16,7 @@ export function SiteStory({ site: s, onClose }: { site: SiteCard; onClose(): voi
   return (
     <aside className="card site" aria-label="Стройка">
       <button className="close" onClick={onClose} aria-label="Закрыть">×</button>
-      <p className="state" style={{ borderColor: STATUS[s.status][1] }}>{STATUS[s.status][0]}{late && ', срок по документам прошёл'}</p>
+      <p className="state" style={{ borderColor: COLOUR[s.status] }}>{STATUS_WORDS[s.status]}{late && ', срок по документам прошёл'}</p>
       <h2>{s.name.length > 130 ? `${s.name.slice(0, 130)}…` : s.name}</h2>
       {s.changes?.map(c => <p key={c.date} className="news"><b>{day(c.date)}.</b> {c.what.join('. ')}</p>)}
       {photo && (
@@ -53,6 +56,7 @@ export function SitesPanel({ near, onAll, onFly, onClose }: { near: Near | null;
   const [checked, setChecked] = useState<string | null>(null);
   const [tab, setTab] = useState<SiteCard['status'] | 'news'>('building');
   const [failed, setFailed] = useState(false);
+  const [report, setReport] = useState(false);
   useEffect(() => {
     const load = (file: string) => fetch(`${import.meta.env.BASE_URL}city/${file}.json`).then(r => (r.ok ? r.json() : Promise.reject(new Error(`${file}: HTTP ${r.status}`))));
     load('sites').then(setSites, error => {
@@ -87,6 +91,8 @@ export function SitesPanel({ near, onAll, onFly, onClose }: { near: Near | null;
           </li>
         ))}
       </ul>
+      {sites && checked && <button className="link" onClick={() => setReport(true)}>Сводка по району: таблица, CSV, печать</button>}
+      {report && createPortal(<Report sites={sites!} checked={checked!} onClose={() => setReport(false)} />, document.getElementById('root')!)}
       {checked && <p><small>Реестр проверен {day(checked)}. Показаны стройки организаций от трёх этажей, частные дома не показываем.</small></p>}
     </section>
   );

@@ -57,6 +57,7 @@ small { color: #4a5e64; font-size: 13px; }
 .more { display: grid; gap: 2px; width: 200px; padding: 6px; }
 .garage { top: 42px; display: flex; gap: 8px; padding: 8px; }
 .sites { max-height: min(520px, calc(100vh - 130px)); grid-template-rows: auto auto 1fr; }
+.sites > .link { justify-self: start; font-size: 13px; }
 .sites .row button { padding: 6px 8px; font-size: 13px; }
 .sites .row button[aria-pressed='true'], .film button[aria-pressed='true'] { background: var(--accent); color: #fff; }
 .sites ul { margin: 0; padding: 0; list-style: none; overflow-y: auto; }
@@ -109,4 +110,21 @@ small { color: #4a5e64; font-size: 13px; }
   .site, .sites { right: 12px; max-height: 46vh; }
   .pad { right: 10px; bottom: 50px; grid-template-columns: repeat(3, 48px); }
   .pad button { height: 52px; }
+}
+
+.report { position: fixed; inset: 0; z-index: 10; overflow-y: auto; padding: 16px; background: #fff; }
+.report h2 { margin: 12px 0 4px; font-size: 20px; }
+.report .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.report .bar :is(button, select) { padding: 7px 10px; border: 1px solid #b9c7ca; border-radius: 6px; background: #fff; }
+.report .table { overflow-x: auto; }
+.report table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 13px; }
+.report :is(th, td) { padding: 4px 6px; border: 1px solid #b9c7ca; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+@media print {
+  @page { size: A4 landscape; }
+  html:has(.report), body:has(.report), #root:has(.report) { height: auto; overflow: visible; background: #fff; }
+  #root:has(.report) > :not(.report) { display: none !important; }
+  .report { position: static; overflow: visible; padding: 0; }
+  .report .bar { display: none; }
+  .report .table { overflow: visible; }
+  .report table { min-width: 0; font-size: 9pt; }
 }

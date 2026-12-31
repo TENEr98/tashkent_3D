@@ -1,6 +1,7 @@
 // Brings public/city/sites.json up to date with the register and notes what has changed. Meant to run once a week.
 // Sites keep their place in the file: the model refers to them by number.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { type District, districtOf } from '../src/city/districts.ts';
 import type { SiteCard } from '../src/city/types.ts';
 import { card, floorsOf, list, type Listed, photos, statusOf, wanted, whatChanged } from './register.ts';
 
@@ -47,6 +48,9 @@ await Promise.all(Array.from({ length: 5 }, async () => {
   });
 }));
 if (failed > 50) throw new Error(`${failed} requests failed, nothing is saved`);
+
+const districts: District[] = JSON.parse(readFileSync(new URL('../public/city/districts.json', import.meta.url), 'utf8'));
+for (const c of cards) c.district ??= districtOf(districts, c.x, c.z)?.name;
 
 writeFileSync(FILE, JSON.stringify(cards));
 writeFileSync(META, JSON.stringify({ checked: today }));
