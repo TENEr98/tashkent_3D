@@ -68,8 +68,8 @@ export async function turn(say = console.error) {
   ticket = null;
 }
 
-/** Every process below this one, itself included. */
-function family(pid) {
+/** Every process below this one, itself included, and the megabytes they take as ps counts them. */
+export function family(pid) {
   const rows = execFileSync('ps', ['-Ao', 'pid=,ppid=,rss=']).toString().trim().split('\n').map(line => line.trim().split(/\s+/).map(Number));
   const found = [pid];
   for (const parent of found) for (const [child, of] of rows) if (of === parent && !found.includes(child)) found.push(child);

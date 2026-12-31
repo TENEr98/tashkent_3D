@@ -80,3 +80,21 @@ test('one finds a model of car with its trims, and nothing that is not there', (
   assert.deepEqual(streets.find('nex'), [], 'a piece of a name is not a name');
   assert.deepEqual(streets.find('topchan'), []);
 });
+
+test('building sites are built round the viewer, the nearest first, and forgotten far away', () => {
+  const streets = new Actors(false);
+  const site = (x: number, floors: number) => ({ p: [x, 0, x + 200, 0, x + 200, 200, x, 200], floors, done: 0.5 });
+  streets.setTransport({ ...NO_LINES, ...(files['transport.json'] as object), sites: [site(30_000, 5), site(90_000, 7), site(0, 9)] }, []);
+  const built = () => streets.siteGroup.children.map(m => (m.userData as { list: { floors: number }[] }).list[0].floors);
+  const look = (x: number) => streets.update(0, 0, { ...noon, x, z: 0, clock: 0, month: 6, rest: false, wind: 0, night: 0 }, null);
+  assert.deepEqual(built(), [], 'nothing is built before somebody looks');
+  look(1200);
+  assert.deepEqual([built(), streets.grown], [[9], true]);
+  streets.grown = false;
+  look(1200);
+  assert.deepEqual([built(), streets.grown], [[9], false], 'three kilometres away is too far');
+  look(1800);
+  assert.deepEqual(built(), [9, 5]);
+  look(9000);
+  assert.deepEqual(built(), [7], 'those left behind are gone');
+});

@@ -708,22 +708,24 @@ export class Actors {
     this.street.add(masts, this.jibs);
   }
 
-  /** Builds the sites around the viewer, one neighbourhood a frame, and forgets those left far behind. */
+  /** Builds the sites around the viewer, one neighbourhood a frame and the nearest first, and forgets those left far behind. */
   private dig(view: View) {
-    let budget = 1;
+    let [next, least] = [null as (typeof this.yards)[number] | null, 1500];
     for (const yard of this.yards) {
       const away = Math.hypot(yard.x - view.x, yard.z - view.z) - yard.radius - view.distance;
-      if (!yard.mesh && away < 1500 && budget-- > 0) {
-        this.siteGroup.add((yard.mesh = yard.make()));
-        this.grown = true;
+      if (!yard.mesh) {
+        if (away < least) [next, least] = [yard, away];
+        continue;
       }
-      if (!yard.mesh) continue;
       yard.mesh.visible = away < 1500;
       if (away < 2500) continue;
       yard.mesh.removeFromParent();
       yard.mesh.geometry.dispose();
       yard.mesh = undefined;
     }
+    if (!next) return;
+    this.siteGroup.add((next.mesh = next.make()));
+    this.grown = true;
   }
 
   /** A viaduct with trains at their real size. */

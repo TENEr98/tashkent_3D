@@ -1,5 +1,5 @@
 // The one browser of the studio, with the city open in it. The first order starts this process, later ones find it; it serves them one after another.
-// Between orders it holds neither the queue nor the processor. After five minutes of silence it closes the browser and goes.
+// Between orders it holds neither the queue nor the processor. After a minute of silence it closes the browser and goes: a new one opens the city in seconds.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, openSync, readFileSync } from 'node:fs';
@@ -19,8 +19,8 @@ const MINUTE = 60_000;
 /** Nothing of the city is asked of the internet, so the browser does not get there at all. */
 const FLAGS = ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--disable-background-networking', '--disable-component-update', '--disable-extensions', '--force-device-scale-factor=1'];
 
-/** `answer` of a job is what the page gives back; what may differ in a test comes from outside. */
-export function keep({ port = PORT, silence = 5 * MINUTE, longest = 3 * MINUTE, open = launch, wait = turn, leave = process.exit } = {}) {
+/** Runs until nobody has ordered anything for `silence`. `heaviest` is how many megabytes the browser may take after a picture. What may differ in a test comes from outside. */
+export function keep({ port = PORT, silence = MINUTE, longest = 3 * MINUTE, heaviest = 3000, open = launch, wait = turn, leave = process.exit } = {}) {
   let [browser, site, shown, hear] = [null, null, '', () => {}];
   let [jobs, line, timer, retired] = [0, Promise.resolve(), undefined, false];
 
@@ -37,6 +37,14 @@ export function keep({ port = PORT, silence = 5 * MINUTE, longest = 3 * MINUTE, 
     await browser.send('Page.navigate', { url: site.url + page });
     while (!(await browser.run('!!window.shoot'))) await sleep(50);
     shown = wanted;
+  }
+
+  /** After the last picture: what was needed only on the way goes out, and a browser that has grown too heavy goes at once. */
+  async function tidy() {
+    try {
+      await browser.send('HeapProfiler.collectGarbage');
+      if ((await browser.weigh()) > heaviest && !jobs) leave(0);
+    } catch { /* it has gone by itself */ }
   }
 
   const server = createServer(async (asked, response) => {
@@ -81,6 +89,7 @@ export function keep({ port = PORT, silence = 5 * MINUTE, longest = 3 * MINUTE, 
         if (--jobs) return;
         if (retired) leave(0);
         timer = setTimeout(leave, silence, 0).unref();
+        void tidy();
       }
     });
   });

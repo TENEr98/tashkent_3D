@@ -1,9 +1,9 @@
 // A quiet browser run from Node. It goes away together with the process that opened it.
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { createReadStream, existsSync, rmSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, resolve } from 'node:path';
-import { HOME, stop } from '../tools/queue.mjs';
+import { family, HOME, stop } from '../tools/queue.mjs';
 
 export const sleep = ms => new Promise(done => setTimeout(done, ms));
 const CHROMES = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser', 'C:/Program Files/Google/Chrome/Application/chrome.exe'];
@@ -48,6 +48,12 @@ export async function launch({ size: [width, height] = [1400, 900], nice = 0, fl
       const { result, exceptionDetails } = await page.send('Runtime.evaluate', { expression: code, returnByValue: true, awaitPromise: true });
       if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
       return result?.value;
+    },
+    /** Megabytes of all its processes together. macOS counts what the video card holds for them as well; elsewhere it is what ps says. */
+    async weigh() {
+      const { pids, mb } = family(child.pid);
+      const told = await new Promise(done => execFile('footprint', ['--noCategories', '-f', 'bytes', ...pids.flatMap(pid => ['-p', String(pid)])], (_, text) => done(text ?? '')));
+      return [...told.matchAll(/phys_footprint: (\d+)/g)].reduce((sum, [, bytes]) => sum + Number(bytes) / 2 ** 20, 0) || mb;
     },
     close() {
       if (page.closed) return;
