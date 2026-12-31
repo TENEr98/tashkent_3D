@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { DataUtils } from 'three';
+import { BONES, bytes, MOTIONS, readClips, RIGHT_HAND, skeleton } from './motions.ts';
+
+const folder = new URL('../../public/models/people/', import.meta.url);
+const clips = readClips(JSON.parse(readFileSync(new URL('motions.json', folder), 'utf8')));
+const HEAD = 5;
+const FRAMES = 24;
+
+const people = readdirSync(folder).filter(f => f.endsWith('.glb')).map(file => {
+  const glb = readFileSync(new URL(file, folder));
+  const json = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString());
+  const { rig, scale, sex, lift, frames } = json.nodes.find((n: { extras?: { poses?: string } }) => n.extras?.poses).extras;
+  assert.equal(frames, FRAMES, file);
+  return { file, sex: sex as 'm' | 'f', lift, rig: { scale, bones: Array.from(new Uint16Array(bytes(rig)), DataUtils.fromHalfFloat) } };
+});
+const height = (bone: number[], lift: number) => bone[7] + lift;
+
+test('every movement is there for men and women, whole and smooth', () => {
+  for (const name of MOTIONS) for (const sex of ['m', 'f'] as const) {
+    const { turns, root, seconds } = clips[name][sex];
+    assert.equal(turns.length, FRAMES * (BONES + 1) * 4, name);
+    assert.equal(root.length, FRAMES * 3, name);
+    assert.ok(seconds > 0.5 && seconds < 20, name);
+  }
+});
+
+test('everybody sits on the seat or on the mat, and brings the bowl to the mouth', () => {
+  assert.ok(people.length > 20);
+  for (const { file, sex, lift, rig } of people) {
+    const child = rig.scale < 0.9;
+    const hips = (motion: 'sit' | 'tea' | 'talk') => height(skeleton(rig, clips[motion][sex], 0)[0], lift[motion]);
+    assert.ok(hips('sit') > (child ? 0.3 : 0.45) && hips('sit') < 0.7, `${file} sits at ${hips('sit')}`);
+    assert.ok(hips('tea') > 0.05 && hips('tea') < 0.3, `${file} is ${hips('tea')} above the mat`);
+    assert.ok(hips('talk') > hips('sit') + 0.1, `${file} stands while talking`);
+    const reach = Array.from({ length: FRAMES }, (_, f) => {
+      const bones = skeleton(rig, clips.tea[sex], f);
+      return Math.hypot(...[3, 7, 11].map(i => bones[RIGHT_HAND][i] - bones[HEAD][i]));
+    });
+    assert.ok(Math.min(...reach) < 0.3 && Math.max(...reach) > 0.4, `${file}: from ${Math.min(...reach)} to ${Math.max(...reach)} metres from the head`);
+  }
+});

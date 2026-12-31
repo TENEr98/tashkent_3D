@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { CityIndex } from '../city/types.ts';
+import type { CityIndex, OldStreet } from '../city/types.ts';
+import { OldList } from './OldNames.tsx';
 
 const EVENTS: [year: number, text: string][] = [
   [1985, 'Достроена телебашня. До этого: землетрясение 1966 года, после которого центр построили заново, и первое в Средней Азии метро, 1977 год. В 1984 году открыта вторая линия, Узбекистанская.'],
@@ -11,7 +12,8 @@ const EVENTS: [year: number, text: string][] = [
 const LAST = 2016;
 
 /** Which places were already built up in each year. */
-export function History({ onYear, onClose }: { onYear(year: number | null): void; onClose(): void }) {
+export function History({ onYear, onStreet, onClose }: { onYear(year: number | null): void; onStreet(street: OldStreet): void; onClose(): void }) {
+  const [names, setNames] = useState(false);
   const [year, setYear] = useState(1985);
   const [playing, setPlaying] = useState(true);
   const [years, setYears] = useState<CityIndex['years'] | null>(null);
@@ -20,7 +22,7 @@ export function History({ onYear, onClose }: { onYear(year: number | null): void
     fetch(`${import.meta.env.BASE_URL}city/index.json`).then(r => r.json()).then((index: CityIndex) => setYears(index.years), console.error);
     return () => onYear(null);
   }, []);
-  useEffect(() => onYear(year), [year]);
+  useEffect(() => onYear(names ? null : year), [year, names]);
   useEffect(() => {
     if (!playing) return;
     if (year >= LAST) return setPlaying(false);
@@ -31,6 +33,16 @@ export function History({ onYear, onClose }: { onYear(year: number | null): void
   const entries = Object.entries(years ?? {}).map(([y, n]) => [Number(y), n]);
   const total = entries.reduce((sum, [, n]) => sum + n, 0);
   const built = entries.reduce((sum, [y, n]) => sum + (y <= year ? n : 0), 0);
+  const toggle = <button className="toggle" aria-pressed={names} onClick={() => { setPlaying(false); setNames(!names); }}>Как назывались улицы</button>;
+  if (names) {
+    return (
+      <section className="history names" aria-label="Как назывались улицы">
+        <button className="close" onClick={onClose} aria-label="Закрыть историю">×</button>
+        {toggle}
+        <OldList onPick={onStreet} />
+      </section>
+    );
+  }
   return (
     <section className="history" aria-label="Как рос город">
       <button className="close" onClick={onClose} aria-label="Закрыть историю">×</button>
@@ -41,6 +53,7 @@ export function History({ onYear, onClose }: { onYear(year: number | null): void
       </div>
       {total > 0 && <p><b>{Math.round((built / total) * 100)}%</b> нынешних зданий стоят на уже застроенных местах. Новые кварталы оранжевые.</p>}
       <p>{EVENTS.findLast(([y]) => y <= year)![1]}</p>
+      {toggle}
       <p><small>Год застройки определён по снимкам со спутника (DLR). Это год места, а не самого дома.</small></p>
     </section>
   );

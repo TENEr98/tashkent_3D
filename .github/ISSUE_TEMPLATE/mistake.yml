@@ -3,9 +3,15 @@ description: Неверное здание, название, факт или ч
 labels: [bug]
 body:
   - type: input
+    id: link
     attributes: { label: Ссылка на место, description: "Кнопка «Поделиться видом» в меню сайта", placeholder: "https://view-tashkent3d.uz/#..." }
+  - type: input
+    id: coords
+    attributes: { label: Координаты }
   - type: textarea
+    id: what
     attributes: { label: Что не так }
     validations: { required: true }
   - type: textarea
+    id: expected
     attributes: { label: Как должно быть, description: "Если знаете, ссылка на источник или фото" }

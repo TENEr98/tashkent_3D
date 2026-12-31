@@ -3,11 +3,12 @@ import { TOURS, type Stop } from '../content/tours.ts';
 import './guide.css';
 
 /** Tours for visitors and lessons for schools: a list, then one stop after another. */
-export function Guide({ kind, onStop, onClose }: { kind: 'tour' | 'lesson'; onStop(stop: Stop | null): void; onClose(): void }) {
+export function Guide({ kind, onStop, onView, onClose }: { kind: 'tour' | 'lesson'; onStop(stop: Stop | null): void; onView(view: string): void; onClose(): void }) {
   const [id, setId] = useState<string | null>(null);
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [speaking, setSpeaking] = useState(false);
+  const [close, setClose] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const verdict = useRef<HTMLParagraphElement>(null);
 
@@ -23,6 +24,7 @@ export function Guide({ kind, onStop, onClose }: { kind: 'tour' | 'lesson'; onSt
     if (answer !== undefined) verdict.current?.scrollIntoView({ block: 'nearest' });
   }, [answer]);
   useEffect(() => {
+    setClose(false);
     if (stop) onStop(stop);
     // The buttons change under the reader, so focus goes to the new heading.
     heading.current?.focus();
@@ -37,12 +39,19 @@ export function Guide({ kind, onStop, onClose }: { kind: 'tour' | 'lesson'; onSt
     setIndex(0);
     setAnswers({});
   }
+  function look() {
+    if (close) onStop(stop!);
+    else onView(stop!.detail!.view);
+    setClose(!close);
+    setSpeaking(false);
+    window.speechSynthesis?.cancel();
+  }
   function speak() {
     speechSynthesis.cancel();
     if (speaking) return setSpeaking(false);
     setSpeaking(true);
     // Chrome cuts long texts off, so every sentence is its own utterance.
-    const parts = stop!.text.split(/(?<=[.!?]) /).map(sentence => new SpeechSynthesisUtterance(sentence));
+    const parts = (close ? stop!.detail!.text : stop!.text).split(/(?<=[.!?]) /).map(sentence => new SpeechSynthesisUtterance(sentence));
     for (const part of parts) {
       part.lang = 'ru-RU';
       speechSynthesis.speak(part);
@@ -83,6 +92,12 @@ export function Guide({ kind, onStop, onClose }: { kind: 'tour' | 'lesson'; onSt
           <p><small>{tour.title} · {index + 1} из {tour.stops.length}</small></p>
           <h2 ref={heading} tabIndex={-1}>{stop.title}</h2>
           <p>{stop.text}</p>
+          {stop.detail && (
+            <>
+              <button className="guide-speak" onClick={look}>{close ? 'Вернуться к общему виду' : stop.detail.button ?? 'Рассмотреть вблизи'}</button>
+              <p role="status">{close && stop.detail.text}</p>
+            </>
+          )}
           {'speechSynthesis' in window && <button className="guide-speak" onClick={speak}>{speaking ? 'Остановить чтение' : 'Прочитать вслух'}</button>}
           {question && (
             <div className="guide-question" role="group" aria-label="Вопрос">

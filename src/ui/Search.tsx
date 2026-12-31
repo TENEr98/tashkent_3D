@@ -1,21 +1,26 @@
 import { useMemo, useRef, useState } from 'react';
-import type { Addresses, SearchEntry } from '../city/types.ts';
+import type { Addresses, OldStreet, SearchEntry } from '../city/types.ts';
 import { communityPlaces } from '../community.ts';
-import { find, findAddress, prepare, prepareStreets } from './find.ts';
+import { find, findAddress, findOld, prepare, prepareOld, prepareStreets } from './find.ts';
+import { loadOld } from './OldNames.tsx';
 
 type Place = [name: string, x: number, z: number, distance: number];
 
 /** `places` are offered before anything is typed. */
-export function Search({ places: known, onSelect }: { places: Place[]; onSelect(name: string, x: number, z: number, distance?: number): void }) {
+export function Search({ places: known, onSelect, onStreet }: { places: Place[]; onSelect(name: string, x: number, z: number, distance?: number): void; onStreet(street: OldStreet): void }) {
   const [entries, setEntries] = useState<SearchEntry[] | null>(null);
   const [addresses, setAddresses] = useState<Addresses>({});
+  const [renamed, setRenamed] = useState<OldStreet[]>([]);
   const asked = useRef(false);
   const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const places = useMemo(() => prepare(entries ?? []), [entries]);
   const streets = useMemo(() => prepareStreets(addresses), [addresses]);
-  const found = useMemo(() => [...findAddress(addresses, streets, query), ...find(places, query)].slice(0, 9), [places, addresses, streets, query]);
+  const oldPrepared = useMemo(() => prepareOld(renamed), [renamed]);
+  const old = useMemo(() => findOld(oldPrepared, query), [oldPrepared, query]);
+  // A few rows are kept for old names, or today's "Пушкинский" would push them all out.
+  const found = useMemo(() => [...findAddress(addresses, streets, query), ...find(places, query)].slice(0, 9 - Math.min(old.length, 4)), [places, addresses, streets, query, old]);
 
   // The lists are three megabytes: fetch it when somebody actually searches.
   async function load() {
@@ -23,6 +28,8 @@ export function Search({ places: known, onSelect }: { places: Place[]; onSelect(
     if (entries || asked.current) return;
     asked.current = true;
     try {
+      // Old names are an extra: without them the search still works.
+      loadOld().then(setRenamed, console.error);
       const [names, houses] = await Promise.all(['search', 'addresses'].map(async file => {
         const res = await fetch(`${import.meta.env.BASE_URL}city/${file}.json`);
         if (!res.ok) throw new Error(`${file}: HTTP ${res.status}`);
@@ -44,12 +51,19 @@ export function Search({ places: known, onSelect }: { places: Place[]; onSelect(
     onSelect(name, x, z);
   }
 
+  function goOld(street: OldStreet) {
+    setQuery(street.n);
+    setOpen(false);
+    onStreet(street);
+  }
+
   return (
     <form
       className="search" role="search"
       onSubmit={e => {
         e.preventDefault();
         if (found[0]) go(found[0]);
+        else if (old[0]) goOld(old[0].street);
       }}
       onKeyDown={e => e.key === 'Escape' && setOpen(false)}
       onBlur={e => !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}
@@ -75,7 +89,10 @@ export function Search({ places: known, onSelect }: { places: Place[]; onSelect(
           {found.map(entry => (
             <li key={entry.join()}><button type="button" onClick={() => go(entry)}>{entry[0]}</button></li>
           ))}
-          {!found.length && <li className="empty">{failed ? 'Поиск не загрузился, попробуйте ещё раз' : entries ? 'Ничего не нашлось' : 'Загружаем названия…'}</li>}
+          {old.slice(0, 9 - found.length).map(({ street, was }) => (
+            <li key={`old ${street.n} ${street.x} ${street.z}`}><button type="button" onClick={() => goOld(street)}>{street.n}, раньше {was}</button></li>
+          ))}
+          {!found.length && !old.length && <li className="empty">{failed ? 'Поиск не загрузился, попробуйте ещё раз' : entries ? 'Ничего не нашлось' : 'Загружаем названия…'}</li>}
         </ul>
       )}
     </form>
