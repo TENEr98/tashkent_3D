@@ -46,19 +46,27 @@ for (const left of LINES.slice(0, -1)) for (const top of LINES.slice(0, -1)) {
   const [x, z] = [left + STEP / 2, top + STEP / 2];
   const { cell, dm } = square(x, z);
   cell.areas.push({ k: 'green', p: dm(...box(x, z, STEP - 26, STEP - 26)) });
+  const path = (...xz: number[]) => cell.roads.push({ p: dm(...xz), w: 30, c: 3 });
   if (x === STEP / 2 && z === STEP / 2) {
     for (let i = 0; i < 140; i++) cell.trees.push(...dm(x + (luck() - 0.5) * 200, z + (luck() - 0.5) * 200));
-    cell.roads.push({ p: dm(left + 14, z, x, z, left + STEP - 14, z), w: 40, c: 3 }, { p: dm(x, top + 14, x, z, x, top + STEP - 14), w: 40, c: 3 });
+    path(left + 9, z, x, z, left + STEP - 9, z);
+    path(x, top + 9, x, z, x, top + STEP - 9);
   } else if (Math.hypot(x, z) < 480) {
     const floors = [4, 5, 9][Math.floor(luck() * 3)];
     for (const side of [-1, 1]) {
       house(x, z + side * 82, 130, 13, floors);
       house(x + side * 88, z, 13, 90, floors, { n: side > 0 && luck() < 0.4 ? 'Магазин' : undefined });
     }
-    for (let i = 0; i < 9; i++) cell.parked.push(...dm(x - 50 + i * 11, z + 62), 90);
-  } else for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if (luck() < 0.85) {
-    house(x + i * 42, z + j * 42, 9 + luck() * 5, 8 + luck() * 3, 1);
-    cell.trees.push(...dm(x + i * 42 + 12, z + j * 42 + 10));
+    for (let i = 0; i < 9; i++) cell.parked.push(...dm(x - 50 + i * 11, z + 58), 90);
+    // Paths past the doors and out to the pavements: people go only where there is a way.
+    path(...box(x, z, 144, 132), x - 72, z - 66);
+    for (const side of [-1, 1]) for (const end of [-1, 1]) path(x + side * 72, z + end * 66, x + side * 72, z + end * (STEP / 2 - 9));
+  } else for (let j = -2; j <= 2; j++) {
+    path(left + 9, z + j * 42 - 9, left + STEP - 9, z + j * 42 - 9);
+    for (let i = -2; i <= 2; i++) if (luck() < 0.85) {
+      house(x + i * 42, z + j * 42, 9 + luck() * 5, 8 + luck() * 3, 1);
+      cell.trees.push(...dm(x + i * 42 + 12, z + j * 42 + 10));
+    }
   }
 }
 
@@ -90,7 +98,11 @@ export const files: Record<string, unknown> = {
   'index.json': { cells: Object.keys(cells), years: {} },
   'overview.json': Object.fromEntries(Object.entries(cells).map(([key, c]) => [key, { buildings: c.buildings.filter(big), roads: c.roads.filter(r => r.c < 3) }])),
   ...Object.fromEntries(Object.entries(cells).map(([key, c]) => [`${key}.json`, { ...c, buildings: c.buildings.filter(b => !big(b)), roads: c.roads.filter(r => r.c === 3) }])),
-  'transport.json': { things: { bench: [112, 131, 0, 10, 138, 131, 0, 10, 112, 119, 180, 10, 138, 119, 180, 10] } },
+  'transport.json': {
+    things: { bench: [112, 131, 0, 10, 138, 131, 0, 10, 112, 119, 180, 10, 138, 119, 180, 10] },
+    buses: [{ ref: '1', p: LINES.flatMap(v => [v * 10, 0]), stops: [-600, 0, -100, 0, 400, 0] }],
+    busStops: [-600, 10, -90, -100, 10, -90, 400, 10, -90],
+  },
   'sites.json': [],
   'marks.json': {},
   'search.json': [['Парк', 125, 125]],

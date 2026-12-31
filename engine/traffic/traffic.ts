@@ -323,7 +323,7 @@ export class Crowd {
     }
     const places = this.fresh > 0 || !this.edge.length ? this.near : this.edge;
     // The rest on the next frames.
-    let tries = 40;
+    let tries = this.fresh > 0 ? 150 : 40;
     let plans = this.fresh > 0 ? 12 : 3;
     const off = (a: Agent, limit: number) => (a.x - x) ** 2 + (a.z - z) ** 2 > limit * limit;
     for (let i = 0; i < this.agents.length; i++) {
@@ -343,11 +343,13 @@ export class Crowd {
           // Most of the traffic is on the main roads, and heading the right way.
           if (this.random() > (spot.path.width * (spot.path.oneway ? 2 : 1)) / 20) continue;
           const at = along(spot.path, s);
-          if (plans <= 0 || !(goal = this.errand(a, at, false))) continue;
-          const ahead = (goal.x - at.x) * at.dx + (goal.z - at.z) * at.dz;
-          if (ahead * dir < 0 && list.length > 1) dir = -dir as 1 | -1;
-          if (ahead * dir < -0.3 * Math.hypot(goal.x - at.x, goal.z - at.z)) continue;
-          plans--;
+          if (plans > 0) {
+            if (!(goal = this.errand(a, at, false))) continue;
+            const ahead = (goal.x - at.x) * at.dx + (goal.z - at.z) * at.dz;
+            if (ahead * dir < 0 && list.length > 1) dir = -dir as 1 | -1;
+            if (ahead * dir < -0.3 * Math.hypot(goal.x - at.x, goal.z - at.z)) continue;
+            plans--;
+          } else if (this.fresh <= 0) continue; // where the viewer has just come the streets fill at once, and their drivers get an aim on the way
         }
         if (!this.driving.appear(a, spot.path, dir, s, goal)) continue;
         // Somebody drives in the middle of this street and would not make room in time.
@@ -357,8 +359,10 @@ export class Crowd {
         }
       }
       if (this.aim && !a.goal && a.parked <= 0 && plans-- > 0) {
-        const goal = this.errand(a, a, true);
-        if (!goal || !this.driving.leave(a, goal)) a.parked = 3;
+        const stands = a.track.length < 2;
+        const goal = this.errand(a, a, stands);
+        if (!stands) a.goal = goal;
+        else if (!goal || !this.driving.leave(a, goal)) a.parked = 3;
       }
       if ((i + this.step) % 8 === 0) this.lean(a);
       if (!this.driving.drive(a, dt, stop, this.urgent(a), around?.around(a.x, a.z) ?? [])) this.driving.vanish(a);
