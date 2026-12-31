@@ -57,7 +57,7 @@ export function App() {
   const [speed, setSpeed] = useState(0);
   const [metro, setMetro] = useState(false);
   const [stop, setStop] = useState<MetroStop | null>(null);
-  const [station, setStation] = useState<MetroStop | null>(null);
+  const [station, setStation] = useState<MetroStop & { walked?: boolean } | null>(null);
   const [tool, setTool] = useState<Tool | null>(null);
   const [more, setMore] = useState(false);
   const [near, setNear] = useState<Near | null>(null);
@@ -96,6 +96,7 @@ export function App() {
         onPoint: setPoint,
         onTaxi: setTaxi,
         onMetro: setStop,
+        onDescend: stop => { scene.current?.pause(true); setStation({ ...stop, walked: true }); },
         onTable: setTable,
         onSeat: setSeat,
         onClink: () => sound.current?.clink(),
@@ -257,6 +258,18 @@ export function App() {
     toggleMetro(false);
     scene.current?.startTaxi(lastColour.current);
   }
+  function goDown() {
+    scene.current?.pause(true);
+    setStation(stop);
+  }
+  // On a walk the mouse turns the head and cannot press the button.
+  useEffect(() => {
+    if (!stop || station || inside || mode !== 'walk') return;
+    const press = (e: KeyboardEvent) => { if (e.code === 'KeyE') goDown(); };
+    addEventListener('keydown', press);
+    return () => removeEventListener('keydown', press);
+  }, [stop, station, inside, mode]);
+
   function showStop(stop: Stop | null) {
     setAsked(stop && (stop.date || stop.hour !== undefined) ? { date: stop.date, hour: stop.hour } : null);
     toggleMetro(!!stop?.metro);
@@ -349,8 +362,8 @@ export function App() {
       {park && !tool && <ParkCard park={park} at={scene.current!.wherePicked()} onClose={() => setPark(null)} />}
       {picked && !site && (!tool || tool === 'sites') && <BuildingCard building={picked} at={scene.current!.wherePicked()} onClose={() => scene.current?.select(null)} onFly={() => scene.current?.flyToPicked()} onWalk={() => { toggleMetro(false); open(null); scene.current?.walkToPicked(); }} onNear={name => { const at = scene.current!.wherePicked(); scene.current?.select(null); lookAround({ name, ...at }); }} onInside={() => { scene.current?.pause(true); setInside(picked); }} />}
       {inside && <Suspense><Interior building={inside} onClose={() => { setInside(null); scene.current?.pause(false); }} /></Suspense>}
-      {stop && !station && !inside && <button className="to-station" style={{ borderColor: stop.colour }} onClick={() => { scene.current?.pause(true); setStation(stop); }}>Войти на станцию «{stop.name}»</button>}
-      {station && <Suspense><Station name={station.name} line={station.line} colour={station.colour} onClose={() => { setStation(null); scene.current?.pause(false); }} /></Suspense>}
+      {stop && !station && !inside && <button className="to-station" style={{ borderColor: stop.colour }} onClick={goDown}>Войти на станцию «{stop.name}»{mode === 'walk' && <kbd>E</kbd>}</button>}
+      {station && <Suspense><Station name={station.name} line={station.line} colour={station.colour} walked={station.walked} onClose={() => { setStation(null); scene.current?.comeUp(); scene.current?.pause(false); }} /></Suspense>}
       <Moment asked={asked} onChange={(day, hour, weather) => { setDate(day); setHour(hour); scene.current?.setMoment(day, hour, weather); }} onHaze={on => scene.current?.setHaze(on)} onConstellations={on => scene.current?.showConstellations(on)} />
       {!served && !problem && <Tea share={built} onServed={() => setServed(true)} />}
       <div className={served ? 'status' : 'status unseen'} role="status">{loading && !problem && 'Строим город…'}</div>
