@@ -47,8 +47,8 @@ export interface Road {
   open?: (0 | 1)[];
   /** Where a raised or sunk road has no parapet, because others join it: 0 left or 1 right, from, to, decimetres along the road. */
   rim?: number[];
-  /** Part of an underpass that has a ceiling: from, to, decimetres along the road. */
-  cover?: [from: number, to: number];
+  /** Parts of an underpass that have a ceiling: from, to, from, to, ... decimetres along the road. */
+  cover?: number[];
   /** Width, decimetres. */
   w: number;
   /** 0 street, 1 avenue (has a centre line), 2 railway, 3 footpath, 4 runway or taxiway. */

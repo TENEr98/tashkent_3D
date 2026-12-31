@@ -675,7 +675,7 @@ function tidy(p: Points, y: number[]) {
 const CEILING = -0.75;
 
 /** Everything of a raised or sunk road but its surface: sides, underside, parapets, columns; walls, ceilings and portals of underpasses. */
-export function bridgeGeometry(roads: { p: Points; y?: number[]; w: number; open?: (0 | 1)[]; rim?: number[]; cover?: [number, number] }[]) {
+export function bridgeGeometry(roads: { p: Points; y?: number[]; w: number; c?: Road['c']; open?: (0 | 1)[]; rim?: number[]; cover?: number[] }[]) {
   const mesh = new Mesher();
   const quad = (a: V3, b: V3, c: V3, d: V3, tint: Color) => {
     mesh.triangle(a, b, c, tint);
@@ -693,9 +693,37 @@ export function bridgeGeometry(roads: { p: Points; y?: number[]; w: number; open
   const under = (h: number) => (h < 2.5 ? 0 : h - 1.1);
   const above = (up: number) => (h: number) => h + up;
   const at = (up: number) => () => up;
-  for (const { p, y, w, open, rim, cover } of roads) {
+  for (const { p, y, w, c, open, rim, cover } of roads) {
     if (!y) continue;
     const half = w / 20;
+    if (c === 3) {
+      // A footbridge is light: a thin slab, railings one can look through, single round columns.
+      const { line, h } = tidy(p, y);
+      if (h.length < 2) continue;
+      const up = (v: number) => v >= 0.3;
+      const slab = (v: number) => Math.max(0, v - 0.35);
+      for (const s of [-1, 1]) {
+        band(line, h, [s * half, slab], [s * half, above(0.08)], CONCRETE, up);
+        for (const r of [0.55, 1.05]) band(line, h, [s * (half - 0.08), above(r)], [s * (half - 0.08), above(r + 0.06)], RAIL, up);
+      }
+      band(line, h, [-half, slab], [half, slab], CONCRETE, v => v >= 0.6);
+      let next = 4;
+      let gone = 0;
+      for (let i = 1; i < h.length; i++) {
+        const [ax, az, bx, bz] = line.slice(i * 2 - 2, i * 2 + 2).map(v => v / 10);
+        const length = Math.hypot(bx - ax, bz - az);
+        const d = new Vector2((bx - ax) / length, (bz - az) / length);
+        for (; next < gone + length; next += 2.5) {
+          const t = (next - gone) / length;
+          const top = h[i - 1] + (h[i] - h[i - 1]) * t;
+          if (top < 0.3) continue;
+          for (const s of [-1, 1]) post(mesh, ax + d.x * length * t - d.y * s * (half - 0.08), az + d.y * length * t + d.x * s * (half - 0.08), top, 0.05, 1.05, 0.05, RAIL, d);
+          if (top > 2.6 && Math.round(next / 2.5) % 6 === 2 && !open?.[i - 1]) post(mesh, ax + d.x * length * t, az + d.y * length * t, 0, 0.45, top - 0.35, 0.45, CONCRETE, d);
+        }
+        gone += length;
+      }
+      continue;
+    }
     const raised = (h: number) => h >= 0.3;
     const sunk = (h: number) => h <= -0.2;
     for (const s of [-1, 1]) {
@@ -720,8 +748,8 @@ export function bridgeGeometry(roads: { p: Points; y?: number[]; w: number; open
     }
     const whole = tidy(p, y);
     band(whole.line, whole.h, [-half, under], [half, under], CONCRETE, h => h >= 2.5);
-    if (cover) {
-      const [inside] = pieces(p, y, [0, cover[0] / 10, cover[1] / 10, Infinity]);
+    for (let part = 0; part < (cover?.length ?? 0); part += 2) {
+      const [inside] = pieces(p, y, [0, cover![part] / 10, cover![part + 1] / 10, Infinity]);
       if (inside) {
         const { line, h } = tidy(inside.p, inside.y!);
         band(line, h, [-half, at(CEILING)], [half, at(CEILING)], WALL, sunk);

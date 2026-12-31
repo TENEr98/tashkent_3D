@@ -269,6 +269,7 @@ const streetTrees: { line: Pt[]; offset: number }[] = [];
 const lit: { line: Pt[]; offset: number; oneway: boolean }[] = [];
 /** Road direction and width at every road point: crossings are points of the road they cross. */
 const raised: { road: Road; street: Street }[] = [];
+const footbridges: { road: Road; line: Pt[] }[] = [];
 interface Street extends Carriageway { pavement: boolean; up: boolean; type: string; link: boolean; bridge: boolean; tags: Record<string, string>; reversed: boolean }
 const carriageways: Street[] = [];
 const railAt = new Map<string, number>();
@@ -281,7 +282,7 @@ const MAIN = /^(motorway|trunk|primary|secondary|tertiary)$/;
 const RANK: Record<string, number> = { motorway: 6, trunk: 6, primary: 5, secondary: 4, tertiary: 3 };
 const kindOf = (t: Record<string, string>) => (t.highway ?? '').replace('_link', '');
 /** Underpasses for cars; passages through buildings and culverts stay level. */
-const underpass = (t: Record<string, string>) => t.tunnel === 'yes' && (MAIN.test(kindOf(t)) || t.highway === 'unclassified') && Number(t.layer) < 0;
+const underpass = (t: Record<string, string>) => (t.tunnel === 'yes' ? MAIN.test(kindOf(t)) || t.highway === 'unclassified' : !t.tunnel && !t.bridge && /^(trunk|primary|secondary)$/.test(kindOf(t))) && Number(t.layer) < 0;
 function widthOf(t: Record<string, string>) {
   const lanes = Number.parseInt(t.lanes ?? '', 10);
   return Math.min(32, metres(t.width) ?? (lanes ? lanes * 3.4 : t.highway?.endsWith('_link') ? 7 : WIDTH[kindOf(t)]));
@@ -292,7 +293,23 @@ for (const e of elements.values()) {
   const t = e.tags ?? {};
   if (e.type !== 'way' || !e.geometry || t.area === 'yes' || !(t.highway || t.railway === 'rail' || t.railway === 'light_rail') || (t.tunnel && t.tunnel !== 'no' && !underpass(t))) continue;
   const bridge = !!t.bridge && t.bridge !== 'no';
-  ways.push({ id: e.id, line: points(e.geometry), minor: !!t.highway && !MAIN.test(kindOf(t)), bridge, layer: Number(t.layer) || (bridge ? 1 : 0), rail: !t.highway, ...(kindOf(t) in WIDTH && { half: widthOf(t) / 2, link: t.highway.endsWith('_link'), tunnel: underpass(t) }) });
+  ways.push({ id: e.id, line: points(e.geometry), minor: !!t.highway && !MAIN.test(kindOf(t)), steps: t.highway === 'steps', bridge, layer: Number(t.layer) || (bridge ? 1 : 0), rail: !t.highway, ...(kindOf(t) in WIDTH && { half: widthOf(t) / 2, link: t.highway.endsWith('_link'), tunnel: underpass(t), cutting: underpass(t) && t.tunnel !== 'yes' }) });
+}
+// Of a road in a cutting often only one direction carries the tag "layer -1"; the other lies as deep.
+for (const cut of ways.filter(w => w.cutting)) {
+  const named = elements.get(`way${cut.id}`)!.tags!.name;
+  const [a, b] = [cut.line[0], cut.line.at(-1)!];
+  const middle: Pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  for (const twin of ways) {
+    if (twin.tunnel || twin.bridge || twin.layer || !twin.half || !named || elements.get(`way${twin.id}`)!.tags!.name !== named) continue;
+    const beside = twin.line.slice(1).some((q, i) => {
+      const p = twin.line[i];
+      const [dx, dz] = [q[0] - p[0], q[1] - p[1]];
+      const t = ((middle[0] - p[0]) * dx + (middle[1] - p[1]) * dz) / (dx * dx + dz * dz || 1);
+      return t > 0 && t < 1 && Math.hypot(middle[0] - p[0] - dx * t, middle[1] - p[1] - dz * t) < 30;
+    });
+    if (beside) Object.assign(twin, { tunnel: true, cutting: true, layer: -1 });
+  }
 }
 const lifted = liftWays(ways);
 /** Heights of all raised road points, for bus routes. */
@@ -314,6 +331,7 @@ for (const e of elements.values()) {
     if (/^(footway|path|steps|cycleway)$/.test(type) && t.area !== 'yes' && (!t.tunnel || t.tunnel === 'no')) {
       const { cell: target, local } = cell('detail', line[0]);
       target.roads.push({ p: local(line), w: round(Math.min(metres(t.width) ?? 2.2, 8)), c: 3, ...heights(line) });
+      if (target.roads.at(-1)!.y) footbridges.push({ road: target.roads.at(-1)!, line });
       taken.line(line, 1);
       footways.push(line);
       const steps = type === 'steps';
@@ -524,14 +542,8 @@ for (const road of carriageways) {
 }
 for (const c of cells.detail.values()) boardCount += c.boards?.length ?? 0;
 
-/** Does another road pass below, where a column would stand? */
-for (const { road, street } of raised) {
-  const { line, y, half } = street;
-  const rim = openings.get(street) ?? [];
-  if (!street.main) for (const { p, dx, dz, h, s } of along(street)) {
-    for (const [side, n] of [[-1, 0], [1, 1]] as const) if (roads.covered([p[0] - dz * half * side, p[1] + dx * half * side], street, h, 0.2)) rim.push([n, s - 1.1, s + 1.1]);
-  }
-  if (rim.length) road.rim = decimetres(merged(rim));
+/** Stretches of a raised road under which another one passes: no column may stand there. */
+function noColumns(line: Pt[], y: number[], half: number, own: Street | null) {
   const open = line.slice(1).map((b, i) => {
     const a = line[i];
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
@@ -539,14 +551,32 @@ for (const { road, street } of raised) {
     return [0.15, 0.5, 0.85].some(t => [-0.55, 0, 0.55].some(o => {
       const h = y[i] + (y[i + 1] - y[i]) * t;
       const p: Pt = [a[0] + (b[0] - a[0]) * t + nx * half * o, a[1] + (b[1] - a[1]) * t + nz * half * o];
-      for (const other of roads.near(p, street)) if (Math.abs(other.side) < other.road.half + 1.2 && other.h < h - 2.5) return true;
+      for (const other of roads.near(p, own)) if (Math.abs(other.side) < other.road.half + 1.2 && other.h < h - 2.5) return true;
       return false;
     })) ? 1 as const : 0 as const;
   });
-  if (open.some(v => v)) road.open = open;
-  if (underpass(street.tags)) {
-    const deep = [...along(street, 1)].filter(q => q.h < -COVERED);
-    if (deep.length) road.cover = [round(deep[0].s), round(deep.at(-1)!.s)];
+  return open.some(v => v) ? { open } : {};
+}
+for (const { road, line } of footbridges) Object.assign(road, noColumns(line, road.y!.map(h => h / 10), road.w / 20, null));
+for (const { road, street } of raised) {
+  const { line, y, half } = street;
+  const rim = openings.get(street) ?? [];
+  if (!street.main) for (const { p, dx, dz, h, s } of along(street)) {
+    for (const [side, n] of [[-1, 0], [1, 1]] as const) if (roads.covered([p[0] - dz * half * side, p[1] + dx * half * side], street, h, 0.2)) rim.push([n, s - 1.1, s + 1.1]);
+  }
+  if (rim.length) road.rim = decimetres(merged(rim));
+  Object.assign(road, noColumns(line, y, half, street));
+  if (y.some(h => h < -COVERED + 0.3)) {
+    // A tunnel has a ceiling wherever there is room for one, a cutting only under the roads across it.
+    const cover: number[] = [];
+    let last = -9;
+    for (const { p, dx, dz, h, s } of along(street, 1)) {
+      if (h > -COVERED + 0.3 || (street.tags.tunnel !== 'yes' && ![-half, 0, half].some(o => roads.covered([p[0] - dz * o, p[1] + dx * o], street, 0, 1.5)))) continue;
+      if (s - last > 3) cover.push(round(s), round(s));
+      cover[cover.length - 1] = round(s);
+      last = s;
+    }
+    if (cover.length) road.cover = cover;
   }
 }
 /** Overlapping stretches of one side joined into one. */
@@ -809,18 +839,19 @@ for (const road of carriageways) {
   }
   if (road.up) continue;
   const rim = openings.get(road) ?? [];
+  const opened = (side: number, s: number) => rim.some(([n, from, to]) => n === (side < 0 ? 0 : 1) && s > from && s < to);
   // A kerb wherever the road borders on grass: medians and verges without a pavement.
   if (road.main && !road.ring && !/^(motorway|trunk)$/.test(road.type)) for (const side of [-1, 1]) {
     if (road.pavement && (side > 0 || !road.oneway)) continue;
     const fence = (q: Pt) => (fenced.get(`${Math.floor(q[0] / 4)}_${Math.floor(q[1] / 4)}`) ?? []).some(f => Math.hypot(f[0] - q[0], f[1] - q[1]) < 2);
-    for (const line of edges(road, side * (road.half + 0.15), 2, q => !roads.covered(q, road, 0, 0.1) && !onZebra(q, 1.6) && !fence(q))) {
+    for (const line of edges(road, side * (road.half + 0.15), 2, (q, s) => !opened(side, s) && !roads.covered(q, road, 0, 0.1) && !onZebra(q, 1.6) && !fence(q))) {
       const { cell: target, local } = cell('detail', line[0]);
       (target.kerbs ??= []).push(local(line));
     }
   }
   if (road.main && /^(motorway|trunk)$/.test(road.type) && !road.pavement && !road.ring) for (const side of [-1, 1]) {
     // On the left the fence between the directions does the same service where there is one.
-    for (const line of edges(road, side * (road.half + 0.45), 15, (q, s) => !roads.covered(q, road, 0, 0.3) && !rim.some(([n, from, to]) => n === (side < 0 ? 0 : 1) && s > from && s < to))) {
+    for (const line of edges(road, side * (road.half + 0.45), 15, (q, s) => !roads.covered(q, road, 0, 0.3) && !opened(side, s))) {
       const { cell: target, local } = cell('detail', line[0]);
       (target.guards ??= []).push(local(line));
     }
