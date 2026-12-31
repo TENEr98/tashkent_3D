@@ -316,6 +316,11 @@ export class Crowd {
   private drive(dt: number, x: number, z: number, radius: number, room: number, around?: Neighbours, stop?: (a: Look) => number) {
     this.fresh -= dt;
     this.step++;
+    if (this.step % 60 === 1) {
+      const { jams } = this.driving;
+      jams.clear();
+      for (const a of this.agents) if (a.path && a.waited > 5) jams.set(a.path, (jams.get(a.path) ?? 0) + 1);
+    }
     const places = this.fresh > 0 || !this.edge.length ? this.near : this.edge;
     // The rest on the next frames.
     let tries = 40;

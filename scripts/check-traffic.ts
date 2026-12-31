@@ -1,4 +1,4 @@
-// Three minutes of the streets without a picture: jams, collisions, red lights run, people stuck. Usage: node scripts/check-traffic.ts [minutes] [part of the name of a place]
+// Three minutes of the streets without a picture: jams, collisions, red lights run, people stuck. Usage: node scripts/check-traffic.ts [minutes] [part of the name of a place, or ''] [seed]
 import { readFileSync } from 'node:fs';
 import { isLorry, sizeFor } from '../src/city/cars.ts';
 import { along, makePath, Network } from '../src/city/net.ts';
@@ -65,7 +65,7 @@ for (const [name, x, z] of PLACES) {
     }
   }
   const signals = new Signals(transport.signals);
-  const random = seeded(7);
+  const random = seeded(Number(process.argv[4] ?? 7));
   const cars = new Crowd(roads, 'car', 1100, random);
   cars.agents.forEach((a, i) => Object.assign(a, sizeFor(i, cars.urgent(a))));
   const people = new Crowd(walks, 'foot', 220, random);

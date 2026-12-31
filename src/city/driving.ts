@@ -76,8 +76,8 @@ function layLanes(path: Path, tight: number) {
   return Array.from({ length: lanes }, (_, i) => (i + 0.5) * (usable / lanes) - (path.oneway ? path.width / 2 - tight : 0));
 }
 /** Where one parks: beside the road, clear of those who drive past. */
-export const verge = (path: Path) => Math.max(path.width / 2, SQUEEZE + 1.2) + 1.3;
-const nearestLane = (path: Path, offset: number) => laneOffsets(path).reduce((best, l) => (Math.abs(l - offset) < Math.abs(best - offset) ? l : best));
+export const verge = (path: Path) => Math.max(path.width / 2, SQUEEZE + 1.2) + 1.5;
+const nearest = (list: number[], to: number) => list.reduce((best, l) => (Math.abs(l - to) < Math.abs(best - to) ? l : best));
 
 const sideOf = (angle: number) => (angle > 0.6 ? 1 : angle < -0.6 ? -1 : 0);
 
@@ -97,9 +97,7 @@ export function boxes(ax: number, az: number, afx: number, afz: number, al: numb
 }
 /** Room kept at each end of a car: half the step between poses and half the distance between bumpers in a queue. */
 const SPARE = 1.1;
-/** One who has waited for long squeezes through. */
-const spare = (a: Agent) => (a.blocked > 9 ? 0.55 : SPARE);
-const meet = (a: Pose, b: Pose) => Math.abs(a.y - b.y) < 2.5 && boxes(a.x, a.z, a.fx, a.fz, halfLength(a.owner) + spare(a.owner), girth(a.owner), b.x, b.z, b.fx, b.fz, halfLength(b.owner) + spare(b.owner), girth(b.owner));
+const meet = (a: Pose, b: Pose) => Math.abs(a.y - b.y) < 2.5 && boxes(a.x, a.z, a.fx, a.fz, halfLength(a.owner) + SPARE, girth(a.owner), b.x, b.z, b.fx, b.fz, halfLength(b.owner) + SPARE, girth(b.owner));
 
 /** Does the one who came by `other` go before the one who came by `mine`: main road, oncoming before a left turn, straight before a merge, from the right. */
 export function goesFirst(other: Pick<Entry, 'fx' | 'fz' | 'rank' | 'turn'>, mine: Pick<Entry, 'fx' | 'fz' | 'rank' | 'turn'>) {
@@ -108,6 +106,13 @@ export function goesFirst(other: Pick<Entry, 'fx' | 'fz' | 'rank' | 'turn'>, min
   if (facing < -0.5) return mine.turn < 0 && other.turn >= 0;
   if (facing > 0.5) return mine.turn !== 0 && other.turn === 0;
   return mine.fx * other.fz - mine.fz * other.fx < 0;
+}
+
+/** Time to drive so many metres from this speed, gathering speed up to `top`. */
+function seconds(speed: number, metres: number, top: number) {
+  const gain = Math.max(0, top - speed) / 2.2;
+  const till = ((speed + Math.max(speed, top)) / 2) * gain;
+  return metres < till ? (Math.sqrt(speed * speed + 4.4 * metres) - speed) / 2.2 : gain + (metres - till) / Math.max(speed, top);
 }
 
 export class Driving {
@@ -211,8 +216,10 @@ export class Driving {
     return false;
   }
 
+  /** Cars that stand on each road: drivers go round a jam when there is another way. */
+  jams = new Map<Path, number>();
   /** How much longer a metre of a road feels. */
-  private ease = (a: Agent) => (path: Path) => (path.width > 12 ? 0.9 : path.oneway || path.width > 5 ? 1 : halfWidth(a) > 1.15 ? 6 : 1.25);
+  private ease = (a: Agent) => (path: Path) => (path.width > 12 ? 0.9 : path.oneway || path.width > 5 ? 1 : halfWidth(a) > 1.15 ? 6 : 1.25) + ((this.jams.get(path) ?? 0) * 25) / Math.max(60, path.length);
   /** Is this the road it is going to, with the place still ahead? */
   private last = ({ goal }: Agent, { path, dir }: Leg, s: number) => goal?.path === path && goal.dir === dir && (goal.s - s) * dir >= 0;
   /** Finds the way to where the car is going. */
@@ -253,13 +260,19 @@ export class Driving {
     let ticket = this.random() * weights.reduce((x, y) => x + y, 0);
     return ways[weights.findIndex(w => (ticket -= w) <= 0)] ?? ways[0];
   }
-  /** The lane to be in for the first turn ahead. */
+  /** The lane to be in for the first turn ahead: on a wide road one turns from two lanes, each into its own. `side` is the turn that led to leg `from`. */
   private lane({ route, offset }: Pilot, from = 0, side: number = 0) {
-    const { path } = route[from];
-    const next = route.slice(from + 1, from + (from ? 3 : 14)).find(l => l.turn);
-    const turn = next?.turn ?? side;
-    const lanes = laneOffsets(path);
-    return turn > 0 ? lanes.at(-1)! : turn < 0 ? lanes[0] : nearestLane(path, offset);
+    const lanes = laneOffsets(route[from].path);
+    const turn = route.slice(from + 1, from + (from ? 3 : 14)).find(l => l.turn)?.turn ?? side;
+    const fit = lanes.length < 3 ? 1 : 2;
+    const list = turn > 0 ? lanes.slice(-fit) : turn < 0 ? lanes.slice(0, fit) : lanes;
+    let near = offset;
+    if (side) {
+      const before = laneOffsets(route[0].path);
+      const i = before.indexOf(nearest(before, offset));
+      near = side < 0 ? lanes[Math.min(i, lanes.length - 1)] : lanes[Math.max(0, lanes.length - before.length + i)];
+    }
+    return nearest(list, near);
   }
 
   /** Lays one more metre of track, steering after a point on the lane that keeps a few metres ahead, as a real car does. False at the end of the road. */
@@ -367,7 +380,8 @@ export class Driving {
   /** Takes the way ahead as far as pose `need`, but not beyond `red`. Says what is in the way. */
   private take(a: Agent, need: number, red: number, patient = true): Agent['why'] {
     const ring = a.blocked > 4 && this.locks(a, a.crossed, true);
-    while (a.taken < need) {
+    let far = need;
+    while (a.taken < far) {
       const run: Pose[] = [];
       const before: Pose[][] = [];
       let crossed: Set<Agent> | null = null;
@@ -380,10 +394,9 @@ export class Driving {
           break;
         }
         if (p.n > red) {
-          // At the line before a light one may stand though others cross close by.
-          if (!run.length) return 'red';
-          crossed = this.blocks(run.at(-1)!);
-          if (this.locks(a, crossed, true)) return 'red';
+          // At the line before a light one may stand though others join close by.
+          crossed = run.length ? this.stops(run.at(-1)!) : null;
+          if (!crossed || this.locks(a, crossed)) return a.taken < need ? 'red' : '';
           break;
         }
         const others = this.across(p, 'taken');
@@ -398,36 +411,73 @@ export class Driving {
         // One of a ring that waits for itself edges forward to where it holds up only those who do not hold it up.
         if (ring && run.length < 40 && !crossed) {
           this.explore(a, p);
-          if (!this.locks(a, this.blocks(p), a.blocked < 15)) edge = run.length;
+          if (!this.locks(a, this.blocks(p), true)) edge = run.length;
         }
       }
       if (!crossed && edge) {
-        run.length = edge;
+        run.length = before.length = edge;
         crossed = this.blocks(run[edge - 1]);
       }
-      if (!crossed) return 'full';
+      if (!crossed) return a.taken < need ? 'full' : '';
       const last = run.at(-1)!;
       this.explore(a, last);
       const crossing = run.length > 1;
-      if (crossing && patient && this.gives(a, run)) return 'yield';
+      if (crossing && patient && this.gives(a, run)) return a.taken < need ? 'yield' : '';
       a.track[a.taken - a.track[0].n].stand = false;
-      this.tickets++;
+      const ticket = this.turnOf(a, run, before);
       run.forEach((p, i) => {
         this.set(p, 'taken');
-        p.ticket = this.tickets;
-        p.after = before[i];
+        p.ticket = ticket;
+        p.after = before[i].filter(o => o.ticket < ticket);
+        for (const o of before[i]) if (o.ticket > ticket) o.after.push(p);
       });
       last.stand = true;
       a.taken = last.n;
       a.crossed = crossed;
+      // Behind the crossing it makes room at once for two more, or they would have to wait until it has got there.
+      if (crossing) far = Math.max(far, last.n + 16);
     }
     return '';
+  }
+
+  /**
+   * The place in the order in which cars pass: after all who have taken a piece of the same way, but before those of the last of them
+   * who will not have come to it by the time this one is through. One order for all, so nobody waits for himself.
+   */
+  private turnOf(a: Agent, run: Pose[], before: Pose[][]) {
+    const rivals = new Map<Agent, { first: number; last: number; near: number; through: number }>();
+    let least = a.track[a.taken - a.track[0].n].ticket;
+    before.forEach((list, i) => {
+      for (const o of list) {
+        // It leaves this place only when it gets to the next one.
+        const last = o.owner.track[o.n + 1 - o.owner.track[0].n].ticket;
+        const r = rivals.get(o.owner);
+        if (!r) rivals.set(o.owner, { first: o.ticket, last, near: o.n, through: run[i].n });
+        else Object.assign(r, { first: Math.min(r.first, o.ticket), last: Math.max(r.last, last), near: Math.min(r.near, o.n), through: run[i].n });
+        // Whoever goes over the place where this one will stand goes first.
+        if (i === run.length - 1) least = Math.max(least, last);
+      }
+    });
+    const later = [...rivals].filter(([b, r]) => {
+      const metres = r.near - b.done;
+      const inTime = seconds(a.speed, r.through + 1 - a.done, 6) < seconds(b.speed, metres, 12) + (b.speed < 0.5 ? 2 : 0);
+      if (inTime && b.waited < 20 && metres > (b.speed * b.speed) / (2 * BRAKING) + 2) return true;
+      least = Math.max(least, r.last);
+      return false;
+    });
+    // Those who go before somebody it has to let through go before it as well.
+    for (let i; (i = later.findIndex(([, r]) => r.first <= least)) >= 0; later.splice(i, 1)) least = Math.max(least, later[i][1].last);
+    return later.length ? (least + Math.min(...later.map(([, r]) => r.first))) / 2 : ++this.tickets;
   }
   /** Those who would have to wait behind a car standing at this pose; null when it would stand across the way of somebody who comes from the side. */
   private stops(at: Pose) {
     const found = new Set<Agent>();
     for (const p of this.across(at, 'planned')) {
-      if (p.fx * at.fx + p.fz * at.fz < 0.6) return null;
+      const along = p.fx * at.fx + p.fz * at.fz;
+      if (along < 0.6) return null;
+      // Nor before somebody from another lane who has waited longer: it would never get in.
+      const { blocked } = p.owner;
+      if (blocked > 12 && blocked > at.owner.blocked && (along < 0.94 || Math.abs((p.z - at.z) * at.fx - (p.x - at.x) * at.fz) > 0.7)) return null;
       found.add(p.owner);
     }
     return found;
@@ -461,10 +511,10 @@ export class Driving {
   /** Must it let somebody pass who is about to drive over this crossing? */
   private gives(a: Agent, run: Pose[]) {
     const mine = run[0].entry;
-    const seconds = (run.at(-1)!.n - a.done) / Math.max(4.5, a.speed) + 1;
+    const time = (run.at(-1)!.n - a.done) / Math.max(4.5, a.speed) + 1;
     for (const p of run) for (const { owner: b, entry, n } of this.across(p, 'planned')) {
       if (b.speed < 1 || b.held || (entry.path === mine.path && entry.dir === mine.dir)) continue;
-      if ((n - b.done) / b.speed < seconds && goesFirst(entry, mine)) return true;
+      if ((n - b.done) / b.speed < time && goesFirst(entry, mine)) return true;
     }
     return false;
   }
@@ -530,19 +580,22 @@ export class Driving {
     const { bend, n: metre, pilot } = a.track[here];
     // Those who have turned already leave the crossing whatever the lights on it show.
     if (Math.abs(bend) > 0.04 && metre - pilot.turned > 4 && metre - pilot.turned < 20) return Infinity;
-    // The road may bend before the light: look from further on as well, as far as it does not turn into another one.
-    let red = stop(a);
-    for (let i = here + 6; i < a.track.length && i <= here + 30; i += 6) {
+    // No light is red for so long: it stands before two that are never green together.
+    if (a.why === 'red' && a.waited > 34) return Infinity;
+    // Seen from afar round a bend a light may seem to stand on another road: only what the car will see right before it counts, up to where it turns.
+    let red = Infinity;
+    for (let i = here; i < a.track.length && red === Infinity; i += 5) {
       const p = a.track[i];
-      if (p.pilot.turned === pilot.turned) red = Math.min(red, p.n - a.done + stop(p));
+      if (p.pilot.turned !== pilot.turned) break;
+      const metres = stop(p);
+      if (metres < 12) red = p.n - a.done + metres;
     }
     red -= 6.5;
-    const stopping = (a.speed * a.speed) / (2 * BRAKING);
     if ((a.speed * a.speed) / 12 > red + 1.2) return Infinity;
     // It changed after the way over the crossing was taken.
     if (a.done + red > a.taken - 1.5) return red;
-    const n = Math.floor(a.done + Math.min(red, this.room(a)));
-    return n >= a.done + stopping - 0.5 && n >= first && this.back(a, n) ? red : Infinity;
+    for (let n = Math.floor(a.done + Math.min(red, this.room(a))); n >= Math.max(first, a.done + (a.speed * a.speed) / 10); n--) if (this.back(a, n)) return red;
+    return Infinity;
   }
 
   /** One step of a car. False when its road has ended. */
