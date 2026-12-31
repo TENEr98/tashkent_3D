@@ -411,6 +411,7 @@ export class Actors {
     this.furnish(t);
     this.build(t.sites, cards);
     this.queues = t.queues;
+    this.cars.obstacles = t.works;
     // Trains take turns: a passenger one, then a goods one.
     t.rails.forEach((r, i) => this.railways.push(new Service(makePath(r.p, [0, 0], 0, false, false, r.y), [], 15, 0, 540, i * 170)));
     this.levels = this.railways.map(({ path }) => Array.from({ length: t.levels.length / 2 }, (_, i) => t.levels.slice(i * 2, i * 2 + 2)).flatMap(([x, z]) => {
