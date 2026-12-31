@@ -161,23 +161,22 @@ test('every bridge has a way down to the ground, and a road ends in the air only
   const COLUMNS = 2.5; // lower ends rest on an earth bank
   const seen = new Set<string>();
   const [hanging, ends]: string[][] = [[], []];
-  roads.forEach((road, n) => road.y.forEach((height, i) => {
-    const goesOn = (list: [number, number][]) => list.filter(([m, j]) => Math.abs((roads[m].y[j] ?? NaN) - roads[n].y[i]) < HIDDEN + 0.02);
-    if (height > COLUMNS && (!i || i === road.y.length - 1) && goesOn(meeting.get(road.at[i])!).length < 2) ends.push(metres(road.at[i]));
+  /** Those who go on from this point at its height, the road itself included. */
+  const onward = (n: number, i: number) => meeting.get(roads[n].at[i])!.filter(([m, j]) => Math.abs(roads[m].y[j] - roads[n].y[i]) < HIDDEN + 0.02);
+  roads.forEach(({ at, y }, n) => y.forEach((height, i) => {
+    if (height > COLUMNS && (!i || i === y.length - 1) && onward(n, i).length < 2) ends.push(metres(at[i]));
     if (height < GROUND || seen.has(`${n} ${i}`)) return;
     // All that can be reached from here without a step while it is off the ground.
     let down = false;
     const piece: [number, number][] = [[n, i]];
-    for (const [m, j] of piece) {
-      const { at, y } = roads[m];
-      for (const [o, k] of [[m, j - 1], [m, j + 1], ...meeting.get(at[j])!.filter(([o, k]) => Math.abs(roads[o].y[k] - y[j]) < HIDDEN + 0.02)] as [number, number][]) {
-        if (roads[o].y[k] < GROUND) down = true;
-        if (!(roads[o].y[k] >= GROUND) || seen.has(`${o} ${k}`)) continue;
-        seen.add(`${o} ${k}`);
-        piece.push([o, k]);
-      }
+    for (const [m, j] of piece) for (const [o, k] of [[m, j - 1], [m, j + 1], ...onward(m, j)]) {
+      const h = roads[o].y[k];
+      if (h < GROUND) down = true;
+      if (!(h >= GROUND) || seen.has(`${o} ${k}`)) continue;
+      seen.add(`${o} ${k}`);
+      piece.push([o, k]);
     }
-    if (!down) hanging.push(metres(road.at[i]));
+    if (!down) hanging.push(metres(at[i]));
   }));
   // A pavement of the bridge of Navoiy street, drawn a second time beside the first and joined to nothing.
   assert.deepEqual(hanging, ['1085,-629']);
