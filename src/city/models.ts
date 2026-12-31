@@ -359,18 +359,6 @@ export const person = () => {
   ]);
 };
 
-/** An orange vest and a helmet. */
-export const worker = () => {
-  const body = person();
-  const paint = body.getAttribute('paint');
-  const color = body.getAttribute('color');
-  const vest = new THREE.Color('#f07a18');
-  for (let i = 0; i < paint.count; i++) if (paint.getX(i)) {
-    color.setXYZ(i, vest.r, vest.g, vest.b);
-    paint.setX(i, 0);
-  }
-  return mergeGeometries([body, part(new THREE.SphereGeometry(0.15, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 1.68, 0), '#f5c518'), part(new THREE.CylinderGeometry(0.18, 0.18, 0.02, 12).translate(0.03, 1.68, 0), '#f5c518')]);
-};
 export const spark = () => new THREE.OctahedronGeometry(0.28).scale(1, 1.6, 1);
 
 /** The arm reaches over the road, towards +x. */
