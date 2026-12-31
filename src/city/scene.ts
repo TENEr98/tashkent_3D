@@ -6,8 +6,7 @@ import { Actors } from './actors.ts';
 import { loadModel, type Model, photo, type Stand, standIn } from './assets.ts';
 import { carOf, colourOf } from './cars.ts';
 import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, fenceGeometry, frontOf, goreGeometry, holeGeometry, kerbGeometry, markingGeometry, panelGeometry, pavementGeometry, PAVEMENT, pitGeometry, railGeometry, ribbonGeometry, signGeometry, spanGeometry, stopGeometry, trackGeometry, worksGeometry, YEAR_ZERO } from './geometry.ts';
-import { humoArena, mdis, nestOne, stadium } from './landmarks.ts';
-import { card, clearThings, type Landmark, LANDMARKS, openTrees, plain } from './landmarks/index.ts';
+import { arena, card, clearThings, type Landmark, LANDMARKS, openTrees, plain } from './landmarks/index.ts';
 import * as models from './models.ts';
 import { pitch } from './pitch.ts';
 import { type Command, commandFor, type Mode, Player } from './player.ts';
@@ -509,7 +508,7 @@ export class CityScene {
       this.scene.add(this.fountains.group);
       this.placePins(cards);
       this.fence(transport);
-      this.landmarks.add(humoArena(), nestOne(), mdis(), ...transport.stadiums.map(stadium));
+      this.unbuilt.push(...transport.stadiums.map(arena));
       this.scene.add(this.landmarks);
       this.relight();
       this.index = index;

@@ -29,7 +29,7 @@ export function sacredHeart() {
   // Nave, aisles, transept.
   const brick: Look = 'sand';
   m.box(brick, 9.4, 15, 30, 0, 3, -1);
-  m.gable('redRoof', 30, 5, 10, 0, 18, -1);
+  m.within(0, -1, 90, () => m.gable('redRoof', 30, 5, 10), 18);
   m.box(brick, 18.6, 10, 26, 0, 3, -1);
   m.box(brick, 29, 9, 10.5, 0, 3, -7);
   for (const s of [-1, 1]) {

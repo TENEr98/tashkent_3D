@@ -156,7 +156,7 @@ export function dome(m: Model, look: Look, r: number, x: number, z: number, y: n
  * Pishtaq: a tall frame round a deep pointed niche with a door at the back. Faces +z, its face at z.
  * `d` is how deep the whole block is.
  */
-export function pishtaq(m: Model, w: number, h: number, d: number, x: number, z: number, { wall = 'brick' as Look, y = 0, open = false, door = true } = {}) {
+export function pishtaq(m: Model, w: number, h: number, d: number, x: number, z: number, { wall = 'brick' as Look, y = 0, open = false, door = true, glazed = true } = {}) {
   const span = w * 0.56;
   const tip = h * 0.74;
   const deep = open ? d : d * 0.62;
@@ -165,10 +165,10 @@ export function pishtaq(m: Model, w: number, h: number, d: number, x: number, z:
   if (!open) m.box(wall, w, h, d - deep, x, y, z - d + (d - deep) / 2);
   // Glazed frame: two strips up the sides, spandrels over the arch, an inscription at the top.
   const strip = w * 0.085;
-  for (const s of [-1, 1]) m.box('tile', strip, h * 0.88, 0.12, x + s * (w / 2 - strip * 1.25), y + h * 0.03, z + 0.05);
+  for (const s of glazed ? [-1, 1] : []) m.box('tile', strip, h * 0.88, 0.12, x + s * (w / 2 - strip * 1.25), y + h * 0.03, z + 0.05);
   const spandrel: XZ[] = [[-span * 0.56, tip * 0.6], [span * 0.56, tip * 0.6], [span * 0.56, tip + w * 0.035], [-span * 0.56, tip + w * 0.035]];
-  m.panel('tile', spandrel, 0.12, x, y, z, [arch(span * 1.001, tip).map(([a, b]): XZ => [a, Math.max(b, tip * 0.6 + 0.01)])]);
-  m.box('frieze', w * 0.66, h * 0.09, 0.16, x, y + tip + (h - tip) * 0.36, z + 0.05);
+  if (glazed) m.panel('tile', spandrel, 0.12, x, y, z, [arch(span * 1.001, tip).map(([a, b]): XZ => [a, Math.max(b, tip * 0.6 + 0.01)])]);
+  if (glazed) m.box('frieze', w * 0.66, h * 0.09, 0.16, x, y + tip + (h - tip) * 0.36, z + 0.05);
   m.box(wall, w * 1.03, h * 0.025, d * 1.03, x, y + h, z - d / 2);
   if (open || !door) return;
   const [dw, dh] = [Math.min(2.6, span * 0.5), Math.min(4.2, tip * 0.45)];

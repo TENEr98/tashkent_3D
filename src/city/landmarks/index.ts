@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { Building, Cell, Transport } from '../types.ts';
+import { humoArena, mdis, nestOne, stadium } from '../landmarks.ts';
+import type { Building, Cell, Stadium, Transport } from '../types.ts';
 import { cellOrigin, Kind } from '../types.ts';
 import * as capital from './capital.ts';
 import * as gates from './gates.ts';
@@ -73,10 +74,24 @@ export const LANDMARKS: Landmark[] = [
   { name: 'Музей прикладного искусства', face: [-0.82, 0.57], about: 'Бывший дом дипломата Александра Половцова, перестроенный в восточном стиле. Музей основан в 1937 году.', clear: [[-1682, 1149, 30]], build: gates.appliedArts },
   { name: 'Дворец князя Романова', face: [-0.36, 0.93], about: 'Построен в 1891 году для великого князя Николая Константиновича, сосланного в Туркестан. Архитекторы Алексей Бенуа и Вильгельм Гейнцельман.', clear: [[-764, -326, 24]], build: gates.romanovPalace },
   { name: 'Замок Magic City', face: [1, -0.2], about: 'Сказочный замок в парке Magic City.', clear: [[-3029, 912, 38]], since: 2016, build: gates.magicCastle },
-  { name: 'Памятник Алишеру Навои', face: [0.2, 0.98], about: 'Памятник поэту в Национальном парке его имени стоит в ротонде под голубым куполом.', clear: [[-3216, 846, 11]], since: 1991, build: capital.navoiMonument },
+  { name: 'Памятник Алишеру Навои', face: [0.2, 0.98], about: 'Памятник поэту в Национальном парке его имени стоит в ротонде под голубым куполом.', clear: [[-3216, 846, 11], [-3212, 862, 14]], since: 1991, build: capital.navoiMonument },
   { name: 'Резиденция президента', face: [0.94, 0.34], about: 'Белое здание у Анхора напротив площади Независимости.', clear: [[-1203, -338, 60], [-1175, -430, 50], [-1245, -235, 40]], build: capital.residence },
   { name: 'Медресе Абулкасыма', face: [0.14, 0.99], about: 'Медресе у Национального парка имени Навои. На карте оно подписано как медресе Абдулазиз-хана.', clear: [[-3318, 521, 26]], build: old.abulkasym },
+  { name: 'Humo Arena', face: [-1, 0.1], about: 'Ледовая арена открыта в марте 2019 года, около 12 500 зрителей. Названа в честь Хумо, птицы счастья.', clear: [[-2322, 384, 8]], since: 2016, build: humoArena },
+  { name: 'Nest One', face: [0.3, 1], about: 'Самое высокое здание Узбекистана: 266,5 метра и 51 этаж.', clear: [[-2320, -76, 8]], since: 2016, build: nestOne },
+  { name: 'MDIS Tashkent', face: [-0.5, -0.86], about: 'Ташкентский филиал сингапурского института MDIS.', clear: [[-6433, 4640, 8]], since: 2008, build: mdis },
 ];
+
+const ARENAS: Record<string, string> = {
+  Milliy: 'Открыт в 2012 году, тогда назывался «Бунёдкор».',
+  Paxtakor: 'Домашний стадион футбольного клуба «Пахтакор».',
+  Lokomotiv: 'Домашний стадион футбольного клуба «Локомотив».',
+};
+/** Stadiums come from the map, so their place is known only when it has loaded. */
+export function arena(s: Stadium): Landmark {
+  const [x, z] = middle(s.outer);
+  return { name: `Стадион ${s.name}`, face: [0, 1], about: ARENAS[s.name] ?? 'Городской стадион.', clear: [[x / 10, z / 10, 0]], build: () => stadium(s) };
+}
 
 const middle = (p: number[]): XZ => {
   let [x, z] = [0, 0];

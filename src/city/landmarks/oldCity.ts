@@ -241,7 +241,7 @@ export function yunusKhan() {
   const m = new Model(-1865.4, -1300.3, 0);
   // A small khanaka with a tall portal and two thin turrets.
   hall(m, 15, 8.4, 9, 0, -2, 5, { wall: 'oldBrick', back: 'oldBrick' });
-  pishtaq(m, 10, 12.5, 4.5, 0, 6.4, { wall: 'oldBrick' });
+  pishtaq(m, 10, 12.5, 4.5, 0, 6.4, { wall: 'oldBrick', glazed: false });
   for (const s of [-1, 1]) m.cylinder('oldBrick', 0.55, 0.75, 13, s * 5.3, 0, 6, 14);
   dome(m, 'oldBrick', 4.6, 0, -2, 8.4, 1.4, { wall: 'oldBrick', tall: 0.8 });
   return m.build();
@@ -271,7 +271,7 @@ export function zayniddin() {
   hall(m, 15.5, 13, 17, 0, -1, 5, { wall: 'oldBrick', back: 'oldBrick' });
   m.cylinder('oldBrick', 5.6, 5.8, 3, 0, 13, -1.5, 24);
   dome(m, 'brick', 5.3, 0, -1.5, 15.4, 1.6, { wall: 'oldBrick', tall: 0.95 });
-  pishtaq(m, 14.5, 17, 5, 0, 10.5, { wall: 'oldBrick' });
+  pishtaq(m, 14.5, 17, 5, 0, 10.5, { wall: 'oldBrick', glazed: false });
   // Lanterns on the corners of the portal.
   for (const s of [-1, 1]) {
     m.cylinder('oldBrick', 1.2, 1.6, 16, s * 8, 0, 9.4, 16);

@@ -187,7 +187,7 @@ type Params = THREE.MeshStandardMaterialParameters;
 const look = (name: '' | 'flood' | 'lit' | 'crown', p: Params) => {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.85, ...p });
   m.name = name;
-  if (name === 'flood') Object.assign(m, { emissive: new THREE.Color(p.color ?? '#fff').multiply(new THREE.Color('#ffcf94')), emissiveMap: p.map ?? null, emissiveIntensity: 0 });
+  if (name === 'flood') Object.assign(m, { emissive: new THREE.Color(p.color ?? '#fff').multiply(new THREE.Color('#ffdcb4')), emissiveMap: p.map ?? null, emissiveIntensity: 0 });
   return m;
 };
 
@@ -220,6 +220,7 @@ const make = () => {
     gold: look('flood', { color: '#e0ae3c', metalness: 0.85, roughness: 0.25 }),
     bronze: look('', { color: '#5f5236', metalness: 0.65, roughness: 0.45 }),
     steel: look('', { color: '#aeb5b9', metalness: 0.75, roughness: 0.32 }),
+    mast: look('flood', { color: '#a5adb2', metalness: 0.5, roughness: 0.4 }),
     roof: look('', { color: '#8f9794', metalness: 0.3, roughness: 0.6 }),
     redRoof: look('', { color: '#a34f3b', roughness: 0.7 }),
     greenRoof: look('', { color: '#3f7a63', roughness: 0.55 }),
