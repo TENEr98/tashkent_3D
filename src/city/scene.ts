@@ -23,6 +23,8 @@ import { freeSpot, type Obstacles, obstacles, openHeading } from './walk.ts';
 export interface Spot { x: number; y: number; z: number }
 /** The game with the way to the target: metres, and degrees to the right of where the car is heading. */
 export type TaxiView = TaxiState & { distance: number; turn: number };
+/** A metro station as transport.json gives it. */
+export interface MetroStop { name: string; line: string; colour: string; x: number; z: number }
 /** A building that does not exist yet. */
 export interface Plan { x: number; z: number; floors: number; length: number; width: number; angle: number }
 
@@ -36,6 +38,8 @@ export interface SceneEvents {
   /** An answer to `ask`: where the visitor clicked, and height above the ground. */
   onPoint(point: Spot): void;
   onTaxi(state: TaxiView | null): void;
+  /** The station one can go into from here: its entrance is at hand, or the metro map shows it. */
+  onMetro(stop: MetroStop | null): void;
   onError(): void;
 }
 /** Vertex shader values shared by every wall in the city. */
@@ -502,6 +506,8 @@ export class CityScene {
         this.actors.addRoads(key, cell);
       }
       this.actors.setTransport(transport, cards);
+      this.metro = transport.metro.flatMap(line => line.stops.map(([name, x, z]) => ({ name, line: line.name, colour: line.colour, x, z })));
+      this.metroDoors = transport.entrances;
       this.fountains = new Fountains(transport.fountains);
       this.scene.add(this.fountains.group);
       this.placePins(cards);
@@ -976,6 +982,7 @@ export class CityScene {
     if (now - this.valetAt > 400) {
       this.valetAt = now;
       this.valet(target.x, target.z, distance < 260);
+      this.findMetro(target.x, target.z);
     }
     if (this.actors.update(dt, now, view, visitor)) this.dirty = true;
     if (this.fountains?.update(now, view, this.breeze.value)) this.dirty = true;
@@ -1162,6 +1169,23 @@ export class CityScene {
     this.camera.fov = mode === 'walk' ? 65 : mode === 'drive' ? 58 : 45;
     this.redraw();
     this.events.onMode(mode);
+  }
+
+  private metro: MetroStop[] = [];
+  private metroDoors: number[] = [];
+  private metroSaid: MetroStop | null = null;
+  private nearestStop(x: number, z: number) {
+    return this.metro.reduce<MetroStop | null>((best, s) => (best && Math.hypot(best.x - x, best.z - z) <= Math.hypot(s.x - x, s.z - z) ? best : s), null);
+  }
+  private findMetro(x: number, z: number) {
+    let stop: MetroStop | null = null;
+    if (this.mode === 'fly') stop = this.actors.metro.visible ? this.nearestStop(x, z) : null;
+    else if (this.mode === 'walk') {
+      const { body } = this.player;
+      const doors = this.metroDoors;
+      for (let i = 0; i < doors.length; i += 3) if (Math.hypot(doors[i] - body.x, doors[i + 1] - body.z) < 14) stop = this.nearestStop(doors[i], doors[i + 1]);
+    }
+    if (stop !== this.metroSaid) this.events.onMetro((this.metroSaid = stop));
   }
 
   showMetro(on: boolean) {
@@ -1451,6 +1475,12 @@ export class CityScene {
         this.events.onPoint({ x: hit.point.x + n.x * 0.4, y: hit.point.y, z: hit.point.z + n.z * 0.4 });
       } else if (ground) this.events.onPoint({ x: ground.x, y: 0, z: ground.z });
       return;
+    }
+    if (this.actors.metro.visible) {
+      // On the map of the metro a click means a station, not the house under it.
+      const ground = this.ray(e).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0)), new THREE.Vector3());
+      const stop = ground && this.nearestStop(ground.x, ground.z);
+      if (stop && Math.hypot(stop.x - ground.x, stop.z - ground.z) < Math.max(60, this.camera.position.distanceTo(ground) * 0.03)) return this.flyTo(stop.x, stop.z, 700);
     }
     const site = this.pickSite(this.ray(e));
     for (const hit of this.ray(e).intersectObjects(this.pickable, false)) {
