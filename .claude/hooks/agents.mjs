@@ -30,5 +30,7 @@ if (event === 'SubagentStart') {
   agents[agent_id] = { type, since: Date.now() };
 }
 if (event === 'SubagentStop') delete agents[agent_id];
+// One stopped by hand does not say goodbye itself.
+if (event === 'PostToolUse') delete agents[input.tool_input?.task_id];
 writeFileSync(file, JSON.stringify(agents));
 if (full) say({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `Уже работают ${running.length}: ${running.join(', ')}. Больше ${limit} сразу нельзя, ноутбук виснет. Дождись одного из них.` } });

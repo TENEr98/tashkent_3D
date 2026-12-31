@@ -31,6 +31,8 @@ test('two agents at once, also when three are asked for in one breath', async ()
   assert.equal(await event('PreToolUse', { tool_use_id: 'e', tool_input: { subagent_type: 'web-fetch' } }), 'pass', 'reading a page is not counted');
   await event('SubagentStop', { agent_id: '1', agent_type: 'scout' });
   assert.deepEqual([await ask('f'), await ask('g')], ['pass', 'deny']);
+  await event('PostToolUse', { tool_name: 'TaskStop', tool_input: { task_id: '2' } });
+  assert.equal(await ask('h'), 'pass', 'one stopped by hand is not running');
 });
 
 test('YAML cuts an unquoted description at " #", so they are quoted', () => {
