@@ -186,7 +186,9 @@ export const ROOM_PIXEL = /* glsl */ `
       along *= sign(dot(along, tbn[0]));
       vec3 ray = vec3(dot(look, along), dot(look, up), max(0.02, -dot(look, nonPerturbedNormal)));
       ray += vec3(equal(ray, vec3(0.0))) * 1e-4;
-      Room room = balcony ? balconyBehind(at, ray, pane, flat_) : roomBehind(at, ray, pane, flat_, stairs);
+      Room room;
+      if (balcony) room = balconyBehind(at, ray, pane, flat_);
+      else room = roomBehind(at, ray, pane, flat_, stairs);
       float glow = stairs ? step(0.12, luck(pane.xx)) : paneOn;
       diffuseColor.rgb = mix(diffuseColor.rgb, room.day, close);
       totalEmissiveRadiance = mix(totalEmissiveRadiance, emissive * room.night * glow * (stairs ? vec3(0.62) : screen), close);
