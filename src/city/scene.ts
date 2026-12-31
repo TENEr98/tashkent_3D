@@ -453,8 +453,8 @@ export class CityScene {
             // The lit side of the moon looks at the sun; the edge of the shadow is half an ellipse.
             vec3 across = normalize(airSun.xyz - moon.xyz * dot(airSun.xyz, moon.xyz) + 0.0001), q = (d - moon.xyz) / 0.0122;
             float disc = smoothstep(0.99990, 0.99993, m), side = dot(q, across), up = dot(q, q) - side * side;
-            c = mix(c, vec3(0.96, 0.95, 0.88), disc * night * smoothstep(-0.1, 0.1, side + (moon.w * 2.0 - 1.0) * sqrt(max(1.0 - up, 0.0))));
-            c += vec3(0.35, 0.4, 0.55) * night * moon.w * 0.3 * pow(max(m, 0.0), 60.0);
+            c = mix(c, vec3(0.96, 0.95, 0.88), disc * night * (1.0 - cover * cover) * smoothstep(-0.1, 0.1, side + (moon.w * 2.0 - 1.0) * sqrt(max(1.0 - up, 0.0))));
+            c += vec3(0.35, 0.4, 0.55) * night * (1.0 - cover * cover) * moon.w * 0.3 * pow(max(m, 0.0), 60.0);
             if (d.y > 0.02) {
               vec2 p = cloudPlane(d, time);
               float thick = cloudThickness(p, cover);
@@ -1473,7 +1473,7 @@ export class CityScene {
     Object.assign(air.airSun.value, { x, y: height, z, w: look.tint * (1 - overcast * 0.85) });
     uniforms.moon.value.set(...moon.to, moon.lit);
     this.stars.setMoment(this.date, this.hour, height, cloud, smog, moon.to);
-    uniforms.night.value = night * (1 - overcast);
+    uniforms.night.value = night;
     uniforms.cover.value = cloud / 100;
     uniforms.glow.value = THREE.MathUtils.smoothstep(height, -0.03, 0.02) * (1 - overcast * 0.95);
 

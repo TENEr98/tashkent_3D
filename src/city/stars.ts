@@ -171,7 +171,7 @@ export class Stars {
           alpha *= step(dot(d, moon), 0.999925); // behind the disc of the moon
           // Blue-white, white, yellow, orange.
           tint = look.y < 0.4 ? mix(vec3(0.65, 0.76, 1.0), vec3(1.0), clamp((look.y + 0.2) / 0.6, 0.0, 1.0)) : mix(vec3(1.0), vec3(1.0, 0.68, 0.45), clamp((look.y - 0.4) / 1.2, 0.0, 1.0));
-          gl_PointSize = clamp(4.4 - look.x * 0.65, 1.8, 6.0) * ratio;
+          gl_PointSize = clamp(5.2 - look.x * 0.8, 1.8, 7.0) * ratio;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
           #include <logdepthbuf_vertex>
         }`,
@@ -220,7 +220,7 @@ export class Stars {
       // A label keeps its size on the screen; being drawn inside the canvas, it can never cover a button.
       const label = new THREE.Sprite(new THREE.SpriteMaterial({ map, sizeAttenuation: false, depthWrite: false, fog: false, toneMapped: false }));
       // The sky is scaled by FAR, and a sprite takes its size from that too.
-      label.scale.set(0.2 / FAR, 0.025 / FAR, 1);
+      label.scale.set(0.4 / FAR, 0.05 / FAR, 1);
       label.position.copy(middle.normalize());
       // Below the horizon a name would lie over the far city.
       label.onBeforeRender = () => (label.material.opacity = label.getWorldPosition(new THREE.Vector3()).y > this.group.position.y + FAR * 0.05 ? 1 : 0);
