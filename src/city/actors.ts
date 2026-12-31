@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { loadModel, type ModelName } from './assets.ts';
 import { type Car, carOf, colourOf } from './cars.ts';
+import { type Dropper, type Hit, type Parked, surfaceAt } from './droppings.ts';
 import { planeAt } from './flights.ts';
 import { bridgeGeometry, deckGeometry, KERB, ribbonGeometry, siteGeometry } from './geometry.ts';
 import * as models from './models.ts';
@@ -73,6 +74,17 @@ class Closeup {
       },
       error => console.error(`${name}: the simple model stays`, error),
     );
+  }
+  /** The top of the body above (x, z), null until it has loaded. */
+  surface(x: number, z: number) {
+    let best: Hit | null = null;
+    for (const { geometry, material } of this.meshes) {
+      // Racks and visors are fitted to some cars only, see variety.ts.
+      if (/^(Rack|Visors|Shades)$/.test((material as THREE.Material).name)) continue;
+      const hit = surfaceAt(geometry.getAttribute('position').array, x, z);
+      if (hit && (!best || hit.y > best.y)) best = hit;
+    }
+    return best;
   }
   begin() {
     this.count = 0;
@@ -281,7 +293,9 @@ export class Actors {
   private garage = new Map<ModelName, Closeup>();
   private light: boolean;
   /** Cars parked around the viewer. */
-  parked: { number: number; x: number; z: number; heading: number }[] = [];
+  parked: Parked[] = [];
+  /** Pigeons, doves and rooks on the wing, as of the last update. */
+  droppers: Dropper[] = [];
   private real: Record<Vehicle | 'metro' | (typeof SERVICES)[number], Closeup>;
   /** Beacons of the services: red and blue flash in turn. */
   private beacons: { lamps: THREE.InstancedMesh; of: { count: number }; red: boolean }[] = [];
@@ -686,6 +700,9 @@ export class Actors {
     } else cars.put(colour, x, y, z, heading, pitch, sizeOf(car));
   }
 
+  /** The top of a car already on the screen. */
+  surface = (model: string, x: number, z: number) => this.garage.get(model as ModelName)?.surface(x, z) ?? null;
+
   private model(name: ModelName) {
     let found = this.garage.get(name);
     if (!found) {
@@ -739,7 +756,10 @@ export class Actors {
     }
     this.workers.end();
     this.sparks.end();
+    this.droppers = [];
     this.birds.forEach(({ kind, flying, standing }, n) => {
+      const rook = kind.name === 'грач';
+      const drops = rook || /голубь|горлица/.test(kind.name);
       flying.begin();
       standing?.begin();
       const [from, to] = kind.months;
@@ -753,7 +773,9 @@ export class Actors {
           const radius = 26 + flock * 34 + n * 9 + (i % 8) * 1.3;
           const [x, z] = [view.x + Math.cos(t) * radius, view.z + Math.sin(t * 1.3) * radius];
           const y = kind.height * (0.7 + flock * 0.3) + Math.sin(t * 3 + i) * kind.height * 0.12;
-flying.put(x, y, z, Math.atan2(Math.cos(t * 1.3) * 1.3, -Math.sin(t)), 0);
+          const heading = Math.atan2(Math.cos(t * 1.3) * 1.3, -Math.sin(t));
+          flying.put(x, y, z, heading, 0);
+          if (drops) this.droppers.push({ x, y, z, heading, rook });
         }
         if (standing && view.distance < 200) {
           for (let i = 0; i < 14; i++) {
