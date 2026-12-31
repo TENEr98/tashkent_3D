@@ -3,7 +3,6 @@
 // Courage monument: https://uzbekistan.travel/en/o/monument-courage-in-tashkent, https://www.advantour.com/uzbekistan/tashkent/courage-monument.htm
 // Amir Temur Square: https://www.orexca.com/rus/uzbekistan/tashkent/amir-temur-square.htm, https://www.sputnik8.com/ru/tashkent/sights/monument-to-amir-timur/info, https://www.afisha.uz/ru/gorod/2026/07/07/square
 // Navoi Theatre: https://en.wikipedia.org/wiki/Navoi_Theater, https://tashkent.uz/en/city/interesting-places/62
-// Courage monument: see above; the sources disagree on the opening year, so it is not told
 // History museum: https://tashkent.uz/en/city/interesting-places/105, https://dome.mit.edu/handle/1721.3/172485
 // Minor mosque: https://www.advantour.com/rus/uzbekistan/tashkent/minor-mosque.htm
 // Humo Arena: https://president.uz/ru/lists/view/2433, https://en.wikipedia.org/wiki/Humo_Arena
