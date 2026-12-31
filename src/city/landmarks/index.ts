@@ -8,7 +8,9 @@ import { HOTELS } from './hotels.ts';
 import type { XZ } from './kit.ts';
 import { MUSEUMS } from './museums.ts';
 import * as old from './oldCity.ts';
+import { RESTAURANTS } from './restaurants.ts';
 import * as soviet from './soviet.ts';
+import { WEDDING_HALLS } from './weddingHalls.ts';
 
 export interface Landmark {
   name: string;
@@ -137,6 +139,8 @@ export const LANDMARKS: Landmark[] = [
   { name: 'MDIS Tashkent', face: [-0.5, -0.86], about: 'Ташкентский филиал сингапурского института MDIS.', clear: [[-6433, 4640, 8]], since: 2008, build: mdis },
   ...MUSEUMS,
   ...HOTELS,
+  ...WEDDING_HALLS,
+  ...RESTAURANTS,
 ];
 
 const ARENAS: Record<string, string> = {

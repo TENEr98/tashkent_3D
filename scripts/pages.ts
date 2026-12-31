@@ -11,6 +11,7 @@ const FRAMES: Record<string, [away: number, up: number]> = {
   'Городище Минг Урик': [58, 24], 'Ташкентский политехнический музей': [56, 14], 'Музей истории Ташкента': [92, 42], 'Мавзолеи Шейхантаура': [60, 62], 'Успенский кафедральный собор': [95, 80],
   'Hilton Tashkent City': [185, 74], 'Hyatt Regency Tashkent': [140, 40], 'Lotte City Hotel Tashkent Palace': [92, 24], 'AZIMUT Grand Hotel Tashkent': [165, 52], 'Wyndham Tashkent': [92, 26], 'Swissotel Tashkent': [84, 20], 'Radisson Blu Tashkent': [66, 20],
   'Courtyard by Marriott Tashkent': [80, 24], 'Hampton by Hilton Tashkent': [84, 34], 'Ramada by Wyndham Tashkent': [104, 32], 'DoubleTree by Hilton Tashkent': [80, 24], 'Anor and Saffron Tashkent': [88, 24],
+  'Ресторан Bahor': [62, 20], 'Тойхона Yakkasaroy': [44, 12],
 };
 
 const LETTERS: Record<string, string> = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'kh', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya' };

@@ -1136,8 +1136,10 @@ export class CityScene {
     if (!this.index) return;
     const from = this.camera.position;
     const away = ({ clear: [[x, z]] }: Landmark) => Math.hypot(x - from.x, z - from.z);
-    if (this.unbuilt.length) {
-      const next = this.unbuilt.reduce((a, b) => (away(b) < away(a) ? b : a));
+    // The many small ones, which have no page, wait until one comes near.
+    const due = this.unbuilt.filter(l => l.page !== false || away(l) < 4000);
+    if (due.length) {
+      const next = due.reduce((a, b) => (away(b) < away(a) ? b : a));
       this.unbuilt.splice(this.unbuilt.indexOf(next), 1);
       const group = next.build();
       const building = card(next, group);

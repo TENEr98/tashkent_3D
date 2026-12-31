@@ -1,7 +1,7 @@
 import type { Landmark } from './index.ts';
 import { arcade, arch, facing, Model, steps, walls, type XZ } from './kit.ts';
 import type { Look } from './looks.ts';
-import { flags, tree } from './yard.ts';
+import { flags, garland, parasol, table, tree } from './yard.ts';
 
 // Large hotels after photographs: outlines and heights from the map, names in plain words instead of badges.
 
@@ -132,6 +132,11 @@ export function hyatt() {
   m.slab('#cfd6d4', hall, 11.8, 0.3);
   m.slab('#7fb6c4', inner, 12.1, 1.2);
   m.slab('#6aa5b6', inner.map(([x, z]): XZ => [middle[0] + (x - middle[0]) * 0.7, middle[1] + (z - middle[1]) * 0.6]), 13.3, 1);
+  // Restaurant Sette on the roof of the round end.
+  const [tx, tz] = m.local([-221, -578]);
+  for (const [i, x, z] of [[0, -6, -3], [1, -2, -5], [2, 2, -2], [3, -4, 2], [4, 0, 4], [5, 5, 4]]) { table(m, tx + x, tz + z, 12.1, '#ffffff', '#3b3f44'); if (i % 2) parasol(m, tx + x, tz + z, '#f4f1ea', 12.1, 1.9); }
+  for (const [ax, az, bx, bz] of [[-8, -7, 7, 6], [-8, 6, 7, -7], [-8, -7, 7, -7], [-8, 6, 7, 6]]) garland(m, [tx + ax, 15.4, tz + az], [tx + bx, 15.4, tz + bz], 14, 0.6);
+  for (const [x, z] of [[-8, -7], [7, -7], [-8, 6], [7, 6]]) m.box(DARK, 0.1, 3.4, 0.1, tx + x, 12.1, tz + z);
   // Broad canopy over the drive in the court.
   const [cx, cz] = m.local([-139, -553]);
   m.within(cx, cz, -90 - 17, () => {
@@ -607,7 +612,7 @@ export const HOTELS: Landmark[] = [
   // https://www.skyscrapercenter.com/building/hilton-tashkent-hotel/34350, https://www.cvent.com (258 rooms) ; looks: photographs on https://commons.wikimedia.org/wiki/Category:Tashkent_City
   { name: 'Hilton Tashkent City', face: [0.3, -0.95], about: 'Башня в 21 этаж в квартале Tashkent City, 258 номеров. Вечером по этажам бегут синие огни.', clear: [[-2558.8, -291, 34], [-2595, -295, 26], [-2523, -288, 26]], since: 2016, build: hilton },
   // https://tashkent.uz/en/city/interesting-places/121 ; looks: https://commons.wikimedia.org/wiki/Category:Hyatt_Regency_Tashkent
-  { name: 'Hyatt Regency Tashkent', face: [-0.6, -0.8], about: 'Построен в 2016 году на улице Навои, 301 номер.', clear: [[-132, -549, 46], [-200, -573, 32], [-150, -600, 18]], since: 2016, build: hyatt },
+  { name: 'Hyatt Regency Tashkent', face: [-0.6, -0.8], about: 'Построен в 2016 году на улице Навои, 301 номер. На крыше круглого зала терраса ресторана Sette.', clear: [[-132, -549, 46], [-200, -573, 32], [-150, -600, 18]], since: 2016, build: hyatt },
   // https://tashkent.uz/en/city/interesting-places/61
   { name: 'Lotte City Hotel Tashkent Palace', face: [0.949, 0.316], about: 'Открыта в октябре 1958 года как гостиница «Ташкент» напротив театра имени Навои. Архитекторы Митхат Булатов и Леонид Караш. Первая в городе гостиница с внутренним двором и бассейном.', clear: [[-916, 168, 20], [-923.6, 190.8, 14], [-908.4, 145.2, 14], [-955, 190, 21], [-935, 108, 22]], build: lotte },
   // https://www.spot.uz/ru/2025/07/15/international-hotel/, https://zamin.uz/en/uzbekistan/154630-international-tashkent-now-operated-by-azimut.html ; first name: stamp of 2001 on Wikimedia Commons
