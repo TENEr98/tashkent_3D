@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { firstView } from './assets.ts';
+import { bake, BONES, bytes, type Clips, type Motion, MOTIONS, readClips, type Rig, RIGHT_HAND, skeleton } from './motions.ts';
 
 /** Files in public/models/people; a name stands twice when one meets such people more often. */
 export const TOWNSFOLK = [
@@ -53,17 +54,31 @@ const POSE = `
     float part = at - whole;
     return body(first + int(whole)) * (1.0 - part) + body(first + int(mod(whole + 1.0, frames))) * part;
   }
-  mat3x4 posture() { return between(step.x, 0) * step.z + between(step.y, int(frames)) * (1.0 - step.z); }`.replaceAll('step', 'gait');
+  mat3x4 posture() {
+    // The whole part of y / frames says which movement: first standing, then those of MOTIONS.
+    float clip = floor(step.y / frames);
+    return between(step.x, 0) * step.z + between(step.y - clip * frames, int(frames) * (1 + int(clip))) * (1.0 - step.z);
+  }`.replaceAll('step', 'gait');
 
-function pose(material: THREE.Material, poses: THREE.DataTexture, frames: number, lit: boolean) {
+function pose(material: THREE.Material, poses: { value: THREE.DataTexture }, frames: number, lit: boolean) {
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, { poses: { value: poses }, frames: { value: frames } });
+    Object.assign(shader.uniforms, { poses, frames: { value: frames } });
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>${POSE}`).replace('#include <begin_vertex>', `${lit ? '' : 'mat3x4 posed = posture();'}\nvec3 transformed = vec4(position, 1.0) * posed;`);
     if (lit) shader.vertexShader = shader.vertexShader
       .replace('#include <beginnormal_vertex>', 'mat3x4 posed = posture();\nvec3 objectNormal = normalize(vec4(normal, 0.0) * posed);')
       .replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb = mix(mix(vec3(1.0), vec3(0.88, 0.77, 0.68), gait.w), vColor.rgb, _cloth.x);');
   };
 }
+
+let movements: Promise<Clips> | undefined;
+/** Sitting, drinking tea and the like come when somebody first does it. */
+const learnt = () => (movements ??= fetch(`${import.meta.env.BASE_URL}models/people/motions.json`).then(res => (res.ok ? res.json() : Promise.reject(new Error(`motions.json: HTTP ${res.status}`)))).then(readClips));
+
+const table = (numbers: Uint16Array<ArrayBuffer>, bones: number) => {
+  const texture = new THREE.DataTexture(numbers, bones * 3, numbers.length / (bones * 12), THREE.RGBAFormat, THREE.HalfFloatType);
+  texture.needsUpdate = true;
+  return texture;
+};
 
 /** Copies of one person. */
 class Look {
@@ -72,21 +87,27 @@ class Look {
   frames = 24;
   /** Seconds in one round of standing about. */
   idle = 10;
+  /** Seconds in one round of every movement, once they are learnt. */
+  rounds: number[] | null = null;
+  /** Where the bowl of tea is in every frame: x, y, z. */
+  grip = new Float32Array(0);
+  private poses: { value: THREE.DataTexture } | null = null;
+  private rig: Rig & { sex: 'm' | 'f'; lift: Record<string, number> } | null = null;
+  private asked = false;
   constructor(name: Name, capacity: number, group: THREE.Group) {
     firstView.then(() => new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/people/${name}.glb`)).then(
       ({ scene }) => {
         const source = scene.getObjectByName('p') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
-        const { bones, poses, ...rest } = source.userData as { bones: number; poses: string; stride: number; frames: number; idle: number };
-        Object.assign(this, rest);
-        const numbers = new Uint16Array(Uint8Array.from(atob(poses), c => c.charCodeAt(0)).buffer);
-        const texture = new THREE.DataTexture(numbers, bones * 3, rest.frames * 2, THREE.RGBAFormat, THREE.HalfFloatType);
-        texture.needsUpdate = true;
+        const { bones, poses, rig, scale, sex, lift, stride, frames, idle } = source.userData as { bones: number; poses: string; rig: string; scale: number; sex: 'm' | 'f'; lift: Record<string, number>; stride: number; frames: number; idle: number };
+        Object.assign(this, { stride, frames, idle });
+        this.rig = { sex, lift, scale, bones: Array.from(new Uint16Array(bytes(rig)), THREE.DataUtils.fromHalfFloat) };
+        const texture = (this.poses = { value: table(new Uint16Array(bytes(poses)), bones) });
         const { material, geometry } = source;
         if (material.map) material.map.anisotropy = 4;
         geometry.setAttribute('gait', new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(THREE.DynamicDrawUsage));
-        pose(material, texture, rest.frames, true);
+        pose(material, texture, frames, true);
         const shadow = new THREE.MeshDepthMaterial({ map: material.map, alphaTest: 0.5, side: THREE.DoubleSide });
-        pose(shadow, texture, rest.frames, false);
+        pose(shadow, texture, frames, false);
         const mesh = new THREE.InstancedMesh(geometry, material, capacity);
         mesh.customDepthMaterial = shadow;
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -100,9 +121,36 @@ class Look {
       error => console.error(`${name}: this person stays at home`, error),
     );
   }
+  /** Adds the movements to the table of poses. */
+  learn() {
+    if (this.asked || !this.rig || !this.poses) return;
+    this.asked = true;
+    const { rig, poses, frames } = this;
+    learnt().then(clips => {
+      const known = poses.value.image.data as unknown as Uint16Array;
+      const size = frames * BONES * 12;
+      const all = new Uint16Array(size * (2 + MOTIONS.length));
+      all.set(known);
+      MOTIONS.forEach((name, i) => all.set(bake(rig, clips[name][rig.sex], frames, rig.lift[name], new Float32Array(size)).map(THREE.DataUtils.toHalfFloat), size * (2 + i)));
+      this.grip = new Float32Array(frames * 3);
+      for (let f = 0; f < frames; f++) {
+        const hand = skeleton(rig, clips.tea[rig.sex], f)[RIGHT_HAND];
+        // From the wrist to the fingertips, where a bowl is held.
+        const reach = [0, 4, 8].map(row => hand[row] * 100);
+        this.grip.set([hand[3] + reach[0] * 0.11, hand[7] + reach[1] * 0.11 + rig.lift.tea, hand[11] + reach[2] * 0.11], f * 3);
+      }
+      poses.value.dispose();
+      poses.value = table(all, BONES);
+      this.rounds = MOTIONS.map(name => clips[name][rig.sex].seconds);
+    }).catch(error => console.error('people cannot sit down', error));
+  }
 }
 
+/** A tea bowl; its middle at the fingers. */
+const bowl = () => new THREE.LatheGeometry([[0.001, -0.022], [0.02, -0.022], [0.021, -0.014], [0.038, 0.004], [0.047, 0.026], [0.044, 0.026], [0.035, 0.006], [0.001, -0.008]].map(([x, y]) => new THREE.Vector2(x, y)), 18);
+
 const matrix = new THREE.Matrix4();
+const hold = new THREE.Matrix4();
 const position = new THREE.Vector3();
 const turn = new THREE.Quaternion();
 const up = new THREE.Vector3(0, 1, 0);
@@ -121,15 +169,32 @@ export class People {
   private capacity: number;
   private now = 0;
   private dt = 0;
+  private bowls: THREE.InstancedMesh | null = null;
   constructor(names: readonly Name[], capacity: number) {
     this.names = names;
     this.capacity = capacity;
+  }
+  private serve(look: Look, frame: number, person: THREE.Matrix4) {
+    if (!this.bowls) {
+      this.bowls = new THREE.InstancedMesh(bowl(), new THREE.MeshStandardMaterial({ color: '#f3f5f6', roughness: 0.15, side: THREE.DoubleSide }), 60);
+      this.bowls.frustumCulled = false;
+      this.bowls.count = 0;
+      this.group.add(this.bowls);
+    }
+    if (this.bowls.count >= 60) return;
+    const [a, part] = [Math.floor(frame), frame % 1];
+    const b = (a + 1) % look.frames;
+    const at = (k: number) => look.grip[a * 3 + k] * (1 - part) + look.grip[b * 3 + k] * part;
+    // Tipped a little at the lips.
+    const tip = THREE.MathUtils.smoothstep(at(1), 0.45, 0.7) * 0.5;
+    this.bowls.setMatrixAt(this.bowls.count++, hold.makeRotationZ(tip).setPosition(at(0), at(1), at(2)).premultiply(person));
   }
   /** `now` in milliseconds. */
   begin(now: number) {
     this.dt = Math.min(0.1, (now - this.now) / 1000);
     this.now = now;
     for (const { mesh } of this.looks.values()) if (mesh) mesh.count = 0;
+    if (this.bowls) this.bowls.count = 0;
   }
   /** A face nobody around wears: twins side by side spoil the street. */
   private unlike(id: number, x: number, z: number) {
@@ -138,7 +203,11 @@ export class People {
     for (let k = 0; k < this.names.length; k++) if (!taken.has((id + k) % this.names.length)) return id + k;
     return id;
   }
-  put(id: number, x: number, y: number, z: number, heading: number) {
+  /**
+   * Whoever sits has the hips at x, z: on a bench y is the ground under the feet, on a mat its top.
+   * Everybody else stands there.
+   */
+  put(id: number, x: number, y: number, z: number, heading: number, motion: Motion = 'stand') {
     let gait = this.gaits.get(id);
     // Somebody new, or gone from one place and come in another.
     if (!gait || Math.hypot(x - gait.x, z - gait.z) > 5) this.gaits.set(id, (gait = { x, z, metres: chance(id, 1) * 3, moving: 0, face: this.unlike(id, x, z), seen: this.now }));
@@ -155,13 +224,19 @@ export class People {
     mesh.setMatrixAt(i, matrix.compose(position.set(x, y, z), turn.setFromAxisAngle(up, -heading), size.setScalar(tall)));
     mesh.setColorAt(i, this.names === BUILDERS ? PLAIN : TINTS[Math.floor(chance(id, 3) * TINTS.length)]);
     const round = (part: number) => (part % 1) * frames * 0.9999;
-    mesh.geometry.getAttribute('gait').setXYZW(i, round(gait.metres / (look.stride * tall)), round(this.now / 1000 / look.idle + chance(id, 4)), gait.moving, chance(id, 5));
+    const n = motion === 'stand' ? -1 : MOTIONS.indexOf(motion);
+    if (n >= 0) look.learn();
+    const doing = n >= 0 && look.rounds ? n + 1 : 0;
+    const frame = round(this.now / 1000 / (doing ? look.rounds![n] : look.idle) + chance(id, 4));
+    mesh.geometry.getAttribute('gait').setXYZW(i, round(gait.metres / (look.stride * tall)), doing * frames + frame, gait.moving, chance(id, 5));
+    if (doing && motion === 'tea') this.serve(look, frame, matrix);
   }
   end() {
     for (const { mesh } of this.looks.values()) {
       if (!mesh) continue;
       mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = mesh.geometry.getAttribute('gait').needsUpdate = true;
     }
+    if (this.bowls) this.bowls.instanceMatrix.needsUpdate = true;
   }
   set castShadow(on: boolean) {
     for (const { mesh } of this.looks.values()) if (mesh) mesh.castShadow = on;
