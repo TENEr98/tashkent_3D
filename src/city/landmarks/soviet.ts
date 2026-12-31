@@ -283,3 +283,35 @@ export function youthPalace() {
   m.box('glass', 28, 2, 27, 0, 16, 0);
   return m.build();
 }
+
+export function chorsu() {
+  const m = new Model(-3728.7, -1709.8);
+  const [r, foot, high] = [44.6, 6, 15];
+  m.cylinder('paving', r + 3, r + 3.4, 0.5, 0, 0, 0, 64);
+  // Gate arches all round under a heavy ring.
+  const n = 32;
+  m.cylinder('glass', r - 3, r - 3, foot, 0, 0, 0, 64);
+  for (let i = 0; i < n; i++) m.within(0, 0, (i * 360) / n, () => {
+    const w = (2 * Math.PI * (r - 1)) / n;
+    m.panel('concrete', [[-w / 2, 0], [w / 2, 0], [w / 2, foot], [-w / 2, foot]], 1.4, 0, 0, r - 2, [arch(w * 0.7, foot * 0.86)]);
+    m.box(i % 8 ? 'concrete' : 'tile', 1.5, foot + 1.6, 2, w / 2, 0, r - 1);
+  });
+  m.turned('concrete', [[r - 2, foot], [r + 1, foot], [r + 1.4, foot + 1.4], [r - 0.4, foot + 1.8]], 0, 0, 0, 64);
+  // The shell in belts of blue and green tiles with ornament, held by ribs, a crown of small arches on top.
+  const at = (t: number): XZ => [(r - 0.6) * Math.cos(t * Math.PI * 0.46), foot + 1.6 + high * Math.sin(t * Math.PI * 0.46) / Math.sin(Math.PI * 0.46)];
+  const belts = ['turquoise', 'tile', 'azure', 'turquoise', 'tile', 'turquoise', 'azure'] as const;
+  const cuts = [0, 0.2, 0.28, 0.48, 0.66, 0.73, 0.9, 1];
+  belts.forEach((look, i) => m.turned(look, Array.from({ length: 5 }, (_, k) => at(cuts[i] + ((cuts[i + 1] - cuts[i]) * k) / 4)), 0, 0, 0, 64));
+  for (let i = 0; i < n; i++) m.within(0, 0, (i * 360) / n, () => {
+    for (let k = 0; k < 10; k++) {
+      const [a, b] = [at(k / 10), at((k + 1) / 10)];
+      m.bar('white', [0, a[1] + 0.1, a[0]], [0, b[1] + 0.1, b[0]], 0.34 - k * 0.018, 0.32 - k * 0.018, 5);
+    }
+  });
+  const top = at(1);
+  m.cylinder('white', top[0] + 0.4, top[0] + 0.6, 1, 0, top[1] - 0.2, 0, 40);
+  for (let i = 0; i < 16; i++) m.within(0, 0, i * 22.5, () => m.panel('white', arch(1.7, 2, 0.8), 0.4, 0, top[1] + 0.8, top[0] - 0.4, [arch(1, 1.4, 0.6)]));
+  m.cylinder('glass', top[0] - 0.8, top[0] - 0.6, 1.8, 0, top[1] + 0.8, 0, 24);
+  m.turned('azure', [[top[0] + 0.6, 0], [top[0] * 0.8, 1.3], [top[0] * 0.4, 2.3], [0, 2.7]], 0, top[1] + 2.6, 0, 40);
+  return m.build();
+}

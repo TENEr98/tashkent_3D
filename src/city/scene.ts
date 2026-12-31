@@ -1231,7 +1231,7 @@ export class CityScene {
       const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
       if (m?.name === 'lit') m.emissiveIntensity = this.night * 0.9;
       if (m?.name === 'crown') m.emissiveIntensity = 0.15 + this.night * 1.6;
-      if (m?.name === 'flood') m.emissiveIntensity = this.night * 0.3;
+      if (m?.name === 'flood') m.emissiveIntensity = this.night * 0.22;
     });
   }
   private relight() {
@@ -1311,8 +1311,8 @@ export class CityScene {
     const target = new THREE.Vector3(x, 0, z);
     // Famous places are shown from the front, everything else from where one looks now.
     const place = distance < 1000 ? LANDMARKS.find(l => l.clear.some(([cx, cz, r]) => Math.hypot(cx - x, cz - z) < r)) : undefined;
-    const offset = (place ? new THREE.Vector3(place.face[0], 0, place.face[1]) : this.camera.position.clone().sub(this.controls.target).setY(0)).normalize().multiplyScalar(distance * 0.82);
-    const to = [target, target.clone().add(offset).setY(distance * 0.5)];
+    const offset = (place ? new THREE.Vector3(place.face[0], 0, place.face[1]) : this.camera.position.clone().sub(this.controls.target).setY(0)).normalize().multiplyScalar(distance * (place ? 0.66 : 0.82));
+    const to = [target, target.clone().add(offset).setY(distance * (place ? 0.24 : 0.5))];
     const instant = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.flight = { from: [this.controls.target.clone(), this.camera.position.clone()], to, start: instant ? -Infinity : performance.now(), length: 2200 };
   }
