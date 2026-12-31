@@ -75,7 +75,7 @@ export const ROOM_FUNCTIONS = /* glsl */ `
   }
 
   /** at: metres from the corner of the cell; ray: along the wall, up and inwards. */
-  Room roomBehind(vec2 at, vec3 ray, vec2 pane, vec2 home, bool stairs) {
+  Room roomBehind(vec2 at, vec3 ray, vec2 pane, vec2 home, bool stairs, bool lamp) {
     Room r;
     r.night = vec3(0.0);
     r.glass = 0.0;
@@ -142,10 +142,10 @@ export const ROOM_FUNCTIONS = /* glsl */ `
       if (shade < 0.09) { r.day = vec3(0.3); r.night = vec3(3.2, 2.7, 1.9); }
       else if (abs(g.x) < 0.012 && g.y > 0.0) { r.day *= 0.3; r.night *= 0.4; }
     }
-    // Now and then somebody stands there.
+    // Now and then somebody stands there, but not in the dark.
     vec2 b = (from + ray * (1.0 / ray.z)).xy;
     b.x -= 1.05 + 1.1 * luck(pane + 21.0) + 0.12 * sin(now * 0.25 + luck(pane) * 6.0);
-    if (hit.z > 1.0 && luck(pane + 20.0) < 0.07) {
+    if (lamp && hit.z > 1.0 && luck(pane + 20.0) < 0.12) {
       float body = min(length((b - vec2(0.0, 1.6)) * vec2(1.0, 0.78)) - 0.1, max(abs(b.x) - 0.23 * smoothstep(1.52, 1.34, b.y) - 0.05, b.y - 1.5));
       if (body < 0.0) { r.day = mix(vec3(0.12, 0.1, 0.1), vec3(0.2, 0.12, 0.12), luck(pane + 22.0)); r.night = r.day * 2.2; }
     }
@@ -188,7 +188,7 @@ export const ROOM_PIXEL = /* glsl */ `
       ray += vec3(equal(ray, vec3(0.0))) * 1e-4;
       Room room;
       if (balcony) room = balconyBehind(at, ray, pane, flat_);
-      else room = roomBehind(at, ray, pane, flat_, stairs);
+      else room = roomBehind(at, ray, pane, flat_, stairs, paneOn > 0.0);
       float glow = stairs ? step(0.12, luck(pane.xx)) : paneOn;
       diffuseColor.rgb = mix(diffuseColor.rgb, room.day, close);
       totalEmissiveRadiance = mix(totalEmissiveRadiance, emissive * room.night * glow * (stairs ? vec3(0.62) : screen), close);
