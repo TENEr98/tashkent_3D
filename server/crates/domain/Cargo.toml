@@ -1,0 +1,14 @@
+[package]
+name = "domain"
+description = "What a city, a piece of it and a level of detail are. Rules only: no files, no network, no clock."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true

@@ -1,0 +1,16 @@
+[package]
+name = "application"
+description = "What can be done with the city: prepare its pieces, choose one for a device. Files and network are somebody else's: see ports.rs."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+domain.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
