@@ -22,6 +22,7 @@ import { Roofs } from './ground/roofs.ts';
 import { Leaves } from './ground/leaves.ts';
 import { BOW, dusty, rainbow, type Rgb, SECOND, underlight } from './sky/evening.ts';
 import { type Command, commandFor, type Mode, Player } from './traffic/player.ts';
+import { WallCover } from './ground/wallCover.ts';
 import { ROOM_FUNCTIONS, ROOM_PIXEL } from './rooms/rooms.ts';
 import { type Block, sunMinutes } from './ground/shade.ts';
 import { mainsAround, plant } from './ground/planting.ts';
@@ -262,6 +263,7 @@ type Add = (geometry: THREE.BufferGeometry, material: THREE.Material, order: num
 type Heard = Pick<Cell, 'trees' | 'areas' | 'waterways'>;
 
 export class CityScene {
+  private cover = new WallCover();
   private renderer: THREE.WebGLRenderer;
   // Rebuilding the identity at the root would force every child to update its world matrix.
   private scene = stationary(new THREE.Scene());
@@ -728,6 +730,7 @@ export class CityScene {
       mesh.renderOrder = order;
       mesh.receiveShadow = true;
       group.add(mesh);
+      if (order < 0 && !material.depthWrite && !material.stencilWrite && !material.transparent && material instanceof THREE.MeshStandardMaterial) this.cover.ground(mesh, x, z);
       return mesh;
     };
     const areas = (kind: string, material: THREE.Material, order: number) => {
@@ -794,11 +797,11 @@ export class CityScene {
     for (const tower of [false, true]) {
       const list = ordinary.filter(b => (b.k === Kind.tower) === tower);
       if (!list.length) continue;
-      const { geometry, starts } = buildingGeometry(list);
+      const { geometry, starts, facades } = buildingGeometry(list);
       const mesh = add(geometry, tower ? this.glass : this.walls, 0);
       mesh.castShadow = true;
       mesh.customDepthMaterial = this.wallDepth;
-      mesh.userData = { list, starts };
+      mesh.userData = { list, starts, facades };
       this.pickable.push(mesh);
     }
     if (cell.parked.length) {
@@ -1399,6 +1402,8 @@ export class CityScene {
     // Lamps stand only in the blocks that are loaded: from high up the avenues shine by themselves.
     this.avenue.emissiveIntensity = this.night * 0.035 * THREE.MathUtils.smoothstep(distance, 1200, 4000);
     if (this.bulb.visible) this.lampLight.update(this.renderer, target.x, target.z, distance, this.ticks(now), this.lampVersion, shared.shops.value, this.hour, [...this.lampCells.values(), ...this.around.lamps.values()]);
+    const eye = this.camera.position;
+    this.cover.update(this.camera, this.mode === 'fly' ? null : this.cells.get(cellKey(eye.x, eye.z)), shared.upTo.value);
     this.renderer.render(this.scene, this.camera);
     this.actors.shades(true);
   }

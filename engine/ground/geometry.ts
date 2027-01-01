@@ -115,6 +115,7 @@ export class Mesher {
 
 /** `starts[i]` is the first vertex of building i, so a picked vertex leads back to its building. */
 export function buildingGeometry(buildings: Building[]) {
+  const facades: number[] = [];
   const mesh = new Mesher();
   const starts: number[] = [];
   for (const b of buildings) {
@@ -134,6 +135,8 @@ export function buildingGeometry(buildings: Building[]) {
         for (let i = 0; i < ring.length; i++) {
           const a = ring[i];
           const c = ring[(i + 1) % ring.length];
+          // First vertex of a complete, wide pair of wall triangles, for ground occlusion.
+          if (ring === outer && bottom === 0 && top >= 7 && a.distanceToSquared(c) >= 20 * 20) facades.push(mesh.position.length / 3);
           const windows = Math.round(a.distanceTo(c) / WINDOW) / TEXTURE_WINDOWS;
           // A wall too short for a window samples the plain corner of the texture.
           // Whole repeats of the texture look the same but give every house and wall windows with numbers of their own.
@@ -153,7 +156,7 @@ export function buildingGeometry(buildings: Building[]) {
       if (!b.m && top > 11) rooftop(mesh, outer, holes, top, hash, wall, roof);
     }
   }
-  return { geometry: dated(mesh, buildings, starts), starts };
+  return { geometry: dated(mesh, buildings, starts), starts, facades };
 }
 
 function dated(mesh: Mesher, buildings: Building[], starts: number[]) {
