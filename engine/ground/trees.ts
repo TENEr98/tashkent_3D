@@ -87,8 +87,8 @@ export class Trees {
   constructor(time: { value: number }, breeze: { value: THREE.Vector2 }, sunWay: THREE.Vector3, light: boolean) {
     this.light = light;
     this.most = light ? { full: 16, simple: 800 } : { full: 60, simple: 2000 };
-    this.loss = light ? { simple: 0.0128, picture: 0.00275 } : { simple: 0.0186, picture: 0.00384 };
-    this.size = light ? 64 : 128;
+    this.loss = light ? { simple: 0.0128, picture: 0.0036 } : { simple: 0.0186, picture: 0.00384 };
+    this.size = light ? 96 : 128;
     this.shared = {
       time, breeze, near: { value: 0.01 }, reach: { value: 1 }, snow: { value: 0 }, eye: { value: new THREE.Vector3() }, sunWay: { value: sunWay },
       season: { value: season('2026-07-01') }, dry: { value: dryLeaves() }, shapes: { value: Array.from({ length: 18 }, () => new THREE.Vector3(1, 1, 0)) }, views: { value: null },
@@ -123,17 +123,22 @@ export class Trees {
   }
 
   /** The simple models first: from them all that is far away is drawn. The full ones wait for the first view. */
-  load(folder = `${import.meta.env.BASE_URL}models/`) {
-    return counted(this.fetch(folder));
+  async load(folder = `${import.meta.env.BASE_URL}models/`) {
+    await counted(this.loadSimple(folder));
+    // Not counted while it waits, or whoever waits for everything to have come would never let the first view stand.
+    await firstView;
+    await counted(this.loadFull(folder));
   }
-  private async fetch(folder: string) {
-    const file = async (name: string) => {
+  private async fetch(folder: string, name: 'far' | 'near', size: number) {
+    const file = async () => {
       const response = await fetch(`${folder}trees-${name}.bin`);
       if (!response.ok) throw new Error(`trees-${name}: HTTP ${response.status}`);
       return unpack(await response.arrayBuffer());
     };
-    const sheet = (name: string, size: number) => pictures(`${folder}trees-${name}.webp`, size);
-    const [models, map] = await Promise.all([file('far'), sheet('far', 128)]);
+    return Promise.all([file(), pictures(`${folder}trees-${name}.webp`, size)]);
+  }
+  private async loadSimple(folder: string) {
+    const [models, map] = await this.fetch(folder, 'far', 128);
     this.simple = await this.build(models, true);
     this.shared.shapes.value = this.simple.map((g, i) => {
       const [p, leaf] = [g.getAttribute('position'), g.getAttribute('leaf')];
@@ -159,9 +164,9 @@ export class Trees {
     this.far.castShadow = this.far.receiveShadow = true;
     this.group.add(this.far);
     this.replant = this.repaint = true;
-
-    await firstView;
-    const [full, fine] = await Promise.all([file('near'), sheet('near', this.light ? 256 : 512)]);
+  }
+  private async loadFull(folder: string) {
+    const [full, fine] = await this.fetch(folder, 'near', this.light ? 256 : 512);
     const { material, depth } = modelLooks(this.shared, { value: fine }, 'full');
     const near = await this.batch(await this.build(full, false), this.most.full, material);
     Object.assign(near, { castShadow: true, customDepthMaterial: depth, frustumCulled: true });

@@ -4,7 +4,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { tashkent } from '../../tashkent/index.ts';
 import { open } from '../city.ts';
-import { loadModels } from '../models/assets.ts';
+import { isLoading, loadModels } from '../models/assets.ts';
 import { lookFrom, mayBeSeen } from '../models/many.ts';
 import { KINDS, TREES } from './planting.ts';
 import { fallen, grass, season } from './treeLooks.ts';
@@ -71,8 +71,12 @@ test('every tree is drawn by somebody, however fast one goes and however thick t
   });
   const renderer = { getClearColor: (c: THREE.Color) => c, getClearAlpha: () => 1, setClearColor() {}, shadowMap: {}, setRenderTarget() {}, render() {} } as unknown as THREE.WebGLRenderer;
   const trees = new Trees({ value: 0 }, { value: new THREE.Vector2() }, new THREE.Vector3(0, 1, 0), false);
+  const loaded = trees.load(new URL('../../public/models/', import.meta.url).pathname);
+  const seen = trees as unknown as { far: unknown };
+  while (!seen.far || isLoading()) await new Promise(done => setTimeout(done, 5));
+  // The studio lets the first view stand only when nothing is on its way: the full models must not be waited for yet.
   loadModels();
-  await trees.load(new URL('../../public/models/', import.meta.url).pathname);
+  await loaded;
   let seed = 5;
   const luck = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const count = 9000;
