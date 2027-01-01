@@ -6,7 +6,7 @@ import { paper, type Pen, relief } from '../../engine/metro/relief.ts';
 
 /** Colours of the glaze: [in the hollows, where it is thin]. */
 type Glaze = [string, string];
-const LEAF: Glaze = ['#5f8a74', '#9fc0a8'], DEEP: Glaze = ['#2f6a5a', '#6ba58c'], NAVY: Glaze = ['#262c50', '#4c5688'], PLUM: Glaze = ['#433c60', '#71698f'], GOLD: Glaze = ['#8a5f1e', '#e0b75c'], RUST: Glaze = ['#6e2c1a', '#b3603a'], PALE: Glaze = ['#9db7ac', '#d3e0d6'], SAGE: Glaze = ['#34506a', '#82a08f'];
+const LEAF: Glaze = ['#648a70', '#a2bfa2'], DEEP: Glaze = ['#48785f', '#8bb394'], NAVY: Glaze = ['#343a56', '#626b8a'], PLUM: Glaze = ['#555064', '#858092'], GOLD: Glaze = ['#96681e', '#f0c45c'], RUST: Glaze = ['#6e2c1a', '#b3603a'], PALE: Glaze = ['#9db7ac', '#d3e0d6'], SAGE: Glaze = ['#34506a', '#82a08f'];
 type Path = (c: Pen) => void;
 
 /** Pieces laid on a ground. The same drawing gives their colours, or, as greys, how high they stand. Metres; x away from the middle. */
@@ -214,7 +214,7 @@ function dome(t: Tiles, { net, strap, middle, star, kite, field, rim, accent }: 
     () => { twelve(u => u.at(0.3, 0, 0, v => tulip(v, 0.95, NAVY, LEAF, accent))); twelve(u => u.at(0.2, 0, 0, v => v.piece(petal(0.26, 0.07), NAVY, 0.6, { to: 0.26, wide: 0.007 })), 0.5); rosette(t, 0.24, 8, PLUM, accent, DEEP); },
   ][middle]();
 }
-const LOOSE: Dome['net'] = [1.13, 1.37, 1.83, 3.2], TIGHT: Dome['net'] = [1.2, 1.47, 1.95, 2.92], EVEN: Dome['net'] = [1.16, 1.42, 1.89, 3.0];
+const LOOSE: Dome['net'] = [1.13, 1.37, 1.83, 3.04], TIGHT: Dome['net'] = [1.2, 1.47, 1.95, 2.92], EVEN: Dome['net'] = [1.16, 1.42, 1.89, 3.0];
 /** Sixteen domes; the same one stands over the hall three times, never near itself. */
 const DOMES: Dome[] = [
   { net: LOOSE, strap: NAVY, middle: 2, star: 2, kite: 2, field: 3, rim: 1, accent: GOLD }, { net: TIGHT, strap: PLUM, middle: 0, star: 1, kite: 2, field: 1, rim: 3, accent: GOLD },
@@ -373,7 +373,7 @@ function title(t: Tiles, text: string) {
   const { c } = t;
   c.lineJoin = 'miter';
   c.miterLimit = 3;
-  for (const [css, wide, height, dx] of [['#4a9280', 0.03, 0.4, 0.004], [WHITE[0], 0.0255, 1, 0], [WHITE[1], 0.018, 1, 0]] as [string, number, number, number][]) {
+  for (const [css, wide, height, dx] of [['#4a9280', 0.03, 0.34, 0.004], [WHITE[0], 0.0255, 0.52, 0], [WHITE[1], 0.018, 0.55, 0]] as [string, number, number, number][]) {
     c.lineCap = 'butt';
     c.strokeStyle = t.grey(height) ?? css;
     c.fillStyle = c.strokeStyle;
@@ -724,6 +724,28 @@ const SCENES: Scene[] = [
     },
     clay: () => {},
   },
+  // For the gallery upstairs: a pomegranate under a net of scales, two ribbons about it.
+  {
+    back: t => {
+      plain(t, -1.1, -1.1, 1.1, 1.1, [TILE[1], SKY[1]], 0.3);
+      for (const [r, h] of [[0.97, 0.62], [0.9, 0.3]]) t.piece(round(0, 0, r), h > 0.5 ? TILE : [SKY[1], TILE[1]], h, { from: -1, to: 1, rim: NIGHTLY, wide: 0.014 });
+      const skin = new Path2D('M0 0.66 C0.1 0.52 0.5 0.5 0.56 0.06 C0.58 -0.36 0.2 -0.5 0 -0.56 C-0.2 -0.5 -0.58 -0.36 -0.56 0.06 C-0.5 0.5 -0.1 0.52 0 0.66 Z');
+      for (const e of [1, -1]) { t.at(0, -0.5, -Math.PI / 2 + e * 0.5, u => u.piece(leaf(0.34, 0.13, e * 0.06), TILE, 0.6, { to: 0.34, rim: NIGHTLY, wide: 0.012 })); t.at(e * 0.06, 0.56, Math.PI / 2 - e * 0.5, u => u.piece(leaf(0.26, 0.1, -e * 0.05), WATERY, 0.7, { to: 0.26, rim: NIGHTLY, wide: 0.012 })); }
+      t.at(0, 0.5, Math.PI / 2, u => u.piece(petal(0.34, 0.12), WATERY, 0.75, { to: 0.34, rim: NIGHTLY, wide: 0.012 }));
+      const { c } = t;
+      c.save();
+      c.fillStyle = t.grey(0.7) ?? css(WATER);
+      c.fill(skin);
+      c.clip(skin);
+      for (let j = 0; j < 14; j++) for (let k = -6; k < 7; k++) { const [x, y] = [(k + (j % 2) / 2) * 0.11, 0.66 - j * 0.095]; t.piece(d => { d.moveTo(x - 0.055, y); d.quadraticCurveTo(x - 0.05, y - 0.08, x, y - 0.1); d.quadraticCurveTo(x + 0.05, y - 0.08, x + 0.055, y); }, [css(WATER, 0.9), css(WATER, 1.15)], 0.72, { from: x - 0.06, to: x + 0.06, rim: NIGHTLY, wide: 0.007 }); }
+      c.restore();
+      c.lineWidth = 0.018;
+      c.strokeStyle = t.grey(0.5) ?? css(NIGHT);
+      c.stroke(skin);
+      for (const y of [0.13, -0.16]) { t.piece(d => { d.moveTo(-0.74, y + 0.02); d.quadraticCurveTo(-0.4, y + 0.12, 0, y + 0.06); d.quadraticCurveTo(0.4, y, 0.74, y + 0.08); d.lineTo(0.68, y); d.lineTo(0.74, y - 0.08); d.quadraticCurveTo(0.4, y - 0.14, 0, y - 0.08); d.quadraticCurveTo(-0.4, y - 0.02, -0.74, y - 0.12); d.lineTo(-0.68, y - 0.05); d.closePath(); }, MILKY, 0.9, { from: -0.7, to: 0.7, rim: NIGHTLY, wide: 0.012 }); scratch(t, soft(Array.from({ length: 9 }, (_, i): Spot => [-0.6 + i * 0.15, y + (i % 2 ? 0.03 : -0.05) + Math.sin(i * 0.75) * 0.02])), 0.01, NIGHTLY); }
+    },
+    clay: () => {},
+  },
 ];
 /** Points of one picture on the sheet, and how the pictures lie there. */
 export const MEDALS = { size: 640, columns: 3, rows: 2 };
@@ -766,6 +788,84 @@ export function scenes() {
   return canvas;
 }
 export const sceneReliefs = () => relief(c => gather(c, true), BOOK, { depth: 0.03, span: 1.632 * MEDALS.columns, soft: 1 });
+
+// The wall over the stairs: a star of twelve rays that grows into a square of straps with flowers between them, and hexagons about it. The
+// right half of it, the left one is its reflection. The unit is the way from its middle to where two straps first cross, 1.1416 m.
+export const GIRIH = { unit: 1.1416, half: 2.365, low: -2.14, top: 2.065, /** The corners are cut: [aside, up], from the top down. */ cut: [[2.1, 1.85], [2.365, 1.55]] as [Spot, Spot], field: 1.73, scale: 460, size: [1088, 1936] as [number, number] };
+const STRAP: Glaze = ['#43353d', '#83707a'], SNOW: Glaze = ['#b9bdca', '#d8dbe4'], BRONZE: Glaze = ['#45402c', '#8b8766'], FIELD: Glaze = ['#20283f', '#3c4a70'], FERN: Glaze = ['#3b5340', '#8aa584'], MINT: Glaze = ['#5f8f76', '#a9cdb0'], BRICK: Glaze = ['#5a2413', '#a9572f'];
+function girihSheet(c: Pen, high: boolean) {
+  const t = new Tiles(c, high), { half, low, top, cut, field, scale, size } = GIRIH, polar = (r: number, degrees: number): Spot => [Math.cos((degrees * Math.PI) / 180) * r, Math.sin((degrees * Math.PI) / 180) * r];
+  c.fillStyle = high ? '#606060' : BRONZE[0];
+  c.fillRect(0, 0, ...size);
+  c.save();
+  c.translate(0, top * scale);
+  c.scale(scale, -scale);
+  // Hexagons: blue fields with a flower in each, bands of beads between them.
+  const [wide, tall] = [0.25, 0.2188];
+  for (let j = -3; j < 19; j++) for (let i = -1; i < 11; i++) {
+    const [x, y] = [i * wide + (j % 2 ? 0 : wide / 2), 1.584 - j * tall];
+    if (x < field - 0.12 && Math.abs(y) < field - 0.1) continue;
+    const hexagon = (r: number): Path => d => { for (let k = 0; k < 6; k++) { const [a, b] = polar(r, 30 + k * 60); k ? d.lineTo(x + a, y + b * 1.01) : d.moveTo(x + a, y + b * 1.01); } d.closePath(); }, cold = noise(i * 3.7, j * 2.9);
+    t.piece(hexagon(0.126), BRONZE, 0.5, { from: x - 0.13, to: x + 0.13, wide: 0.008 }).piece(hexagon(0.102), cold > 0.35 ? FIELD : [FIELD[0], DEEP[0]], 0.2, { from: x - 0.1, to: x + 0.1, rim: BRONZE, wide: 0.007 });
+    for (let k = 0; k < 6; k++) { t.at(x, y, (k * Math.PI) / 3 + 0.52, u => u.piece(petal(0.066, 0.046), cold > 0.7 ? FERN : MINT, 0.72, { to: 0.07, wide: 0.004 })).at(x, y, (k * Math.PI) / 3, u => { u.piece(petal(0.046, 0.03), cold > 0.7 ? GOLD : FERN, 0.8, { to: 0.046, wide: 0.003 }); for (const b of [-0.045, -0.015, 0.015, 0.045]) u.ball(0.125, b, 0.0095, PALE, 0.85); }); }
+    t.ball(x, y, 0.014, GOLD, 0.95);
+  }
+  // Mouldings at its rim and about the field.
+  const outline = (d: Pen, k: number) => { d.moveTo(-0.1, top - k); d.lineTo(cut[0][0] - k, top - k); d.lineTo(cut[0][0] - k, cut[0][1] - k * 0.4); d.lineTo(cut[1][0] - k, cut[1][1] - k * 0.4); d.lineTo(half - k, low + k); d.lineTo(-0.1, low + k); }, square = (d: Pen, k: number) => d.rect(-0.1, -field - k, field + k + 0.1, (field + k) * 2);
+  for (const [k, w, glaze, height] of [[0.026, 0.056, [BRONZE[0], BRONZE[0]], 0.5], [0.012, 0.018, [FERN[0], '#5d7358'], 0.85], [0.042, 0.011, [FERN[0], '#5d7358'], 0.8]] as [number, number, Glaze, number][]) { t.line(d => outline(d as Pen, k), glaze, w, height); t.line(d => square(d as Pen, k + 0.004), glaze, w, height); }
+  t.piece(box(-0.1, -field, field, field), SNOW, 0.3, { from: -0.5, to: 2.6, wide: 0.004 });
+  c.beginPath();
+  c.rect(-0.1, -field, field + 0.1, field * 2);
+  c.clip();
+  // Plaster under the glaze was pressed by hand.
+  if (!high) for (let i = 0; i < 260; i++) { const [x, y] = [noise(i * 1.31, 4.2) * 2 - 0.1, noise(i * 2.17, 9.1) * 3.6 - 1.8]; c.fillStyle = i % 2 ? 'rgba(150,156,180,.10)' : 'rgba(245,247,255,.16)'; c.beginPath(); c.ellipse(x, y, 0.05 + noise(i, 3) * 0.12, 0.02 + noise(i, 7) * 0.05, noise(i, 5) * 6, 0, 7); c.fill(); }
+
+  // Straps. In one eighth: from the tips of the star to the edge.
+  const TIP = 1.232, tip = (k: number, s: number) => polar(TIP, k * 30 - s * 4), lines: Spot[][] = [], star: Spot[][] = [];
+  for (let k = 0; k < 12; k++) for (const s of [1, -1]) star.push([polar(0.469, k * 30), tip(k + s, s)]);
+  for (const line of [
+    [polar(TIP, 4), [1.257, 0.593], [1.489, 0.664], [1.78, 0.755]],
+    [polar(TIP, 26), [1.4, 0.182], [1.57, 0.222], [1.78, 0.27]],
+    [polar(TIP, 34), [0.905, 0.905], [0.82, 1.135], [1.195, 1.53], [1.3, 1.625], [1.3, 1.78]],
+    [[0.92, 1.78], [1.195, 1.53], [1.3, 1.435], [1.3, 0.765], [1.489, 0.664], [1.78, 0.515]],
+    [[1.498, 0], [1.78, 0.47]],
+  ] as Spot[][]) for (const [p, q] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) lines.push(line.map(([x, y]): Spot => [x * p, y * q]), line.map(([x, y]): Spot => [y * p, x * q]));
+  // What grows between them, each piece with the sprigs that fill its cell.
+  const grow = (places: [x: number, y: number, turn: number][], draw: (u: Tiles) => unknown, size = 1) => { for (const [x, y, turn] of places) t.at(x, y, (turn * Math.PI) / 180, draw, size); };
+  const eight = (x: number, y: number, turn: number): [number, number, number][] => [[x, y, turn], [x, -y, -turn], [y, x, 90 - turn], [y, -x, turn - 90]], round12 = (r: number, off: number, turn = 0): [number, number, number][] => Array.from({ length: 12 }, (_, k) => [...polar(r, k * 30 + off), k * 30 + off + turn]);
+  const twist = (u: Tiles, size: number, tone = FERN) => both(u, v => v.stem(curl(0.02, 0.01, 0.9, 0.2 * size, -1, 0.012 * size, 0.7), tone, 0.55).at(0.03 * size, 0.02 * size, 1.3, w => w.piece(leaf(0.07 * size, 0.034 * size, 0.012 * size), tone, 0.5, { to: 0.07 * size, wide: 0.004 })));
+  grow(round12(0.69, 0), u => { u.at(-0.085, 0, 0, v => v.piece(heart(0.19, 0.2), FERN, 0.66, { to: 0.19, rim: DEEP, wide: 0.012 }).at(0.035, 0, 0, w => w.piece(heart(0.11, 0.1), MINT, 0.8, { to: 0.11, wide: 0.005 }))).ball(-0.075, 0, 0.022, BRICK, 0.8); u.at(0.12, 0, 0, v => twist(v, 0.55)); });
+  grow(round12(1.02, 15), u => {
+    for (const a of [0.75, -0.75, 2.4, -2.4]) u.at(0, 0, a, v => v.at(0.15, 0, 0, w => twist(w, 0.62)));
+    for (let k = 0; k < 12; k++) u.at(0, 0, (k * Math.PI) / 6, v => v.piece(petal(0.15, 0.06), k % 3 ? FERN : BRICK, 0.55, { to: 0.15, rim: DEEP, wide: 0.006 }));
+    for (let k = 0; k < 12; k++) u.at(0, 0, ((k + 0.5) * Math.PI) / 6, v => v.piece(round(0.082, 0, 0.026), FERN, 0.75, { from: 0.05, to: 0.11, rim: DEEP, wide: 0.004 }));
+    for (let k = 0; k < 7; k++) u.at(0, 0, (k * Math.PI) / 3.5, v => v.piece(round(0.036, 0, 0.022), MINT, 0.9, { from: 0, to: 0.06, wide: 0.004 }));
+    u.ball(0, 0, 0.018, DEEP, 1);
+  });
+  grow(round12(1.35, 0), u => { for (let k = 0; k < 4; k++) u.at(0, 0, (k * Math.PI) / 2 + 0.785, v => v.piece(box(0.04, -0.035, 0.1, 0.035), BRICK, 0.5, { from: 0.03, to: 0.1, wide: 0.004 })); for (let k = 0; k < 8; k++) u.at(0, 0, (k * Math.PI) / 4, v => v.piece(petal(0.112, 0.048), FERN, 0.7, { to: 0.112, rim: DEEP, wide: 0.006 })); u.ball(0, 0, 0.02, GOLD, 0.95); });
+  grow(eight(1.12, 1.12, 225).slice(0, 2), u => u.at(-0.15, 0, 0, v => lotus(v, 0.74, { petals: FERN, gold: MINT, seed: DEEP }).ball(0, 0, 0.03, BRICK, 0.9)));
+  grow(eight(1.505, 1.02, -90), u => { lotus(u, 0.72, { petals: FERN, gold: MINT, seed: DEEP }); u.ball(0, 0, 0.032, BRICK, 0.9).at(-0.02, 0, Math.PI, v => twist(v, 0.6)); });
+  grow(eight(1.36, 0.44, 0), u => { for (const [a, l] of [[1.5, 0.13], [1.05, 0.19], [0.66, 0.24], [0.3, 0.28]]) both(u, v => v.at(0.03, 0, a, w => w.piece(leaf(l, 0.066, -0.02), FERN, 0.6, { to: l, rim: DEEP, wide: 0.007 }).at(l * 0.25, 0, 0, q => q.piece(leaf(l * 0.5, 0.02, -0.01), MINT, 0.7, { to: l * 0.5, wide: 0.003 })))); u.piece(petal(0.31, 0.07), FERN, 0.72, { to: 0.31, rim: DEEP, wide: 0.007 }).ball(0.01, 0, 0.03, BRICK, 0.9).at(-0.01, 0, Math.PI, v => twist(v, 0.75)); });
+  for (const [x, y, r] of [[1.515, 1.545, 0.115], [1.515, -1.545, 0.115], [1.655, 0, 0.06], [0, 1.655, 0.06], [0, -1.655, 0.06]]) {
+    if (r > 0.1) for (let k = 0; k < 8; k++) t.at(x, y, (k * Math.PI) / 4, u => u.at(0.1, 0, 0, v => v.piece(petal(k % 2 ? 0.13 : 0.085, 0.07), FERN, 0.55, { to: 0.12, rim: DEEP, wide: 0.006 }).ball(0.02, 0.045, 0.016, BRICK, 0.7)));
+    t.at(x, y, 0, u => rosette(u, r, 10, r > 0.1 ? FERN : PLUM, null, MINT));
+  }
+  for (const [x, y, turn] of [...eight(1.17, 1.4, 250), ...eight(1.19, 1.655, 90), ...eight(0.655, 1.34, 270), ...eight(1.37, 1.215, 200)]) t.at(x, y, (turn * Math.PI) / 180, u => { for (const a of [0.8, -0.8, 0]) u.at(-0.03, 0, a, v => v.piece(petal(a ? 0.07 : 0.1, 0.036), a ? FERN : MINT, 0.6, { to: 0.1, rim: DEEP, wide: 0.004 })); });
+  c.lineJoin = 'miter';
+  c.miterLimit = 8;
+  for (const [glaze, w, height] of [[[STRAP[0], STRAP[0]], 0.054, 0.5], [[STRAP[1], STRAP[1]], 0.043, 0.8], [[STRAP[0], STRAP[0]], 0.014, 0.6], [[GOLD[1], GOLD[1]], 0.0055, 0.66]] as [Glaze, number, number][]) for (const line of [...star, ...lines]) { c.lineCap = 'square'; t.line(d => line.forEach(([x, y], i) => (i ? d.lineTo(x, y) : d.moveTo(x, y))), glaze, w, height); }
+  // The flower of the star: leaves, tulips two by two, petals over petals.
+  for (let k = 0; k < 12; k++) t.at(0, 0, (k * Math.PI) / 6 + 0.262, u => { u.at(0.27, 0, 0, v => { both(v, w => w.at(0.02, 0.02, 0.5, q => q.piece(leaf(0.13, 0.055, 0.02), FERN, 0.6, { to: 0.13, rim: DEEP, wide: 0.006 }))); v.piece(petal(0.14, 0.06), MINT, 0.7, { to: 0.14, rim: DEEP, wide: 0.006 }); }).at(0.4, 0, 0, v => { for (const a of [0.7, -0.7, 0]) v.at(0, 0, a, w => w.piece(petal(0.055, 0.026), FERN, 0.55, { to: 0.055, rim: DEEP, wide: 0.004 })); }); });
+  for (const [n, far, long, w, glaze, height, off] of [[12, 0.16, 0.17, 0.1, FERN, 0.62, 0], [12, 0.1, 0.15, 0.09, MINT, 0.72, 0.5], [12, 0.03, 0.14, 0.06, FERN, 0.82, 0], [8, 0, 0.08, 0.04, GOLD, 0.92, 0]] as [number, number, number, number, Glaze, number, number][]) for (let k = 0; k < n; k++) t.at(0, 0, ((k + off) * Math.PI * 2) / n, u => u.at(far, 0, 0, v => v.piece(petal(long, w), glaze, height, { to: long, rim: DEEP, wide: 0.005 })));
+  t.ball(0, 0, 0.024, GOLD, 1);
+  c.restore();
+}
+export function girih() {
+  const { canvas, c } = paper(...GIRIH.size);
+  girihSheet(c, false);
+  return canvas;
+}
+export const girihRelief = () => relief(c => girihSheet(c, true), GIRIH.size, { depth: 0.045, span: (GIRIH.size[0] / GIRIH.scale) * GIRIH.unit, soft: 1 });
 
 const WHICH = [0, 1];
 /** All of one dome, to look at while drawing. */

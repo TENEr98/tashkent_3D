@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { finish } from '../../engine/metro/ends.ts';
-import { BED, tracks } from '../../engine/metro/fittings.ts';
-import { across, block, facing, lines, net, type StationKit, toward } from '../../engine/metro/kit.ts';
-import { float } from '../../engine/metro/skin.ts';
-import { art } from './art.ts';
-import { BALL as SHELL, MEDALS, PANEL, plateLine, SHEETS, SLICE } from './alisher-navoiy-art.ts';
+import { BED, bench, tracks } from '../../engine/metro/fittings.ts';
+import { across, block, column, facing, lines, net, type Point, ring, sheet, type StationKit, toward } from '../../engine/metro/kit.ts';
+import { words } from '../../engine/metro/letters.ts';
+import { arrow, notice, signsOf, write } from '../../engine/metro/signs.ts';
+import { float, type Room, slabs } from '../../engine/metro/skin.ts';
 import { archway, height, type Pointed, type Sails, sails, sailStops, turned } from '../../engine/metro/vault.ts';
+import { BALL as SHELL, GIRIH, MEDALS, PANEL, plateLine, SHEETS, SLICE } from './alisher-navoiy-art.ts';
+import { art, shared } from './art.ts';
 
 // Alisher Navoiy, 1984. Architects V. Mahmudov and Ya. Mansurov, ceramics by A. Shaymuradov, panels by Chingiz Ahmarov, ornament by
 // R. Muhamadjonov and A. Rahimov: pictures and ornament here are drawings of our own on the same subjects. Measured from seven photographs
@@ -23,7 +25,7 @@ const SIDE = { z: (ROW + THIN + FACE) / 2, squeeze: (FACE - ROW - THIN) / 2 / (R
 const BALL = { r: SHELL.r, y: 5.74, rim: 2.58 };
 /** Foot of the stone wall behind the track, under the level of the platform. */
 const SILL = -0.55;
-const MARBLE = '#cbc4b3', BLUE = '#b0c6d3', WHITE = '#e4e4e6';
+const MARBLE = '#cbc4b3', BLUE = '#cfdde5', WHITE = '#e4e4e6';
 /** Ceramic panels behind the tracks: x, which wall, which poem. Whoever stands before the wall with z < 0 has x growing to the right. */
 const PANELS: [x: number, side: 1 | -1, poem: number][] = [[-3, -1, 0], [3, -1, 1], [3, 1, 2], [-3, 1, 3], [39, 1, 4], [-39, 1, 4], [39, -1, 4], [-39, -1, 4]];
 /** How far they stand out from the wall: the frame, the stone within it, the ring and the picture of the medallion, the cartouche. */
@@ -80,7 +82,8 @@ export default function navoiy(k: StationKit) {
         line = max(line, body * 1.4 * seam(y - ${float(BASE)}, 0.014));
       }
       tint *= mix(1.04, 1.0, body);
-      // Soles and brooms have darkened the foot.
+      // Hands, soles and brooms have darkened it towards the floor.
+      tint *= mix(0.62, 0.92, smoothstep(0.1, 3.7, y));
       tint *= 1.0 - 0.3 * smoothstep(0.16, 0.0, y) * (0.5 + grains(uv, 0.9).g);
     } else if (face < 0.5) {
       // Two dowels in every stone within reach of a ladder.
@@ -88,10 +91,10 @@ export default function navoiy(k: StationKit) {
       tint *= 1.0 - 0.75 * smoothstep(0.009 + point * 0.6, 0.004, hole) * step(row, 24.5) * smoothstep(0.016, 0.006, point);
     }
     line = max(line, seam(abs(y - ${float(FOOT)}), 0.016));
-    if (face < 0.5 && y > ${float(FOOT)}) tint *= vec3(0.80, 0.75, 0.66);
-    if (row < 0.5) tint *= vec3(0.70, 0.71, 0.72) * (0.85 + 0.3 * t);
-    tint *= 1.0 - 0.52 * min(1.0, line) * vec3(0.94, 1.0, 1.06);
-    rough = mix(0.17, 0.24, grains(uv, 0.37).g);
+    if (face < 0.5 && y > ${float(FOOT)}) tint *= vec3(0.66, 0.64, 0.585);
+    if (row < 0.5) tint *= vec3(0.60, 0.61, 0.62) * (0.85 + 0.3 * t);
+    tint *= 1.0 - (y < ${float(FOOT)} ? 0.42 : 0.3) * min(1.0, line) * vec3(0.96, 1.0, 1.04);
+    rough = mix(0.17, 0.24, grains(uv, 0.37).g) + (y > ${float(FOOT)} ? 0.24 : 0.0);
     gloss *= 1.0 - min(1.0, line);`,
   });
   // The wall behind the track: courses of 30 cm, no two slabs of one length, rust and damp in the stone.
@@ -112,7 +115,7 @@ export default function navoiy(k: StationKit) {
     vec3 tone = t < 0.3 ? vec3(0.90, 0.95, 0.98) : t < 0.75 ? vec3(1.0, 0.97, 0.90) : vec3(1.08, 0.98, 0.76);
     tint *= mix(vec3(1.0), tone, 0.7) * (0.88 + 0.2 * dice(slab + 7.0)) * streaks(quarry(at, slab), dice(slab + 3.0));
     // Where water came through, iron has coloured the stone.
-    tint *= mix(vec3(1.0), vec3(1.12, 0.78, 0.42), smoothstep(0.6, 0.78, big) * (0.35 + 0.65 * dice(slab + 11.0)) * (1.0 - flat_ * 0.7)) * (0.9 + 0.2 * damp);
+    tint *= mix(vec3(1.0), vec3(1.12, 0.78, 0.42), smoothstep(0.62, 0.84, big) * (0.25 + 0.5 * dice(slab + 11.0)) * (1.0 - flat_ * 0.7)) * (0.9 + 0.2 * damp);
     float line = seam(from, 0.004);
     tint *= 1.0 - 0.45 * line * vec3(0.9, 1.0, 1.1);
     lean += (across * (dice(slab + 5.0) - 0.5) + up * (dice(slab + 6.0) - 0.5)) * 0.012;
@@ -132,7 +135,7 @@ export default function navoiy(k: StationKit) {
   });
   // Plaster. uv tells what it is: 50 and more a border with a line scratched into it, 200 and 400 the carved belts, 600 the ring.
   const plaster = k.skin('Plaster', {
-    rough: 0.55, code: `
+    rough: 0.7, shine: 0.025, code: `
     vec4 g = grains(uv, 0.37), f = grains(uv, 1.7);
     float line = 0.0;
     if (uv.x > 595.0) line = max(seam(abs(uv.y - 0.012), 0.007), seam(abs(uv.y - 0.05), 0.005));
@@ -148,6 +151,8 @@ export default function navoiy(k: StationKit) {
         shade *= mix(0.9 - 0.6 * smoothstep(0.0, 0.34, deep), 0.7, small);
       } else line = 0.35 * max(seam(abs(t) * 0.065, 0.004), seam(abs(t - 1.0) * 0.065, 0.004));
     } else if (uv.x > 45.0) line = seam(abs(uv.y - 0.053), 0.0045);
+    // Blue paint: paler in the shapes, for the light that goes about under the vault, than to the eye.
+    if (vTint.b > vTint.r * 1.08) tint *= vec3(0.66, 0.735, 0.79);
     tint *= (0.95 + 0.1 * g.g) * (0.97 + 0.06 * f.a) * (1.0 - (uv.x > 595.0 ? 0.85 : 0.62) * line);
     n += (across * (g.g - 0.5) + up * (g.a - 0.5)) * 0.03 * smoothstep(0.1, 0.5, dot(own, vLead));`,
   });
@@ -169,17 +174,24 @@ export default function navoiy(k: StationKit) {
     float line = max(seam(min(long_ - a, b - long_) * size.x, wide), seam(min(y, size.y - y), wide));
     line = max(line, max(seam(abs(big), wide), max(seam(abs(pale), wide), big > 0.0 ? 0.0 : max(seam(abs(plate), wide), plate > 0.0 ? seam(abs(small_), wide) : 0.0))));
     float speck = mix(granite(quarry(at, id)), 1.0, smoothstep(0.004, 0.02, point) * 0.5), t = dice(id + 2.0);
-    vec3 clay_ = mix(vec3(0.262, 0.158, 0.110), vec3(0.315, 0.225, 0.150), t * t) * (0.86 + 0.28 * dice(id + 5.0)) * speck, marble_ = vec3(0.44, 0.44, 0.395) * (0.92 + 0.14 * t) * mix(1.0, streaks(quarry(at, id), 0.3), 0.5), dark_ = vec3(0.052, 0.055, 0.060) * (0.8 + 0.4 * t) * speck;
-    tint = mix(kind < 0.5 ? clay_ : kind < 1.5 ? marble_ : dark_, vec3(0.215, 0.195, 0.175) * speck * (0.9 + 0.2 * t), rim);
+    vec3 clay_ = mix(vec3(0.124, 0.070, 0.046), vec3(0.150, 0.098, 0.060), t * t) * (0.86 + 0.28 * dice(id + 5.0)) * speck, marble_ = vec3(0.255, 0.25, 0.225) * (0.92 + 0.14 * t) * mix(1.0, streaks(quarry(at, id), 0.3), 0.5), dark_ = vec3(0.021, 0.021, 0.021) * (0.8 + 0.4 * t) * speck;
+    tint = mix(kind < 0.5 ? clay_ : kind < 1.5 ? marble_ : dark_, vec3(0.150, 0.134, 0.118) * speck * (0.9 + 0.2 * t), rim);
     lean += vec3(dice(id + 7.0) - 0.5, 0.0, dice(id + 8.0) - 0.5) * 0.0035;
-    rough = mix(0.14, 0.2, grains(place.xz, 0.21).g) + rim * 0.22;
+    // Worn by forty years of soles: it shines less than polished stone does.
+    rough = mix(0.16, 0.25, grains(place.xz, 0.21).g) + rim * 0.22;
+    gloss *= 0.62;
     tint *= 1.0 - 0.42 * line;
+    // A grate at the point of every fourth star.
+    vec2 iron_ = abs(vec2(mod(place.x + 41.4 + 12.0, 24.0) - 12.0, z)) - vec2(0.13, 0.18);
+    float grate = smoothstep(point, -point, max(iron_.x, iron_.y));
+    tint = mix(tint, vec3(0.05, 0.048, 0.045) * (0.45 + 0.8 * step(0.45, fract(place.x / 0.052)) * step(0.16, fract(z / 0.12 + 0.5))), grate);
+    gloss *= 1.0 - 0.7 * grate;
     float yellow = smoothstep(4.455 - point, 4.455 + point, az) * (1.0 - smoothstep(4.545 - point, 4.545 + point, az));
-    tint = mix(tint, vec3(0.80, 0.55, 0.04) * (0.8 + 0.3 * grains(place.xz, 1.3).a), yellow);
+    tint = mix(tint, vec3(0.46, 0.36, 0.09) * (0.7 + 0.5 * grains(place.xz, 1.3).a), yellow * (0.55 + 0.45 * smoothstep(0.3, 0.6, grains(place.xz, 0.35).g)));
     rough = mix(rough, 0.5, yellow);
     gloss *= 1.0 - line;`,
   });
-  const lamp = k.skin('Glow', { rough: 1, glow: 150 });
+  const lamp = k.skin('Glow', { rough: 1, glow: 62 });
   // Glazed flowers and straps on the white shell of a dome. uv is the shell unrolled from its top; a slice of fifteen degrees and its
   // reflections make the whole. Sixteen drawings: no two domes side by side are alike.
   const painted = k.skin('Relief', {
@@ -196,10 +208,13 @@ export default function navoiy(k: StationKit) {
     // Where light only grazes the shell a slope would burn white.
     n += (across * slope.x + up * slope.y) * mix(0.12, 0.95, smoothstep(0.05, 0.5, dot(own, vLead)));
     float glaze = smoothstep(0.04, 0.16, h.a), g = grains(uv, 0.23).g;
-    tint *= mix(vec3(1.24, 1.20, 1.15) * (0.94 + 0.1 * g), mix(paint.rgb, vec3(dot(paint.rgb, vec3(0.3, 0.6, 0.1))), 0.15) * 1.5, glaze);
+    tint *= mix(vec3(1.22, 1.17, 1.17) * (0.94 + 0.1 * g), mix(paint.rgb, vec3(dot(paint.rgb, vec3(0.3, 0.6, 0.1))), 0.2) * vec3(1.42, 1.34, 1.3), glaze);
     shade *= mix(1.0, h.z, mix(0.3, 0.6, glaze));
-    rough = mix(0.62, 0.2 + 0.1 * g, glaze);
-    shine = mix(0.04, 0.055, glaze);`,
+    shade *= min(1.0, 1.3 * max(dot(own, vLead), 0.12) / max(dot(normalize(n), vLead), 1e-3));
+    rough = mix(0.62, 0.4 + 0.1 * g, glaze);
+    shine = mix(0.04, 0.055, glaze);
+    // Seen aslant every ridge would mirror the lamps under the rim as a white thread.
+    gloss *= 0.14 * smoothstep(0.25, 0.75, dot(normalize(cameraPosition - vPlace), normalize(n)));`,
   });
 
   const xs = lines(-3, 3, 0.75), zs = lines(EDGE, -EDGE, 0.75, [3.34, 2.66, -2.66, -3.34]);
@@ -236,22 +251,23 @@ export default function navoiy(k: StationKit) {
   tracks(k, hall, { z: TRACK, edge: EDGE, wall: FACE }, STEP);
 
   // The panels. Their shadows are worked out here: the light of a bay is the same in all of them, whether a panel hangs there or not.
-  const glaze = k.skin('Relief', {
-    rough: 0.2, shine: 0.055, thin: true, pictures: { sheet: art('alisher-navoiy', 'panel', '#63a896'), slopes: art('alisher-navoiy', 'panelRelief') }, code: `
+  const tiles = { sheet: shared(art('alisher-navoiy', 'panel', '#63a896')), slopes: shared(art('alisher-navoiy', 'panelRelief')) }, book = { book: shared(art('alisher-navoiy', 'scenes', '#a5c2c6')), slopes: shared(art('alisher-navoiy', 'sceneReliefs')) };
+  const tiled = (room: Room) => k.skin('Relief', {
+    rough: 0.2, shine: 0.055, thin: true, pictures: tiles, code: `
     vec4 paint = textureGrad(sheet, uv, dx, dy), g = grains(place.xy, 0.41);
     tint *= paint.rgb * (0.86 + 0.28 * g.g);
     carve(slopes, uv, dx, dy, 1.0, n, shade);
     // Glaze never lies quite even.
     lean += (across * (g.g - 0.5) + up * (g.a - 0.5)) * 0.05;
     rough = 0.17 + 0.12 * g.a;`,
-  }), scene = k.skin('Relief', {
-    rough: 0.16, shine: 0.055, thin: true, pictures: { book: art('alisher-navoiy', 'scenes', '#a5c2c6'), slopes: art('alisher-navoiy', 'sceneReliefs') }, code: `
+  }, room), drawn = (room: Room) => k.skin('Relief', {
+    rough: 0.16, shine: 0.055, thin: true, pictures: book, code: `
     vec4 g = grains(place.xy, 0.41);
     tint *= textureGrad(book, uv, dx, dy).rgb * (0.9 + 0.2 * g.g);
     carve(slopes, uv, dx, dy, 1.0, n, shade);
     lean += (across * (g.g - 0.5) + up * (g.a - 0.5)) * 0.06;
     rough = 0.14 + 0.1 * g.a;`,
-  }), ground = k.skin('Stone', {
+  }, room), glaze = tiled(hall), scene = drawn(hall), ground = k.skin('Stone', {
     rough: 0.4, shine: 0.03, thin: true, more: VEINS, code: `
     // uv: metres from the middle of the panel and from its lower edge.
     float side = sign(place.z), row = floor(uv.y / 0.3), y = uv.y - row * 0.3, x = place.x / 0.56 + dice(vec2(row, side + 5.0)) * 9.0, cell = floor(x), a = cell + (dice(vec2(cell, row)) - 0.5) * 0.6, b = cell + 1.0 + (dice(vec2(cell + 1.0, row)) - 0.5) * 0.6;
@@ -302,7 +318,7 @@ export default function navoiy(k: StationKit) {
     for (let i = 0; i < p.count; i++) { const [a, b] = [p.getX(i), p.getY(i)]; uv.setXY(i, ((poem % columns) + 0.5 + a / cell) / columns, 1 - (Math.floor(poem / columns) + 0.5 - b / cell) / rows); p.setXYZ(i, ...at([a, MEDAL + b, OUT.picture])); }
     disc.computeVertexNormals();
     k.add('hall', scene, toward(disc, out));
-    k.add('hall', ground, face(4, 7, (i, j) => [mix(-IN, IN, i / 4), mix(PB, TOP, j / 7), OUT.ground], (a, b) => [a, b]), '#8b8489');
+    k.add('hall', ground, face(4, 7, (i, j) => [mix(-IN, IN, i / 4), mix(PB, TOP, j / 7), OUT.ground], (a, b) => [a, b]), '#938a82');
   }
 
   // Three domes on folded sails.
@@ -313,19 +329,201 @@ export default function navoiy(k: StationKit) {
     put([vault.blue, vault.under], plaster, BLUE);
     // The ring, the white cove with its lamps, two belts of carving, and the ledge behind which the dome begins.
     put([turned([[r, 6.5], [r, 6.56]], n, { x: 600 }), turned([[r, 6.56], [2.59, 6.77]], n), turned([[2.59, 6.77], [2.533, 6.83]], n, { x: 200 }), turned([[2.533, 6.83], [2.313, 6.84]], n), turned([[2.313, 6.84], [2.292, 6.92]], n, { x: 400 }), turned([[2.292, 6.92], [2.27, 7.025]], n), ...toward(turned([[2.27, 7.025], [BALL.rim, 7.03]], n), [0, 1, 0])], plaster, WHITE);
-    const rim = Math.asin(BALL.rim / BALL.r);
-    put([net(n, 6, (i, j) => { const [a, t] = [(i / n) * Math.PI * 2, rim * (1 - j / 6)], far = BALL.r * Math.sin(t); return [Math.cos(a) * far, BALL.y + BALL.r * Math.cos(t), Math.sin(a) * far, Math.cos(a) * BALL.r * t, Math.sin(a) * BALL.r * t]; }, (i, j) => { const [a, t] = [(i / n) * Math.PI * 2, rim * (1 - j / 6)]; return [-Math.cos(a) * Math.sin(t), -Math.cos(t), -Math.sin(a) * Math.sin(t)]; })].map(facing), painted, '#a7aeb0');
+    // The dark of the corner over the ledge stays in the first hand's breadth.
+    const rim = Math.asin(BALL.rim / BALL.r), down = (j: number) => (j ? (rim - 0.035) * (1 - (j - 1) / 5) : rim);
+    put([net(n, 6, (i, j) => { const [a, t] = [(i / n) * Math.PI * 2, down(j)], far = BALL.r * Math.sin(t); return [Math.cos(a) * far, BALL.y + BALL.r * Math.cos(t), Math.sin(a) * far, Math.cos(a) * BALL.r * t, Math.sin(a) * BALL.r * t]; }, (i, j) => { const [a, t] = [(i / n) * Math.PI * 2, down(j)]; return [-Math.cos(a) * Math.sin(t), -Math.cos(t), -Math.sin(a) * Math.sin(t)]; })].map(facing), painted, '#a7aeb0');
     for (let q = 0; q < 4; q++) for (const s of [1, -1]) {
       // Over the tracks only one of the eight burns, on the side of the platform.
       const a = (q * Math.PI) / 2 + s * 0.496, lit = !z || (q === (z > 0 ? 3 : 1) && s * z > 0), set = (g: THREE.BufferGeometry) => g.rotateY(-a);
-      put([set(new THREE.CylinderGeometry(0.016, 0.016, 1.2, 6, 1, true).rotateX(Math.PI / 2).translate(2.365, 6.708, 0))], lit ? lamp : plaster, lit ? (z ? '#8f95a3' : '#eef3ff') : '#c9ccd0');
-      put([...block([2.338, 6.742, -0.6], [2.392, 6.832, 0.6], { bare: 'y+z-z+', fine: 0.7 }), ...[1, -1].flatMap(e => block([2.325, 6.685, e * 0.618 - 0.014], [2.405, 6.8, e * 0.618 + 0.014], { bare: 'y+', fine: 2 }))].map(set), plaster, '#dfd8c2');
+      put(block([2.325, 6.705, -0.6], [2.415, 6.775, 0.6], { bare: 'y+z-z+', fine: 0.7 }).map(set), lit ? lamp : plaster, lit ? (z ? '#8f95a3' : '#eef3ff') : '#c9ccd0');
+      put([1, -1].flatMap(e => block([2.34, 6.69, e * 0.616 - 0.014], [2.4, 6.832, e * 0.616 + 0.014], { bare: 'y+', fine: 2 })).map(set), plaster, '#b9a77a');
     }
   }
 
-  for (const end of [1, -1] as const) finish(k, hall, { end, half: HALF, stairs: 2.7, top: 6, wall: WALL, track: TRACK, exits: end > 0 ? [2, 3] : [1], looks: {} });
+  // The name, twice on each wall.
+  const iron = k.skin('Metal', { rough: 0.45, metal: 0.3, thin: true }), name = words('АЛИШЕР НАВОИЙ', { high: 0.22, thick: 0.034, deep: 0.03, gap: 0.04 });
+  for (const s of [1, -1]) for (const x of [9, -9]) k.add('hall', iron, name.shape.clone().rotateY(s > 0 ? Math.PI : 0).translate(x, 2.05, s * (WALL - 0.008)), '#1f1a17');
+  // Along both walls a wire runs from pillar to pillar.
+  const black = k.skin('Metal', { rough: 0.6, metal: 0.2, thin: true });
+  both('bay', black, [...block([-3, 3.985, FACE - 0.07], [3, 3.992, FACE - 0.063], { bare: 'x-x+z+y+', fine: 9 }), ...[1, -1].flatMap(s => block([Math.min(s * 3, s * 2.97), 3.95, FACE - 0.09], [Math.max(s * 3, s * 2.97), 4.0, FACE], { bare: 'z+', fine: 1 }))], '#15120f');
+
+  // Boards under the arches along the hall: the ways out on one side, the other line on the other. Read from both sides.
+  const signs = signsOf(k), body = k.once('board body', 'Metal', { rough: 0.5, metal: 0.4 });
+  for (const x of [33, -33]) for (const z of [-ROW, ROW]) {
+    const out = z < 0, wide = out ? 1.4 : 1.94, [low, high] = [3.22, 0.52];
+    k.add('hall', body, block([x - wide / 2 - 0.02, low - 0.02, z - 0.05], [x + wide / 2 + 0.02, low + high + 0.02, z + 0.05], { fine: 2 }), '#23272b');
+    for (const s of [1, -1]) k.add('hall', body, column(ring(0.012, 5), [[low + high], [5.86]], { crease: 90, fine: 9 }).translate(x + s * wide * 0.36, 0, z), '#23272b');
+    for (const look of [1, -1] as const) k.add('hall', signs.look, signs.face(`arch ${out} ${look}`, wide, high, 330, (c, { stops, here }, w, h) => {
+      c.fillStyle = out ? '#f2c12e' : '#1767b0';
+      c.fillRect(0, 0, w, h);
+      const css = out ? '#14181d' : '#ffffff';
+      if (out) {
+        write(c, 'Chiqish', w / 2, h * 0.36, 0.15, css, { align: 'center', weight: 700 });
+        write(c, 'Выход', w / 2, h * 0.72, 0.1, css, { align: 'center' });
+        // Whoever reads the side that looks to +z has x growing to the right.
+        for (const right of [false, true]) { const ways = k.exits[right === (look > 0) ? 1 : -1].slice().sort((a, b) => a - b), px = right ? w - 0.14 : 0.14; arrow(c, px, h * 0.5, 0.16, right ? 0 : 2, css); ways.forEach((n, i) => { const at = right ? w - 0.33 - i * 0.14 : 0.33 + i * 0.14; write(c, String(right ? ways[ways.length - 1 - i] : n), at, h * 0.51, 0.17, css, { align: 'center', weight: 700 }); }); }
+      } else {
+        const to = stops[here].change[0], right = look < 0;
+        write(c, to?.uz ?? '', w / 2, h * 0.34, 0.17, css, { align: 'center', wide: w - 0.7, weight: 700 });
+        write(c, 'O‘tish · Переход', w / 2, h * 0.72, 0.1, css, { align: 'center', wide: w - 0.7 });
+        // The passage to the other line begins at the end where x falls.
+        arrow(c, right ? w - 0.2 : 0.2, h * 0.5, 0.22, right ? 0 : 2, css);
+      }
+    }).rotateY(look > 0 ? 0 : Math.PI).translate(x, low + high / 2, z + look * 0.053), out ? '#7a6620' : '#2c4f72');
+  }
+  for (const [x, z] of [[-37, -2.4], [-12.7, 2.35], [-1.7, 2.4], [1.7, -2.4], [12.7, -2.35], [37, 2.4]]) bench(k, hall, x, z, 0, 2.2);
+  for (const s of [1, -1] as const) for (const x of [-15, 15]) notice(k, x, s, { wall: WALL, y: 1.45 });
+
+  // Over the stairs at both ends: a white wall under the last arch, a lit box with the name on it.
+  const limewash = `if (uv.y > ${float(FOOT)}) { tint = vec3(0.72, 0.73, 0.75) * (0.95 + 0.1 * grains(uv, 0.5).g); rough = 0.6; shine = 0.03; lean = vec3(0.0); gloss = 1.0; }`;
+  const last = k.skin('Stone', { rough: 0.24, code: slabs({ size: [0.62, 0.345], shift: 'wild', kind: 'marble', drawn: 0.6, seam: 0.004, vary: 0.1, dark: 0.6 }) + limewash });
+  for (const end of [1, -1] as const) {
+    const at = end * (HALF - 0.16), [wide, low, high] = [3.9, 3.98, 1.02];
+    k.add('hall', body, block([Math.min(end * HALF, at), low, -wide / 2], [Math.max(end * HALF, at), low + high, wide / 2], { bare: end > 0 ? 'x+' : 'x-', fine: 1 }), '#191714');
+    k.add('hall', signs.look, signs.face('end', wide - 0.1, high - 0.1, 200, (c, { stops, here, colour }, w, h) => {
+      c.fillStyle = '#101317';
+      c.fillRect(0, 0, w, h);
+      c.fillStyle = colour;
+      c.fillRect(0, h - 0.06, w, 0.06);
+      write(c, stops[here].uz, w / 2, h * 0.33, 0.33, '#f3f1ea', { align: 'center', wide: w - 0.3, weight: 700 });
+      write(c, `${stops[here].ru}  ·  Chiqish  ·  Выход`, w / 2, h * 0.69, 0.17, '#c9c5ba', { align: 'center', wide: w - 0.3 });
+    }).rotateY((-end * Math.PI) / 2).translate(at - end * 0.004, low + high / 2, 0), '#3a3a3a');
+  }
+
+  stairs(k, hall, last);
+  passage(k, hall, last, tiled, drawn);
   k.walk(-HALF, HALF, -EDGE, EDGE);
   for (let i = 1; i < COUNT; i++) for (const s of [1, -1]) k.post(i * STEP - HALF, s * ROW, 0.7);
   k.mark('train_1', 0, -1.1, TRACK).mark('train_2', 0, -1.1, -TRACK, Math.PI);
   return { step: STEP, count: COUNT };
+}
+
+/** Brown marble in courses of 34 cm, slabs of all lengths, lime that ran down over it. `x`: along the wall. */
+const BROWN = (x: string) => `
+    float side = sign(place.z) + sign(place.x) * 2.0, row = floor(uv.y / 0.345), y = uv.y - row * 0.345, x = ${x} / 0.62 + dice(vec2(row, side)) * 9.0, cell = floor(x), a = cell + (dice(vec2(cell, row + side * 7.0)) - 0.5) * 0.6, b = cell + 1.0 + (dice(vec2(cell + 1.0, row + side * 7.0)) - 0.5) * 0.6;
+    if (x < a) { b = a; cell -= 1.0; a = cell; } else if (x > b) { a = b; cell += 1.0; b = cell + 1.0; }
+    vec2 slab = vec2(cell, row + side * 50.0), at = vec2((x - cell) * 0.62, y);
+    float t = dice(slab + 1.0), run = grains(vec2(${x} * 1.7 + side * 3.0, uv.y * 0.05), 0.5).g;
+    tint *= mix(vec3(0.66, 0.56, 0.50), vec3(0.86, 0.66, 0.44), t) * (0.78 + 0.36 * dice(slab + 7.0)) * streaks(quarry(at, slab), dice(slab + 3.0)) * (0.86 + 0.34 * smoothstep(0.45, 0.8, run));
+    float line = seam(min(min(y, 0.345 - y), min(x - a, b - x) * 0.62), 0.004);
+    tint *= 1.0 - 0.35 * line;
+    lean += (across * (dice(slab + 5.0) - 0.5) + up * (dice(slab + 6.0) - 0.5)) * 0.01;
+    gloss *= 1.0 - line;`;
+
+/** Where x grows: the stairs climb in a hall as wide as they are, high and brown; over the way to the platform hangs a star of glazed straps. Measured from one photograph. */
+function stairs(k: StationKit, hall: Room, last: ReturnType<StationKit['skin']>) {
+  const MID = 6.34, { unit: U, half, low, top, cut, scale, size } = GIRIH, [wide, ceiling] = [half * U, MID + top * U];
+  finish(k, hall, { end: 1, half: HALF, stairs: wide, top: 6, wall: WALL, track: TRACK, door: MID + low * U, from: 1.4, landing: 0, long: 24, wide, high: ceiling - 4.8, exits: [3, 2], looks: { end: last } }, {
+    line: false,
+    stone: room => k.skin('Stone', { rough: 0.34, shine: 0.03, more: VEINS, code: BROWN('uv.x') }, room),
+    floor: room => k.skin('Stone', { rough: 0.17, mirror: true, code: slabs({ size: [0.6, 0.6], kind: 'granite', drawn: 0.6, seam: 0.003, vary: 0.1 }) + 'tint *= vec3(1.25, 1.2, 1.12);' }, room),
+    more: (put, room, { x0, x1, y }) => {
+      const straps = k.skin('Relief', {
+        rough: 0.3, pictures: { girih: art('alisher-navoiy', 'girih', '#8c9296'), slopes: art('alisher-navoiy', 'girihRelief') }, code: `
+        vec4 paint = textureGrad(girih, uv, dx, dy), g = grains(place.zy, 0.37);
+        tint *= mix(paint.rgb, vec3(dot(paint.rgb, vec3(0.3, 0.6, 0.1))), 0.3) * vec3(0.94, 0.98, 1.08) * (0.88 + 0.24 * g.g);
+        carve(slopes, uv, dx, dy, 1.0, n, shade);
+        lean += (across * (g.g - 0.5) + up * (g.a - 0.5)) * 0.05;
+        rough = 0.2 + 0.14 * g.a;
+        shine = 0.05;`,
+      }, room);
+      // Its right half and the reflection of it; the corners are cut as the ceiling is.
+      const vs = [...lines(low, cut[1][1], 0.42), cut[0][1], top], aside = (v: number) => (v > cut[0][1] - 1e-6 ? cut[0][0] : v > cut[1][1] ? cut[1][0] + ((cut[0][0] - cut[1][0]) * (v - cut[1][1])) / (cut[0][1] - cut[1][1]) : half);
+      for (const e of [1, -1]) put(straps, toward(net(5, vs.length - 1, (i, j) => { const v = vs[j], u = (aside(v) * i) / 5; return [x0 + 0.03, MID + v * U, -e * u * U, (u * scale) / size[0], 1 - ((top - v) * scale) / size[1]]; }), [1, 0, 0]), '#ffffff');
+      // The ceiling: a flat field between two beams, white slopes down to the walls.
+      const white = k.skin('Plaster', { rough: 0.62, code: 'tint *= (0.92 + 0.14 * grains(uv, 0.5).g) * (1.0 - 0.25 * seam(abs(mod(uv.x, 3.0) - 1.5), 0.008));' }, room), grey = k.skin('Plaster', { rough: 0.6, code: 'vec4 g = grains(uv, 0.8); tint *= 0.72 + 0.5 * g.g - 0.3 * smoothstep(0.75, 0.95, g.b);' }, room), xs = lines(x0, x1, 0.9);
+      const [edge, step, foot] = [cut[0][0] * U, MID + cut[0][1] * U, MID + cut[1][1] * U];
+      put(white, toward(sheet([[-edge, ceiling], [edge, ceiling]], xs, { fine: 0.9 }), [0, -1, 0]), '#d9d8d2');
+      for (const s of [1, -1]) {
+        put(grey, toward(sheet([[s * edge, ceiling], [s * edge, step]], xs), [0, 0, -s]), '#a59f97');
+        put(white, toward(sheet([[s * edge, step], [s * wide, foot]], xs), [0, -1, -s]), '#d9d8d2');
+      }
+      // Shelves of carved stone climb beside the stairs, a lamp on each that is turned to the star.
+      const carved = k.skin('Plaster', { rough: 0.6, code: 'float p = abs(fract(uv.x / 0.11) - 0.5) * 2.0, t = (uv.y - 0.03) / 0.08, small = smoothstep(0.006, 0.03, point); if (t > 0.0 && t < 1.0) { float deep = min(1.0 - p - t, 0.4); tint *= 1.0 - 0.45 * smoothstep(0.0, 0.25, deep) * (1.0 - 0.5 * small); } tint *= 0.9 + 0.2 * grains(uv, 1.1).g;' }, room), iron = k.skin('Metal', { rough: 0.5, metal: 0.4 }, room), beam = k.skin('Glow', { rough: 0.4, glow: 190 }, room), faint = k.skin('Glow', { rough: 0.4, glow: 8 }, room);
+      for (const s of [1, -1]) for (const [far, up] of [[1.72, 4.54], [4.6, 5.97], [7.48, 7.4]]) {
+        const x = x0 + far, plan: Point[] = [[-0.43, 0], [-0.3, 0.42], [0.3, 0.42], [0.43, 0]], at = ([a, b]: Point, h: number): [number, number, number] => [x + a, up + h, s * (wide - b)];
+        for (let i = 1; i < 4; i++) { const [p, q] = [plan[i - 1], plan[i]], n: [number, number, number] = [-(p[1] - q[1]) * -1, 0, 0]; n[0] = q[1] - p[1] ? (q[1] > p[1] ? -1 : 1) : 0; n[2] = q[1] === p[1] ? -s : -s * 0.3; put(carved, toward(net(1, 1, (u, v) => [...at(u ? q : p, -0.15 * (1 - v)), (i - 1) * 0.44 + u * Math.hypot(q[0] - p[0], q[1] - p[1]), v * 0.15] as [number, number, number, number, number]), n), '#b4aca0'); }
+        for (const [h, n] of [[0, 1], [-0.15, -1]]) put(carved, toward(net(1, 1, (u, v) => [...at([(u - 0.5) * (v ? 0.6 : 0.86), v * 0.42], h), u, 0.2] as [number, number, number, number, number]), [0, n, 0]), '#b4aca0');
+        // A flat floodlight on a bow, and a small lamp under the shelf.
+        const lean = (g: THREE.BufferGeometry) => g.rotateZ(0.5).translate(x - 0.02, up + 0.13, s * (wide - 0.24));
+        put(iron, block([-0.025, -0.075, -0.11], [0.025, 0.075, 0.11], { fine: 1 }).map(lean), '#15161a');
+        put(beam, lean(toward(net(1, 1, (u, v) => [-0.027, (v - 0.5) * 0.13, (u - 0.5) * 0.19, u, v]), [-1, 0, 0])[0]), '#f6f7ff');
+        put(faint, toward(net(1, 1, (u, v) => [x + (u - 0.5) * 0.4, up - 0.16, s * (wide - 0.3 + v * 0.05), u, v]), [0, -1, 0]), '#f2f4ff');
+      }
+      // Over the hall with the turnstiles.
+      const lamp = k.skin('Glow', { rough: 0.5, glow: 9, code: 'glow *= 0.75 + 0.35 * smoothstep(0.5, 0.2, abs(uv.x - 0.5));' }, room);
+      for (let x = x0 + 11.5; x < x1 - 1; x += 3) put(lamp, toward(net(1, 3, (u, v) => [x + (u - 0.5) * 0.3, ceiling - 0.02, (v / 3 - 0.5) * 3.2, u, v]), [0, -1, 0]), '#fff8ec');
+      void y;
+    },
+  });
+}
+
+/** Where x falls: the passage to the other line, a gallery of ceramics under beams of light. Proportions from one photograph. */
+function passage(k: StationKit, hall: Room, last: ReturnType<StationKit['skin']>, tiled: (room: Room) => ReturnType<StationKit['skin']>, drawn: (room: Room) => ReturnType<StationKit['skin']>) {
+  const WIDE = 4.4, HIGH = 3.5, [W, H, FROM, PITCH] = [3.7, 1.82, 1.3, 4.87];
+  finish(k, hall, { end: -1, half: HALF, stairs: 2.7, top: 6, wall: WALL, track: TRACK, door: 3.9, wide: WIDE, high: HIGH, exits: [1], looks: { end: last } }, {
+    // Ivory and rust, a dark strip at the foot.
+    stone: room => k.skin('Stone', {
+      rough: 0.22, more: VEINS, code: `
+      float side = sign(place.z) + 3.0, row = floor(uv.y / 0.3), y = uv.y - row * 0.3, x = uv.x / 0.58 + dice(vec2(row, side)) * 9.0, cell = floor(x), a = cell + (dice(vec2(cell, row + side * 7.0)) - 0.5) * 0.5, b = cell + 1.0 + (dice(vec2(cell + 1.0, row + side * 7.0)) - 0.5) * 0.5, foot = uv.y - 4.8;
+      if (x < a) { b = a; cell -= 1.0; a = cell; } else if (x > b) { a = b; cell += 1.0; b = cell + 1.0; }
+      vec2 slab = vec2(cell, row + side * 50.0), at = vec2((x - cell) * 0.58, y);
+      float t = dice(slab + 1.0), line = seam(min(min(y, 0.3 - y), min(x - a, b - x) * 0.58), 0.004);
+      vec4 rust = grains(quarry(at, slab) * vec2(1.0, 0.4), 0.9);
+      tint *= (t < 0.55 ? vec3(1.02, 1.0, 0.94) : t < 0.8 ? vec3(0.84, 0.85, 0.83) : vec3(1.02, 0.86, 0.68)) * (0.86 + 0.24 * dice(slab + 7.0)) * streaks(quarry(at, slab), dice(slab + 3.0));
+      tint *= mix(vec3(1.0), vec3(1.05, 0.66, 0.38), smoothstep(0.55, 0.8, rust.g) * step(0.62, dice(slab + 11.0)) * 0.8);
+      if (foot > 0.0 && foot < 0.3) { tint = foot < 0.14 ? vec3(0.02) : vec3(0.30, 0.30, 0.31) * streaks(quarry(vec2(mod(uv.x, 0.9), foot), vec2(floor(uv.x / 0.9), 3.0)), 0.5); line = max(seam(abs(foot - 0.14), 0.004), seam(mod(uv.x, 0.9), 0.004)); }
+      tint *= 1.0 - 0.45 * line;
+      lean += (across * (dice(slab + 5.0) - 0.5) + up * (dice(slab + 6.0) - 0.5)) * 0.008;
+      gloss *= 1.0 - line;`,
+    }, room),
+    floor: room => k.skin('Stone', { rough: 0.15, mirror: true, code: slabs({ size: [0.62, 0.31], shift: 'wild', kind: 'granite', drawn: 0.5, seam: 0.003, vary: 0.16, lean: 0.002 }) + 'tint *= mix(vec3(0.95, 0.86, 0.74), vec3(0.72, 0.72, 0.72), grains(uv, 0.11).g);' }, room),
+    more: (put, room, { x0, x1, y }) => {
+      const glaze = tiled(room), scene = drawn(room), plaster = k.skin('Plaster', { rough: 0.6, code: 'tint *= 0.93 + 0.12 * grains(uv, 0.5).g;' }, room), lamp = k.skin('Glow', { rough: 0.5, glow: 30 }, room), ceiling = y + HIGH;
+      // Beams across; a tube behind each of them lights the next one.
+      const n = Math.round((x1 - x0) / 2), step = (x1 - x0) / n;
+      for (let i = 0; i < n; i++) {
+        const x = x0 + i * step;
+        put(plaster, toward(sheet([[-WIDE, ceiling], [WIDE, ceiling]], [x + 0.42, x + 1.2, x + step], { fine: 1.1 }), [0, -1, 0]), '#dcdbd6');
+        put(plaster, block([x, ceiling - 0.45, -WIDE], [x + 0.42, ceiling + 0.02, WIDE], { bare: 'z-z+y+', fine: 1.1 }), '#d2d1cc');
+        put(lamp, toward(net(1, 5, (u, v) => [x + 0.5 + u * 0.1, ceiling - 0.05, (v / 5 - 0.5) * (WIDE * 2 - 0.8), u, v]), [0, -1, 0]), '#eef3ff');
+      }
+      // The gallery. uv of the tiles lie on the same sheets as those of the panels downstairs.
+      const stone = k.skin('Stone', { rough: 0.2, thin: true, more: VEINS, code: slabs({ size: [0.6, 0.45], shift: 0.5, kind: 'plain', seam: 0.003, vary: 0.14, dark: 0.55, lean: 0.004 }) + 'tint *= streaks(uv + floor(uv / vec2(0.6, 0.45)) * 3.1, 0.75);' }, room), [SW, SH] = SHEETS.size, D = SHEETS.scale, BARE = [300 / SW, 1 - 1200 / SH];
+      for (const s of [1, -1]) for (let i = 0; i < 4; i++) {
+        type Flat = [a: number, b: number, c: number];
+        const middle = x0 + 10.4 + i * PITCH, at = ([a, b, c]: Flat): [number, number, number] => [middle + a, y + FROM + H / 2 + b, s * (WIDE - c)], out: [number, number, number] = [0, 0, -s];
+        const face = (nu: number, nv: number, place: (p: number, q: number) => Flat, uv: (p: number, q: number) => number[]) => toward(net(nu, nv, (p, q) => [...at(place(p, q)), ...uv(p, q)] as [number, number, number, number, number]), out);
+        // Four strips that meet aslant in the corners of a square or a long field: `half` its sides, `band` their width, `from` and `to` how far across the border of the sheet they reach, metres.
+        const border = (ha: number, hb: number, band: number, [from, to]: [number, number], c: number, mid = 0, size = 1) => ([[1, 0], [-1, 0], [0, 1], [0, -1]] as Point[]).flatMap(([p, q]) => {
+          const [long, far] = p ? [hb, ha] : [ha, hb], put2 = (along: number, off: number): Flat => (p ? [mid + p * (far - off), along, c] : [mid + along, q * (far - off), c]);
+          const cut2 = (u: number, v: number): [number, number] => { const off = v * band; return [(u / 3 - 0.5) * 2 * (long - off), off]; };
+          return [
+            ...face(3, 1, (u, v) => put2(...cut2(u, v)), (u, v) => [((from + (to - from) * v) * D) / SW, 1 - ((290 + (cut2(u, v)[0] / size + long / size) * D) % 1900) / SH]),
+            ...toward(net(1, 1, (u, v) => [...at(p ? [mid + p * far, (u * 2 - 1) * long, c * v] : [mid + (u * 2 - 1) * long, q * far, c * v]), ...BARE] as [number, number, number, number, number]), p ? [p, 0, 0] : [0, q, 0]),
+          ];
+        });
+        put(stone, face(4, 2, (p, q) => [(p / 4 - 0.5) * W, (q / 2 - 0.5) * H, 0.012], (p, q) => [(p / 4) * W, (q / 2) * H]), '#6f7276');
+        put(glaze, border(W / 2, H / 2, 0.115, [0.087, 0.201], 0.03));
+        const picture = (cell: number, a: number, rx: number, ry: number, c: number, zoom: number, round: boolean) => {
+          const g = round ? new THREE.CircleGeometry(rx, 24) : new THREE.PlaneGeometry(rx * 2, ry * 2), [p, uv] = [g.getAttribute('position'), g.getAttribute('uv')], { columns, rows } = MEDALS;
+          for (let q = 0; q < p.count; q++) { const [px, py] = [p.getX(q), p.getY(q)]; uv.setXY(q, ((cell % columns) + 0.5 + (px * zoom) / 1.632) / columns, 1 - (Math.floor(cell / columns) + 0.5 - (py * zoom) / 1.632) / rows); p.setXYZ(q, ...at([a + px, py, c])); }
+          g.computeVertexNormals();
+          put(scene, toward(g, out));
+        }, disc = (a: number, r: number, c: number) => put(glaze, facing(net(24, 1, (u, v) => [...at([a + Math.cos((u / 12) * Math.PI) * r, Math.sin((u / 12) * Math.PI) * r, c * v]), ...BARE] as [number, number, number, number, number], u => [Math.cos((u / 12) * Math.PI), Math.sin((u / 12) * Math.PI), 0])));
+        const poem = (i + (s > 0 ? 0 : 2)) % 4;
+        if (i % 2 === 0) {
+          for (const e of [1, -1]) { disc(e * 1.24, 0.375, 0.045); picture(5, e * 1.24, 0.375, 0.375, 0.045, 0.8 / 0.375, true); }
+          put(glaze, border(0.64, 0.64, 0.27, [0.0, 0.315], 0.06, 0, 0.86));
+          picture(poem, 0, 0.372, 0.372, 0.035, 0.54 / 0.372, false);
+        } else {
+          for (const e of [1, -1]) { put(glaze, border(0.24, 0.54, 0.03, [0.213, 0.253], 0.045, e * 1.24)); picture(5, e * 1.24, 0.212, 0.512, 0.04, 1.42, false); }
+          const [R0, R1] = [0.53, 0.66], N = 32;
+          disc(0, R1, 0.06);
+          put(glaze, face(N, 1, (u, v) => { const a = (u / N) * Math.PI * 2, q = v ? R1 : R0; return [Math.cos(a) * q, Math.sin(a) * q, 0.06]; }, (u, v) => { const a = (u / N) * Math.PI * 2, q = v ? 1 : 0.8; return [(SHEETS.ring[0] + Math.abs(Math.cos(a) * q) * D) / SW, 1 - (SHEETS.ring[1] + (1 - Math.abs(Math.sin(a) * q)) * D) / SH]; }));
+          picture(poem, 0, R0, R0, 0.04, 0.8 / R0, true);
+        }
+      }
+    },
+  });
 }

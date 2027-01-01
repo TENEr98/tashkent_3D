@@ -166,11 +166,13 @@ export const DESIGNS: Record<string, Design> = {
   },
   'Алишер Навои': {
     latin: 'ALISHER NAVOIY',
+    model: 'alisher-navoiy', build: () => import('./stations/alisher-navoiy.ts'),
     columns: { sides: 4, step: 6.25, rings: [[0, 0.56, '#a8a49a'], [2.7, 0.5, '#c4c0b6'], [3, 0.5, '#c4c0b6']] },
     ceiling: { kind: 'domes', css: '#7fa3bd', dome: 'flowers', domeCss: '#dfe8ea', arches: '#c3c0b8', spring: 2.9, rise: 1.7 },
     wall: { stone: ['#b9b3a4', '#a39a8a', '#c7c1b0', '#aea48e'], plinth: '#4a2c26', letters: '#33302a', panels: 'poems' },
     floor: { pattern: 'stars', colours: ['#a5694a', '#2f3436', '#b9b6aa'] },
-    source: commons('Alisher Navoiy metro station'), sure: true,
+    light: 1.35, source: 'https://ru.wikipedia.org/wiki/Алишер_Навои_(станция_метро)', sure: true,
+    about: 'Открыта в 1984 году. Архитекторы В. Махмудов и Я. Мансуров, орнамент Р. Мухамаджонова и А. Рахимова, панно Чингиза Ахмарова, керамика А. Шаймурадова. Сцены поэм и роспись куполов показаны по мотивам, рисунок свой. Какая поэма в крайних панно и как устроены верхние залы, показано примерно.',
   },
   Узбекистан: {
     latin: "O'ZBEKISTON",

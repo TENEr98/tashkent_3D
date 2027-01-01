@@ -22,3 +22,8 @@ export const art = (book: string, page: string, before?: string): Picture => Obj
   painter.postMessage({ id, book, page });
 }), { before, page });
 let count = 0;
+/** One picture for several looks, as when the same tiles hang in two halls: it is painted once. */
+export const shared = (picture: Picture): Picture => {
+  let made: ReturnType<Picture> | undefined;
+  return Object.assign(() => (made ??= picture()), { before: picture.before, page: picture.page });
+};
