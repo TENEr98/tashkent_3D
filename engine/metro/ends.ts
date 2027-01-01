@@ -16,6 +16,8 @@ export interface End {
   floor?: number; long?: number; wide?: number; high?: number;
   /** Height of the opening to the stairs; where beyond the platform the upper hall begins; the landing between two flights, 0 for stairs in one run. With `wide` no more than `stairs` they lie in a hall of their own width. */
   door?: number; from?: number; landing?: number;
+  /** The ceiling over the way to the stairs stays at the height of the opening as far as the upper hall, instead of rising with them. */
+  level?: true;
   /** Numbers of the ways out, as on the map: stairs at the far end and at the sides. */
   exits: number[];
   looks: Partial<Record<'stone' | 'steps' | 'floor' | 'ceiling' | 'pillar' | 'rail' | 'plinth' | /** the wall round the mouths of the tunnels */ 'end', SkinMaterial>>;
@@ -27,7 +29,7 @@ export interface End {
 export const pale = (kit: StationKit, room: Room, css: [number, number] = [0.6, 0.3]) => kit.skin('Stone', { rough: 0.3, code: slabs({ size: css, shift: 0.5, kind: 'limestone', seam: 0.003, dark: 0.7, vary: 0.05 }) }, room);
 
 /** `own`: looks and things that need the upper room to be there. */
-export function finish(kit: StationKit, hall: Room, { end, half, stairs, top, wall, track, floor = 4.8, long = 30, wide = 8.6, high = 3.3, door = 3.2, from = 5.6, landing = 1.4, exits, looks }: End, own: { floor?: (room: Room) => SkinMaterial; stone?: (room: Room) => SkinMaterial; more?: End['more']; /** false: something of its own hangs over the stairs. */ line?: false } = {}) {
+export function finish(kit: StationKit, hall: Room, { end, half, stairs, top, wall, track, floor = 4.8, long = 30, wide = 8.6, high = 3.3, door = 3.2, from = 5.6, landing = 1.4, level, exits, looks }: End, own: { floor?: (room: Room) => SkinMaterial; stone?: (room: Room) => SkinMaterial; more?: End['more']; /** false: something of its own hangs over the stairs. */ line?: false } = {}) {
   const { more } = own;
   kit.exits[end] = exits;
   kit.upstairs = floor;
@@ -49,7 +51,7 @@ export function finish(kit: StationKit, hall: Room, { end, half, stairs, top, wa
   // Floor before the stairs, two flights with a landing, walls that go up with them, the slope over them.
   const mid = floor / 2, turn = first + run;
   put(tread, [steps(first, turn, 0, mid, -stairs, stairs, risers / 2), steps(turn + landing, last, mid, floor, -stairs, stairs, risers / 2), ...toward(sheet([[stairs, 0], [-stairs, 0]], lines(half, first, 0.5)), [0, 1, 0]), ...(landing ? toward(sheet([[stairs, mid], [-stairs, mid]], lines(turn, turn + landing, 0.5)), [0, 1, 0]) : [])], '#8f8b84');
-  const over = (x: number) => Math.max(door, door + (x - first - 0.5) * (mid / run) * 0.98), under = (x: number) => (x < first ? 0 : x < turn ? ((x - first) / run) * mid : x < turn + landing ? mid : Math.min(floor, mid + ((x - turn - landing) / run) * mid));
+  const over = (x: number) => (level ? door : Math.max(door, door + (x - first - 0.5) * (mid / run) * 0.98)), under = (x: number) => (x < first ? 0 : x < turn ? ((x - first) / run) * mid : x < turn + landing ? mid : Math.min(floor, mid + ((x - turn - landing) / run) * mid));
   // Walls and ceiling both bend where it begins to rise, and the walls keep up with it to its end. Halls with the usual opening were lit before
   // that was seen to: their shapes stay, with a dark corner over the stairs.
   const bend = door === 3.2 ? [] : [first + 0.5].filter(x => x < x0 - 0.01), end_ = door === 3.2 ? [] : [x0 - 0.001];

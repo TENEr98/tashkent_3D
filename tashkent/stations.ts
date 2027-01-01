@@ -207,11 +207,13 @@ export const DESIGNS: Record<string, Design> = {
   },
   Ташкент: {
     latin: 'TOSHKENT',
+    model: 'toshkent', build: () => import('./stations/toshkent.ts'),
     columns: { sides: 4, step: 6.25, rings: [[0, 0.52, '#cbb99a'], [3.4, 0.52, '#6f93b5'], [3.55, 0.6, '#27457a'], [4.3, 0.72, '#8fb0c8'], [4.6, 0.72, '#8fb0c8']] },
     ceiling: { kind: 'beams', css: '#eceae2' },
     wall: { stone: PEACH, plinth: BLACK, letters: '#27457a', panels: 'blue' },
     floor: { pattern: 'stripes', colours: ['#c4bca8', '#2e3034', '#b0a894'] },
-    source: commons('Toshkent (Tashkent Metro)'), sure: true,
+    light: 1.3, source: 'https://ru.wikipedia.org/wiki/Ташкент_(станция_метро)', sure: true,
+    about: 'Открыта 8 декабря 1984 года под площадью Северного вокзала. Архитектор А. Табибов, керамические панно Сапарнияза Султанмуратова, рельеф с гербом города над лестницей О. Хабибуллина. Панно и рельеф показаны по мотивам, рисунок свой. Верхние залы построены примерно.',
   },
   Машиносозлар: {
     latin: 'MASHINASOZLAR',
