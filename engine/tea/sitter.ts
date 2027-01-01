@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { once } from '../once.ts';
 import { bytes } from '../people/motions.ts';
 
 /**
@@ -26,9 +27,8 @@ export function readMoves(file: any): Moves {
   const { bowl, handle, flat } = file.grips;
   return { ...file, moves: { listen: move(file.moves.listen), talk: move(file.moves.talk) }, grips: { bowl: grip(bowl), handle: grip(handle), flat: { R: four(flat.fingers), L: four(flat.left) } } };
 }
-let known: Promise<Moves> | undefined;
 const near = () => `${import.meta.env.BASE_URL}models/people/near/`;
-export const moves = () => (known ??= fetch(`${near()}moves.json`).then(res => (res.ok ? res.json() : Promise.reject(new Error(`moves.json: HTTP ${res.status}`)))).then(readMoves));
+export const moves = once(() => fetch(`${near()}moves.json`).then(res => (res.ok ? res.json() : Promise.reject(new Error(`moves.json: HTTP ${res.status}`)))).then(readMoves));
 
 const [A, B, C, D] = Array.from({ length: 4 }, () => new THREE.Vector3());
 const [P, Q, R, S] = Array.from({ length: 4 }, () => new THREE.Quaternion());

@@ -1,6 +1,7 @@
 // Paints the map in a thread of its own, piece by piece: reading a square kilometre and painting it would hold up the city.
 import { type Cell, CELL, cellKey, cellOrigin } from '../../engine/types.ts';
 import type { NamedStreets } from '../../engine/ground/names.ts';
+import { once } from '../../engine/once.ts';
 
 /** Pixels along one side of a piece. */
 export const SIDE = 512;
@@ -43,17 +44,15 @@ const json = async <T>(file: string) => {
   if (!res.ok) throw new Error(`${file}: HTTP ${res.status}`);
   return res.json() as Promise<T>;
 };
-/** Avenues, railways, parks, water and large houses of the whole city. */
-let whole: Promise<{ sheet: Sheet; cells: Set<string> }> | undefined;
-/** The streets that have a name: from high above there is no need for the others. */
-let named: Promise<Sheet> | undefined;
 const near = new Map<string, Promise<Sheet>>();
-const overview = () => (whole ??= json<Record<string, Cell>>('overview').then(all => {
+/** Avenues, railways, parks, water and large houses of the whole city. */
+const overview = once(() => json<Record<string, Cell>>('overview').then(all => {
   const sheet: Sheet = {};
   for (const [key, cell] of Object.entries(all)) read(cell, cellOrigin(key), sheet);
   return { sheet, cells: new Set(Object.keys(all)) };
 }));
-const streets = () => (named ??= json<NamedStreets>('street-names').then(({ lines }) => {
+/** The streets that have a name: from high above there is no need for the others. */
+const streets = once(() => json<NamedStreets>('street-names').then(({ lines }) => {
   const sheet: Sheet = {};
   for (const [, rank, ...p] of lines) {
     if (!rank) continue;

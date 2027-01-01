@@ -1,5 +1,6 @@
 // The streets of the city around a trip, read once and shared by the school, the bicycle and the noise: avenues, railways and runways
 // are in overview.json (by cell, from the corner of the cell, decimetres); the streets and the houses are in the cells themselves.
+import { once } from '../../engine/once.ts';
 import { type Building, CELL, cellKey } from '../../engine/types.ts';
 import { type CellRoad, Streets } from '../../engine/traffic/streets.ts';
 
@@ -7,10 +8,16 @@ import { type CellRoad, Streets } from '../../engine/traffic/streets.ts';
 export interface MetreRoad { p: number[]; c: number; o?: 1; y?: number[] }
 
 const base = import.meta.env.BASE_URL;
-const get = (file: string) => fetch(`${base}city/${file}.json`).then(res => (res.ok ? res.json() : null));
+const get = async (file: string) => {
+  const res = await fetch(`${base}city/${file}.json`);
+  // There is no file beyond the edge of the city; anything else is trouble, and an empty place must not be taken for a quiet one.
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`${file}: HTTP ${res.status}`);
+  return res.json();
+};
 type OverviewRoad = { p: number[]; c: number; o?: 1; y?: number[] };
-let overview: Promise<Record<string, { roads: OverviewRoad[] }>> | null = null;
-let lights: Promise<number[]> | null = null;
+const overview = once((): Promise<Record<string, { roads: OverviewRoad[] }>> => get('overview'));
+const lights = once((): Promise<number[]> => get('transport').then(t => t.signals));
 
 export interface City {
   /** Every road of the area, for crossings, along-avenue, one-way. */
@@ -27,9 +34,7 @@ export async function loadCity(points: { x: number; z: number }[], margin = 400)
   const [z0, z1] = [Math.min(...points.map(p => p.z)) - margin, Math.max(...points.map(p => p.z)) + margin];
   const keys: [number, number][] = [];
   for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++) for (let cz = Math.floor(z0 / CELL); cz <= Math.floor(z1 / CELL); cz++) keys.push([cx, cz]);
-  overview ??= get('overview');
-  lights ??= get('transport').then(t => t.signals as number[]);
-  const [all, ...cells] = await Promise.all([overview, ...keys.map(([cx, cz]) => get(cellKey(cx * CELL, cz * CELL)))]);
+  const [all, signals, ...cells] = await Promise.all([overview(), lights(), ...keys.map(([cx, cz]) => get(cellKey(cx * CELL, cz * CELL)))]);
   const streets = new Streets();
   const roads: MetreRoad[] = [];
   const buildings: Building[] = [];
@@ -43,6 +48,6 @@ export async function loadCity(points: { x: number; z: number }[], margin = 400)
     if (!cell) return;
     for (const b of cell.buildings as Building[]) buildings.push({ ...b, p: b.p.map((v, j) => (j % 2 ? oz * 10 + v : ox * 10 + v)), ...(b.o && { o: b.o.map(ring => ring.map((v, j) => (j % 2 ? oz * 10 + v : ox * 10 + v))) }) });
   });
-  streets.signals(await lights);
+  streets.signals(signals);
   return { streets, roads, buildings };
 }

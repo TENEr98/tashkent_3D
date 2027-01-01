@@ -36,8 +36,11 @@ export class Tiles {
     this.worker.onmessage = ({ data: { id, image, error } }) => {
       if (error) {
         console.error(`map ${id}: ${error}`);
-        // Asked for again when it is next in sight.
-        setTimeout(() => this.kept.delete(id), 3000);
+        // Asked for again soon, also when nobody moves the map.
+        setTimeout(() => {
+          this.kept.delete(id);
+          this.version++;
+        }, 3000);
         return;
       }
       this.kept.set(id, image);

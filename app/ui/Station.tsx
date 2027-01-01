@@ -5,6 +5,7 @@ import { type Line, linesOf, type Stop } from '../../engine/metro/line.ts';
 import { buildStation, loadStation } from '../../engine/metro/station.ts';
 import type { View } from '../../engine/metro/trip.ts';
 import { type Outside, Underground } from '../../engine/metro/underground.ts';
+import { once } from '../../engine/once.ts';
 import { type Command, commandFor } from '../../engine/traffic/player.ts';
 import type { Transport } from '../../engine/types.ts';
 import { designOf } from '../../tashkent/stations.ts';
@@ -12,9 +13,8 @@ import './station.css';
 
 const PAD: [Command, string, string][] = [['up', '▲', 'Вперёд'], ['left', '◀', 'Влево'], ['down', '▼', 'Назад'], ['right', '▶', 'Вправо']];
 
-let lines: Promise<Line[]> | undefined;
-const loadLines = () => (lines ??= fetch(`${import.meta.env.BASE_URL}city/transport.json`).then(res => (res.ok ? res.json() : Promise.reject(new Error(`transport.json: HTTP ${res.status}`))))
-  .then(({ metro }: Transport) => linesOf(metro, city.metro?.changes)).catch((error: unknown) => { lines = undefined; throw error; }));
+const loadLines = once((): Promise<Line[]> => fetch(`${import.meta.env.BASE_URL}city/transport.json`).then(res => (res.ok ? res.json() : Promise.reject(new Error(`transport.json: HTTP ${res.status}`))))
+  .then(({ metro }: Transport) => linesOf(metro, city.metro?.changes)));
 
 /** What changes on the screen, without the seconds that go by in a car. */
 const told = ({ stop, waits, ride, boards, said }: View) => [stop.name, stop.line.name, ride ? '' : waits.join(), ride && [ride.next?.name, ride.running, ride.open, Math.round(ride.done * 50)].join(), boards.join(), said && said.what + said.stop.name].join('|');
