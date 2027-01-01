@@ -14,8 +14,10 @@ export function opened(tab: Store) {
   tab.setItem(RUNS, '1');
   return fell;
 }
-/** The visitor leaves or loads the page anew by himself. */
+/** The visitor leaves, loads the page anew by himself, or looks at something else: phones close pages nobody looks at, and that is no fall. */
 export const left = (tab: Store) => tab.removeItem(RUNS);
+/** He looks at it again. */
+export const back = (tab: Store) => tab.setItem(RUNS, '1');
 
 /** Turns the graphics down after a fall. False when that has been done already: then somebody has to be told. */
 export function lighter(tab: Store, kept: Store) {

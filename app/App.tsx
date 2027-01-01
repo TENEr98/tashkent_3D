@@ -21,7 +21,7 @@ import { cityNow } from '../engine/sky/sun.ts';
 import { Search } from './ui/Search.tsx';
 import { Garage } from './ui/Garage.tsx';
 import { KEY as CAR, keepRide, parseRide, type Ride } from './ui/garage.ts';
-import { left, lighter, opened } from './ui/fallen.ts';
+import { back, left, lighter, opened } from './ui/fallen.ts';
 import { KEY, parseGraphics } from './ui/graphics.ts';
 import { Trouble } from './ui/Trouble.tsx';
 import { WindowView } from './ui/WindowView.tsx';
@@ -43,6 +43,7 @@ type Tool = 'sites' | 'history' | 'tour' | 'lesson' | 'house' | 'access' | 'peop
 /** Was the page closed by the phone the last time, see ui/fallen.ts. Asked once, before anything heavy begins. */
 const fell = opened(sessionStorage);
 addEventListener('pagehide', () => left(sessionStorage));
+document.addEventListener('visibilitychange', () => (document.hidden ? left : back)(sessionStorage));
 
 const Interior = lazy(() => import('./ui/Interior.tsx').then(m => ({ default: m.Interior })));
 const Station = lazy(() => import('./ui/Station.tsx').then(m => ({ default: m.Station })));
@@ -142,6 +143,8 @@ export function App() {
         onError: error => {
           const kind = troubleOf(error);
           if (kind === 'network' && !navigator.onLine && navigator.serviceWorker?.controller) return;
+          // Phones take the video card away from a page nobody looks at: it comes back as it was, when it is looked at.
+          if (kind === 'graphics' && document.hidden) { document.addEventListener('visibilitychange', () => { keep(); location.reload(); }, { once: true }); return; }
           // The first time the city comes back by itself, lighter.
           if (kind === 'graphics' && lighter(sessionStorage, localStorage)) { keep(); location.reload(); return; }
           setTrouble(first => first ?? { kind, error });
