@@ -1,4 +1,4 @@
-import type { Building, Points } from '../types.ts';
+import { type Building, Kind, type Points } from '../types.ts';
 
 const RADIUS = 0.45;
 /** Anything that starts higher than this can be walked under. */
@@ -22,6 +22,17 @@ export function obstacles(x: number, z: number, buildings: Building[]): Obstacle
   });
   return { x, z, list, boxes };
 }
+
+/**
+ * A rectangle of ground in the shape of a building, as obstacles() and those who place things take them.
+ * From x0 to x1 ahead of the point and from z0 to z1 aside of it, turned by `angle` degrees; metres.
+ */
+export function rect(x: number, z: number, angle: number, [x0, x1, z0, z1]: number[]): Building {
+  const [c, s] = [Math.cos((angle * Math.PI) / 180), Math.sin((angle * Math.PI) / 180)];
+  return { p: [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].flatMap(([u, v]) => [(x + u * c - v * s) * 10, (z + u * s + v * c) * 10]), h: 25, k: Kind.public };
+}
+/** A wall between two points. */
+export const wall = ([ax, az, bx, bz]: number[]) => rect(ax, az, (Math.atan2(bz - az, bx - ax) * 180) / Math.PI, [0, Math.hypot(bx - ax, bz - az), -0.11, 0.11]);
 
 function ring(p: Points, x: number, z: number) {
   let within = false;

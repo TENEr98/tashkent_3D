@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { loadModel, type ModelName } from './models/assets.ts';
 import { type Car, carOf, colourOf, isLorry, sizeFor } from './traffic/cars.ts';
+import type { Dropper, Parked } from './ground/droppings.ts';
 import { planeAt } from './traffic/flights.ts';
 import { bridgeGeometry, deckGeometry, ribbonGeometry, siteGeometry } from './ground/geometry.ts';
 import { city } from './city.ts';
@@ -340,7 +341,9 @@ export class Actors {
   private garage = new Map<ModelName, Closeup>();
   private light: boolean;
   /** Cars parked around the viewer. */
-  parked: { number: number; x: number; z: number; heading: number }[] = [];
+  parked: Parked[] = [];
+  /** Birds on the wing that may leave a mark, as of the last update. */
+  droppers: Dropper[] = [];
   private real: Record<Vehicle | 'metro' | (typeof SERVICES)[number], Closeup>;
   /** Beacons of the services: red and blue flash in turn. */
   private beacons: { lamps: THREE.InstancedMesh; of: { count: number }; red: boolean }[] = [];
@@ -499,6 +502,12 @@ export class Actors {
     this.roadCells.delete(id);
     this.places.set(id, null);
     this.people.set(id);
+  }
+
+  /** Walls and garages of a square that are not in its data: nobody parks in them. Nothing when the square is left behind. */
+  fence(key: string, solids: Obstacles[] = []) {
+    for (const i of [0, 1, 2]) this.roadCells.delete(`${key} ${i}`);
+    solids.forEach((walls, i) => this.roadCells.set(`${key} ${i}`, { streets: [], walls, parked: [] }));
   }
 
   private tiles: Tile[] = [];
@@ -896,6 +905,7 @@ export class Actors {
     }
     this.workers.end();
     this.sparks.end();
+    this.droppers = [];
     this.birds.forEach(({ kind, flying, standing }, n) => {
       flying.begin();
       standing?.begin();
@@ -911,7 +921,9 @@ export class Actors {
           const radius = 26 + flock * 34 + n * 9 + (i % 8) * 1.3;
           const [x, z] = [view.x + Math.cos(t) * radius, view.z + Math.sin(t * 1.3) * radius];
           const y = kind.height * (0.7 + flock * 0.3) + Math.sin(t * 3 + i) * kind.height * 0.12;
-flying.put(x, y, z, Math.atan2(Math.cos(t * 1.3) * 1.3, -Math.sin(t)), 0);
+          const heading = Math.atan2(Math.cos(t * 1.3) * 1.3, -Math.sin(t));
+          flying.put(x, y, z, heading, 0);
+          if (kind.drops) this.droppers.push({ x, y, z, heading, size: kind.drops });
         }
         if (standing && view.distance < 200) {
           for (let i = 0; i < 14; i++) {

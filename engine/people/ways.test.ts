@@ -72,8 +72,8 @@ test('pupils leave their homes, walk round a kiosk, pass a car that waits for th
   const people = new Walkers(60);
   people.set('0_0', quarter);
   // A kiosk takes most of the pavement they walk along.
-  const kiosk = { kind: 'kiosk', x: 170, z: 208.6, angle: -90 } as const;
-  people.dress('0_0', [kiosk]);
+  const kiosk = { x: 170, z: 208.6, angle: -Math.PI / 2, edges: [-1, 1, -1.3, 1.3] as [number, number, number, number] };
+  people.dress('0_0', { things: [kiosk], walls: [], gates: [] });
   // It has turned halfway over the zebra and stands.
   const car = { x: 202, z: 205, heading: (-3 * Math.PI) / 4, speed: 0 };
   const eye: Eye = { x: 200, z: 200, clock: 7.6 * 3600, month: 10, rest: false };
