@@ -2,7 +2,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { createReadStream, existsSync, rmSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { extname, join, resolve } from 'node:path';
+import { extname, join, resolve, sep } from 'node:path';
 import { family, HOME, stop } from '../queue.mjs';
 
 export const sleep = ms => new Promise(done => setTimeout(done, ms));
@@ -10,11 +10,17 @@ const CHROMES = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
 const chrome = process.env.CHROME ?? CHROMES.find(existsSync);
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.glb': 'model/gltf-binary', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
 
+/** The file of a folder that an address asks for; null when there is none or when it lies outside. */
+export function fileIn(folder, address) {
+  const root = resolve(folder), file = resolve(root, `.${address.endsWith('/') ? `${address}index.html` : address}`);
+  return file.startsWith(root + sep) && existsSync(file) && statSync(file).isFile() ? file : null;
+}
 /** Serves files from the first of the folders that has them. */
 export async function serve(...folders) {
   const server = createServer((request, response) => {
     const path = decodeURIComponent(request.url.split('?')[0]);
-    const file = folders.map(folder => resolve(folder, `.${path.endsWith('/') ? `${path}index.html` : path}`)).find((f, i) => f.startsWith(resolve(folders[i])) && existsSync(f) && statSync(f).isFile());
+    let file = null;
+    for (const folder of folders) file ??= fileIn(folder, path);
     if (!file) return void response.writeHead(404).end();
     response.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' });
     createReadStream(file).pipe(response);

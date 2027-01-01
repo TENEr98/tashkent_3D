@@ -21,6 +21,7 @@ import { cityNow } from '../engine/sky/sun.ts';
 import { Search } from './ui/Search.tsx';
 import { Garage } from './ui/Garage.tsx';
 import { KEY as CAR, keepRide, parseRide, type Ride } from './ui/garage.ts';
+import { left, lighter, opened } from './ui/fallen.ts';
 import { KEY, parseGraphics } from './ui/graphics.ts';
 import { Trouble } from './ui/Trouble.tsx';
 import { WindowView } from './ui/WindowView.tsx';
@@ -38,6 +39,10 @@ import { type Heard, noiseAt } from '../engine/traffic/noise.ts';
 
 /** The one panel open on the right. */
 type Tool = 'sites' | 'history' | 'tour' | 'lesson' | 'house' | 'access' | 'people' | 'spots' | 'graphics' | 'districts' | 'offline' | 'riddle' | 'embed' | 'fixes' | 'guess' | 'poster' | 'fifteen' | 'school' | 'bike' | 'noise';
+
+/** Was the page closed by the phone the last time, see ui/fallen.ts. Asked once, before anything heavy begins. */
+const fell = opened(sessionStorage);
+addEventListener('pagehide', () => left(sessionStorage));
 
 const Interior = lazy(() => import('./ui/Interior.tsx').then(m => ({ default: m.Interior })));
 const Station = lazy(() => import('./ui/Station.tsx').then(m => ({ default: m.Station })));
@@ -134,8 +139,15 @@ export function App() {
         onNoTea: () => { setProblem('Здесь не нашлось свободного топчана. Попробуйте другую чайхану.'); setInvited(false); },
         // The first failure is the one to tell of: the rest follow from it. Without the network, on a site that keeps places, the line
         // at the top says it all: what was not saved is not there.
-        onError: error => (troubleOf(error) === 'network' && !navigator.onLine && navigator.serviceWorker?.controller) || setTrouble(first => first ?? { kind: troubleOf(error), error }),
+        onError: error => {
+          const kind = troubleOf(error);
+          if (kind === 'network' && !navigator.onLine && navigator.serviceWorker?.controller) return;
+          // The first time the city comes back by itself, lighter.
+          if (kind === 'graphics' && lighter(sessionStorage, localStorage)) { keep(); location.reload(); return; }
+          setTrouble(first => first ?? { kind, error });
+        },
       });
+      if (fell && lighter(sessionStorage, localStorage)) setProblem('В прошлый раз не хватило памяти, поэтому город открылся в облегчённом виде. Вернуть подробности можно в настройках графики.');
       scene.current.quality(parseGraphics(localStorage.getItem(KEY)));
       const linked = siteOfHash(location.hash);
       const tea = invitationOf(location.hash);

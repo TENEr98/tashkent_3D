@@ -91,4 +91,4 @@ export async function roundsOutside(seed: number, ways: Walkways, places: Place[
 }
 
 /** A new game's number: a friend can type it, and the same number gives the same game. */
-export const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000_000;
+export const newSeed = () => Math.floor(Math.random() * 1_000_000_000);

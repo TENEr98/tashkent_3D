@@ -31,11 +31,14 @@ export function parseOpening(text: string, { weekday, rest }: Pick<Day, 'weekday
   let spans: Spans = [];
   let read = false;
   for (const rule of text.split(';').map(r => r.trim()).filter(Boolean)) {
-    const [, days = '', times] = /^((?:(?:Mo|Tu|We|Th|Fr|Sa|Su|PH)(?:\s*-\s*(?:Mo|Tu|We|Th|Fr|Sa|Su))?\s*,?\s*)*)(.*)$/.exec(rule)!;
-    const listed = days.split(',').map(d => d.trim()).filter(Boolean);
-    const here = !listed.length || listed.some(range => {
-      if (range === 'PH') return holiday;
-      const [a, b = a] = range.split('-').map(d => DAYS.indexOf(d.trim()));
+    // Day after day from the beginning of the rule; what follows them is the hours.
+    const listed: [from: string, to?: string][] = [];
+    let at = 0;
+    for (let day; (day = /^(Mo|Tu|We|Th|Fr|Sa|Su|PH)(?: *- *(Mo|Tu|We|Th|Fr|Sa|Su))? *,? */.exec(rule.slice(at))); at += day[0].length) listed.push([day[1], day[2]]);
+    const times = rule.slice(at);
+    const here = !listed.length || listed.some(([from, to = from]) => {
+      if (from === 'PH') return holiday;
+      const [a, b] = [DAYS.indexOf(from), DAYS.indexOf(to)];
       return a <= b ? weekday >= a && weekday <= b : weekday >= a || weekday <= b;
     });
     const off = /^(off|closed)$/.test(times);
