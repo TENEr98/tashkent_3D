@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { tashkent } from '../../tashkent/index.ts';
 import { open } from '../city.ts';
 import type { Transport } from '../types.ts';
-import { type Door, ENTRANCES, entranceKind, walkIn } from './stationEntrances.ts';
+import { type Door, entranceKind, ENTRANCES, gate, isShut, walkIn } from './stationEntrances.ts';
 
 open(tashkent);
 
@@ -37,6 +37,23 @@ test('one walks into the metro from the open side only', () => {
       assert.ok(Math.abs(half.y) > 0.8 && !half.inside);
       assert.equal(walk(door, [-1, middle], [-6, middle]).y, 0);
     }
+  }
+});
+
+test('a station is shut in the small hours, and its gate closes the whole way in', () => {
+  assert.deepEqual([0, 4.99, 5, 22.9, 23, 23.9].map(h => isShut([5, 23], h)), [true, true, false, false, true, true]);
+  assert.deepEqual([0, 4.99, 5, 23.99].map(h => isShut([5, 24], h)), [true, true, false, false]);
+  for (const kind of ENTRANCES) {
+    const shape = gate(kind);
+    shape.computeBoundingBox();
+    const { min, max } = shape.boundingBox!;
+    // Nobody slips past it: what is left open on a side is narrower than a person.
+    for (let aside = -2.5; aside <= 2.5; aside += 0.1) {
+      const door: Door = { x: 0, z: 0, turn: 0, kind };
+      const at = walk(door, [-6, aside], [-3, aside]);
+      if (walkIn(door, at, at)) assert.ok(aside > min.z - 0.3 && aside < max.z + 0.3, `${kind} at ${aside}`);
+    }
+    assert.ok(max.y > 2 && min.x > -3.5 && max.x < -3.2);
   }
 });
 

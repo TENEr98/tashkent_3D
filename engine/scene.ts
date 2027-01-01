@@ -12,7 +12,7 @@ import { city } from './city.ts';
 import { arena, card, clearThings, footprint, type Landmark, measured, openTrees, plain } from './ground/landmark.ts';
 import * as models from './models/models.ts';
 import { closer, lookFrom, Many } from './models/many.ts';
-import { type Door, entranceKind, walkIn } from './metro/stationEntrances.ts';
+import { type Door, ENTRANCES, entranceKind, gate, isShut, plate, walkIn } from './metro/stationEntrances.ts';
 import { pitch } from './ground/pitch.ts';
 import { porches } from './ground/porch.ts';
 import { type Command, commandFor, type Mode, Player } from './traffic/player.ts';
@@ -70,6 +70,8 @@ export interface SceneEvents {
   onMetro(stop: MetroStop | null): void;
   /** The visitor has walked down the stairs into this station. */
   onDescend(stop: MetroStop): void;
+  /** One has come to a station that is shut till `opens` o'clock; null when one has left it. */
+  onShut(at: { name: string; opens: number } | null): void;
   /** A topchan at hand where one can sit down. */
   onTable(table: Table | null): void;
   /** The visitor has sat down for tea, or got up. */
@@ -678,6 +680,7 @@ export class CityScene {
         const [x, z, turn] = transport.entrances.slice(i * 3, i * 3 + 3);
         return { x, z, turn, kind: entranceKind(transport.metro, x, z) };
       });
+      this.hangGates();
       this.fountains = new Fountains(transport.fountains);
       this.jets = transport.fountains.map(f => (f.p ?? f.j)!.slice(0, 2));
       this.scene.add(this.fountains.group);
@@ -1748,15 +1751,71 @@ export class CityScene {
   /** The entrance the visitor went down. */
   private below: Door | null = null;
   private metroSaid: MetroStop | null = null;
+  /** Gates of the stations by the hours they keep; seen only while these are shut. */
+  private gates: { hours: [number, number]; group: THREE.Group }[] = [];
+  private gateSaid: string | null = null;
+  /** The hour of the city just now: `hour` is what it was when somebody last set it. */
+  private get oclock() {
+    return (this.hour + (this.last - this.clockAt) / 3_600_000) % 24;
+  }
+  private hoursAt({ x, z }: Door) {
+    const line = this.nearestStop(x, z)?.line;
+    return line === undefined ? undefined : city.metro?.hours?.(line);
+  }
+  private shut(door: Door) {
+    const hours = this.hoursAt(door);
+    return !!hours && isShut(hours, this.oclock);
+  }
+  private hangGates() {
+    const { shut } = city.metro ?? {};
+    const sets = new Map<string, { hours: [number, number]; doors: Door[] }>();
+    for (const door of this.metroDoors) {
+      const hours = this.hoursAt(door);
+      if (!hours) continue;
+      const set = sets.get(hours.join()) ?? { hours, doors: [] };
+      set.doors.push(door);
+      sets.set(hours.join(), set);
+    }
+    const words = shut && textures.plate(...shut);
+    const look = words && new THREE.MeshStandardMaterial({ map: words, roughness: 0.6, emissive: '#fff', emissiveMap: words, emissiveIntensity: 0.35 });
+    this.gates = [...sets.values()].map(({ hours, doors }) => {
+      const group = new THREE.Group();
+      for (const kind of ENTRANCES) {
+        const list = doors.filter(d => d.kind === kind);
+        if (list.length) for (const [shape, material] of [[gate(kind), this.metal], ...(look ? [[plate(kind), look] as const] : [])] as const) {
+          const mesh = new THREE.InstancedMesh(shape, material, list.length);
+          list.forEach((d, i) => mesh.setMatrixAt(i, new THREE.Matrix4().makeRotationY((-d.turn * Math.PI) / 180).setPosition(d.x, 0, d.z)));
+          group.add(mesh);
+        }
+      }
+      group.visible = false;
+      this.scene.add(group);
+      return { hours, group };
+    });
+  }
+
   private nearestStop(x: number, z: number) {
     return this.metro.reduce<MetroStop | null>((best, s) => (best && Math.hypot(best.x - x, best.z - z) <= Math.hypot(s.x - x, s.z - z) ? best : s), null);
   }
   private findMetro(x: number, z: number) {
     let stop: MetroStop | null = null;
+    let barred: { name: string; opens: number } | null = null;
     if (this.mode === 'fly') stop = this.actors.metro.visible ? this.nearestStop(x, z) : null;
     else if (this.mode === 'walk') {
       const { body } = this.player;
-      for (const door of this.metroDoors) if (Math.hypot(door.x - body.x, door.z - body.z) < 14) stop = this.nearestStop(door.x, door.z);
+      for (const door of this.metroDoors) if (Math.hypot(door.x - body.x, door.z - body.z) < 14) {
+        stop = this.nearestStop(door.x, door.z);
+        if (this.shut(door)) barred = { name: stop!.name, opens: this.hoursAt(door)![0] };
+      }
+      if (barred) stop = null;
+    }
+    if ((barred?.name ?? null) !== this.gateSaid) {
+      this.gateSaid = barred?.name ?? null;
+      this.events.onShut(barred);
+    }
+    for (const { hours, group } of this.gates) if (group.visible !== isShut(hours, this.oclock)) {
+      group.visible = !group.visible;
+      this.dirty = true;
     }
     if (stop !== this.metroSaid) this.events.onMetro((this.metroSaid = stop));
   }
@@ -1768,6 +1827,11 @@ export class CityScene {
       if (Math.hypot(door.x - body.x, door.z - body.z) > 7) continue;
       const stairs = walkIn(door, was, body);
       if (!stairs) continue;
+      // Nobody comes in by a shut gate, though whoever is behind it may leave.
+      if (this.shut(door) && (!walkIn(door, was, was) || stairs.inside)) {
+        Object.assign(body, was, { speed: 0 });
+        return null;
+      }
       Object.assign(body, { x: stairs.x, z: stairs.z, y: stairs.y, climb: 0 });
       const stop = stairs.inside && this.nearestStop(door.x, door.z);
       if (stop) {

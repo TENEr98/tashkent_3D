@@ -50,6 +50,7 @@ export function App() {
   const [mode, setMode] = useState<Mode>('fly');
   const [speed, setSpeed] = useState(0);
   const [metro, setMetro] = useState(false);
+  const [shut, setShut] = useState<{ name: string; opens: number } | null>(null);
   const [stop, setStop] = useState<MetroStop | null>(null);
   const [station, setStation] = useState<MetroStop & { walked?: boolean } | null>(null);
   const [tool, setTool] = useState<Tool | null>(null);
@@ -90,6 +91,7 @@ export function App() {
         onPoint: setPoint,
         onTaxi: setTaxi,
         onMetro: setStop,
+        onShut: setShut,
         onDescend: stop => { scene.current?.pause(true); setStation({ ...stop, walked: true }); },
         onTable: setTable,
         onSeat: setSeat,
@@ -252,6 +254,9 @@ export function App() {
     toggleMetro(false);
     scene.current?.startTaxi(lastColour.current);
   }
+  // What the station is made of comes while one is still on the way to the stairs.
+  useEffect(() => { if (stop) void import('./ui/Station.tsx'); }, [stop]);
+
   function goDown() {
     scene.current?.pause(true);
     setStation(stop);
@@ -357,6 +362,7 @@ export function App() {
       {park && !tool && <ParkCard park={park} at={scene.current!.wherePicked()} onClose={() => setPark(null)} />}
       {picked && !site && (!tool || tool === 'sites' || tool === 'spots') && <BuildingCard building={picked} at={scene.current!.wherePicked()} onClose={() => scene.current?.select(null)} onFly={() => scene.current?.flyToPicked()} onWalk={() => { toggleMetro(false); open(null); scene.current?.walkToPicked(); }} onNear={name => { const at = scene.current!.wherePicked(); scene.current?.select(null); lookAround({ name, ...at }); }} onInside={() => { scene.current?.pause(true); setInside(picked); }} />}
       {inside && <Suspense><Interior building={inside} onClose={() => { setInside(null); scene.current?.pause(false); }} /></Suspense>}
+      {shut && !station && <p className="to-station" role="status">Станция «{shut.name}» закрыта. Откроют в {shut.opens}:00</p>}
       {stop && !station && !inside && <button className="to-station" style={{ borderColor: stop.colour }} onClick={goDown}>Войти на станцию «{stop.name}»{mode === 'walk' && <kbd>E</kbd>}</button>}
       {station && <Suspense><Station name={station.name} line={station.line} colour={station.colour} walked={station.walked} onClose={() => { setStation(null); scene.current?.comeUp(); scene.current?.pause(false); }} /></Suspense>}
       <Moment asked={asked} onChange={(day, hour, weather) => { setDate(day); setHour(hour); scene.current?.setMoment(day, hour, weather); }} onHaze={on => scene.current?.setHaze(on)} onConstellations={on => scene.current?.showConstellations(on)} />

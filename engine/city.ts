@@ -35,6 +35,10 @@ export interface City {
     intervals?: Record<string, number>;
     /** The words over the way out. */
     exit?: string;
+    /** O'clock when the stations of a line open and shut; always open otherwise. */
+    hours?(line: string): [opens: number, shuts: number];
+    /** What the plate on a shut gate says, and under it when it opens. */
+    shut?: [text: string, opens: string];
   };
   /** Public holidays that keep their date, month and day: 03-21. */
   holidays?: string[];

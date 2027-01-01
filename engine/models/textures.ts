@@ -528,6 +528,24 @@ export const lettering = (text: string) =>
   }, 1024);
 
 /** Board over an entrance. */
+/** A plate on a shut gate, three times as wide as high. */
+export const plate = (text: string, below: string) =>
+  canvas(c => {
+    c.fillStyle = '#f4f1e8';
+    c.fillRect(0, 0, 512, 512);
+    c.fillStyle = '#b3261e';
+    c.fillRect(0, 0, 512, 300);
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.scale(1 / 3, 1);
+    c.fillStyle = '#ffffff';
+    c.font = '700 190px system-ui, sans-serif';
+    c.fillText(text, 768, 155, 1420);
+    c.fillStyle = '#26241f';
+    c.font = '600 130px system-ui, sans-serif';
+    c.fillText(below, 768, 408, 1420);
+  }, 512);
+
 export const nameBoard = (text: string) =>
   canvas(c => {
     c.fillStyle = '#17345c';

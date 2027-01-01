@@ -177,6 +177,21 @@ const PASSAGE: Record<Entrance, { to: number; left: number; right: number; rise:
   // Up to the viaduct.
   lift: { to: 2, left: -1.7, right: 0.7, rise: 5.2, over: 5.4, gone: 1.2 },
 };
+/** Is a station with these hours shut now? The hours after midnight belong to the night. */
+export const isShut = ([opens, shuts]: readonly [number, number], hour: number) => hour < opens || hour >= shuts;
+const GATE = 2.15;
+/** A folding grille across the way in. */
+export function gate(kind: Entrance) {
+  const { left, right } = PASSAGE[kind];
+  const [wide, middle] = [right - left, (left + right) / 2];
+  const bars = Math.round(wide / 0.16);
+  return mergeGeometries([
+    ...Array.from({ length: bars + 1 }, (_, i) => part(box(0.03, GATE, 0.03, FROM + 0.06, GATE / 2, left + (i * wide) / bars), '#59646a')),
+    ...[0.08, GATE / 2, GATE].map(y => part(box(0.05, 0.05, wide, FROM + 0.06, y, middle), '#3c464b')),
+  ]);
+}
+/** The plate on it, facing those who come; its picture is the whole of it. */
+export const plate = (kind: Entrance) => new THREE.PlaneGeometry(1.5, 0.5).rotateY(-Math.PI / 2).translate(FROM + 0.02, 1.5, (PASSAGE[kind].left + PASSAGE[kind].right) / 2);
 /** Half the width of somebody on foot, and how thick the walls beside the stairs are. */
 const [BODY, WALL] = [0.3, 0.5];
 

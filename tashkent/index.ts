@@ -3,7 +3,7 @@ import { BIRDS } from './birds.ts';
 import { CARS } from './cars.ts';
 import { ARENAS, LANDMARKS } from './landmarks/index.ts';
 import { MAHALLA } from './mahalla.ts';
-import { entrance, INTERVALS } from './metro.ts';
+import { entrance, hours, INTERVALS } from './metro.ts';
 import { AT } from './place.ts';
 import { SWANS } from './yard.ts';
 
@@ -22,7 +22,7 @@ export const tashkent: City = {
   stadiums: ARENAS,
   cars: CARS,
   birds: BIRDS,
-  metro: { entrance, intervals: INTERVALS, exit: 'Chiqish · Выход · Exit' },
+  metro: { entrance, intervals: INTERVALS, exit: 'Chiqish · Выход · Exit', hours, shut: ['YOPIQ · ЗАКРЫТО', '5:00 dan · откроем в 5:00'] },
   // Those of the lunar calendar are announced every year and are not here.
   holidays: ['01-01', '03-08', '03-21', '05-09', '09-01', '10-01', '12-08'],
   /**
