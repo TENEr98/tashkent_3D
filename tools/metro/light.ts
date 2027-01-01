@@ -75,6 +75,8 @@ export async function work(scene: THREE.Object3D, { rays: many = 448, lamps: loo
   };
   heal(first);
   let now = Float32Array.from(first);
+  // What lies a finger away from a bulb shines so much that the few rays which happen to meet it would leave bright specks far off.
+  const most = 30 * (Float32Array.from({ length: all }, (_, i) => first[i * 3] + first[i * 3 + 1] + first[i * 3 + 2]).sort()[Math.floor(all * 0.8)] / 3 || 1);
   for (let time = 0; time < TIMES; time++) {
     const next = Float32Array.from(first), last = time === TIMES - 1;
     for (let i = 0; i < all; i++) {
@@ -86,7 +88,7 @@ export async function work(scene: THREE.Object3D, { rays: many = 448, lamps: loo
         const [p0, p1, p2] = [owner[t * 3], owner[t * 3 + 1], owner[t * 3 + 2]], [u, v] = [mu[i * many + q], mv[i * many + q]], w = 1 - u - v;
         let sum = 0;
         for (let c = 0; c < 3; c++) {
-          const back = (now[p0 * 3 + c] * tint[p0 * 3 + c] * w + now[p1 * 3 + c] * tint[p1 * 3 + c] * u + now[p2 * 3 + c] * tint[p2 * 3 + c] * v) / many;
+          const back = Math.min(most, now[p0 * 3 + c] * tint[p0 * 3 + c] * w + now[p1 * 3 + c] * tint[p1 * 3 + c] * u + now[p2 * 3 + c] * tint[p2 * 3 + c] * v) / many;
           next[i * 3 + c] += back;
           sum += back;
         }

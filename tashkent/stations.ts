@@ -136,10 +136,12 @@ export const DESIGNS: Record<string, Design> = {
   // Узбекистанская
   Беруни: {
     latin: 'BERUNIY',
+    model: 'beruniy', build: () => import('./stations/beruniy.ts'),
     ceiling: { kind: 'vault', css: '#e2e3e3', skin: 'pyramids' },
     wall: { stone: WHITE, plinth: BLACK, letters: '#8a6a2c' },
     floor: { pattern: 'diamonds', colours: ['#c0beb6', '#4c4e52', '#b07c64'] },
-    lamps: 'gold', source: commons('Beruni (Tashkent Metro station)'), sure: true,
+    lamps: 'gold', light: 1.9, source: 'https://ru.wikipedia.org/wiki/Беруни_(станция_метро)', sure: true,
+    about: 'Открыта в 1991 году. Архитекторы Ф. Музаффарова и А. Табибов, люстры Ш. Жалиловой, надпись в верхнем зале А. Хатамова. Афиши на щитах придуманы, верхние залы построены примерно.',
   },
   Тинчлик: {
     latin: 'TINCHLIK',

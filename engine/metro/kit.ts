@@ -51,7 +51,7 @@ export class StationKit {
         const { min, max } = g.boundingBox!;
         if (min.y > this.upstairs - 0.95) node = min.x + max.x > 0 ? 'up_1' : 'up_2';
       }
-      if (!g.index) g.setIndex(Array.from({ length: g.getAttribute('position').count }, (_, i) => i));
+      indexed(g);
       for (const key of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(key)) g.deleteAttribute(key);
       const p = g.getAttribute('position');
       if (!g.getAttribute('color')) {
@@ -171,9 +171,11 @@ export function sheet(profile: Point[], xs: number[], { fine = 0.5, crease = 40,
 export const across = (shapes: THREE.BufferGeometry | THREE.BufferGeometry[]) => [shapes].flat().map(shape => turnedOver(shape.clone().scale(1, 1, -1)));
 /** The same at the other end. */
 export const beyond = (shapes: THREE.BufferGeometry | THREE.BufferGeometry[]) => [shapes].flat().map(shape => turnedOver(shape.clone().scale(-1, 1, 1)));
+/** Some shapes of three come without an index. */
+const indexed = (g: THREE.BufferGeometry) => g.index ?? g.setIndex(Array.from({ length: g.getAttribute('position').count }, (_, i) => i)).index!;
 /** After a reflection triangles go round the other way; three turns only the normals. */
 function turnedOver(g: THREE.BufferGeometry) {
-  const index = g.index!;
+  const index = indexed(g);
   for (let i = 0; i < index.count; i += 3) {
     const second = index.getX(i + 1);
     index.setX(i + 1, index.getX(i + 2));
