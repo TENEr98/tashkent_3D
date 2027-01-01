@@ -101,7 +101,7 @@ export function finish(kit: StationKit, hall: Room, { end, half, stairs, top, wa
   const gates = Math.floor((wide * 2 - 0.6) / 0.95);
   for (let i = 0; i <= gates; i++) {
     const z = (i - gates / 2) * 0.95;
-    put(cabinet, [...block([line - 0.75, floor, z - 0.11], [line + 0.75, floor + 0.94, z + 0.11], { bare: 'y-', fine: 0.5 }), ...block([line - 0.8, floor + 0.94, z - 0.13], [line + 0.8, floor + 0.99, z + 0.13], { fine: 0.8 })], '#b9bec2');
+    put(cabinet, [...block([line - 0.75, floor, z - 0.11], [line + 0.75, floor + 0.94, z + 0.11], { bare: 'y-y+', fine: 1 }), ...block([line - 0.8, floor + 0.94, z - 0.13], [line + 0.8, floor + 0.99, z + 0.13], { fine: 1.7 })], '#b9bec2');
     put(panel, toward(net(1, 1, (a, b) => [line - 0.66 + a * 0.2, floor + 0.995, z + (b - 0.5) * 0.16, a, b]), [0, 1, 0]), i % 3 ? '#2f9d57' : '#3a78c8');
     if (i < gates) for (const s of [0, 1]) put(glass, net(1, 1, (a, b) => [line + 0.05, floor + 0.3 + b * 0.62, z + 0.12 + s * 0.38 + a * 0.33, a, b], () => [-1, 0, 0]), '#a9d4e6');
     kit.post(end * line, z, 1.5, 0.22, floor, 1);
@@ -132,4 +132,27 @@ export function beams(kit: StationKit, { put, room, x0, x1, floor, ceiling, wide
     }
   }
   void room;
+}
+
+/** A level ceiling with round lamps let into it, and pillars of any outline in two rows: the upper hall of a station of which no photograph was found. */
+export function rounds(kit: StationKit, { put, room, x0, x1, floor, ceiling, wide, last }: ReturnType<typeof finish>, end: 1 | -1, { step = 5, row = 4, r = 0.42, glow = 14, section, looks, css = {} }: { step?: number; row?: number; r?: number; glow?: number; section: Point[]; looks: { ceiling: SkinMaterial; pillar: SkinMaterial; foot: SkinMaterial; rim: SkinMaterial }; css?: { ceiling?: string; pillar?: string; foot?: string; rim?: string; lamp?: string } }) {
+  const n = Math.round((x1 - x0) / step), real = (x1 - x0) / n, lamp = kit.once(`round lamp ${glow}`, 'Glow', { rough: 0.6, glow, code: 'glow *= 0.72 + 0.4 * smoothstep(0.5, 0.2, length(uv));' }, room), size = Math.max(...section.map(([a, b]) => Math.max(Math.abs(a), Math.abs(b)))) * 2;
+  put(looks.ceiling, toward(sheet([[-wide, ceiling], [wide, ceiling]], lines(x0, x1, 0.9), { fine: 0.9 }), [0, -1, 0]), css.ceiling ?? '#dcdad4');
+  for (let i = 0; i < n; i++) {
+    const x = x0 + (i + 0.5) * real;
+    for (const z of [-wide + (wide - row) / 2, 0, wide - (wide - row) / 2]) {
+      const edge = ring(1, 20);
+      put(lamp, toward(net(20, 2, (a, b) => { const q = r * (1 - b / 2); return [x + edge[a][0] * q, ceiling - 0.05 - b * 0.012, z + edge[a][1] * q, edge[a][0] * q, edge[a][1] * q]; }), [0, -1, 0]), css.lamp ?? '#fff4e2');
+      put(looks.rim, column(edge.map(([a, b]): Point => [a * (r + 0.05), b * (r + 0.05)]), [[ceiling - 0.07], [ceiling]], { crease: 50, fine: 1 }).translate(x, 0, z), css.rim ?? '#b9b6ae');
+      put(looks.rim, toward(net(20, 1, (a, b) => { const q = r + b * 0.05; return [x + edge[a][0] * q, ceiling - 0.07, z + edge[a][1] * q, a * 0.1, b]; }), [0, -1, 0]), css.rim ?? '#b9b6ae');
+    }
+    // Pillars stand between the lamps, past the well of the stairs.
+    const at = x0 + i * real;
+    if (i < 1 || at < last - 0.5) continue;
+    for (const s of [1, -1]) {
+      put(looks.pillar, column(section, [[floor + 0.14], [ceiling]], { crease: 20, fine: 0.6 }).translate(at, 0, s * row), css.pillar);
+      put(looks.foot, column(section.map(([a, b]): Point => [a * 1.1, b * 1.1]), [[floor], [floor + 0.14]], { crease: 20, fine: 1 }).translate(at, 0, s * row), css.foot ?? '#1c1a19');
+      kit.post(end * at, s * row, size + 0.06, size + 0.06, floor);
+    }
+  }
 }

@@ -1,11 +1,17 @@
 // Finds what a ray meets among many triangles: they lie in boxes within boxes.
 
 const LEAF = 4;
+export interface Parts { t: Float32Array; order: Uint32Array; boxes: Float32Array; link: Uint32Array }
+/** A copy that every thread sees. */
+export function shared<T extends Float32Array | Float64Array | Uint32Array>(from: T): T {
+  const to = new (from.constructor as new (b: SharedArrayBuffer) => T)(new SharedArrayBuffer(from.byteLength));
+  to.set(from as never);
+  return to;
+}
 export class Rays {
-  /** Corner, two edges and the normal of every triangle. */
+  /** Corner and two edges of every triangle; six numbers of a box; then, in `link`, where its first child or triangle is, and how many triangles (0: two children side by side). */
   private t: Float32Array;
   private order: Uint32Array;
-  /** Six numbers of a box; then, in `link`, where its first child or triangle is, and how many triangles (0: two children side by side). */
   private boxes: Float32Array;
   private link: Uint32Array;
   /** Of the last hit: how far, which triangle, its place within it, and whether it was hit from behind. */
@@ -15,8 +21,12 @@ export class Rays {
   v = 0;
   behind = false;
 
-  /** Nine numbers a triangle. */
-  constructor(corners: Float32Array) {
+  /** Nine numbers a triangle, or what `parts` of another one gave. */
+  constructor(corners: Float32Array | Parts) {
+    if (!(corners instanceof Float32Array)) {
+      ({ t: this.t, order: this.order, boxes: this.boxes, link: this.link } = corners);
+      return;
+    }
     const n = corners.length / 9, t = (this.t = new Float32Array(n * 9)), low = new Float32Array(n * 3), high = new Float32Array(n * 3), mid = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) {
       const [a, b, c] = [corners[i * 9 + k], corners[i * 9 + 3 + k], corners[i * 9 + 6 + k]];
@@ -78,6 +88,9 @@ export class Rays {
     this.boxes = Float32Array.from(boxes);
     this.link = Uint32Array.from(link);
   }
+
+  /** All of it in memory that threads have in common. */
+  parts(): Parts { return { t: shared(this.t), order: shared(this.order), boxes: shared(this.boxes), link: shared(this.link) }; }
 
   /** The nearest thing along a ray, no further than `most`. `any`: whatever is in the way will do. */
   cast(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, most = Infinity, any = false) {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { across, block, lines, type Point, ring, sheet, type StationKit } from './kit.ts';
+import { across, block, facing, lines, net, type Point, ring, sheet, type StationKit, toward } from './kit.ts';
 import type { Room } from './skin.ts';
 import { slabs } from './skin.ts';
 
@@ -47,6 +47,22 @@ export function bench(kit: StationKit, room: Room, x: number, z: number, turn = 
   }
   const c = Math.abs(Math.cos(turn)) * long + Math.abs(Math.sin(turn)) * 0.5, s = Math.abs(Math.sin(turn)) * long + Math.abs(Math.cos(turn)) * 0.5;
   kit.post(x, z, c, s, 0, 0.5);
+}
+
+/** An inset of metal in the wall behind a track, as several stations of the first lines have: five cups one over another, a metre wide. `side` 1 or -1. */
+export function cups(kit: StationKit, x: number, side: 1 | -1, { wall, foot, top, plate, ring: rim = plate, back }: { wall: number; foot: number; top: number; plate: THREE.Material; ring?: THREE.Material; back: THREE.Material }, tones = ['#a8a49d', '#9b978f', '#8f8b84', '#b5b1aa']) {
+  const N = 16, round = ring(1, N), high = (top - foot) / 5, on = (shapes: THREE.BufferGeometry[]) => (side > 0 ? shapes : across(shapes)).map(g => g.translate(x, 0, 0)), front = (shapes: THREE.BufferGeometry[]) => on(toward(shapes, [0, 0, -1]));
+  kit.add('hall', back, front(sheet([[wall + 0.1, top], [wall + 0.1, foot]], [-0.5, 0, 0.5], { fine: 1 })), '#2a2522');
+  for (const e of [1, -1]) kit.add('hall', plate, on(block([e * 0.48 - 0.02, foot, wall - 0.04], [e * 0.48 + 0.02, top, wall + 0.1], { fine: 1, bare: 'z+y-y+' })), tones[2]);
+  for (let n = 0; n < 5; n++) {
+    const y = foot + (n + 0.5) * high, square = (i: number) => { const [a, b] = round[i], m = Math.max(Math.abs(a), Math.abs(b)); return [(a / m) * 0.45, (b / m) * (high / 2 - 0.012)]; };
+    kit.add('hall', plate, front([net(N, 3, (i, j) => { const t = j / 3, [a, b] = round[i], [p, q] = square(i), u = a * 0.3 * t + p * (1 - t), v = b * 0.3 * t + q * (1 - t), bend = (Math.abs(u) / 0.45) ** 2 * (Math.abs(v) / 0.43) ** 2; return [u, y + v, wall - 0.1 + bend * 0.09, u, v]; })]), tones[0]);
+    for (let k = 0; k < 4; k++) {
+      const r = 0.3 - k * 0.03, wallOf = net(N, 1, (a, j) => [round[a][0] * r, y + round[a][1] * r, wall - 0.1 + (k + j) * 0.03, a * 0.05, j * 0.03], a => [-round[a][0], -round[a][1], 0]);
+      kit.add('hall', k % 2 ? rim : plate, [...on([facing(wallOf)]), ...front([net(N, 1, (a, j) => { const q = j ? r - 0.03 : r; return [round[a][0] * q, y + round[a][1] * q, wall - 0.07 + k * 0.03, round[a][0] * q, round[a][1] * q]; })])], tones[k % 2 ? 2 : 1]);
+    }
+    kit.add('hall', rim, front([net(N, 2, (i, j) => { const r = 0.18 * (1 - j / 2); return [round[i][0] * r, y + round[i][1] * r, wall + 0.02, round[i][0] * r, round[i][1] * r]; })]), tones[3]);
+  }
 }
 
 /** Black polished slabs of any width, as they lie at the foot of a wall. */

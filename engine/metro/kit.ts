@@ -219,14 +219,17 @@ export function column(section: [number, number][], levels: [y: number, scale?: 
 const outward = (g: THREE.BufferGeometry) => turnedOver(g);
 
 /** A flat piece of ceiling or wall with a round hole, its net running from the hole to the edges. The place of uv is made by `put`. */
-export function pierced([a0, a1]: [number, number], [b0, b1]: [number, number], { a, b, r }: { a: number; b: number; r: number }, put: (a: number, b: number) => [number, number, number], { fine = 0.45, round = 10 }: { fine?: number; round?: number } = {}) {
+export function pierced([a0, a1]: [number, number], [b0, b1]: [number, number], { a, b, r, sides }: { a: number; b: number; r: number; /** A hole with so many corners, the first of them where `b` grows. */ sides?: number }, put: (a: number, b: number) => [number, number, number], { fine = 0.45, round = 10 }: { fine?: number; round?: number } = {}) {
   const corners = [[a1, b1], [a0, b1], [a0, b0], [a1, b0]].map(([p, q]) => Math.atan2(q - b, p - a));
-  const turns = corners.flatMap((from, k) => {
-    let to = corners[(k + 1) % 4];
-    while (to <= from) to += Math.PI * 2;
-    return Array.from({ length: round }, (_, i) => from + ((to - from) * i) / round);
+  const full = Math.PI * 2, part = full / (sides ?? 1);
+  // Every corner of the plate and of the hole is a point of both outlines.
+  const marks = [...new Set([...corners, ...Array.from({ length: sides ?? 0 }, (_, i) => Math.PI / 2 + i * part)].map(t => Math.round((((t - corners[0]) % full) + full) % full * 1e6) / 1e6))].sort((p, q) => p - q);
+  const turns = marks.flatMap((from, k) => {
+    const to = marks[k + 1] ?? full, many = sides ? Math.max(1, Math.ceil(((to - from) / full) * 4 * round - 0.01)) : round;
+    return Array.from({ length: many }, (_, i) => corners[0] + from + ((to - from) * i) / many);
   });
-  turns.push(turns[0] + Math.PI * 2);
+  turns.push(corners[0] + full);
+  const hole = (t: number) => (sides ? (r * Math.cos(part / 2)) / Math.cos(((((t - Math.PI / 2) % part) + part) % part) - part / 2) : r);
   const edge = (t: number) => {
     const [c, s] = [Math.cos(t), Math.sin(t)];
     return Math.min(c > 1e-9 ? (a1 - a) / c : c < -1e-9 ? (a0 - a) / c : Infinity, s > 1e-9 ? (b1 - b) / s : s < -1e-9 ? (b0 - b) / s : Infinity);
@@ -234,7 +237,7 @@ export function pierced([a0, a1]: [number, number], [b0, b1]: [number, number], 
   const far = Math.max(a1 - a, a - a0, b1 - b, b - b0), rings = Math.max(2, Math.ceil((far - r) / fine));
   return net(rings, turns.length - 1, (i, j) => {
     // Closer together by the hole, where shadows begin.
-    const away = r + (edge(turns[j]) - r) * (i / rings) ** 1.35, [p, q] = [a + Math.cos(turns[j]) * away, b + Math.sin(turns[j]) * away];
+    const from = hole(turns[j]), away = from + (edge(turns[j]) - from) * (i / rings) ** 1.35, [p, q] = [a + Math.cos(turns[j]) * away, b + Math.sin(turns[j]) * away];
     return [...put(p, q), p, q];
   });
 }

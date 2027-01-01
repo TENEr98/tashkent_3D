@@ -25,7 +25,7 @@ export interface Skin {
   mirror?: true;
   /**
    * GLSL that knows its place by `uv`, metres along the surface, and may change `tint`, `n` (which way it looks), `rough`, `shine`, `metal`,
-   * `shade` (own shadow), `glow` and `clear`. At hand: `across` and `up`, the axes of uv; `point`, metres in one point of the screen;
+   * `shade` (own shadow), `glow` and `clear`; `lean` is added to `n` at the end: how one slab or tile lies a little askew. At hand: `across` and `up`, the axes of uv; `point`, metres in one point of the screen;
    * `place` in the hall; grains(uv), four kinds of spots, a metre to a picture.
    */
   code?: string;
@@ -35,6 +35,8 @@ export interface Skin {
   pictures?: Record<string, Picture>;
   /** Both sides are seen. */
   both?: true;
+  /** Lies on a wall, as letters do: throws no shadow when the light is worked out, or the few corners of the wall behind it would spread it far about. */
+  thin?: true;
 }
 
 /** A part of a station with walls of its own: reflections are found in its box. */
@@ -234,6 +236,7 @@ void main() {
   place = vPlace;
   vec3 tint = vTint, own = normalize(gl_FrontFacing ? vOut : -vOut), n = own;
   float rough = skinRough, shine = skinShine, metal = skinMetal, glow = skinGlow, clear = skinClear, shade = 1.0;
+  vec3 lean = vec3(0.0);
   {
     vec3 ex = dFdx(vPlace), ey = dFdy(vPlace);
     float way = dx.x * dy.y - dx.y * dy.x < 0.0 ? -1.0 : 1.0;
@@ -247,6 +250,7 @@ void main() {
   // Where the surface turns within one point of the screen, the point shows a wider piece of the hall: else it would sparkle.
   vec3 nx = dFdx(n), ny = dFdy(n);
   rough = sqrt(min(1.0, rough * rough + min(0.5, sqrt(dot(nx, nx) + dot(ny, ny)) * 0.55)));
+  n = normalize(n + lean);
   // A bump that is turned to the light gets more of it than the flat place it stands on.
   float flatly = max(dot(own, vLead), 0.12), turned = max(dot(n, vLead), 0.0);
   vec3 lit = vLight * shade * clamp(turned / flatly, 0.0, 3.0);
@@ -341,9 +345,9 @@ export function slabs({ size: [w, h], shift = 0, seam = 0.003, dark = 0.45, kind
     float a = dice(id), b = dice(id + 31.7), c = dice(id + 77.1);
     ${kind === 'plain' ? '' : `tint *= mix(1.0, ${kind}(quarry(in_, id)), ${float(drawn)});`}
     tint *= 1.0 + (c - 0.5) * 2.0 * ${float(vary)};
-    n += (across * (a - 0.5) + up * (b - 0.5)) * 2.0 * ${float(lean)};
+    lean += (across * (a - 0.5) + up * (b - 0.5)) * 2.0 * ${float(lean)};
     float line = max(seam(from.x, ${float(seam)}), seam(from.y, ${float(seam)}));
     tint *= mix(1.0, ${float(dark)}, line);
-    rough = mix(rough, 0.7, line);
+    rough = mix(rough, 1.0, line);
   }`;
 }
