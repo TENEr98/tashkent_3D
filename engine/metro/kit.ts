@@ -1,40 +1,44 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { MATERIALS } from './model.ts';
+import { LIMITS } from './model.ts';
+import { Room, type Skin, SkinMaterial, type SkinName } from './skin.ts';
 
-type Point = [z: number, y: number];
+export type Point = [z: number, y: number];
 /** Colour of a place on a surface: one for all of it, or by where it is. */
 export type Paint = string | ((x: number, y: number, z: number) => THREE.Color);
 
 /**
  * Builds a station out of shapes as the scene that model.ts reads: named nodes, and in each of them one mesh for every look.
- * Looks are materials that carry one of the names of MATERIALS; there may be several of one name.
+ * Metres; x along the platform, its floor at y = 0, the first track where z > 0.
  */
 export class StationKit {
   readonly scene = new THREE.Scene();
+  readonly rooms: Room[] = [];
+  /** How bright the light is that was worked out beforehand. */
+  readonly bright = { value: 1 };
   private nodes = new Map<string, Map<THREE.Material, THREE.BufferGeometry[]>>();
+  private posts = 0;
 
-  add(node: string, look: THREE.Material, shape: THREE.BufferGeometry, paint: Paint = '#ffffff') {
-    if (!MATERIALS.includes(look.name)) throw new Error(`${look.name}: ${MATERIALS.join(', ')}`);
-    const g = shape.index ? shape.toNonIndexed() : shape;
-    for (const key of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(key)) g.deleteAttribute(key);
-    const p = g.getAttribute('position'), colours = new Float32Array(p.count * 3), flat = typeof paint === 'string' ? new THREE.Color(paint) : null;
-    for (let i = 0; i < p.count; i++) (flat ?? (paint as Exclude<Paint, string>)(p.getX(i), p.getY(i), p.getZ(i))).toArray(colours, i * 3);
-    g.setAttribute('color', new THREE.BufferAttribute(colours, 3));
-    if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(p.count * 2), 2));
-    const looks = this.nodes.get(node) ?? this.nodes.set(node, new Map()).get(node)!;
-    looks.set(look, [...(looks.get(look) ?? []), g]);
-    return this;
+  /** A part with walls of its own, from corner to corner. `step`: it is the same again every so many metres along x. */
+  room(low: [number, number, number], high: [number, number, number], options?: ConstructorParameters<typeof Room>[2]) {
+    const room = new Room(low, high, options);
+    this.rooms.push(room);
+    return room;
   }
-  /** A box from corner to corner. Its faces carry metres as uv. */
-  box(node: string, look: THREE.Material, [x0, y0, z0]: number[], [x1, y1, z1]: number[], paint?: Paint) {
-    const g = new THREE.BoxGeometry(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0)).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-    const [p, n, uv] = [g.getAttribute('position'), g.getAttribute('normal'), g.getAttribute('uv')];
-    for (let i = 0; i < p.count; i++) {
-      const [nx, ny] = [Math.abs(n.getX(i)), Math.abs(n.getY(i))];
-      uv.setXY(i, nx > 0.5 ? p.getZ(i) : p.getX(i), ny > 0.5 ? p.getZ(i) : p.getY(i));
+  skin = (name: SkinName, skin: Skin, room = this.rooms[0]) => new SkinMaterial(name, skin, room, this.bright);
+
+  add(node: string, look: THREE.Material, shape: THREE.BufferGeometry | THREE.BufferGeometry[], paint: Paint = '#ffffff') {
+    for (const g of [shape].flat()) {
+      if (!g.index) g.setIndex(Array.from({ length: g.getAttribute('position').count }, (_, i) => i));
+      for (const key of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(key)) g.deleteAttribute(key);
+      const p = g.getAttribute('position'), colours = new Float32Array(p.count * 3), flat = typeof paint === 'string' ? new THREE.Color(paint) : null;
+      for (let i = 0; i < p.count; i++) (flat ?? (paint as Exclude<Paint, string>)(p.getX(i), p.getY(i), p.getZ(i))).toArray(colours, i * 3);
+      g.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+      if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(p.count * 2), 2));
+      const looks = this.nodes.get(node) ?? this.nodes.set(node, new Map()).get(node)!;
+      looks.set(look, [...(looks.get(look) ?? []), g]);
     }
-    return this.add(node, look, g, paint);
+    return this;
   }
   /** Floor one walks on: a piece from corner to corner, `y1` is its height at x1. */
   walk(x0: number, x1: number, z0: number, z1: number, y0 = 0, y1 = y0) {
@@ -42,9 +46,15 @@ export class StationKit {
     g.computeVertexNormals();
     return this.add('walk', WALK, g);
   }
+  /** The same where stairs go up along z. */
+  climb(x0: number, x1: number, z0: number, z1: number, y0: number, y1: number) {
+    const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([x0, y0, z0, x0, y1, z1, x1, y1, z1, x0, y0, z0, x1, y1, z1, x1, y0, z0], 3));
+    g.computeVertexNormals();
+    return this.add('walk', WALK, g);
+  }
   /** Something in the way. */
   post(x: number, z: number, wide: number, deep = wide, y = 0, high = 3) {
-    return this.box(`post_${this.nodes.size}`, WALK, [x - wide / 2, y, z - deep / 2], [x + wide / 2, y + high, z + deep / 2]);
+    return this.add(`post_${this.posts++}`, WALK, new THREE.BoxGeometry(wide, high, deep).translate(x, y + high / 2, z));
   }
   /** exit_1, train_2, board_1, lamp_7: a place and which way it looks, radians. */
   mark(name: string, x: number, y: number, z: number, turn = 0) {
@@ -56,56 +66,213 @@ export class StationKit {
     for (const [name, looks] of this.nodes) {
       const node = Object.assign(new THREE.Group(), { name });
       if (name === 'bay') Object.assign(node.userData, bay);
-      for (const [look, shapes] of looks) node.add(new THREE.Mesh(mergeGeometries(shapes), look));
+      for (const [look, shapes] of looks) {
+        const g = mergeGeometries(shapes), { count } = g.getAttribute('position');
+        if (look instanceof SkinMaterial) {
+          // Until the light comes: an even one from above.
+          g.setAttribute('light', new THREE.BufferAttribute(new Uint8Array(count * 3).fill(150), 3, true));
+          g.setAttribute('lead', new THREE.BufferAttribute(new Int8Array(count * 3).map((_, i) => (i % 3 === 1 ? 127 : 0)), 3, true));
+        }
+        node.add(new THREE.Mesh(g, look));
+      }
       this.scene.add(node);
     }
+    Object.assign(this.scene.userData, { rooms: this.rooms, bright: this.bright });
     return this.scene;
+  }
+  /** How many triangles there are to draw, by node. */
+  weight(count: number) {
+    return Object.fromEntries([...this.nodes].map(([name, looks]) => [name, ([...looks.values()].flat().reduce((sum, g) => sum + g.index!.count / 3, 0)) * (name === 'bay' ? count : 1)]).concat([['limit', LIMITS.triangles]])) as Record<string, number>;
   }
 }
 const WALK = Object.assign(new THREE.MeshBasicMaterial(), { name: 'Plaster' });
 
-/** A profile drawn across the hall, `[z, y]` by turns, pulled from x0 to x1. Edges sharper than `crease` degrees stay sharp. Its uv are metres: along x and along the profile. */
-export function pulled(profile: Point[], x0: number, x1: number, crease = 40) {
-  const at: number[] = [], normals: number[] = [], uv: number[] = [];
+/** Places from a to b no further apart than `step`, with those of `more` that lie between. */
+export function lines(a: number, b: number, step: number, more: number[] = []) {
+  const stops = [a, ...more.filter(v => v > Math.min(a, b) + 1e-4 && v < Math.max(a, b) - 1e-4).sort((p, q) => (a < b ? p - q : q - p)), b];
+  return stops.flatMap((v, i) => {
+    if (!i) return [v];
+    const from = stops[i - 1], n = Math.max(1, Math.ceil(Math.abs(v - from) / step - 1e-6));
+    return Array.from({ length: n }, (_, k) => (k === n - 1 ? v : from + ((v - from) * (k + 1)) / n));
+  });
+}
+
+/** A net of nu × nv pieces: `at(i, j)` gives place and uv. It is seen from where i goes to the right when j goes up. */
+export function net(nu: number, nv: number, at: (i: number, j: number) => [x: number, y: number, z: number, u: number, v: number], normal?: (i: number, j: number) => [number, number, number]) {
+  const [p, uv, n, index]: number[][] = [[], [], [], []];
+  for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+    const [x, y, z, u, v] = at(i, j);
+    p.push(x, y, z);
+    uv.push(u, v);
+    if (normal) n.push(...normal(i, j));
+    if (i < nu && j < nv) {
+      const a = j * (nu + 1) + i, b = a + nu + 1;
+      index.push(a, a + 1, b + 1, a, b + 1, b);
+    }
+  }
+  const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3)).setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)).setIndex(index);
+  if (normal) g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3));
+  else g.computeVertexNormals();
+  return g;
+}
+
+/**
+ * A profile across the hall, pulled along x. Walk round the hall with it: the floor towards -z, up the wall there, the ceiling towards +z
+ * and down the other wall; what is inside of this walk is seen. Edges sharper than `crease` degrees stay sharp. `xs`: where it is divided
+ * along x. `fine`: not to be longer than this across. uv are metres, x and the length of the walk from `run`.
+ */
+export function sheet(profile: Point[], xs: number[], { fine = 0.5, crease = 40, run = 0 }: { fine?: number; crease?: number; run?: number } = {}) {
   const faces = profile.slice(1).map(([z, y], i) => {
-    const [dz, dy] = [z - profile[i][0], y - profile[i][1]], length = Math.hypot(dz, dy) || 1;
-    return { length, n: [dy / length, -dz / length] as Point };
+    const [dz, dy] = [z - profile[i][0], y - profile[i][1]], long = Math.hypot(dz, dy);
+    return { long, n: [dy / long, -dz / long] as Point };
   });
   const limit = Math.cos((crease * Math.PI) / 180);
-  const smooth = (i: number, j: number): Point => {
+  const soft = (i: number, j: number): Point => {
     const [a, b] = [faces[i].n, faces[j]?.n];
     if (!b || a[0] * b[0] + a[1] * b[1] < limit) return a;
-    const [z, y] = [a[0] + b[0], a[1] + b[1]], length = Math.hypot(z, y);
-    return [z / length, y / length];
+    const [z, y] = [a[0] + b[0], a[1] + b[1]], long = Math.hypot(z, y);
+    return [z / long, y / long];
   };
-  let run = 0;
-  faces.forEach(({ length }, i) => {
-    const [[z0, y0], [z1, y1]] = [profile[i], profile[i + 1]], [n0, n1] = [smooth(i, i - 1), smooth(i, i + 1)];
-    for (const [x, end] of [[x0, 0], [x1, 0], [x1, 1], [x0, 0], [x1, 1], [x0, 1]] as const) {
-      at.push(x, end ? y1 : y0, end ? z1 : z0);
-      normals.push(0, (end ? n1 : n0)[1], (end ? n1 : n0)[0]);
-      uv.push(x, run + end * length);
-    }
-    run += length;
+  return faces.map(({ long }, i) => {
+    const [[z0, y0], [z1, y1]] = [profile[i], profile[i + 1]], [n0, n1] = [soft(i, i - 1), soft(i, i + 1)], parts = Math.max(1, Math.ceil(long / fine - 1e-6)), from = run;
+    run += long;
+    return net(xs.length - 1, parts, (a, b) => [xs[a], y0 + ((y1 - y0) * b) / parts, z0 + ((z1 - z0) * b) / parts, xs[a], from + (long * b) / parts], (_, b) => {
+      const [z, y] = [0, 1].map(k => n0[k] + ((n1[k] - n0[k]) * b) / parts), size = Math.hypot(z, y);
+      return [0, y / size, z / size];
+    });
   });
-  return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(at, 3)).setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3)).setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
 }
-/** The same shape on the other side of the hall. */
-export function across(shape: THREE.BufferGeometry) {
-  const g = (shape.index ? shape.toNonIndexed() : shape.clone()).scale(1, 1, -1);
-  for (const a of Object.values(g.attributes)) for (let i = 0; i < a.count; i += 3) for (let k = 0; k < a.itemSize; k++) {
-    const [second, third] = [a.getComponent(i + 1, k), a.getComponent(i + 2, k)];
-    a.setComponent(i + 1, k, third);
-    a.setComponent(i + 2, k, second);
+/** The same shapes on the other side of the hall. */
+export const across = (shapes: THREE.BufferGeometry | THREE.BufferGeometry[]) => [shapes].flat().map(shape => turnedOver(shape.clone().scale(1, 1, -1)));
+/** The same at the other end. */
+export const beyond = (shapes: THREE.BufferGeometry | THREE.BufferGeometry[]) => [shapes].flat().map(shape => turnedOver(shape.clone().scale(-1, 1, 1)));
+/** After a reflection triangles go round the other way; three turns only the normals. */
+function turnedOver(g: THREE.BufferGeometry) {
+  const index = g.index!;
+  for (let i = 0; i < index.count; i += 3) {
+    const second = index.getX(i + 1);
+    index.setX(i + 1, index.getX(i + 2));
+    index.setX(i + 2, second);
   }
   return g;
 }
-/** Steps from (x0, y0) to (x1, y1), as wide as z0 to z1. */
+
+/** A box from corner to corner, divided so that light can change along it. `bare`: sides nobody sees, as 'x-', 'y+'. uv are metres. */
+export function block([x0, y0, z0]: number[], [x1, y1, z1]: number[], { fine = 0.6, bare = '' }: { fine?: number; bare?: string } = {}) {
+  const g: THREE.BufferGeometry[] = [], cut = (d: number) => Math.max(1, Math.ceil(d / fine - 1e-6));
+  const side = (name: string, a: number, b: number, at: (s: number, t: number) => [number, number, number], n: [number, number, number], uv: (x: number, y: number, z: number) => [number, number]) => {
+    if (bare.includes(name)) return;
+    const [nu, nv] = [cut(a), cut(b)];
+    g.push(net(nu, nv, (i, j) => { const p = at(i / nu, j / nv); return [...p, ...uv(...p)]; }, () => n));
+  };
+  const [dx, dy, dz] = [x1 - x0, y1 - y0, z1 - z0];
+  side('z+', dx, dy, (s, t) => [x0 + s * dx, y0 + t * dy, z1], [0, 0, 1], (x, y) => [x, y]);
+  side('z-', dx, dy, (s, t) => [x1 - s * dx, y0 + t * dy, z0], [0, 0, -1], (x, y) => [-x, y]);
+  side('x+', dz, dy, (s, t) => [x1, y0 + t * dy, z1 - s * dz], [1, 0, 0], (_, y, z) => [-z, y]);
+  side('x-', dz, dy, (s, t) => [x0, y0 + t * dy, z0 + s * dz], [-1, 0, 0], (_, y, z) => [z, y]);
+  side('y+', dx, dz, (s, t) => [x0 + s * dx, y1, z1 - t * dz], [0, 1, 0], (x, _, z) => [x, -z]);
+  side('y-', dx, dz, (s, t) => [x0 + s * dx, y0, z0 + t * dz], [0, -1, 0], (x, _, z) => [x, z]);
+  return g;
+}
+
+/** Points of a circle; `from` and `to` in radians. */
+export const ring = (r: number, n: number, from = 0, to = Math.PI * 2): [number, number][] => Array.from({ length: n + 1 }, (_, i) => { const a = from + ((to - from) * i) / n; return [Math.cos(a) * r, Math.sin(a) * r]; });
+/** A section `[x, z]` walked round against the clock as seen from above, carried up through `levels`: height and how much wider or narrower it is there. Edges of the section sharper than `crease` stay sharp. */
+export function column(section: [number, number][], levels: [y: number, scale?: number][], { crease = 30, fine = 0.5 }: { crease?: number; fine?: number } = {}) {
+  const closed = Math.hypot(section[0][0] - section.at(-1)![0], section[0][1] - section.at(-1)![1]) < 1e-6, sides = section.length - 1;
+  const face = section.slice(1).map(([x, z], i) => { const [dx, dz] = [x - section[i][0], z - section[i][1]], long = Math.hypot(dx, dz); return { long, n: [dz / long, -dx / long] }; });
+  const limit = Math.cos((crease * Math.PI) / 180), near = (i: number, by: number) => (closed ? face[(i + by + sides) % sides] : face[i + by]);
+  const soft = (i: number, by: number) => {
+    const [a, b] = [face[i].n, near(i, by)?.n];
+    if (!b || a[0] * b[0] + a[1] * b[1] < limit) return a;
+    const long = Math.hypot(a[0] + b[0], a[1] + b[1]);
+    return [(a[0] + b[0]) / long, (a[1] + b[1]) / long];
+  };
+  const stops = levels.flatMap(([y, s = 1], k): { y: number; s: number; slope: number }[] => {
+    if (!k) return [];
+    const [y0, s0 = 1] = levels[k - 1], n = Math.max(1, Math.ceil(Math.abs(y - y0) / fine - 1e-6)), wide = Math.max(...section.map(([x, z]) => Math.hypot(x, z)));
+    // Two heights at each turn of the outline: it stays sharp.
+    return Array.from({ length: n + 1 }, (_, i) => ({ y: y0 + ((y - y0) * i) / n, s: s0 + ((s - s0) * i) / n, slope: Math.atan2((s0 - s) * wide, y - y0) }));
+  });
+  let run = 0;
+  const shapes: THREE.BufferGeometry[] = [];
+  face.forEach(({ long }, i) => {
+    const [a, b] = [section[i], section[i + 1]], [n0, n1] = [soft(i, -1), soft(i, 1)], from = run;
+    run += long;
+    for (let k = 1, start = 0; k <= stops.length; k++) {
+      if (k < stops.length && stops[k].slope === stops[k - 1].slope) continue;
+      const part = stops.slice(start, k);
+      start = k;
+      if (part.length < 2) continue;
+      shapes.push(net(1, part.length - 1, (u, v) => { const { y, s } = part[v], [x, z] = u ? b : a; return [x * s, y, z * s, from + (u ? long : 0), y]; }, (u, v) => { const n = u ? n1 : n0, c = Math.cos(part[v].slope); return [n[0] * c, Math.sin(part[v].slope), n[1] * c]; }));
+    }
+  });
+  return mergeGeometries(shapes.map(outward));
+}
+/** Sides of a column go against the clock, so their net is seen from inside: turned to the outside. */
+const outward = (g: THREE.BufferGeometry) => turnedOver(g);
+
+/** A flat piece of ceiling or wall with a round hole, its net running from the hole to the edges. The place of uv is made by `put`. */
+export function pierced([a0, a1]: [number, number], [b0, b1]: [number, number], { a, b, r }: { a: number; b: number; r: number }, put: (a: number, b: number) => [number, number, number], { fine = 0.45, round = 10 }: { fine?: number; round?: number } = {}) {
+  const corners = [[a1, b1], [a0, b1], [a0, b0], [a1, b0]].map(([p, q]) => Math.atan2(q - b, p - a));
+  const turns = corners.flatMap((from, k) => {
+    let to = corners[(k + 1) % 4];
+    while (to <= from) to += Math.PI * 2;
+    return Array.from({ length: round }, (_, i) => from + ((to - from) * i) / round);
+  });
+  turns.push(turns[0] + Math.PI * 2);
+  const edge = (t: number) => {
+    const [c, s] = [Math.cos(t), Math.sin(t)];
+    return Math.min(c > 1e-9 ? (a1 - a) / c : c < -1e-9 ? (a0 - a) / c : Infinity, s > 1e-9 ? (b1 - b) / s : s < -1e-9 ? (b0 - b) / s : Infinity);
+  };
+  const far = Math.max(a1 - a, a - a0, b1 - b, b - b0), rings = Math.max(2, Math.ceil((far - r) / fine));
+  return net(rings, turns.length - 1, (i, j) => {
+    // Closer together by the hole, where shadows begin.
+    const away = r + (edge(turns[j]) - r) * (i / rings) ** 1.35, [p, q] = [a + Math.cos(turns[j]) * away, b + Math.sin(turns[j]) * away];
+    return [...put(p, q), p, q];
+  });
+}
+
+/** Steps up from (x0, y0) to (x1, y1), as wide as z0 to z1: treads and risers. */
 export function steps(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, count: number) {
-  return mergeGeometries(Array.from({ length: count }, (_, i) => {
-    const [a, b, top] = [x0 + ((x1 - x0) * i) / count, x1, y0 + ((y1 - y0) * (i + 1)) / count], low = y0 + ((y1 - y0) * i) / count;
-    return new THREE.BoxGeometry(Math.abs(b - a), top - low, z1 - z0).translate((a + b) / 2, (top + low) / 2, (z0 + z1) / 2);
-  }));
+  const way = Math.sign(x1 - x0), zs = lines(z1, z0, 0.6);
+  const shapes = Array.from({ length: count }, (_, i) => {
+    const [a, b] = [i, i + 1].map(k => x0 + ((x1 - x0) * k) / count), [low, top] = [i, i + 1].map(k => y0 + ((y1 - y0) * k) / count);
+    return [
+      net(zs.length - 1, 1, (u, v) => [a, v ? top : low, zs[u], -zs[u], v ? top : low], () => [-way, 0, 0]),
+      net(zs.length - 1, 1, (u, v) => [v ? b : a, top, zs[u], -zs[u], v ? b : a], () => [0, 1, 0]),
+    ];
+  }).flat();
+  return facing(mergeGeometries(shapes));
+}
+/** Turns whole shapes so that they look about this way: for those whose own walk is hard to follow. */
+export function toward(shapes: THREE.BufferGeometry | THREE.BufferGeometry[], [x, y, z]: [number, number, number]) {
+  return [shapes].flat().map(g => {
+    const [p, n, index] = [g.getAttribute('position'), g.getAttribute('normal'), g.index!], [a, b, c, sum] = Array.from({ length: 4 }, () => new THREE.Vector3());
+    for (let i = 0; i < index.count; i += 3) {
+      a.fromBufferAttribute(p, index.getX(i));
+      sum.add(b.fromBufferAttribute(p, index.getX(i + 1)).sub(a).cross(c.fromBufferAttribute(p, index.getX(i + 2)).sub(a)));
+    }
+    if (sum.x * x + sum.y * y + sum.z * z >= 0) return g;
+    turnedOver(g);
+    for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
+    return g;
+  });
+}
+/** Turns triangles round where they disagree with the normals that were given. */
+export function facing(g: THREE.BufferGeometry) {
+  const [p, n, index] = [g.getAttribute('position'), g.getAttribute('normal'), g.index!], [a, b, c, m] = Array.from({ length: 4 }, () => new THREE.Vector3());
+  for (let i = 0; i < index.count; i += 3) {
+    const [i0, i1, i2] = [0, 1, 2].map(k => index.getX(i + k));
+    a.fromBufferAttribute(p, i0);
+    b.fromBufferAttribute(p, i1).sub(a);
+    c.fromBufferAttribute(p, i2).sub(a);
+    if (b.cross(c).dot(m.fromBufferAttribute(n, i0)) < 0) {
+      index.setX(i + 1, i2);
+      index.setX(i + 2, i1);
+    }
+  }
+  return g;
 }
 /** Calls once for every bay and gives its middle. */
 export const bays = (count: number, step: number, each: (x: number, i: number) => void) => { for (let i = 0; i < count; i++) each((i - (count - 1) / 2) * step, i); };

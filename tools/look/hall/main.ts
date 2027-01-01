@@ -1,0 +1,69 @@
+import * as THREE from 'three';
+import { StationKit } from '../../../engine/metro/kit.ts';
+import { lit, shine } from '../../../engine/metro/light.ts';
+import { still } from '../../../engine/metro/mirror.ts';
+import type { Room } from '../../../engine/metro/skin.ts';
+
+// One hall without trains and people, seen from any place: what hall.mjs asks for.
+const stations = import.meta.glob<{ default: (kit: StationKit) => { step: number; count: number } }>('../../../tashkent/stations/*.ts');
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.append(renderer.domElement);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 0.05, 400);
+scene.background = new THREE.Color('#0a0a0b');
+scene.fog = new THREE.Fog('#0a0a0b', 70, 190);
+
+/** What a picture is taken with: the eye, which way it looks (0 along x, turning to the left), f and the vanishing point in points of the picture. */
+interface Shot { eye: [number, number, number]; yaw: number; pitch?: number; f: number; at: [number, number]; size: [number, number]; tall?: number; bright?: number }
+let hall: THREE.Group | null = null;
+Object.assign(window, {
+  async open(name: string, { mirrors = true, bright = 1 } = {}) {
+    const key = Object.keys(stations).find(k => k.endsWith(`/${name}.ts`));
+    if (!key) throw new Error(`нет станции ${name}: ${Object.keys(stations)}`);
+    const started = performance.now(), kit = new StationKit(), bay = (await stations[key]()).default(kit), model = kit.done(bay);
+    const file = await fetch(`/models/metro/stations/${name}.light`), fault = file.ok ? shine(model, await file.arrayBuffer()) : 'света ещё нет';
+    kit.bright.value *= bright;
+    for (const mesh of lit(model)) mesh.material.ready();
+    hall = new THREE.Group();
+    model.updateMatrixWorld(true);
+    hall.add(model.getObjectByName('hall')!);
+    const piece = model.getObjectByName('bay')!;
+    for (const o of [...piece.children] as THREE.Mesh[]) {
+      const many = new THREE.InstancedMesh(o.geometry, o.material, bay.count);
+      for (let i = 0; i < bay.count; i++) many.setMatrixAt(i, new THREE.Matrix4().makeTranslation((i - (bay.count - 1) / 2) * bay.step, 0, 0));
+      many.frustumCulled = false;
+      hall.add(many);
+    }
+    scene.add(hall);
+    const built = performance.now() - started;
+    for (const room of (model.userData as { rooms: Room[] }).rooms) room.reflect(renderer, hall);
+    if (mirrors) hall.traverse(o => still(o as THREE.Mesh));
+    return { fault, built: Math.round(built), all: Math.round(performance.now() - started) };
+  },
+  shot({ eye, yaw, pitch = 0, f, at, size: [w, h], tall = 1 }: Shot, quality = 0.9) {
+    renderer.setPixelRatio(1);
+    renderer.setSize(w, h);
+    camera.position.set(...eye);
+    camera.rotation.set(pitch, yaw - Math.PI / 2, 0, 'YXZ');
+    camera.fov = (Math.atan(h / 2 / f) * 360) / Math.PI;
+    camera.aspect = w / h;
+    camera.setViewOffset(w, h, w / 2 - at[0], h / 2 - at[1], w, h);
+    camera.updateProjectionMatrix();
+    camera.projectionMatrix.elements[5] *= tall;
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+    renderer.render(scene, camera);
+    return renderer.domElement.toDataURL('image/jpeg', quality);
+  },
+  /** Milliseconds a picture takes, waited for. */
+  cost(times = 30) {
+    const gl = renderer.getContext(), pixel = new Uint8Array(4), list: number[] = [];
+    for (let i = 0; i < times; i++) {
+      const from = performance.now();
+      renderer.render(scene, camera);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      list.push(performance.now() - from);
+    }
+    return { ms: list.sort((a, b) => a - b)[times >> 1], calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+  },
+  ready: true,
+});
