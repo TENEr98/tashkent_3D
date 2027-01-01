@@ -17,6 +17,7 @@ import { type Door, ENTRANCES, entranceKind, gate, isShut, plate, walkIn } from 
 import { pitch } from './ground/pitch.ts';
 import { porches } from './ground/porch.ts';
 import { Roofs } from './ground/roofs.ts';
+import { Leaves } from './ground/leaves.ts';
 import { type Command, commandFor, type Mode, Player } from './traffic/player.ts';
 import { ROOM_FUNCTIONS, ROOM_PIXEL } from './rooms/rooms.ts';
 import { type Block, sunMinutes } from './ground/shade.ts';
@@ -402,6 +403,11 @@ export class CityScene {
   /** Where the wind blows to, and how hard. */
   private breeze = { value: new THREE.Vector2(0.02, 0) };
   private trees = new Trees(this.time, this.breeze, this.sunDirection, this.light);
+  private leaves = (() => {
+    const leaves = new Leaves(this.trees.map);
+    this.trees.litter = leaves.litter;
+    return leaves;
+  })();
   private trim = withYears(new THREE.MeshStandardMaterial({ name: 'trim', vertexColors: true, roughness: 0.8 }));
   /** Walls with gates, things of streets and yards, car washes. */
   private around = new Surroundings({
@@ -529,7 +535,7 @@ export class CityScene {
     this.dim.frustumCulled = false;
     this.dim.renderOrder = 50;
     this.dim.visible = false;
-    this.scene.add(plane, this.dome, this.sun, this.sun.target, this.wide, this.wide.target, this.sky, this.actors.group, this.roofs.group, this.falling, this.dim, this.stars.group, this.around.group, this.trees.group, this.droppings.group, this.company.group, this.newYear.group);
+    this.scene.add(plane, this.dome, this.sun, this.sun.target, this.wide, this.wide.target, this.sky, this.actors.group, this.roofs.group, this.falling, this.dim, this.stars.group, this.around.group, this.trees.group, this.leaves.group, this.droppings.group, this.company.group, this.newYear.group);
     this.actors.absent = this.company.has;
     this.company.clink = () => this.events.onClink();
 
@@ -789,6 +795,7 @@ export class CityScene {
     this.squares.set(group.id, square);
     if (trees.length) group.userData.unplanted = () => {
       this.trees.add(key, x, z, (square.trees = plant(key, cell, trees, mainsAround(this.mains, x, z))));
+      this.leaves.add(key, x, z, square.trees, [...cell.pavements, ...cell.fences]);
     };
     group.userData.heard = { trees, areas: cell.areas.filter(a => a.k === 'water'), waterways: cell.waterways };
     if (cell.lamps.length || cell.bridgeLamps) {
@@ -989,6 +996,7 @@ export class CityScene {
       for (const name of [key, `${key} doors`]) if (this.lampCells.delete(name)) this.lampVersion++;
       this.around.leave(key);
       this.trees.remove(key);
+      this.leaves.remove(key);
       this.actors.fence(key);
       this.actors.people.dress(key);
       this.redraw();
@@ -1309,6 +1317,10 @@ export class CityScene {
     this.erect();
     // A few milliseconds a frame: with its longest step no frame waits for more than eight. Run from outside nobody waits for the next one.
     if (this.around.update(this.camera.position, target, now, this.frozen ? Infinity : 4)) [this.dirty, this.shaded[0]] = [true, ''];
+    if (this.leaves.lay(this.breeze.value, target)) {
+      this.trees.stir();
+      this.dirty = true;
+    }
     const grown = this.trees.update(this.renderer, this.camera, dt);
     if (grown === 'new') this.redraw();
     else if (grown) this.dirty = true;
@@ -1338,6 +1350,7 @@ export class CityScene {
     if (this.followed && frame - this.followedAt > 400) this.follow(this.followed, frame);
     if (this.droppings.update(now, { x: view.x, z: view.z, clock, cars: this.actors.parked, light: this.light, own: visitor?.driving ? visitor.body : null, birds: this.actors.droppers, rain: this.weather?.rain ?? 0, shaded: this.around.shaded }, this.camera)) this.dirty = true;
     if (this.fountains?.update(now, view, this.breeze.value)) this.dirty = true;
+    if (this.leaves.update(this.camera, target, now / 1000, this.breeze.value)) this.dirty = true;
     if (this.parks?.update(now, view)) this.dirty = true;
     if (this.newYear.update(now, view)) this.dirty = true;
     // Moving shadows at a third of the frame rate look just as good.
@@ -2000,6 +2013,9 @@ export class CityScene {
     // Wet asphalt shines, and goes on shining till it has dried.
     const wet = this.weather?.wet ?? (rain > 0 ? 1 : 0);
     for (const m of [this.street, this.avenue, this.pavement]) m.roughness = lerp(0.95, 0.35, wet);
+    // Wet leaves do not fly, and under snow nothing is to be seen of any.
+    this.leaves.setMoment(this.date, wet);
+    this.leaves.group.visible = cover < 0.3;
 
     const falls = rain > 0.05 || snow > 0.02;
     this.falling.visible = falls;
