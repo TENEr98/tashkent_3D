@@ -90,5 +90,5 @@ export async function roundsOutside(seed: number, ways: Walkways, places: Place[
   throw new Error('the spots did not settle');
 }
 
-/** Random-looking, but the same for the same game: a number a friend can type. */
-export const newSeed = () => Date.now() % 1_000_000_000;
+/** A new game's number: a friend can type it, and the same number gives the same game. */
+export const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000_000;
