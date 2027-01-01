@@ -50,6 +50,9 @@ const span = (tall: number) => tall * 0.6 + 7;
 interface Plot extends Grove { x: number; z: number; count: number; cards?: THREE.Mesh }
 interface Stand { x: number; z: number; tall: number; wide: number; high: number; turn: number; model: number; seed: number; away: number; share: number }
 
+/** For pictures whose shaders say by themselves where everything lies. */
+const FLAT = new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1);
+
 /**
  * Trees round the viewer in three steps: full models, simple ones, and up to the horizon pictures of the simple ones. Which step a tree
  * is at is the rule of models/many.ts: no finer than can be seen through this lens in this window. They are not drawn by Many itself,
@@ -303,11 +306,11 @@ export class Trees {
     const [colour, alpha] = [renderer.getClearColor(new THREE.Color()), renderer.getClearAlpha()];
     renderer.setClearColor('#000', 0);
     renderer.setRenderTarget(this.yard);
-    renderer.render(this.heaps, new THREE.Camera());
+    renderer.render(this.heaps, FLAT);
     if (this.litter) {
       const clears = renderer.autoClear;
       renderer.autoClear = false;
-      renderer.render(this.litter, new THREE.Camera());
+      renderer.render(this.litter, FLAT);
       renderer.autoClear = clears;
     }
     renderer.setRenderTarget(null);
@@ -373,7 +376,7 @@ export class Trees {
     const draft = new THREE.WebGLRenderTarget(wide * 2, high * 2, { colorSpace: THREE.SRGBColorSpace, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, samples: 4 });
     const film = filmLook(this.shared, this.pictures.value!);
     const print = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { map: { value: draft.texture } }, vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'uniform sampler2D map; varying vec2 at; void main() { gl_FragColor = texture2D(map, at); }' });
-    const [scene, paper, camera] = [new THREE.Scene(), new THREE.Mesh(new THREE.PlaneGeometry(2, 2), print), new THREE.Camera()];
+    const [scene, paper, camera] = [new THREE.Scene(), new THREE.Mesh(new THREE.PlaneGeometry(2, 2), print), FLAT];
     paper.frustumCulled = false;
     const [colour, alpha, shadows] = [renderer.getClearColor(new THREE.Color()), renderer.getClearAlpha(), renderer.shadowMap.enabled];
     renderer.setClearColor('#000', 0);

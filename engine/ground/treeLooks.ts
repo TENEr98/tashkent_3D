@@ -396,7 +396,12 @@ export const filmLook = (shared: Shared, map: THREE.Texture) => new THREE.Shader
       vPicture = uv;
       vUp = normal;
       vec2 place = (vec2(float(gl_InstanceID % ${SIDES}), row) + clamp(at, 0.002, 0.998)) / vec2(${SIDES}.0, ${SLOPES}.0);
-      gl_Position = vec4(place * 2.0 - 1.0, -dot(position, to) / 80.0, 1.0);
+      // From -40 to 40 metres before and behind the trunk; the city may keep its depth the other way round, see card.ts.
+      float depth = -dot(position, to) / 80.0;
+      #ifdef USE_REVERSED_DEPTH_BUFFER
+        depth = 0.5 - 0.5 * depth;
+      #endif
+      gl_Position = vec4(place * 2.0 - 1.0, depth, 1.0);
     }`,
   fragmentShader: `${PAINT}
     ${DITHER}

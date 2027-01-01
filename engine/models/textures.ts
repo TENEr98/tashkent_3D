@@ -1,4 +1,5 @@
 import { CanvasTexture, NoColorSpace, RepeatWrapping, SRGBColorSpace } from 'three';
+import { handOverPictures } from '../ground/handOver.ts';
 import { LOGGIAS, TEXTURE_WINDOWS as N } from '../ground/geometry.ts';
 import { type Board, SIGNS } from '../types.ts';
 import { city } from '../city.ts';
@@ -14,7 +15,7 @@ function canvas(draw: (c: CanvasRenderingContext2D) => void, size = SIZE) {
   texture.wrapS = texture.wrapT = RepeatWrapping;
   texture.colorSpace = SRGBColorSpace;
   texture.anisotropy = 8;
-  return texture;
+  return handOverPictures(texture);
 }
 
 /** Fixed pseudo-random pattern, so a wall looks the same by day, by night and on every visit. */
@@ -23,14 +24,14 @@ const value = (x: number, y: number, salt: number) => {
   return s - Math.floor(s);
 };
 
-/** Day and night image of the same wall. Cell corners stay plain wall: roofs sample them. */
+/** Day and night image of the same wall, and its relief, each painted when it is asked for. Cell corners stay plain wall: roofs sample them. */
 export function facade(glass: boolean) {
   const [left, top, width, height] = glass ? [5, 6, STEP - 10, STEP - 20] : [34, 28, 60, 66];
   const each = (paint: (x: number, y: number, px: number, py: number) => void) => {
     for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) paint(x, y, x * STEP + left, y * STEP + top);
   };
   const loggia = (x: number) => !glass && LOGGIAS.includes(x);
-  const map = canvas(c => {
+  const map = () => canvas(c => {
     c.fillStyle = '#fff';
     c.fillRect(0, 0, SIZE, SIZE);
     if (!glass) {
@@ -89,7 +90,7 @@ export function facade(glass: boolean) {
       }
     });
   });
-  const light = canvas(c => {
+  const light = () => canvas(c => {
     c.fillStyle = '#000';
     c.fillRect(0, 0, SIZE, SIZE);
     each((x, y, px, py) => {
@@ -126,7 +127,7 @@ export function facade(glass: boolean) {
       }
     });
   });
-  const relief = normals(c => {
+  const relief = () => normals(c => {
     c.fillStyle = '#b0b0b0';
     c.fillRect(0, 0, SIZE, SIZE);
     c.fillStyle = '#9a9a9a';
@@ -149,15 +150,20 @@ export function facade(glass: boolean) {
 function normals(draw: (c: CanvasRenderingContext2D) => void) {
   const texture = canvas(c => {
     draw(c);
-    const height = c.getImageData(0, 0, SIZE, SIZE).data;
-    const out = c.createImageData(SIZE, SIZE);
-    const at = (x: number, y: number) => height[(((y + SIZE) % SIZE) * SIZE + ((x + SIZE) % SIZE)) * 4] / 255;
+    const drawn = c.getImageData(0, 0, SIZE, SIZE).data, height = new Uint8Array(SIZE * SIZE);
+    for (let i = 0; i < height.length; i++) height[i] = drawn[i * 4];
+    const out = c.createImageData(SIZE, SIZE), { data } = out, last = SIZE - 1;
+    // Most of a wall is flat, and looks straight ahead.
+    new Uint32Array(data.buffer).fill(0xffff8080);
     for (let y = 0; y < SIZE; y++) {
+      const [row, above, below] = [y * SIZE, ((y - 2) & last) * SIZE, ((y + 2) & last) * SIZE];
       for (let x = 0; x < SIZE; x++) {
-        const dx = (at(x - 2, y) - at(x + 2, y)) * 1.6;
-        const dy = (at(x, y + 2) - at(x, y - 2)) * 1.6;
-        const length = Math.hypot(dx, dy, 1);
-        out.data.set([(dx / length) * 127 + 128, (dy / length) * 127 + 128, 127 / length + 128, 255], (y * SIZE + x) * 4);
+        const right = height[row + ((x - 2) & last)] - height[row + ((x + 2) & last)], up = height[below + x] - height[above + x];
+        if (!right && !up) continue;
+        const dx = (right / 255) * 1.6, dy = (up / 255) * 1.6, length = Math.sqrt(dx * dx + dy * dy + 1), at = (row + x) * 4;
+        data[at] = (dx / length) * 127 + 128;
+        data[at + 1] = (dy / length) * 127 + 128;
+        data[at + 2] = 127 / length + 128;
       }
     }
     c.putImageData(out, 0, 0);
@@ -465,13 +471,14 @@ export const signFaces = () =>
     });
   });
 
-/** Direction boards, one below the other: an arrow and the name of the street for every way on. */
-export function directions(boards: Board[]) {
+/** Direction boards, one below the other: an arrow and the name of the street for every way on. `fine`: 1 to be read from near by, less from afar. */
+export function directions(boards: Board[], fine = 1) {
   const element = document.createElement('canvas');
-  [element.width, element.height] = [512, 232 * boards.length];
+  [element.width, element.height] = [512 * fine, 232 * fine * boards.length];
   const c = element.getContext('2d')!;
+  c.scale(fine, fine);
   c.fillStyle = '#1450a8';
-  c.fillRect(0, 0, element.width, element.height);
+  c.fillRect(0, 0, 512, 232 * boards.length);
   boards.forEach(({ l, f, r }, i) => {
     const top = i * 232;
     c.strokeStyle = c.fillStyle = '#f7f8f8';
@@ -500,7 +507,7 @@ export function directions(boards: Board[]) {
   const texture = new CanvasTexture(element);
   texture.colorSpace = SRGBColorSpace;
   texture.anisotropy = 8;
-  return texture;
+  return handOverPictures(texture);
 }
 
 /** Two metres of white railing. */

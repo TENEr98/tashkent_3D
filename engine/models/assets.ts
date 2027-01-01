@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { handOverPictures } from '../ground/handOver.ts';
 import type { Building } from '../types.ts';
 import { Kind } from '../types.ts';
 
@@ -221,6 +222,7 @@ export async function loadModel(name: ModelName): Promise<Model> {
     return { geometry: mergeGeometries(parts), material: m };
   });
   for (const tell of onModel) tell(name, model);
+  handOverPictures(...new Set(model.flatMap(({ material }) => Object.values(material).filter(v => v instanceof THREE.Texture))));
   return model;
 }
 

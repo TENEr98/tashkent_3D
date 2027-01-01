@@ -130,7 +130,7 @@ test('public houses by a school of the map go dark with it, homes do not', () =>
   const school: Building = { p: square, h: 100, k: Kind.public };
   const { geometry, starts } = buildingGeometry([school, { ...school, k: Kind.block }]);
   assert.ok(shutNear(geometry, starts, [school, { ...school, k: Kind.block }], 0, 0, [[30, 5, 18.5]]));
-  const shut = geometry.getAttribute('shut');
-  assert.deepEqual([shut.getX(0), shut.getX(starts[1])], [148, 0]);
+  const when = geometry.getAttribute('when');
+  assert.deepEqual([when.getY(0), when.getY(starts[1])], [148, 0]);
   assert.ok(!shutNear(geometry, starts, [school], 0, 0, [[500, 5, 18.5]]));
 });

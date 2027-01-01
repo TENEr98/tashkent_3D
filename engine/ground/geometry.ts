@@ -4,6 +4,7 @@ import { hoursOf } from '../hours.ts';
 import { placeOf } from '../people/errands.ts';
 import { closing } from '../sky/air.ts';
 import { doorway } from './doorways.ts';
+import { write } from './handOver.ts';
 import { laneCount, laneLines } from '../traffic/lanes.ts';
 import { type Area, type Building, type Cell, Kind, type Mark, type Points, type Road, type Site } from '../types.ts';
 
@@ -73,6 +74,7 @@ export function wind(p: Points, hole: boolean): Vector2[] {
 }
 
 export type V3 = readonly [number, number, number];
+const NOWHERE = [0, 0, 0, 0, 0, 0];
 
 export class Mesher {
   position: number[] = [];
@@ -80,19 +82,17 @@ export class Mesher {
   uv: number[] = [];
   color: number[] = [];
 
-  triangle(a: V3, b: V3, c: V3, tint: Color, uv: readonly number[] = [0, 0, 0, 0, 0, 0], floor = -Infinity) {
-    const [ux, uy, uz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-    const [vx, vy, vz] = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-    const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
-    const length = Math.hypot(...n) || 1;
-    this.position.push(...a, ...b, ...c);
-    this.uv.push(...uv);
-    for (const p of [a, b, c]) {
-      // Walls darken towards the ground, where less sky reaches them.
-      const light = p[1] === floor ? 190 : 255;
-      this.normal.push((n[0] / length) * 127, (n[1] / length) * 127, (n[2] / length) * 127);
-      this.color.push(tint.r * light, tint.g * light, tint.b * light);
-    }
+  /** Called a million times for a part of the city: written out in full, for speed. */
+  triangle(a: V3, b: V3, c: V3, tint: Color, uv: readonly number[] = NOWHERE, floor = -Infinity) {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, length = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+    const x = (nx / length) * 127, y = (ny / length) * 127, z = (nz / length) * 127;
+    this.position.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+    this.uv.push(uv[0], uv[1], uv[2], uv[3], uv[4], uv[5]);
+    this.normal.push(x, y, z, x, y, z, x, y, z);
+    // Walls darken towards the ground, where less sky reaches them.
+    const la = a[1] === floor ? 190 : 255, lb = b[1] === floor ? 190 : 255, lc = c[1] === floor ? 190 : 255, { r, g, b: blue } = tint;
+    this.color.push(r * la, g * la, blue * la, r * lb, g * lb, blue * lb, r * lc, g * lc, blue * lc);
   }
 
   /** Flat polygon facing up. */
@@ -172,8 +172,8 @@ export function shutsAt(b: Building) {
  * `points`: x, z, hour of closing, metres; `ox`, `oz`: where the square of these houses begins. True when a house has changed.
  */
 export function shutNear(geometry: BufferGeometry, starts: number[], buildings: Building[], ox: number, oz: number, points: [x: number, z: number, at: number][]) {
-  const shut = geometry.getAttribute('shut') as BufferAttribute | undefined;
-  if (!shut) return false;
+  const when = geometry.getAttribute('when') as BufferAttribute | undefined;
+  if (!when) return false;
   let changed = false;
   const near = points.filter(([x, z]) => x > ox - 200 && x < ox + 1200 && z > oz - 200 && z < oz + 1200);
   buildings.forEach((b, i) => {
@@ -185,22 +185,21 @@ export function shutNear(geometry: BufferGeometry, starts: number[], buildings: 
       return Math.min(Math.hypot(ox + b.p[k] / 10 - px, oz + b.p[k + 1] / 10 - pz), Math.hypot(ox + (b.p[k] + b.p[j]) / 20 - px, oz + (b.p[k + 1] + b.p[j + 1]) / 20 - pz)) < 40;
     }));
     if (!school) return;
-    (shut.array as Uint8Array).fill(Math.round(school[2] * 8), starts[i], starts[i + 1] ?? shut.count);
-    shut.needsUpdate = changed = true;
+    write(when, 1, Math.round(school[2] * 8), starts[i], starts[i + 1]);
+    changed = true;
   });
   return changed;
 }
 
+/** `when` of a house: the year it was built, and the hour its windows go dark for the night, in eighths; 0 for one that somebody lives in. */
 function dated(mesh: Mesher, buildings: Building[], starts: number[]) {
-  const geometry = mesh.build();
-  const year = new Uint8Array(mesh.position.length / 3);
-  buildings.forEach((b, i) => b.y && year.fill(b.y - YEAR_ZERO, starts[i], starts[i + 1]));
-  geometry.setAttribute('year', new BufferAttribute(year, 1));
-  // When the windows of a house go dark for the night, in eighths of an hour; 0 for a house that somebody lives in.
-  const shut = new Uint8Array(mesh.position.length / 3);
-  buildings.forEach((b, i) => { const at = shutsAt(b); if (at) shut.fill(Math.round(at * 8), starts[i], starts[i + 1]); });
-  geometry.setAttribute('shut', new BufferAttribute(shut, 1));
-  return geometry;
+  const when = new BufferAttribute(new Uint8Array((mesh.position.length / 3) * 2), 2);
+  buildings.forEach((b, i) => {
+    const at = shutsAt(b);
+    if (b.y) write(when, 0, b.y - YEAR_ZERO, starts[i], starts[i + 1]);
+    if (at) write(when, 1, Math.round(at * 8), starts[i], starts[i + 1]);
+  });
+  return mesh.build().setAttribute('when', when);
 }
 
 export const hashOf = (b: Building) => Math.abs(b.p[0] * 31 + b.p[1] * 17 + b.p.length);

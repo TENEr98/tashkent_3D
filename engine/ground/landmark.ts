@@ -68,8 +68,13 @@ export function plain(key: string, cell: Cell) {
 /** Trees of a cell that do not grow through a landmark. */
 export function openTrees(key: string, { trees }: Cell) {
   const [ox, oz] = cellOrigin(key);
-  const near = reaching(ox, oz);
-  return near.length ? trees.filter((_, i) => !covered(ox + trees[i - (i % 2)] / 10, oz + trees[i - (i % 2) + 1] / 10, near)) : trees;
+  const near = reaching(ox, oz).map(([x, z, r]) => [(x - ox) * 10, (z - oz) * 10, (r * 10) ** 2]), open: number[] = [];
+  if (!near.length) return trees;
+  for (let i = 0; i < trees.length; i += 2) {
+    const [x, z] = [trees[i], trees[i + 1]];
+    if (!near.some(([cx, cz, rr]) => (x - cx) ** 2 + (z - cz) ** 2 < rr)) open.push(x, z);
+  }
+  return open;
 }
 
 /** Takes the generic monuments out of the places where a landmark has its own, and benches off the stairs of the metro. */

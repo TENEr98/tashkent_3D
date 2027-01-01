@@ -22,8 +22,10 @@ export async function serve(...folders) {
     let file = null;
     for (const folder of folders) file ??= fileIn(folder, path);
     if (!file) return void response.writeHead(404).end();
-    response.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' });
-    createReadStream(file).pipe(response);
+    // A pressed copy beside a file goes in its place, as the real site does it: otherwise a slow network looks three times as slow.
+    const pressed = /\bbr\b/.test(request.headers['accept-encoding'] ?? '') && existsSync(`${file}.br`);
+    response.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', ...(pressed && { 'content-encoding': 'br' }) });
+    createReadStream(pressed ? `${file}.br` : file).pipe(response);
   }).listen(0, '127.0.0.1');
   await new Promise(done => server.on('listening', done));
   return { url: `http://127.0.0.1:${server.address().port}/`, close: () => server.close() };

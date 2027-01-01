@@ -20,14 +20,15 @@ export class WallCover {
       if (!faces || !child.visible || !camera.layers.test(child.layers)) continue;
       const { geometry, material } = child as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
       if (!material.visible || material.transparent || !material.depthWrite || material.wireframe || material.alphaTest || material.side !== THREE.FrontSide) continue;
-      const p = geometry.getAttribute('position'), years = geometry.getAttribute('year');
+      const p = geometry.getAttribute('position'), when = geometry.getAttribute('when'), { index } = geometry;
       if (!p.array.length) continue; // still pictures can release vertex data
       const { x, z } = cell.position;
-      for (const i of faces) {
-        const h = p.getY(i + 1);
-        if (eye.y < 1 || eye.y > h - 1 || years.getX(i) > year) continue;
+      for (const corner of faces) {
+        const [i, top, j] = index ? [index.getX(corner), index.getX(corner + 1), index.getX(corner + 2)] : [corner, corner + 1, corner + 2];
+        const h = p.getY(top);
+        if (eye.y < 1 || eye.y > h - 1 || when.getX(i) > year) continue;
         const ax = p.getX(i) + x - eye.x, az = p.getZ(i) + z - eye.z;
-        const bx = p.getX(i + 2) + x - eye.x, bz = p.getZ(i + 2) + z - eye.z;
+        const bx = p.getX(j) + x - eye.x, bz = p.getZ(j) + z - eye.z;
         // Outward facing and spanning the horizontal viewing direction.
         if (ax * bz - az * bx >= 0 || ax * f.z - az * f.x >= 0 || bx * f.z - bz * f.x <= 0) continue;
         const da = ax * f.x + az * f.z - eye.y * f.y;

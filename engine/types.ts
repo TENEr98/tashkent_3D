@@ -259,6 +259,11 @@ export interface CityIndex {
 
 export const cellKey = (x: number, z: number) => `${Math.floor(x / CELL)}_${Math.floor(z / CELL)}`;
 export const cellOrigin = (key: string) => key.split('_').map(n => Number(n) * CELL) as [number, number];
+/** Metres from a place to the nearest edge of a square, 0 inside. */
+export function cellAway(key: string, x: number, z: number) {
+  const [a, b] = cellOrigin(key);
+  return Math.hypot(Math.max(a - x, 0, x - a - CELL), Math.max(b - z, 0, z - b - CELL));
+}
 
 /** A street that used to be called something else; `id` is the OpenStreetMap way that says so, `source` the page that gives the year. */
 export type OldStreet = { n: string; x: number; z: number; old: [name: string, id: number, year?: number, source?: string][] };
