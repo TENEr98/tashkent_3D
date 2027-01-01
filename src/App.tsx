@@ -27,12 +27,13 @@ import { WalkerCard } from './ui/WalkerCard.tsx';
 import { Where } from './ui/Where.tsx';
 
 /** The one panel open on the right. */
-type Tool = 'sites' | 'history' | 'tour' | 'lesson' | 'house' | 'access' | 'people';
+type Tool = 'sites' | 'history' | 'tour' | 'lesson' | 'house' | 'access' | 'people' | 'spots';
 
 const Interior = lazy(() => import('./ui/Interior.tsx').then(m => ({ default: m.Interior })));
 const Station = lazy(() => import('./ui/Station.tsx').then(m => ({ default: m.Station })));
 const People = lazy(() => import('./ui/People.tsx'));
-const TOOLS = [['tour', 'Экскурсии'], ['lesson', 'Уроки'], ['history', 'Как рос город'], ['house', 'Новый дом и солнце'], ['access', 'Маршрут без ступенек'], ['people', 'Известные ташкентцы']] as const;
+const Spots = lazy(() => import('./ui/Spots.tsx'));
+const TOOLS = [['tour', 'Экскурсии'], ['spots', 'Куда сходить'], ['lesson', 'Уроки'], ['history', 'Как рос город'], ['house', 'Новый дом и солнце'], ['access', 'Маршрут без ступенек'], ['people', 'Известные ташкентцы']] as const;
 const PAINTS: [name: string, css: string][] = [['Белая', '#f7f7f5'], ['Красная', '#d0241c'], ['Синяя', '#1d5fd0'], ['Жёлтая', '#f5b800'], ['Чёрная', '#1b1c1e']];
 const PAD: [Command, string, string][] = [['up', '▲', 'Вперёд'], ['left', '◀', 'Влево'], ['down', '▼', 'Назад'], ['right', '▶', 'Вправо']];
 
@@ -348,12 +349,13 @@ export function App() {
       {tool === 'house' && scene.current && <NewHouse scene={scene.current} point={point} date={date} onClose={() => open(null)} />}
       {tool === 'access' && scene.current && <Access scene={scene.current} point={point} onClose={() => open(null)} />}
       {tool === 'people' && <Suspense><People onPins={(spots, onPick) => scene.current?.showPeople(spots, onPick)} onFly={p => scene.current?.flyTo(p.x, p.z, 220)} onClose={() => open(null)} /></Suspense>}
+      {tool === 'spots' && <Suspense><Spots hidden={!!picked} onPins={(spots, onPick) => scene.current?.showPeople(spots, onPick)} onFly={s => scene.current?.visit(s.x, s.z)} onClose={() => open(null)} /></Suspense>}
       {tool === 'sites' && !site && <SitesPanel near={near} onAll={() => lookAround(null)} onClose={() => open(null)} onFly={showSite} />}
       {site && (!tool || tool === 'sites') && <SiteStory site={site} onClose={() => setSite(null)} />}
       {street && !tool && mode === 'fly' && <OldStreetCard street={street} onClose={() => setStreet(null)} />}
       {walker && !tool && mode === 'fly' && <WalkerCard walker={walker} onClose={() => scene.current?.follow(null)} />}
       {park && !tool && <ParkCard park={park} at={scene.current!.wherePicked()} onClose={() => setPark(null)} />}
-      {picked && !site && (!tool || tool === 'sites') && <BuildingCard building={picked} at={scene.current!.wherePicked()} onClose={() => scene.current?.select(null)} onFly={() => scene.current?.flyToPicked()} onWalk={() => { toggleMetro(false); open(null); scene.current?.walkToPicked(); }} onNear={name => { const at = scene.current!.wherePicked(); scene.current?.select(null); lookAround({ name, ...at }); }} onInside={() => { scene.current?.pause(true); setInside(picked); }} />}
+      {picked && !site && (!tool || tool === 'sites' || tool === 'spots') && <BuildingCard building={picked} at={scene.current!.wherePicked()} onClose={() => scene.current?.select(null)} onFly={() => scene.current?.flyToPicked()} onWalk={() => { toggleMetro(false); open(null); scene.current?.walkToPicked(); }} onNear={name => { const at = scene.current!.wherePicked(); scene.current?.select(null); lookAround({ name, ...at }); }} onInside={() => { scene.current?.pause(true); setInside(picked); }} />}
       {inside && <Suspense><Interior building={inside} onClose={() => { setInside(null); scene.current?.pause(false); }} /></Suspense>}
       {stop && !station && !inside && <button className="to-station" style={{ borderColor: stop.colour }} onClick={goDown}>Войти на станцию «{stop.name}»{mode === 'walk' && <kbd>E</kbd>}</button>}
       {station && <Suspense><Station name={station.name} line={station.line} colour={station.colour} walked={station.walked} onClose={() => { setStation(null); scene.current?.comeUp(); scene.current?.pause(false); }} /></Suspense>}

@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { city } from '../city.ts';
 import { standsOn } from '../metro/stationEntrances.ts';
 import { firstView } from '../models/assets.ts';
-import { type Building, type Cell, cellOrigin, Kind, type Stadium, type Transport } from '../types.ts';
+import { type Building, CELL, type Cell, cellOrigin, Kind, type Stadium, type Transport } from '../types.ts';
 import { projection } from './geo.ts';
 import { stadium } from './stadium.ts';
 
@@ -17,7 +17,18 @@ export interface Landmark {
   face: [x: number, z: number];
   /** First year it can be seen in the history of the city; without it, always. */
   since?: number;
+  /** No page for search engines: too small for one, or its picture is still to be taken. */
+  page?: false;
+  /** The list of the site it belongs to, museums for one. */
+  kind?: string;
+  /** Pages that say so, for the card, and the day they were last read. */
+  sources?: string[];
+  checked?: string;
+  /** Said when nobody is let in now: closed for repairs since when. */
+  closed?: string;
   build(): THREE.Group;
+  /** Called once, when somebody comes near: adds what is too heavy to fetch for everybody. */
+  near?(group: THREE.Group): Promise<unknown>;
 }
 
 /** Stadiums come from the map, so their place is known only when it has loaded. */
@@ -34,21 +45,26 @@ const middle = (p: number[]): [x: number, z: number] => {
   }
   return [(x * 2) / p.length, (z * 2) / p.length];
 };
-const covered = (x: number, z: number) => (city.landmarks ?? []).some(l => l.clear.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r));
+const circles = () => (city.landmarks ?? []).flatMap(l => l.clear);
+const covered = (x: number, z: number, among = circles()) => among.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r);
+/** Only the circles that reach a cell, for it has thousands of trees; the middle of a large building may lie in the next cell. */
+const reaching = (ox: number, oz: number, edge = 300) => circles().filter(([x, z, r]) => Math.abs(x - ox - CELL / 2) < CELL / 2 + edge + r && Math.abs(z - oz - CELL / 2) < CELL / 2 + edge + r);
 
 /** Buildings of a cell without those a landmark stands in for. */
 export function plain(key: string, cell: Cell) {
   const [ox, oz] = cellOrigin(key);
+  const near = reaching(ox, oz);
   return cell.buildings.filter(b => {
     const [x, z] = middle(b.p);
-    return !covered(ox + x / 10, oz + z / 10);
+    return !covered(ox + x / 10, oz + z / 10, near);
   });
 }
 
 /** Trees of a cell that do not grow through a landmark. */
 export function openTrees(key: string, { trees }: Cell) {
   const [ox, oz] = cellOrigin(key);
-  return trees.filter((_, i) => !covered(ox + trees[i - (i % 2)] / 10, oz + trees[i - (i % 2) + 1] / 10));
+  const near = reaching(ox, oz);
+  return near.length ? trees.filter((_, i) => !covered(ox + trees[i - (i % 2)] / 10, oz + trees[i - (i % 2) + 1] / 10, near)) : trees;
 }
 
 /** Takes the generic monuments out of the places where a landmark has its own, and benches off the stairs of the metro. */
@@ -56,15 +72,15 @@ export function clearThings({ things, entrances = [] }: Transport) {
   const doors = Array.from({ length: entrances.length / 3 }, (_, i) => ({ x: entrances[i * 3], z: entrances[i * 3 + 1], turn: entrances[i * 3 + 2] }));
   things.bench = things.bench?.filter((_, i, list) => !doors.some(d => standsOn(d, list[i - (i % 4)], list[i - (i % 4) + 1])));
   for (const [kind, list] of Object.entries(things) as [keyof Transport['things'], number[]][]) {
-    if (!/statue|sculpture|bust|obelisk|stele|flame/.test(kind)) continue;
+    if (!/statue|sculpture|bust|obelisk|stele|flame|locomotive|plane|tank/.test(kind)) continue;
     things[kind] = list.filter((_, i) => !covered(list[i - (i % 4)], list[i - (i % 4) + 1]));
   }
 }
 
 /** What the card needs to know, in the shape of an ordinary building whose outline is the box round the model. */
-export function card({ name, about, since }: Landmark, group: THREE.Group): Building {
+export function card({ name, about, since, sources, checked, closed }: Landmark, group: THREE.Group): Building {
   const { min, max } = new THREE.Box3().setFromObject(group);
-  return { p: [min.x, min.z, max.x, min.z, max.x, max.z, min.x, max.z].map(v => Math.round(v * 10)), h: Math.round(max.y * 10), k: Kind.public, n: name, about, y: since };
+  return { p: [min.x, min.z, max.x, min.z, max.x, max.z, min.x, max.z].map(v => Math.round(v * 10)), h: Math.round(max.y * 10), k: Kind.public, n: name, about, y: since, sources, checked, closed };
 }
 
 /** Where it is and how big, as Stage.find gives it: along its own front and not along the map. */
@@ -91,7 +107,9 @@ export function footprint(group: THREE.Object3D) {
   group.traverse(o => {
     if (!(o instanceof THREE.Mesh)) return;
     const { index, attributes: { position } } = o.geometry as THREE.BufferGeometry;
-    const p = position.array;
+    // Light files count in whole steps and leave gaps between the corners: here they are metres, one after another.
+    const packed = position.normalized || position instanceof THREE.InterleavedBufferAttribute;
+    const p = packed ? Float32Array.from({ length: position.count * 3 }, (_, i) => position.getComponent(Math.floor(i / 3), i % 3)) : position.array;
     for (let copy = 0; copy < (o instanceof THREE.InstancedMesh ? o.count : 1); copy++) {
       const m = (o instanceof THREE.InstancedMesh ? (o.getMatrixAt(copy, one), one.premultiply(o.matrixWorld)) : o.matrixWorld).elements;
       /** A coordinate of the vertex that starts at i: 0 is x, 1 is y, 2 is z. */

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { letters, type Look, looks } from './looks.ts';
+import { letters, type Look, looks, type Sign } from './looks.ts';
 
 export type XZ = [x: number, z: number];
 
@@ -30,14 +30,30 @@ function metric(g: THREE.BufferGeometry) {
   return g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
 }
 
+/** Normals and colours in bytes, as the houses of the city have them: two fifths less to keep in memory. */
+function slim(g: THREE.BufferGeometry) {
+  for (const [key, Bytes, one] of [['normal', Int8Array, 127], ['color', Uint8Array, 255]] as const) {
+    const a = g.getAttribute(key)?.array;
+    if (!a) continue;
+    const bytes = new Bytes(a.length);
+    for (let i = 0; i < a.length; i++) bytes[i] = Math.round(a[i] * one);
+    g.setAttribute(key, new THREE.BufferAttribute(bytes, 3, true));
+  }
+  return g;
+}
+
 /**
  * Collects the parts of one landmark and merges them, one mesh per material.
  * Local axes: x along `degrees` of the plan (as in OpenStreetMap turned to our z south), z to the right of it, y up.
  */
 export class Model {
-  private parts = new Map<Look, THREE.BufferGeometry[]>();
+  private parts = new Map<string, THREE.BufferGeometry[]>();
+  /** Set while small things are drawn: they get a mesh of their own, which the scene hides from afar. */
+  private small = '';
   private origin: THREE.Matrix4;
-  private signs: THREE.Mesh[] = [];
+  private signs: (Sign & { geometry: THREE.BufferGeometry })[] = [];
+  /** Panes so far: every one gets a number of its own, which decides whether it is lit. */
+  private count = 0;
   private at = new THREE.Matrix4();
   constructor(x: number, z: number, degrees = 0) {
     this.origin = new THREE.Matrix4().makeRotationY((-degrees * Math.PI) / 180).setPosition(x, 0, z);
@@ -57,11 +73,56 @@ export class Model {
     this.at.copy(before);
   }
 
+  /** Whatever `draw` adds is seen only from close by. */
+  fine(draw: () => void) {
+    this.small = '~';
+    draw();
+    this.small = '';
+  }
+
   add(look: Look, geometry: THREE.BufferGeometry, own = false) {
     const g = geometry.index ? geometry.toNonIndexed() : geometry;
     if (!own) metric(g);
     for (const key of Object.keys(g.attributes)) if (!/^(position|normal|uv)$/.test(key)) g.deleteAttribute(key);
-    this.parts.set(look, [...(this.parts.get(look) ?? []), g.applyMatrix4(this.at)]);
+    const [kind, css] = look.split('#');
+    if (css) {
+      const c = new THREE.Color(`#${css}`);
+      const n = g.getAttribute('position').count;
+      g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).map((_, i) => [c.r, c.g, c.b][i % 3]), 3));
+    }
+    const name = (kind || 'paint') + this.small;
+    const list = this.parts.get(name);
+    list ? list.push(g.applyMatrix4(this.at)) : this.parts.set(name, [g.applyMatrix4(this.at)]);
+  }
+
+  /** Glass facing +z, `x` its middle and `y` its foot, divided into columns and rows of panes. */
+  pane(look: Look, w: number, h: number, x: number, y: number, z: number, columns = 1, rows = 1) {
+    const g = new THREE.PlaneGeometry(w, h).translate(x, y + h / 2, z);
+    const uv = g.getAttribute('uv');
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * columns + this.count, uv.getY(i) * rows);
+    this.count = (this.count + columns) % 997;
+    this.add(look, g, true);
+  }
+  /**
+   * The face of a wall at z with openings through it, `deep` to the back: only what is seen from the front.
+   * `outline` and openings are in the plane of x and y.
+   */
+  pierced(look: Look, outline: XZ[], holes: XZ[][], z: number, deep: number, reveal = look) {
+    const s = shape(outline);
+    s.holes.push(...holes.map(h => shape(h)));
+    this.add(look, new THREE.ShapeGeometry(s, 4).translate(0, 0, z));
+    const position = holes.flatMap(hole => {
+      const area = hole.reduce((sum, [x, y], i) => sum + x * hole[(i + 1) % hole.length][1] - hole[(i + 1) % hole.length][0] * y, 0);
+      const ring = area > 0 ? hole : [...hole].reverse();
+      return ring.flatMap(([ax, ay], i) => {
+        const [bx, by] = ring[(i + 1) % ring.length];
+        return [ax, ay, z, bx, by, z - deep, ax, ay, z - deep, ax, ay, z, bx, by, z, bx, by, z - deep];
+      });
+    });
+    if (!position.length) return;
+    const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(position), 3));
+    g.computeVertexNormals();
+    this.add(reveal, g);
   }
 
   /** `y` is the bottom. */
@@ -106,6 +167,12 @@ export class Model {
   gable(look: Look, w: number, h: number, d: number, x = 0, y = 0, z = 0) {
     this.add(look, new THREE.ExtrudeGeometry(shape([[-d / 2, 0], [d / 2, 0], [0, h]]), { depth: w, bevelEnabled: false }).rotateY(Math.PI / 2).translate(x - w / 2, y, z));
   }
+  /** A flat piece through four corners, seen from both sides. */
+  plate(look: Look, [a, b, c, d]: [number, number, number][]) {
+    const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([a, b, c, a, c, d, c, b, a, d, c, a].flat()), 3));
+    g.computeVertexNormals();
+    this.add(look, g);
+  }
   /** A bar between two points. */
   bar(look: Look, a: [number, number, number], b: [number, number, number], thick: number, end = thick, sides = 8) {
     const [p, q] = [new THREE.Vector3(...a), new THREE.Vector3(...b)];
@@ -113,24 +180,32 @@ export class Model {
     this.add(look, new THREE.CylinderGeometry(end, thick, p.distanceTo(q), sides).applyQuaternion(turn).translate(...p.add(q).multiplyScalar(0.5).toArray()));
   }
 
-  /** Raised letters on a wall that looks at +z. */
-  sign(text: string, w: number, h: number, x: number, y: number, z: number, color = '#ffffff') {
-    const map = letters(text, w / h);
-    const material = new THREE.MeshStandardMaterial({ map, color, emissive: color, emissiveMap: map, emissiveIntensity: 0, transparent: true, roughness: 0.6 });
-    material.name = 'lit';
-    this.signs.push(new THREE.Mesh(new THREE.PlaneGeometry(w, h).translate(x, y, z).applyMatrix4(this.at).applyMatrix4(this.origin), material));
+  /** Letters on a wall that looks at +z. */
+  sign(text: string, w: number, h: number, x: number, y: number, z: number, color = '#ffffff', plain = false) {
+    this.signs.push({ text, w, h, color, plain, geometry: new THREE.PlaneGeometry(w, h).translate(x, y, z).applyMatrix4(this.at) });
   }
 
   /** The city around needs one group, a mesh for each material. */
   build() {
     const group = new THREE.Group();
     for (const [name, list] of this.parts) {
-      const mesh = new THREE.Mesh(mergeGeometries(list).applyMatrix4(this.origin), looks()[name]);
+      const mesh = new THREE.Mesh(slim(mergeGeometries(list).applyMatrix4(this.origin)), looks()[name.replace('~', '') as keyof ReturnType<typeof looks>]);
       mesh.castShadow = mesh.receiveShadow = true;
+      if (name.endsWith('~')) mesh.name = 'fine';
       group.add(mesh);
       for (const g of list) g.dispose();
     }
-    if (this.signs.length) group.add(...this.signs);
+    if (this.signs.length) {
+      const n = this.signs.length;
+      this.signs.forEach(({ geometry }, i) => {
+        const uv = geometry.getAttribute('uv');
+        for (let k = 0; k < uv.count; k++) uv.setY(k, 1 - (i + 1 - uv.getY(k)) / n);
+      });
+      const names = new THREE.Mesh(mergeGeometries(this.signs.map(s => s.geometry)).applyMatrix4(this.origin), letters(this.signs));
+      // Letters that nobody can read from afar.
+      if (this.signs.every(s => s.h < 4)) names.name = 'fine';
+      group.add(names);
+    }
     return group;
   }
 }
@@ -149,7 +224,7 @@ export function dome(m: Model, look: Look, r: number, x: number, z: number, y: n
   });
   m.turned(look, profile, x, y + drum + r * 0.03, z, ribs ? ribs * 4 : 40, ribs);
   const top = y + drum + r * (tall + 0.02);
-  m.turned('gold', [[r * 0.05, 0], [r * 0.03, r * 0.08], [r * 0.075, r * 0.15], [r * 0.02, r * 0.22], [r * 0.045, r * 0.28], [0.03, r * 0.36], [0.02, r * 0.55]], x, top - r * 0.03, z, 10);
+  m.turned(look.includes('#') ? 'shine#e0ae3c' : 'gold', [[r * 0.05, 0], [r * 0.03, r * 0.08], [r * 0.075, r * 0.15], [r * 0.02, r * 0.22], [r * 0.045, r * 0.28], [0.03, r * 0.36], [0.02, r * 0.55]], x, top - r * 0.03, z, 10);
 }
 
 /**

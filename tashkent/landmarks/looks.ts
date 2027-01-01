@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { sleepers } from '../../engine/models/textures.ts';
 
 // Shared materials of the hand-made landmarks. Textures repeat every `size` metres; uv are metres everywhere.
 
@@ -185,21 +186,124 @@ const windows = (wall: string, glass: string, w: number, h: number, seed: number
   return { map: draw(false), emissiveMap: draw(true) };
 };
 
-/** White letters on nothing, `ratio` times as wide as high. */
-export const letters = (text: string, ratio: number) => canvas(1024, 128, c => {
-  c.scale(1024 / (128 * ratio), 1);
-  c.fillStyle = '#fff';
-  c.textAlign = 'center';
-  c.textBaseline = 'middle';
-  c.font = '700 104px Georgia, serif';
-  c.fillText(text, 64 * ratio, 68, 124 * ratio);
-}, [1, 1]);
+export interface Sign { text: string; w: number; h: number; color: string; /** Modern places write without serifs. */ plain?: boolean }
+/** All names of a landmark on one page, a line for each; the material shows them on nothing. */
+export function letters(signs: Sign[]) {
+  const map = canvas(1024, 128 * signs.length, c => signs.forEach(({ text, w, h, color, plain }, i) => {
+    const ratio = w / h;
+    c.setTransform(1024 / (128 * ratio), 0, 0, 1, 0, 128 * i);
+    c.fillStyle = color;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.font = plain ? '700 100px Arial, sans-serif' : '700 104px Georgia, serif';
+    c.fillText(text, 64 * ratio, 68, 124 * ratio);
+  }), [1, 1]);
+  const material = new THREE.MeshStandardMaterial({ map, emissive: '#fff', emissiveMap: map, emissiveIntensity: 0, transparent: true, roughness: 0.6 });
+  material.name = 'lit';
+  return material;
+}
+
+/** Fine grain of plaster, so that a painted wall is not one flat colour. */
+const grain = () => canvas(256, 256, c => {
+  const random = dice(23);
+  c.fillStyle = '#f4f4f4';
+  c.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 2600; i++) {
+    c.fillStyle = `rgba(${random() > 0.5 ? '255,255,255' : '120,112,100'},${0.05 + random() * 0.1})`;
+    c.fillRect(random() * 256, random() * 256, 1 + random() * 5, 1 + random() * 9);
+  }
+}, [5, 5]);
+
+/** Panels of stone or composite, 1.2 by 0.6 m, each a little different, with dark joints. */
+const panels = () => canvas(512, 512, c => {
+  const random = dice(31);
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 4; x++) {
+    const v = 232 + random() * 22;
+    c.fillStyle = `rgb(${v},${v},${v})`;
+    c.fillRect(x * 128, y * 64, 128, 64);
+    c.strokeStyle = 'rgba(60,56,50,.5)';
+    c.lineWidth = 2;
+    c.strokeRect(x * 128, y * 64, 128, 64);
+  }
+}, [4.8, 4.8]);
+
+/**
+ * Panes: one picture to a whole number of uv. By night `share` of them are lit, each in its own way, always the same.
+ * `draw` gets the part it paints: the pane as seen by day, its light, or how smooth and metallic it is (green and blue).
+ */
+const panes = (draw: (c: CanvasRenderingContext2D, part: 'day' | 'light' | 'gloss') => void, share: number) => {
+  const [map, emissiveMap, gloss] = (['day', 'light', 'gloss'] as const).map(part => canvas(128, 128, c => draw(c, part), [1, 1]));
+  gloss.colorSpace = THREE.NoColorSpace;
+  const m = new THREE.MeshStandardMaterial({ map, emissiveMap, roughnessMap: gloss, metalnessMap: gloss, roughness: 1, metalness: 1, emissive: '#fff', emissiveIntensity: 0 });
+  m.name = 'lit';
+  m.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      vec3 luck = fract(sin(dot(floor(vEmissiveMapUv), vec2(12.9898, 78.233))) * vec3(43758.5453, 22578.1459, 19642.3490));
+      totalEmissiveRadiance *= step(luck.x, ${share.toFixed(2)}) * mix(vec3(1.0, 0.74, 0.44), vec3(0.86, 0.93, 1.0), step(0.78, luck.y)) * (0.55 + 0.75 * luck.z);`);
+  };
+  m.customProgramCacheKey = () => `panes ${share}`;
+  return m;
+};
+/** Glass with a frame round it and `bars` across: [x or y, from 0 to 1, thickness]. */
+const pane = (frame: string, glass: [string, string], bars: ['x' | 'y', number, number][], edge = 7, curtain = false) => (c: CanvasRenderingContext2D, part: 'day' | 'light' | 'gloss') => {
+  const light = part === 'light';
+  const fill = c.createLinearGradient(0, 0, 0, 128);
+  const [top, foot] = light ? ['#fff1d6', '#8d6b45'] : part === 'gloss' ? ['#0014d8', '#0014d8'] : glass;
+  fill.addColorStop(0, top);
+  fill.addColorStop(1, foot);
+  c.fillStyle = fill;
+  c.fillRect(0, 0, 128, 128);
+  if (curtain && part !== 'gloss') {
+    c.fillStyle = light ? 'rgba(90,60,30,.55)' : 'rgba(214,206,190,.34)';
+    c.fillRect(0, 0, 30, 128);
+    c.fillRect(98, 0, 30, 128);
+  }
+  c.fillStyle = light ? '#000' : part === 'gloss' ? '#008000' : frame;
+  for (const [x, y, w, h] of [[0, 0, 128, edge], [0, 128 - edge, 128, edge], [0, 0, edge, 128], [128 - edge, 0, edge, 128]]) c.fillRect(x, y, w, h);
+  for (const [axis, at, thick] of bars) axis === 'x' ? c.fillRect(at * 128 - thick / 2, 0, thick, 128) : c.fillRect(0, at * 128 - thick / 2, 128, thick);
+};
+
+/** White concrete rings linked over turquoise, in the shape of open cotton bolls. */
+const cotton = () => canvas(256, 256, c => {
+  c.fillStyle = '#4d8682';
+  c.fillRect(0, 0, 256, 256);
+  const at = [[0, 0], [128, 128], [256, 0], [0, 256], [256, 256], [128, 0], [0, 128], [256, 128], [128, 256]];
+  for (const [colour, wide, shift] of [['#6f7d78', 21, 3], ['#dcd8cc', 17, 0]] as const) {
+    c.strokeStyle = colour;
+    c.lineWidth = wide;
+    for (const [x, y] of at) { c.beginPath(); c.arc(x + shift, y + shift, 58, 0, 7); c.stroke(); }
+    c.fillStyle = colour;
+    for (const [x, y] of at.slice(0, 5)) for (const [a, b] of [[17, 0], [-17, 0], [0, 17], [0, -17]]) { c.beginPath(); c.arc(x + a + shift, y + b + shift, 17, 0, 7); c.fill(); }
+  }
+}, [2.6, 2.6]);
+
+/** Cast-iron railing 1.6 m high with gilded rings and tips. */
+const railings = () => canvas(256, 128, c => {
+  c.clearRect(0, 0, 256, 128);
+  c.fillStyle = '#17191a';
+  for (const y of [18, 74, 112]) c.fillRect(0, y, 256, 6);
+  for (let x = 0; x < 256; x += 32) {
+    c.fillRect(x + 13, 8, 6, 120);
+    c.fillStyle = '#c9a545';
+    c.beginPath();
+    c.moveTo(x + 10, 14);
+    c.lineTo(x + 16, 0);
+    c.lineTo(x + 22, 14);
+    c.fill();
+    c.fillStyle = '#17191a';
+  }
+  c.strokeStyle = '#c9a545';
+  c.lineWidth = 4;
+  for (let x = 32; x < 288; x += 32) { c.beginPath(); c.arc(x, 93, 10, 0, 7); c.stroke(); }
+}, [3.2, 1.6]);
 
 type Params = THREE.MeshStandardMaterialParameters;
 /** `flood`: washed with warm light from below at night; `lit`: shines by itself; `glow`: faintly by day too. */
 const look = (name: '' | 'flood' | 'lit' | 'crown', p: Params) => {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.85, ...p });
   m.name = name;
+  // Coloured vertices: their light has their colour too.
+  if (p.vertexColors && name !== 'flood') m.onBeforeCompile = shader => { shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vColor.rgb;'); };
   if (name !== 'flood') return m;
   Object.assign(m, { emissive: new THREE.Color(p.color ?? '#fff').multiply(new THREE.Color('#ffdcb4')), emissiveMap: p.map ?? null, emissiveIntensity: 0 });
   // Lamps stand at the foot of the wall: cones of light that fade with height. Glazed domes have lamps of their own.
@@ -211,7 +315,7 @@ const look = (name: '' | 'flood' | 'lit' | 'crown', p: Params) => {
     wash *= 1.0 - abs(facing.y);`;
   m.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 place;').replace('#include <begin_vertex>', '#include <begin_vertex>\nplace = (modelMatrix * vec4(position, 1.0)).xyz;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 place;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n{ ${fade} totalEmissiveRadiance *= wash; }`);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 place;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n{ ${fade} totalEmissiveRadiance *= wash; }${p.vertexColors ? '\ntotalEmissiveRadiance *= vColor.rgb;' : ''}`);
   };
   m.customProgramCacheKey = () => fade;
   return m;
@@ -264,8 +368,24 @@ const make = () => {
     basalt: look('', { color: '#26282b', roughness: 0.3 }),
     lamp: look('crown', { color: '#fff3d6', emissive: '#ffdf9e', emissiveIntensity: 0.15 }),
     blueLamp: look('crown', { color: '#8fb8d8', emissive: '#4f8dff', emissiveIntensity: 0.15 }),
+    cotton: look('flood', { map: cotton(), roughness: 0.8 }),
+    railings: look('', { map: railings(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.5 }),
+    ballast: look('', { map: Object.assign(sleepers(), { repeat: new THREE.Vector2(1, 1 / 2.4) }), roughness: 1 }),
+    // Windows with frames of their own in the picture: old houses, modern walls of glass, halls that are always lit.
+    sash: panes(pane('#e9e6dc', ['#2b3a44', '#55656c'], [['x', 0.5, 7], ['y', 0.3, 5]], 8, true), 0.5),
+    glazing: panes(pane('#2b2f33', ['#3f5e72', '#2a3f4c'], [], 4), 0.42),
+    blueGlazing: panes(pane('#20303f', ['#6f9dbb', '#46708d'], [], 4), 0.42),
+    tealGlazing: panes(pane('#14282f', ['#5e9aa6', '#2f6470'], [], 4), 0.2),
+    mirror: panes(pane('#20303f', ['#6f9dbb', '#46708d'], [], 4), 0.05),
+    lobby: panes(pane('#23262a', ['#3a4a50', '#1e2628'], [['y', 0.22, 4]], 4), 1),
+    // Each takes a colour of its own: 'stone#c4a677'. All colours of one kind are drawn in one go.
+    paint: look('flood', { map: grain(), vertexColors: true, roughness: 0.88 }),
+    stone: look('flood', { map: panels(), vertexColors: true, roughness: 0.7 }),
+    shine: look('', { vertexColors: true, roughness: 0.38, metalness: 0.35 }),
+    glow: look('crown', { vertexColors: true, emissive: '#fff', emissiveIntensity: 0.15 }),
   };
 };
-export type Look = keyof ReturnType<typeof make>;
-let made: ReturnType<typeof make> | undefined;
+type Made = ReturnType<typeof make>;
+export type Look = Exclude<keyof Made, 'paint' | 'stone' | 'shine' | 'glow'> | `${'' | 'stone' | 'shine' | 'glow'}#${string}`;
+let made: Made | undefined;
 export const looks = () => (made ??= make());

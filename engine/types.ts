@@ -33,8 +33,11 @@ export interface Building {
   /** Height of the dome or cone inside h, decimetres. */
   r?: number;
   rs?: 'dome' | 'cone';
-  /** Set for hand-made landmarks: facts for the card. */
+  /** Set for hand-made landmarks: facts for the card, the pages they come from, the day these were last read, and why it is closed when it is. */
   about?: string;
+  sources?: string[];
+  checked?: string;
+  closed?: string;
   /** A university or college: gets a front entrance with columns. */
   u?: 1;
   /** Gets domes and minarets, or cupolas with crosses. */

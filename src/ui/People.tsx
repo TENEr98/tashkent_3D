@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AREAS, PEOPLE, type Person } from '../content/people.ts';
 import { Mistake } from './Mistake.tsx';
+import { Sources } from './Sources.tsx';
 
 type Pins = (spots: Person[] | null, onPick?: (index: number) => void) => void;
 
@@ -34,7 +35,7 @@ export default function People({ onPins, onFly, onClose }: { onPins: Pins; onFly
           <dt>Место</dt><dd>{open.place}</dd>
         </dl>
         <p>{open.about}</p>
-        <p>Источники: {open.sources.map((url, i) => <span key={url}>{i > 0 && ', '}<a href={url} target="_blank" rel="noreferrer">{new URL(url).hostname.replace('www.', '')}</a></span>)}</p>
+        <Sources urls={open.sources} />
         <Mistake name={open.name} at={open} />
       </aside>
     );

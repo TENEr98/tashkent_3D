@@ -2,10 +2,16 @@ import type { Landmark } from '../../engine/ground/landmark.ts';
 import { humoArena, mdis, nestOne } from './arenas.ts';
 import * as capital from './capital.ts';
 import * as gates from './gates.ts';
+import { HOTELS } from './hotels.ts';
+import { MUSEUMS } from './museums.ts';
 import * as old from './oldCity.ts';
 import * as soviet from './soviet.ts';
 
-// Sources stand above each place; see also the head of content/tours.ts.
+/** The day all the pages in `sources` of these places were last read. */
+const CHECKED = '2027-01-01';
+const all = (kind: string, list: Landmark[]) => list.map(l => ({ kind, checked: CHECKED, ...l }));
+
+// Sources stand above each place or in it; see also the head of content/tours.ts.
 export const LANDMARKS: Landmark[] = [
   // https://www.orexca.com/rus/uzbekistan/tashkent/ensemble_khazret_imam.htm
   { name: 'Медресе Барак-хана', face: [0.96, -0.28], about: 'Шестнадцатый век, ансамбль Хазрати Имам.', clear: [[-3405, -2839, 40]], build: old.barakKhan },
@@ -25,8 +31,7 @@ export const LANDMARKS: Landmark[] = [
   { name: 'Мечеть Ходжа Ахрар Вали', face: [0.95, -0.32], about: 'Соборная мечеть старого города рядом с базаром Чорсу.', clear: [[-3560, -1372, 26]], build: old.khojaAhrar },
   // https://www.advantour.com/rus/uzbekistan/tashkent/minor-mosque.htm, https://www.orexca.com/rus/uzbekistan/tashkent/minor-mosque.htm
   { name: 'Мечеть Минор', face: [0.72, -0.69], about: 'Белую мечеть, отделанную светлым мрамором, открыли 1 октября 2014 года.', clear: [[-377, -2674, 58]], since: 2014, build: old.minor },
-  // https://www.afisha.uz/ru/gorod/2026/03/18/opening, https://kun.uz/ru/news/2025/11/15/koran-usmana-perenesli-v-tsentr-islamskoy-tsivilizatsii-v-tashkente
-  { name: 'Центр исламской цивилизации', face: [0.29, 0.96], about: 'Открыт в марте 2026 года. Здесь хранится Коран Усмана, одна из древнейших рукописей Корана.', clear: [[-3288, -2649, 88]], since: 2016, build: old.islamicCivilization },
+  { name: 'Центр исламской цивилизации', face: [0.29, 0.96], about: 'Открыт в марте 2026 года. Здесь хранится Коран Усмана, одна из древнейших рукописей Корана.', kind: 'museum', checked: CHECKED, sources: ['https://www.afisha.uz/ru/gorod/2026/03/18/opening', 'https://kun.uz/ru/news/2025/11/15/koran-usmana-perenesli-v-tsentr-islamskoy-tsivilizatsii-v-tashkente'], clear: [[-3288, -2649, 88]], since: 2016, build: old.islamicCivilization },
   // https://www.orexca.com/rus/uzbekistan/tashkent/complex_shayhantahur.htm, https://www.orexca.com/rus/uzbekistan/tashkent/kaldirgach_mausoleum.htm
   { name: 'Мавзолеи Шейхантаура', face: [0.26, 0.97], about: 'Мавзолей шейха Ховенди ат-Тахура и мавзолей Калдыргач-бия с гранёным шатром вместо купола.', clear: [[-1733, -1277, 7], [-1737, -1314, 6]], build: old.sheikhantaur },
   // https://www.advantour.com/rus/uzbekistan/tashkent/yunus-khan.htm, https://www.orexca.com/rus/uzbekistan/tashkent/complex_shayhantahur.htm
@@ -39,22 +44,18 @@ export const LANDMARKS: Landmark[] = [
   { name: 'Ташкентская телебашня', face: [0.2, 0.98], about: 'Высота 375 метров, выше в Узбекистане ничего нет. Строить начали в 1978 году, заработала в январе 1985-го. На высоте около ста метров есть смотровая площадка.', clear: [[428, -3810, 60]], build: soviet.tvTower },
   // https://tashkent.uz/en/city/interesting-places/80, https://www.whitemad.pl/en/the-state-circus-in-tashkent-modernism-inspired-by-culture/
   { name: 'Ташкентский цирк', face: [0.3, 0.95], about: 'Построен в 1976 году на площади Хадра. Опоры купола вынесены наружу, под ним около 3000 мест.', clear: [[-3072, -1447, 40], [-3070, -1494, 18], [-3065, -1514, 20], [-3067, -1530, 30]], build: soviet.circus },
-  // https://tashkent.uz/en/city/interesting-places/4
-  { name: 'Гостиница «Узбекистан»', face: [-1, 0.1], about: 'Семнадцатиэтажный корпус похож на книгу, раскрытую к скверу Амира Темура. Решётка на фасаде защищает от солнца. Памятник советского модернизма.', clear: [[250, 4, 25]], build: soviet.hotelUzbekistan },
+  { name: 'Гостиница «Узбекистан»', face: [-1, 0.1], about: 'Семнадцатиэтажный корпус похож на книгу, раскрытую к скверу Амира Темура. Решётка на фасаде защищает от солнца. Памятник советского модернизма.', kind: 'hotel', checked: CHECKED, sources: ['https://tashkent.uz/en/city/interesting-places/4'], clear: [[250, 4, 25]], build: soviet.hotelUzbekistan },
   // https://tashkent.uz/en/city/interesting-places/79, https://en.wikipedia.org/wiki/Peoples%27_Friendship_Palace
   { name: 'Дворец «Дружба народов»', face: [1, 0.1], about: 'Построен в 1981 году по проекту Евгения Розанова и назван в честь тех, кто приехал помогать городу после землетрясения. С 2008 по 2018 год назывался «Истиклол».', clear: [[-3206, 309, 45]], build: soviet.friendshipPalace },
-  // https://tashkent.uz/en/city/interesting-places/105, https://dome.mit.edu/handle/1721.3/172485
-  { name: 'Государственный музей истории Узбекистана', face: [0.32, -0.95], about: 'Здание построили в 1970 году для музея Ленина по проекту Евгения Розанова и Всеволода Шестопалова. Сам музей основан в 1876 году.', clear: [[-864, -18, 42]], build: soviet.historyMuseum },
+  { name: 'Государственный музей истории Узбекистана', face: [0.32, -0.95], about: 'Здание построили в 1970 году для музея Ленина по проекту Евгения Розанова и Всеволода Шестопалова. Сам музей основан в 1876 году, после большого ремонта его снова открыли в июле 2026 года.', kind: 'museum', checked: CHECKED, sources: ['https://tashkent.uz/en/city/interesting-places/105', 'https://dome.mit.edu/handle/1721.3/172485', 'https://gov.uz/en/uzbektourism/news/view/197142'], clear: [[-864, -18, 42]], build: soviet.historyMuseum },
   // https://en.wikipedia.org/wiki/Navoi_Theater, https://tashkent.uz/en/city/interesting-places/62
   { name: 'Театр оперы и балета имени Навои', face: [-0.96, -0.29], about: 'Открыт в 1947 году, архитектор Алексей Щусев. На стройке работали и японские военнопленные, о них напоминает памятная доска.', clear: [[-690, 241, 55]], build: soviet.navoiTheatre },
   // https://www.orexca.com/rus/uzbekistan/tashkent/chiming_clock.htm, https://tashkent.uz/en/city/interesting-places/58
   { name: 'Ташкентские куранты', face: [-0.17, 0.98], about: 'Башню построили по проекту Адгама Мухамедшина. Часы для неё привезли из Алленштайна, это нынешний польский Ольштын, и с 9 мая 1947 года они бьют каждые 15 минут.', clear: [[8, 200, 16]], build: soviet.chimes },
-  // https://en.wikipedia.org/wiki/Museum_of_Arts_of_Uzbekistan, https://tashkent.uz/en/city/interesting-places/104
-  { name: 'Государственный музей искусств Узбекистана', face: [0.77, -0.64], about: 'Куб из стекла и светлых рёбер с рядом арок под крышей.', clear: [[-150, 955, 38]], build: soviet.artMuseum },
+  { name: 'Государственный музей искусств Узбекистана', face: [0.77, -0.64], about: 'Музей начался в 1918 году с частных собраний: прикладное искусство, живопись, искусство Востока. Здание 1974 года, куб из стекла и светлых рёбер с рядом арок под крышей.', kind: 'museum', checked: CHECKED, sources: ['https://en.wikipedia.org/wiki/Museum_of_Arts_of_Uzbekistan', 'https://gov.uz/ru/madaniymeros/news/view/233354'], closed: 'Закрыт на ремонт, так писало Агентство культурного наследия в октябре 2026 года.', clear: [[-150, 955, 38]], build: soviet.artMuseum },
   // https://www.orexca.com/rus/uzbekistan/tashkent/palace_of_youth_creativity.htm, https://tashkent.uz/en/city/interesting-places/122
   { name: 'Дворец творчества молодёжи', face: [-0.3, 0.95], about: 'Выставочные залы и творческие мастерские на проспекте Мустакиллик. Открыт в 2008 году.', clear: [[-581, -424, 30]], build: soviet.youthPalace },
-  // https://academy.uz/en/page/pdf/gosudarstvennyj-muzej-istorii-temuridov-akademii-nauk-respubliki-uzbekistan, https://www.orexca.com/rus/uzbekistan/tashkent/museum_amir_temur.htm
-  { name: 'Государственный музей истории Темуридов', face: [-0.55, 0.83], about: 'Круглое здание с ребристым куполом стоит у сквера Амира Темура.', clear: [[-60, -254, 40]], since: 1996, build: capital.timuridMuseum },
+  { name: 'Государственный музей истории Темуридов', face: [-0.55, 0.83], about: 'Открыт в 1996 году. Монеты, оружие, рукописи и карты времён Амира Темура и его потомков. Круглое здание с ребристым куполом стоит у сквера.', kind: 'museum', checked: CHECKED, sources: ['https://en.wikipedia.org/wiki/Amir_Timur_Museum', 'https://www.orexca.com/rus/uzbekistan/tashkent/museum_amir_temur.htm', 'https://www.afisha.uz/ru/gorod/2026/02/25/the-museum'], closed: 'Закрыт на реконструкцию с 25 февраля 2026 года.', clear: [[-60, -254, 40]], since: 1996, build: capital.timuridMuseum },
   // https://sanat.orexca.com/2011/2011-2/shukur_askarov-2/, https://en.wikipedia.org/wiki/Mustaqillik_Maydoni
   { name: 'Сенат Олий Мажлиса', face: [0.3, -0.96], about: 'Верхняя палата парламента на площади Независимости.', clear: [[-620, 440, 75]], build: capital.senate },
   // https://en.wikipedia.org/wiki/Mustaqillik_Maydoni, https://eurasia.travel/ru/uzbekistan/tashkent/independence-square/
@@ -77,8 +78,7 @@ export const LANDMARKS: Landmark[] = [
   { name: 'Дворец искусств «Туркистан»', face: [-0.29, 0.96], about: 'Белоснежный концертный зал, фасад украшен нишами в виде сталактитов.', clear: [[-846, -1064, 60]], since: 1993, build: capital.turkiston },
   // https://president.uz/ru/2919, https://EN.wikipedia.com/wiki/Tashkent_City
   { name: 'Конгресс-холл', face: [0, 1], about: 'Зал для конференций в Tashkent City.', clear: [[-2567, -162, 60]], since: 2016, build: capital.congressHall },
-  // https://en.wikipedia.org/wiki/Ok_Saroy_Presidential_Palace, https://uza.uz/ar/posts/v-tashkente-otkryt-pamyatnik-pervomu-prezidentu-respubliki-u-31-08-2017
-  { name: 'Резиденция «Оксарой»', face: [-0.6, 0.8], about: 'Бывшая резиденция президента, теперь музей Ислама Каримова.', clear: [[-1662, 347, 42]], build: capital.oqsaroy },
+  { name: 'Резиденция «Оксарой»', face: [-0.6, 0.8], about: 'Бывшая резиденция президента, теперь музей Ислама Каримова.', kind: 'museum', checked: CHECKED, sources: ['https://en.wikipedia.org/wiki/Ok_Saroy_Presidential_Palace', 'https://uza.uz/ar/posts/v-tashkente-otkryt-pamyatnik-pervomu-prezidentu-respubliki-u-31-08-2017'], clear: [[-1662, 347, 42]], build: capital.oqsaroy },
   // https://www.advantour.com/rus/uzbekistan/tashkent/museum-of-repression.htm, https://www.orexca.com/rus/uzbekistan/tashkent/monument_victims_repressions.htm
   { name: 'Мемориал жертв репрессий', face: [0, 1], about: 'Ротонда над каналом Бозсу в память о людях, расстрелянных здесь в годы репрессий.', clear: [[704, -4050, 9]], since: 2000, build: capital.victimsMemorial },
   // https://www.orexca.com/rus/uzbekistan/tashkent/catholic_church.htm, https://ru.ruwiki.ru/wiki/%D0%A1%D0%BE%D0%B1%D0%BE%D1%80_%D0%A1%D0%B2%D1%8F%D1%82%D0%B5%D0%B9%D1%88%D0%B5%D0%B3%D0%BE_%D0%A1%D0%B5%D1%80%D0%B4%D1%86%D0%B0_%D0%98%D0%B8%D1%81%D1%83%D1%81%D0%B0_(%D0%A2%D0%B0%D1%88%D0%BA%D0%B5%D0%BD%D1%82)
@@ -93,8 +93,7 @@ export const LANDMARKS: Landmark[] = [
   { name: 'Южный вокзал', face: [-0.54, -0.84], about: 'Второй пассажирский вокзал Ташкента.', clear: [[-4470, 5793, 30]], build: gates.southStation },
   // https://www.flydubai.com/ru/destinations/airports/tashkent-airport
   { name: 'Аэропорт Ташкент', face: [-0.55, -0.84], about: 'Терминал международных рейсов имени Ислама Каримова.', clear: [[-1120, 5440, 62], [-1110, 5560, 75], [-1075, 5475, 60], [-1090, 5635, 30], [-1000, 5420, 75]], build: gates.airport },
-  // https://en.wikipedia.org/wiki/State_Museum_of_Applied_Arts_of_Uzbekistan, https://www.orexca.com/rus/uzbekistan/tashkent/museum_applied_arts.htm
-  { name: 'Музей прикладного искусства', face: [-0.82, 0.57], about: 'Бывший дом дипломата Александра Половцова, перестроенный в восточном стиле. Музей основан в 1937 году.', clear: [[-1682, 1149, 30]], build: gates.appliedArts },
+  { name: 'Музей прикладного искусства', face: [-0.82, 0.57], about: 'Бывший дом дипломата Александра Половцова, перестроенный в восточном стиле. Музей основан в 1937 году, в нём больше четырёх тысяч вещей: вышивка, керамика, резьба по дереву, украшения.', kind: 'museum', checked: CHECKED, sources: ['https://en.wikipedia.org/wiki/State_Museum_of_Applied_Arts_of_Uzbekistan', 'https://www.orexca.com/rus/uzbekistan/tashkent/museum_applied_arts.htm'], clear: [[-1682, 1149, 30]], build: gates.appliedArts },
   // https://en.wikipedia.org/wiki/Romanov_Palace, https://www.orexca.com/rus/uzbekistan/tashkent/historical_buildings.htm
   { name: 'Дворец князя Романова', face: [-0.36, 0.93], about: 'Построен в 1891 году для великого князя Николая Константиновича, сосланного в Туркестан. Архитекторы Алексей Бенуа и Вильгельм Гейнцельман.', clear: [[-764, -326, 24]], build: gates.romanovPalace },
   // https://www.afisha.uz/gorod/2021/06/01/magic-city/
@@ -115,6 +114,9 @@ export const LANDMARKS: Landmark[] = [
   { name: 'Nest One', face: [0.3, 1], about: 'Самое высокое здание Узбекистана: 266,5 метра и 51 этаж.', clear: [[-2320, -76, 8]], since: 2016, build: nestOne },
   // https://www.mdis.uz/en/menu/overview, https://kun.uz/en/news/2016/05/28/mdis-in-tashkent-will-promote-deepening-of-relations-between-uzbekistan-and-singapore
   { name: 'MDIS Tashkent', face: [-0.5, -0.86], about: 'Ташкентский филиал сингапурского института MDIS.', clear: [[-6433, 4640, 8]], since: 2008, build: mdis },
+  ...all('museum', MUSEUMS),
+  ...all('hotel', HOTELS),
+  // weddingHalls.ts (#269) and restaurants.ts (#270) are drafts and join here once every place of theirs has been checked.
 ];
 
 /** Stadiums of the map, by name. */
