@@ -29,18 +29,20 @@ const C = {
   aqua: [0.1, 0.92, 0.8], pink: [1, 0.3, 0.55], gold: [1, 0.6, 0.18], silver: [0.92, 0.95, 1], lemon: [1, 0.93, 0.62],
 } satisfies Record<string, RGB>;
 const PALETTE: RGB[] = Object.values(C);
+/** A volley is of the loud colours; there is gold enough in the willows that close it. */
+const VIVID: RGB[] = [C.red, C.green, C.blue, C.purple, C.red, C.green, C.blue, C.purple, C.aqua, C.pink];
 const THEMES: [RGB, RGB][] = [[C.red, C.silver], [C.green, C.gold], [C.blue, C.lemon], [C.purple, C.yellow], [C.gold, C.red], [C.aqua, C.pink], [C.orange, C.blue], [C.silver, C.red], [C.pink, C.green], [C.yellow, C.purple]];
 
 /** Kinds of shell: how long the stars burn (s), how long the sparks they shed glow (s), how fast they sink in the end (m/s), and the figure: 0 a ball, 1 a ring, 2 a ball in a ring, 3 a palm, 4 stars that split in four. */
 export const KINDS = {
-  peony: [2.6, 0.05, 11, 0],
+  peony: [2.6, 0.16, 11, 0],
   chrysanthemum: [3, 0.42, 11, 0],
   kamuro: [5.6, 1.5, 30, 0],
   palm: [3.2, 0.75, 17, 3],
-  ring: [2.4, 0.06, 10, 1],
-  saturn: [2.6, 0.06, 10, 2],
+  ring: [2.4, 0.14, 10, 1],
+  saturn: [2.6, 0.14, 10, 2],
   crossette: [2.7, 0.2, 10, 4],
-  twocolour: [3, 0.09, 11, 0],
+  twocolour: [3, 0.16, 11, 0],
   strobe: [3.6, 0.03, 9, 0],
 } as const;
 type Kind = keyof typeof KINDS;
@@ -117,8 +119,8 @@ function act(sites: Sites, k: number): Shell[] {
   const pick = <T,>(from: readonly T[], salt: number) => from[Math.floor(r(salt) * from.length)];
   /** Colours and habits of a shell: of the theme of the act, or any at all in a volley. */
   const dress = (kind: Kind, any = false) => {
-    let [colour, second] = any ? [pick(PALETTE, 20), pick(PALETTE, 21)] : r(22) < 0.6 ? [first, other] : [other, first];
-    if (kind === 'kamuro' || (kind === 'palm' && r(23) < 0.6)) colour = C.gold;
+    let [colour, second] = any ? [pick(VIVID, 20), pick(PALETTE, 21)] : r(22) < 0.6 ? [first, other] : [other, first];
+    if (kind === 'kamuro' || (kind === 'palm' && r(23) < (any ? 0.25 : 0.6))) colour = C.gold;
     // Crackling flashes are drawn in place of the streaks, so only stars with short ones crackle.
     const crackle = KINDS[kind][1] < 0.25 && kind !== 'strobe' && r(24) < 0.3;
     const twinkle = kind === 'strobe' || (kind === 'peony' && !crackle && r(25) < 0.3);
@@ -144,7 +146,7 @@ function act(sites: Sites, k: number): Shell[] {
         const height = p.height ?? 100 + p.size * 1.6 + (own(4 + i) - 0.5) * 20;
         const [side, lean] = [p.side ?? 0, p.lean ?? 0];
         const rider = p.rides ? list.at(-1)! : null;
-        const from: Burst['from'] = rider?.from ?? [cx + ax * side * 0.3, 0, cz + az * side * 0.3];
+        const from: Burst['at'] = rider?.from ?? [cx + ax * side * 0.3, 0, cz + az * side * 0.3];
         const out = side * 0.7 + Math.sin(lean) * height;
         const t = k * ACT + p.at;
         list.push({
@@ -214,7 +216,9 @@ export function bursts(from: [x: number, z: number][], t0: number, t1: number, p
 export const [BURSTS, COMETS] = [72, 32];
 /** The longest a shell is seen after its break and the longest it climbs, seconds. */
 const [KEEP, CLIMB] = [14, 2.1];
-const ROWS = 8;
+const ROWS = 10;
+/** Smoke of a burst hangs for so many seconds, in so many puffs. */
+const [SMOKE, PUFFS] = [12, 3];
 /** A comet is a head, a tail of this many pieces and as many loose sparks. */
 const [TAIL, LOOSE] = [10, 24];
 /** A light wind carries the whole burst, metres a second. */
@@ -322,12 +326,12 @@ void main() {
         vec2 then = s - span * pow(vec2(seg - 1.0, seg) / SEGS, vec2(1.5)), age = t - then;
         a = centre + flown(d, split, parts, then.x, size, life, fall) - vec3(0.0, 1.2 * age.x, 0.0);
         b = centre + flown(d, split, parts, then.y, size, life, fall) - vec3(0.0, 1.2 * age.y, 0.0);
-        glow = vec2(lit(then.x, burn), lit(then.y, burn)) * exp(-age / trail) * (0.7 + 0.3 * smoothstep(0.1, 0.5, trail)) * blink;
+        glow = vec2(lit(then.x, burn), lit(then.y, burn)) * exp(-age / trail) * blink;
         // Charcoal glitters and cools to orange.
         if (trail > 0.3) glow *= 0.55 + 0.9 * luck(arm * 7.1 + seg * 3.3 + floor(t * 18.0));
-        colour = mix(colour, vec3(1.0, 0.5, 0.15), 0.6 * clamp(age.y / (2.5 * trail), 0.0, 1.0));
+        colour = mix(colour, vec3(1.0, 0.5, 0.15), (0.2 + 0.45 * smoothstep(0.4, 1.5, trail)) * clamp(age.y / (2.5 * trail), 0.0, 1.0));
         if ((flags & ${CRACKLE}) != 0) glow *= 1.0 - smoothstep(0.68, 0.78, t / life);
-        wide = (1.5 + size * 0.008) * (figure == 3.0 ? 2.0 : 1.0); least = 1.8;
+        wide = (2.0 + size * 0.01) * (figure == 3.0 ? 1.8 : 1.0); least = 2.0;
       }
     }
   } else {
@@ -373,7 +377,7 @@ void main() {
   float across = 0.25 * wide * screen.y * projectionMatrix[1][1] / gl_Position.w, thick = max(across, least * 0.5), end = position.x * 2.0 - 1.0;
   gl_Position.xy += (end * along + position.y * vec2(-along.y, along.x)) * thick / (screen * 0.5) * gl_Position.w;
   shape = vec3(end * (run * 0.5 + thick) / thick, position.y, run * 0.5 / thick);
-  tint = vec4(colour, mix(glow.x, glow.y, position.x) * (least < 2.0 ? clamp(across / thick, 0.35, 1.0) : 1.0));
+  tint = vec4(colour, mix(glow.x, glow.y, position.x) * (least < 2.5 ? clamp(across / thick, 0.45, 1.0) : 1.0));
   #include <logdepthbuf_vertex>
 }`;
 
@@ -388,16 +392,84 @@ void main() {
   gl_FragColor = vec4(mix(tint.rgb, vec3(1.0), core * 0.55), min(a, 1.0));
 }`;
 
+const HAZE_VERTEX = `#include <common>
+#include <logdepthbuf_pars_vertex>
+uniform highp sampler2D shells; uniform vec3 wind, airFireTint[4]; uniform vec4 airFire[4]; uniform float calm;
+attribute vec2 id;
+varying vec4 tint; varying vec3 place;
+float luck(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
+void main() {
+  tint = vec4(0.0); place = vec3(position.xy, 0.0);
+  gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  int slot = int(id.x);
+  vec3 centre; float radius;
+  if (id.y == 0.0) {
+    vec4 s0 = texelFetch(shells, ivec2(slot, 0), 0), s1 = texelFetch(shells, ivec2(slot, 1), 0), s2 = texelFetch(shells, ivec2(slot, 2), 0), s4 = texelFetch(shells, ivec2(slot, 4), 0);
+    float t = s0.w, size = s1.w, life = s2.w;
+    if (t < 0.0 || t >= s4.y) return;
+    // The flash of the break, small and nearly white, grows into the soft glow of the burning stars.
+    float grown = log(1.0 + 7.0 * min(t, life)) / log(1.0 + 7.0 * life), flash = exp(-t / 0.08) * (1.0 - calm), burn = smoothstep(0.0, 0.15, t) * (1.0 - smoothstep(0.7, 1.05, t / life));
+    centre = s0.xyz + wind * t;
+    radius = size * (0.3 + 0.95 * grown) + 12.0;
+    tint = vec4(mix(s1.rgb, vec3(1.0, 0.96, 0.88), flash * 0.75), flash * 0.95 + burn * 0.13);
+  } else {
+    vec4 m0 = texelFetch(shells, ivec2(slot, 8), 0), m1 = texelFetch(shells, ivec2(slot, 9), 0);
+    float t = m0.w, size = m1.y, seed = m1.x + id.y * 0.37;
+    if (t < 0.25 || t >= ${SMOKE}.0) return;
+    // Smoke hangs where the stars burned: it swells, thins out, sinks a little and goes with the wind.
+    centre = m0.xyz + wind * t + (vec3(luck(seed), luck(seed + 0.2), luck(seed + 0.4)) - 0.5) * size * (0.7 + 0.03 * t) - vec3(0.0, size * 0.1 + 0.5 * t, 0.0);
+    radius = size * (0.5 + 0.04 * t);
+    // It is seen by the light of the shells that burn near it, and faintly by the glow of the city.
+    vec3 lit = vec3(0.035, 0.036, 0.045);
+    if (airFire[0].w > 0.0) for (int i = 0; i < 4; i++) {
+      vec3 to = airFire[i].xyz - centre;
+      lit += airFireTint[i] * 0.5 / (1.0 + dot(to, to) / 22500.0);
+    }
+    tint = vec4(lit, smoothstep(0.25, 2.0, t) * pow(1.0 - t / ${SMOKE}.0, 1.5) * 0.26 * min(size / 70.0, 1.0));
+    place.z = 1.0 + seed * 17.0;
+  }
+  vec4 eye = viewMatrix * vec4(centre, 1.0);
+  // From within it would cover the whole picture for nothing.
+  tint.a *= smoothstep(radius * 0.25, radius * 1.2, -eye.z);
+  if (tint.a < 0.003) return;
+  eye.xy += position.xy * radius;
+  gl_Position = projectionMatrix * eye;
+  #include <logdepthbuf_vertex>
+}`;
+
+const HAZE_FRAGMENT = `#include <logdepthbuf_pars_fragment>
+varying vec4 tint; varying vec3 place;
+float luck(vec2 p) { p = fract(p * vec2(0.1031, 0.103)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(luck(i), luck(i + vec2(1, 0)), f.x), mix(luck(i + vec2(0, 1)), luck(i + vec2(1, 1)), f.x), f.y);
+}
+void main() {
+  #include <logdepthbuf_fragment>
+  float d = length(place.xy);
+  if (place.z < 0.5) {
+    // Light is added to what is behind it.
+    gl_FragColor = vec4(tint.rgb * tint.a * max(exp(-d * d * 5.0) - 0.0067, 0.0), 0.0);
+  } else {
+    // Smoke hides a little of what is behind it: ragged at the edge, thick in the middle.
+    float ragged = 0.6 * noise(place.xy * 2.2 + place.z) + 0.4 * noise(place.xy * 5.0 - place.z), a = tint.a * smoothstep(1.0, 0.15, d + (ragged - 0.5) * 0.9);
+    gl_FragColor = vec4(tint.rgb * a, a);
+  }
+}`;
+
 /** The fireworks over the squares `sites`. On a phone (`light`) every shell has fewer stars and shorter streaks. */
 export class Salute {
-  /** What the shader is told: a column for every shell in the air. Rows 0 to 4 are a broken shell, 5 to 7 a rising one. */
+  /** What the shaders are told: a column for every shell in the air. Rows 0 to 4 are a broken shell, 5 to 7 a rising one, 8 and 9 the smoke of one. */
   readonly data = new Float32Array(BURSTS * ROWS * 4);
-  readonly mesh: THREE.Mesh;
+  /** Sparks, and behind them the glow and the smoke. */
+  readonly group = new THREE.Group();
   private map = new THREE.DataTexture(this.data, BURSTS, ROWS, THREE.RGBAFormat, THREE.FloatType);
   private sites: Sites;
   /** When the power was changed, and to what. */
   private past: [time: number, power: number][] = [];
   private seen = -1;
+  private calm = { value: 0 };
+  private firing = false;
 
   constructor(sites: Sites, light = false) {
     this.sites = sites;
@@ -411,11 +483,34 @@ export class Salute {
     geometry.setIndex([0, 1, 2, 2, 1, 3]);
     geometry.setAttribute('id', new THREE.InstancedBufferAttribute(id, 2));
     geometry.instanceCount = id.length / 2;
-    const uniforms = { shells: { value: this.map }, screen: { value: new THREE.Vector2(1, 1) }, wind: { value: new THREE.Vector3(...WIND) } };
-    this.mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader: VERTEX(arms, segs), fragmentShader: FRAGMENT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
-    this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 41;
-    this.mesh.onBeforeRender = renderer => void renderer.getDrawingBufferSize(uniforms.screen.value);
+    const uniforms = { shells: { value: this.map }, screen: { value: new THREE.Vector2(1, 1) }, wind: { value: new THREE.Vector3(...WIND) }, calm: this.calm, airFire: air.airFire, airFireTint: air.airFireTint };
+    const sparks = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader: VERTEX(arms, segs), fragmentShader: FRAGMENT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+    sparks.onBeforeRender = renderer => void renderer.getDrawingBufferSize(uniforms.screen.value);
+
+    // One square that faces the camera for the glow of every broken shell and for every puff of its smoke.
+    const squares = new THREE.InstancedBufferGeometry();
+    squares.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], 3));
+    squares.setIndex([0, 1, 2, 2, 1, 3]);
+    squares.setAttribute('id', new THREE.InstancedBufferAttribute(Float32Array.from({ length: BURSTS * (1 + PUFFS) * 2 }, (_, i) => (i % 2 ? (i >> 1) % (1 + PUFFS) : Math.floor((i >> 1) / (1 + PUFFS)))), 2));
+    squares.instanceCount = BURSTS * (1 + PUFFS);
+    // Colours come multiplied by their opacity: with none, light is only added; with some, smoke hides what is behind.
+    const haze = new THREE.Mesh(squares, new THREE.ShaderMaterial({ uniforms, vertexShader: HAZE_VERTEX, fragmentShader: HAZE_FRAGMENT, transparent: true, depthWrite: false, premultipliedAlpha: true }));
+    haze.renderOrder = 40;
+    sparks.renderOrder = 41;
+    for (const mesh of [haze, sparks]) mesh.frustumCulled = false;
+    this.group.add(haze, sparks);
+    this.on = false;
+  }
+
+  get on() {
+    return this.firing;
+  }
+
+  /** Off, it still stands in the scene and draws nothing: so its shaders are made ready with the city and not in the first second of the year. */
+  set on(firing: boolean) {
+    this.firing = firing;
+    for (const { geometry } of this.group.children as THREE.Mesh<THREE.InstancedBufferGeometry>[]) geometry.instanceCount = firing ? geometry.getAttribute('id').count : 0;
+    if (!firing) this.dark();
   }
 
   /**
@@ -435,11 +530,16 @@ export class Salute {
       const i = (row * BURSTS + slot) * 4;
       [data[i], data[i + 1], data[i + 2], data[i + 3]] = [x, y, z, w];
     };
-    let [broken, rising] = [0, 0];
+    let [broken, rising, smoking] = [0, 0, 0];
     const lit: { glow: number; flash: number; s: Shell }[] = [];
+    this.calm.value = +calm;
     // The newest first: should the sky ever hold more than can be drawn, the oldest embers go.
     for (const s of shells(this.sites, time - KEEP, time + CLIMB, then).reverse()) {
       const age = time - s.t;
+      if (age >= 0 && age < SMOKE && smoking < BURSTS) {
+        put(8, smoking, ...s.at, age);
+        put(9, smoking++, s.seed, s.size, 0, 0);
+      }
       if (age >= 0 && age < s.lasts && broken < BURSTS) {
         put(0, broken, ...s.at, age);
         put(1, broken, ...s.colour, s.size);
@@ -460,6 +560,7 @@ export class Salute {
     this.light(lit, eye);
     for (let i = broken; i < BURSTS; i++) data[i * 4 + 3] = -1;
     for (let i = rising; i < COMETS; i++) data[(7 * BURSTS + i) * 4 + 3] = 0;
+    for (let i = smoking; i < BURSTS; i++) data[(8 * BURSTS + i) * 4 + 3] = -1;
     this.map.needsUpdate = true;
     return { broken, rising };
   }

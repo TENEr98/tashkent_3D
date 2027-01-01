@@ -211,14 +211,17 @@ export class NewYear {
   setMoment(date: string, hour: number, night: number) {
     this.group.visible = !!city.newYear && decorated(date);
     this.fresh = true;
-    if (!this.group.visible || !saluting(date, hour)) this.built?.salute.dark();
-    if (!this.group.visible) return;
+    if (!this.group.visible) {
+      // Or the light of the last burst would stay on the city.
+      if (this.built) this.built.salute.on = false;
+      return;
+    }
     this.night = night;
     const built = (this.built ??= this.build());
     built.uniforms.shine.value = 0.6 + night * 0.9;
     built.green.emissiveIntensity = night * 0.5;
     built.glow.value = night * 0.35;
-    built.salute.mesh.visible = saluting(date, hour);
+    built.salute.on = saluting(date, hour);
   }
 
   /** True when the picture has to be drawn again. */
@@ -231,7 +234,7 @@ export class NewYear {
     const time = (now / 1000) % 3600;
     uniforms.calm.value = calm;
     uniforms.time.value = time;
-    if (salute.mesh.visible) {
+    if (salute.on) {
       // For those who asked for less motion the show is slow and sparse.
       salute.update(calm ? time * 0.45 : time, calm ? Math.min(this.power, 0.3) : this.power, !!calm, view);
       return true;
@@ -263,7 +266,7 @@ export class NewYear {
     );
     tree.children[0].castShadow = true;
     const salute = new Salute(rockets, this.light);
-    this.group.add(tree, salute.mesh);
+    this.group.add(tree, salute.group);
     void this.hang(uniforms);
     return { uniforms, green, glow, salute };
   }
