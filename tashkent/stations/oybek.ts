@@ -375,25 +375,33 @@ function well(k: StationKit, marble: THREE.Material) {
 /** Painted tubes on the kerb: a thick one on top and one at the foot, two thin ones between; the ends at the steps are bent round. Hand rails go down along the walls. */
 function railing(k: StationKit) {
   const { to, open, half, out, end, kerb, from, rise, goes } = WELL, paint = k.skin('Plaster', { rough: 0.3, shine: 0.05, code: 'tint *= 0.92 + 0.14 * grains(uv, 1.1).g;' }), css = '#a9b2b8', z = (half + out) / 2 - 0.005, x0 = (end + to) / 2, x1 = open - 0.35;
-  const along = (points: [number, number, number][], r: number, n: number, sides = 7) => k.add('hall', paint, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)), false, 'catmullrom', 0.06), n, r, sides), css);
-  // From one open end round the far side to the other. Corners are short bends.
-  const way = (y: number, tail: number, bend: number): [number, number, number][] => [[x1 + tail, y, z], [x0 + bend, y, z], [x0 + bend * 0.3, y, z - bend * 0.3], [x0, y, z - bend], [x0, y, -z + bend], [x0 + bend * 0.3, y, -z + bend * 0.3], [x0 + bend, y, -z], [x1 + tail, y, -z]];
+  // Rings stand where the points are and nowhere else: bends stay round, straight pieces cost little.
+  const along = (points: [number, number, number][], r: number, sides = 7) => {
+    const way = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)), false, 'catmullrom', 0.5);
+    [way.getPointAt, way.getTangentAt] = [way.getPoint, way.getTangent];
+    k.add('hall', paint, new THREE.TubeGeometry(way, points.length - 1, r, sides), css);
+  };
+  // From one open end round the far side to the other: the thick rails and the thin ones are bent each in a way of its own.
+  const way = (y: number, tail: number, bend: number): [number, number, number][] => {
+    const side = lines(x0 + bend, x1 + tail, 0.7), corner = [0.2, 0.4, 0.6, 0.8].map(t => t * 1.5708), half_: [number, number, number][] = [...side.toReversed().map((x): [number, number, number] => [x, y, z]), ...corner.map((a): [number, number, number] => [x0 + bend - Math.sin(a) * bend, y, z - bend + Math.cos(a) * bend])];
+    return [...half_, ...lines(z - bend, -(z - bend), 0.7).map((q): [number, number, number] => [x0, y, q]), ...half_.toReversed().map(([x, h, q]): [number, number, number] => [x, h, -q])];
+  };
   const [high, low] = [1.165, 0.62];
-  along(way(high, 0.02, 0.16), 0.031, 34);
-  along(way(low, 0.02, 0.16), 0.025, 34);
-  for (const y of [0.98, 0.785]) along(way(y, 0.2, 0.12), 0.0095, 30, 5);
-  for (const s of [1, -1]) along([[x1 + 0.02, high, s * z], [x1 + 0.14, high - 0.02, s * z], [x1 + 0.22, high - 0.12, s * z], [x1 + 0.2, (high + low) / 2, s * z], [x1 + 0.16, low + 0.1, s * z], [x1 + 0.09, low + 0.01, s * z], [x1 + 0.02, low, s * z]], 0.028, 16);
+  along(way(high, 0.02, 0.07), 0.031);
+  along(way(low, 0.02, 0.14), 0.025);
+  for (const y of [0.98, 0.785]) along(way(y, 0.2, 0.08), 0.0095, 5);
+  for (const s of [1, -1]) along([[x1 + 0.02, high, s * z], [x1 + 0.14, high - 0.02, s * z], [x1 + 0.22, high - 0.12, s * z], [x1 + 0.2, (high + low) / 2, s * z], [x1 + 0.16, low + 0.1, s * z], [x1 + 0.09, low + 0.01, s * z], [x1 + 0.02, low, s * z]], 0.028);
   const post = (x: number, zz: number, y0: number, foot: boolean) => { k.add('hall', paint, column(ring(0.0225, 8), [[y0], [high]], { crease: 60, fine: 2 }).translate(x, 0, zz), css); if (foot) k.add('hall', paint, column(ring(0.057, 10), [[kerb], [kerb + 0.014], [kerb + 0.015, 0.68], [kerb + 0.03, 0.66], [kerb + 0.031, 0.4]], { crease: 40, fine: 1 }).translate(x, 0, zz), css); };
   for (const s of [1, -1]) for (let i = 0; i < 7; i++) post(18.94 - i * 0.955, s * z, i % 2 ? low : kerb, i % 2 === 0);
   for (const [zz, foot] of [[-0.82, true], [0, false], [0.82, true]] as [number, boolean][]) post(x0, zz, foot ? kerb : low, foot);
   // Down the stairs: a tube on brackets, which comes out of the wall at its upper end.
   const slope = rise / goes, y = (x: number) => 0.061 + (x - 17.911) * slope, off = half - 0.085;
   for (const s of [1, -1]) {
-    along([[17.925, 0.104, s * half], [17.925, 0.102, s * (half - 0.045)], [17.9, 0.068, s * off], [17.76, y(17.76), s * off], [to + 0.1, y(to + 0.1), s * off], [9.3, y(9.3), s * off]], 0.0265, 26);
+    along([[17.925, 0.104, s * half], [17.925, 0.102, s * (half - 0.045)], [17.9, 0.068, s * off], ...lines(9.3, 17.76, 0.7).toReversed().map((x): [number, number, number] => [x, y(x), s * off])], 0.0265);
     for (const x of [17.925, 17.593, 15.6, 13.2]) {
       const at = x > 17.9 ? 0.104 : y(x) + 0.046;
       k.add('hall', paint, column(ring(0.05, 10), [[0], [0.012], [0.022, 0.55]], { crease: 40, fine: 1 }).rotateX((s * -Math.PI) / 2).translate(x, at, s * (half - 0.001)), css);
-      if (x < 17.9) along([[x, at, s * half], [x, y(x) + 0.01, s * off]], 0.017, 1, 6);
+      if (x < 17.9) along([[x, at, s * half], [x, y(x) + 0.01, s * off]], 0.017, 6);
     }
   }
 }
