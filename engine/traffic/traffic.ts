@@ -382,8 +382,9 @@ export class Crowd {
           } else if (this.fresh <= 0) continue; // where the viewer has just come the streets fill at once, and their drivers get an aim on the way
         }
         if (!this.driving.appear(a, spot.path, dir, s, goal)) continue;
-        // Somebody drives in the middle of this street and would not make room in time.
-        if (this.agents.some(b => b.path && b.aside > 0.05 && Math.hypot(b.x - a.x, b.z - a.z) < 60)) {
+        // Somebody drives in the middle of this street and would not make room in time; or the visitor or a bus is there, who take no part in this.
+        if (this.agents.some(b => b.path && b.aside > 0.05 && Math.hypot(b.x - a.x, b.z - a.z) < 60)
+          || around?.around(a.x, a.z).some(o => o.rank === undefined && !o.slim && Math.hypot(o.x - a.x, o.z - a.z) < 9 + (a.long ?? 0))) {
           this.driving.vanish(a);
           continue;
         }

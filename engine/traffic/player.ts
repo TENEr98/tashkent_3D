@@ -63,9 +63,9 @@ export class Player {
     const x = body.x + dx * body.speed * dt;
     const z = body.z + dz * body.speed * dt;
     const wall = [-1.7, 0, 1.7].some(l => blocked(cells, x + dx * l, z + dz * l));
-    // Bumper to bumper, side by side: as the bodies are. Out of one that has run into it a car may drive away.
-    const crash = cars.some(c => Math.abs((c.y ?? 0) - (body.y ?? 0)) < 3 && Math.hypot(c.x - x, c.z - z) < Math.hypot(c.x - body.x, c.z - body.z)
-      && boxes(x, z, dx, dz, size[0] / 2, size[2] / 2, c.x, c.z, Math.cos(c.heading), Math.sin(c.heading), halfLength(c), halfWidth(c)));
+    // Bumper to bumper, side by side: as the bodies are. Out of one that has run into it a car may drive away, wherever it likes.
+    const meets = (c: Body, x: number, z: number, heading: number) => boxes(x, z, Math.cos(heading), Math.sin(heading), size[0] / 2, size[2] / 2, c.x, c.z, Math.cos(c.heading), Math.sin(c.heading), halfLength(c), halfWidth(c));
+    const crash = cars.some(c => Math.abs((c.y ?? 0) - (body.y ?? 0)) < 3 && meets(c, x, z, heading) && !meets(c, body.x, body.z, body.heading));
     if (wall || crash) {
       if (Math.abs(body.speed) > 3) this.crashes++;
       body.speed *= -0.25;

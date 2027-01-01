@@ -89,8 +89,10 @@ test('cars touch where their bodies are: one passes in the next lane and stops a
   const bus = drive({ x: 25, z: 2.0, long: 3.6, wide: 1.25 });
   assert.ok(bus.crashes > 0, 'a bus is wider');
   // Somebody has run into the visitor: out of it they can drive away.
-  const player = new Player();
-  player.held.add('up');
-  for (let t = 0; t < 3; t += 0.02) player.step('drive', 0.02, [], [{ x: -3, z: 0, heading: 0, speed: 0 }]);
-  assert.ok(player.body.x > 5);
+  for (const at of [-3, 0.3, 2]) {
+    const player = new Player();
+    player.held.add('up');
+    for (let t = 0; t < 4; t += 0.02) player.step('drive', 0.02, [], [{ x: at, z: 0.7, heading: 0, speed: 0 }]);
+    assert.ok(player.body.x > 8, `from ${at} m: ${player.body.x}`);
+  }
 });
