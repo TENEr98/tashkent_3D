@@ -2114,8 +2114,8 @@ export class CityScene {
     if (pin) return { card: this.cards[pin.instanceId!], distance: 0 };
     const hit = ray.intersectObjects(this.actors.siteGroup.children.filter(m => m.visible), false)[0];
     if (!hit) return null;
-    const { list } = hit.object.userData as { list: Site[] };
-    const number = list[Math.floor((hit.object as THREE.Mesh).geometry.getAttribute('stage').getX(hit.face!.a))]?.s;
+    const { list, starts } = hit.object.userData as { list: Site[]; starts: number[] };
+    const number = list[starts.findLastIndex(start => start <= hit.face!.a)]?.s;
     return number === undefined ? null : { card: this.cards[number], distance: hit.distance };
   }
 

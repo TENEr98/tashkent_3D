@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { closing } from '../sky/air.ts';
 import { doorway } from './doorways.ts';
 import { laneCount, laneLines } from '../traffic/lanes.ts';
-import { type Area, type Building, type Cell, Kind, type Mark, type Points, type Road } from '../types.ts';
+import { type Area, type Building, type Cell, Kind, type Mark, type Points, type Road, type Site } from '../types.ts';
 
 /** Windows per side of the facade texture. */
 export const TEXTURE_WINDOWS = 8;
@@ -1241,21 +1241,23 @@ export function crossingGeometry(crossings: number[]) {
   return stripGeometry(stripes);
 }
 
-/**
- * Concrete frames of buildings under construction. The attribute `stage` is the share of the work at which
- * a piece appears, plus the number of the site, so that a shader can let every site grow at its own pace.
- */
-export function siteGeometry(sites: { p: Points; floors: number; done: number | null }[]) {
+/** A fixed snapshot of calendar progress. Show unregistered sites half built. */
+export function siteFloors({ floors, done }: Site) {
+  return Math.min(floors, Math.max(done === 0 ? 0 : 1, Math.round(floors * (done ?? 0.5))));
+}
+
+/** Fences and unfinished frames. Vertex offsets identify the site when picked. */
+export function siteGeometry(sites: Site[]) {
   const mesh = new Mesher();
-  const stage: number[] = [];
+  const starts: number[] = [];
   const slab = new Color('#b3aea4');
   const column = new Color('#9d988e');
   const fence = new Color('#3f7fae');
   const brick = new Color('#b5674a');
-  const mark = (value: number) => {
-    while (stage.length < mesh.position.length / 3) stage.push(value);
-  };
-  sites.forEach(({ p, floors }, number) => {
+  for (const site of sites) {
+    starts.push(mesh.position.length / 3);
+    const floors = siteFloors(site);
+    const { p } = site;
     const ring = wind(p, false);
     const centre = ring.reduce((sum, q) => sum.add(q), new Vector2()).divideScalar(ring.length);
     const inner = ring.map(q => q.clone().lerp(centre, 0.05));
@@ -1265,7 +1267,6 @@ export function siteGeometry(sites: { p: Points; floors: number; done: number | 
       const length = u.distanceTo(v);
       if (length > 1) post(mesh, (u.x + v.x) / 2, (u.y + v.y) / 2, 0, length, 2, 0.08, fence, v.clone().sub(u).divideScalar(length));
     });
-    mark(number);
     for (let f = 0; f < floors; f++) {
       const y = f * 3.2;
       ring.forEach((a, i) => {
@@ -1278,19 +1279,14 @@ export function siteGeometry(sites: { p: Points; floors: number; done: number | 
         mesh.triangle([b.x, y + 2.95, b.y], [a.x, y + 3.2, a.y], [b.x, y + 3.2, b.y], slab);
       });
       mesh.flat(ring, [], y + 3.2, slab);
-      mark(number + ((f + 1) / (floors + 1)) * 0.9);
       // Masonry follows the frame three floors behind.
+      if (f + 3 >= floors) continue;
       ring.forEach((_, i) => {
         const [c, d] = [inner[i], inner[(i + 1) % ring.length]];
         const length = c.distanceTo(d);
         if (length > 2) post(mesh, (c.x + d.x) / 2, (c.y + d.y) / 2, y, length, 1.3 + ((i + f) % 2) * 1.6, 0.25, brick, d.clone().sub(c).divideScalar(length));
       });
-      mark(number + Math.min(0.97, ((f + 4) / (floors + 1)) * 0.9));
     }
-  });
-  const g = mesh.build();
-  g.setAttribute('stage', new BufferAttribute(new Float32Array(stage), 1));
-  // How far the work has come; unknown sites are shown half built.
-  g.setAttribute('done', new BufferAttribute(new Float32Array(stage.map(v => sites[Math.floor(v)].done ?? 0.5)), 1));
-  return g;
+  }
+  return { geometry: mesh.build(), starts };
 }

@@ -467,8 +467,6 @@ export const plane = () => {
   ]);
 };
 
-export const spark = () => new THREE.OctahedronGeometry(0.28).scale(1, 1.6, 1);
-
 /** The arm reaches over the road, towards +x. */
 /** In yards and side streets: lower, older. */
 export const yardLamp = () => mergeGeometries([part(new THREE.CylinderGeometry(0.06, 0.1, 6, 6).translate(0, 3, 0), '#7d7a70'), part(box(0.9, 0.06, 0.06, 0.45, 6), '#7d7a70'), part(new THREE.ConeGeometry(0.28, 0.24, 8, 1, true).translate(0.95, 5.98, 0), '#5c5a52')]);
