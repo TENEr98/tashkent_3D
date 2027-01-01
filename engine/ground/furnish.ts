@@ -1,10 +1,12 @@
+import { city } from '../city.ts';
 import { frontLights } from './geometry.ts';
+import { times } from './kit.ts';
 import { type Lot, lots, tuck, walls } from './lots.ts';
 import { dress, type Placed, PLACING, type StreetKind } from './street.ts';
 import { type Building, type Cell, cellOrigin, Kind, type Road, type Transport } from '../types.ts';
 import { rect, wall } from './walk.ts';
 import { groundOf, type Wash, washesIn } from './wash.ts';
-import { roomOf, type YardKind, type YardPlaced, yards } from './yard.ts';
+import { roomOf, type YardKind, type YardPlaced, yards as inYards } from './yard.ts';
 
 /** What stands in the way of small things and is not in the cell. */
 export interface Around {
@@ -28,11 +30,17 @@ const pairs = (triples: number[]) => triples.filter((_, i) => i % 3 < 2);
  */
 export function* furnish(key: string, cell: Cell, ways: Road[], { washes, transport: { sites, things, busStops, entrances }, parks }: Around): Generator<void, Furniture> {
   const [ox, oz] = cellOrigin(key);
-  const taken = [
+  const near = (x: number, z: number) => Math.abs(x - ox - 500) < 700 && Math.abs(z - oz - 500) < 700;
+  const yards = sites.filter(({ p: [x, z] }) => near(x / 10, z / 10)).map(s => s.p.map((v, i) => v - (i % 2 ? oz : ox) * 10));
+  const taken: Building[] = [
     ...washesIn(key, washes).flatMap(wash => groundOf(wash).map(area => rect(wash[0] - ox, wash[1] - oz, wash[2], area))),
-    ...sites.filter(({ p: [x, z] }) => Math.abs(x / 10 - ox - 500) < 700 && Math.abs(z / 10 - oz - 500) < 700).map(s => ({ p: s.p.map((v, i) => v - (i % 2 ? oz : ox) * 10), h: 30, k: Kind.public })),
+    ...yards.map(p => ({ p, h: 30, k: Kind.public })),
+    // A famous place is not where the map has the house it stands in for.
+    ...(city.landmarks ?? []).flatMap(l => l.clear).filter(([x, z]) => near(x, z)).map(([x, z, r]) => ({ p: times(16, i => (i % 2 ? z - oz + r * Math.sin(((i - 1) * Math.PI) / 8) : x - ox + r * Math.cos((i * Math.PI) / 8)) * 10), h: 30, k: Kind.public })),
   ];
   const full: Cell = { ...cell, buildings: [...cell.buildings, ...taken] };
+  // The fence of a building site stands three metres from its walls.
+  ways = [...ways, ...yards.map((p): Road => ({ p: [...p, p[0], p[1]], w: 66, c: 2 }))];
   yield;
   const list = yield* lots(full, key, ways);
   const parked = (full.parked = tuck(cell.parked, list));
@@ -44,7 +52,7 @@ export function* furnish(key: string, cell: Cell, ways: Road[], { washes, transp
   const roads = [...ways, ...walls(shut(list)).map((w): Road => ({ p: w.map(v => v * 10), w: 5, c: 2 }))];
   yield;
   const street = yield* dress({ ...full, roads: [...cell.roads, ...roads] }, key, pairs(busStops), doors);
-  const yard = yield* yards(full, key, doors, roads, { parks, things, street });
+  const yard = yield* inYards(full, key, doors, roads, { parks, things, street });
   return { lots: list, parked, street, yard };
 }
 

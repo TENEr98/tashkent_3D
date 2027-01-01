@@ -112,6 +112,8 @@ function paintLeaves(on: Draw, look: number, l: number, r: number, H: number) {
   const O = 0.06;
   /** The top edge at u: the two leaves make one arch. */
   const top = (u: number) => H - rise + rise * Math.sqrt(Math.max(0, 1 - ((u - middle) / ((r - l) / 2)) ** 2));
+  // A lath behind the slit between them, or the sky would shine through.
+  box(middle - 0.03, middle + 0.03, 0.08, H - 0.02, -0.01, 0, sunk, FRONT | BACK);
   [[l, middle - 0.012], [middle + 0.012, r]].forEach(([a, b], leaf) => {
     const w = b - a, mid = (a + b) / 2;
     box(a, b, 0.08, H - rise, 0, O, iron, FRONT | BACK | TOP);

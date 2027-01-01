@@ -28,7 +28,7 @@ import { type Deck, footing } from './traffic/traffic.ts';
 import { CLOUDS, Stars } from './sky/stars.ts';
 import { Droppings } from './ground/droppings.ts';
 import type { Dressed } from './ground/furnish.ts';
-import { GRAIN_FUNCTIONS, GRAIN_PIXEL } from './ground/kit.ts';
+import { GRAIN_FUNCTIONS, GRAIN_PIXEL, GRAIN_VERTEX } from './ground/kit.ts';
 import { Surroundings } from './ground/surroundings.ts';
 import type { Wash } from './ground/wash.ts';
 import { dayOff } from './people/errands.ts';
@@ -229,9 +229,9 @@ function withYears<T extends THREE.Material>(material: T, windows?: { value: num
           material.specularColor = material.specularColorBlended = mix(material.specularColorBlended, vec3(0.12), glazed);`);
     }
     if (material.name === 'trim') {
-      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vShop;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvShop = uv;');
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vShop; varying float vAlong;').replace('#include <uv_vertex>', `#include <uv_vertex>\nvShop = uv;${GRAIN_VERTEX}`);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nuniform float shops, dusk, clock; varying vec2 vShop;\n${TRADING}\n${GRAIN_FUNCTIONS}`)
+        .replace('#include <common>', `#include <common>\nuniform float shops, dusk, clock; varying vec2 vShop; varying float vAlong;\n${TRADING}\n${GRAIN_FUNCTIONS}`)
         .replace('#include <color_fragment>', `#include <color_fragment>\n${GRAIN_PIXEL}`)
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += shops * trading(vShop.y, clock) * (vShop.x > 0.75 ? vec3(0.95, 0.78, 0.5) * 0.7 : vShop.x > 0.4 ? vColor.rgb * 1.6 : vec3(0.0)) + (vShop.x > 0.2 && vShop.x < 0.4 ? vec3(2.2, 1.7, 1.0) * dusk : vec3(0.0));');
     }

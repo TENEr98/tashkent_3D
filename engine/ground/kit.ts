@@ -14,7 +14,17 @@ export const times = <T>(n: number, each: (i: number) => T) => Array.from({ leng
 
 /** What the material of the trims draws on a face by itself: it goes to v of the uv where u is 0. */
 export const BRICK = 1, PLASTER = 2;
-/** Bricks and rough plaster are too small to be made of triangles: they are drawn by the place on the wall. For withYears() in scene.ts. */
+/**
+ * Bricks and rough plaster are too small to be made of triangles: they are drawn by the place on the wall. For withYears() in scene.ts.
+ * How far along its wall a point lies is found at the corners: ten kilometres from the middle of the city a pixel cannot tell which way the wall runs.
+ */
+export const GRAIN_VERTEX = `
+  vec3 facing = normal; vec4 onWall = vec4(position, 1.0);
+  #ifdef USE_INSTANCING
+    facing = mat3(instanceMatrix) * facing; onWall = instanceMatrix * onWall;
+  #endif
+  facing = mat3(modelMatrix) * facing; onWall = modelMatrix * onWall;
+  vAlong = dot(onWall.xz, normalize(vec2(-facing.z, facing.x) + 0.00001));`;
 export const GRAIN_FUNCTIONS = `
   float grainHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
   float grainNoise(vec2 p) {
@@ -23,8 +33,7 @@ export const GRAIN_FUNCTIONS = `
     return mix(mix(grainHash(i), grainHash(i + vec2(1, 0)), f.x), mix(grainHash(i + vec2(0, 1)), grainHash(i + vec2(1, 1)), f.x), f.y);
   }`;
 export const GRAIN_PIXEL = `
-  vec3 face = normalize(cross(dFdx(vCity), dFdy(vCity)));
-  vec2 p = vec2(dot(vCity.xz, normalize(vec2(-face.z, face.x) + 0.00001)), vCity.y), pixel = fwidth(p);
+  vec2 p = vec2(vAlong, vCity.y), pixel = fwidth(p);
   if (vShop.x < 0.1 && vShop.y > 0.5) {
     if (vShop.y < 1.5) {
       vec2 size = vec2(3.85, 11.8), brick = p * size, blur = pixel * size;
