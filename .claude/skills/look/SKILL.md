@@ -29,8 +29,8 @@ node tools/look/build.mjs rare --only onix,tracker     улицы полны э�
 | Модель рядом с фотографией, с того же места | `node tools/look/beside.mjs лист.jpg onix замер.json "фото.jpg=#f4f4f2"` |
 | Станции метро | `node tools/look/stations.mjs Космонавтов Пахтакор` |
 | Скорость до и после | `node tools/look/cost.mjs before now` |
-| Пробки, столкновения, красный свет за 3 минуты | `node scripts/check-traffic.ts` |
-| Люди: кто застрял, кто вышел на дорогу | `node scripts/check-people.ts` |
+| Пробки, столкновения, красный свет за 3 минуты | `node tools/checks/traffic.ts` |
+| Люди: кто застрял, кто вышел на дорогу | `node tools/checks/people.ts` |
 
 Снимки ложатся в `.studio/shots` главной папки, в конце печатается путь к общему листу `sheet.jpg`: открой его инструментом Read. Координаты в метрах от сквера Амира Темура, x на восток, z на юг. Вид из адреса сайта после `#` подходит как есть.
 

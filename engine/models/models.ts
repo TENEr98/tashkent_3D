@@ -98,7 +98,7 @@ type Corner = [number, number, number];
 export interface Cells { front: Corner[][]; tail: Corner[][]; blinks: [Glass, Glass?]; third: [number, number]; cones: Corner }
 const made = <Name extends string>(cars: Record<Name, Cells>) => cars;
 /**
- * Lamps of the cars made for this city: x, height and side of the corners of each lit patch, as their scripts in scripts/models
+ * Lamps of the cars made for this city: x, height and side of the corners of each lit patch, as their scripts in tools/map/models
  * print them. front: the glass before each reflector; tail: the red cells; blinks: glasses of the indicators in front and behind, see lamps.ts; third: the brake light behind the rear window;
  * cones: how far ahead, to the side and up they begin.
  */

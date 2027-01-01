@@ -9,7 +9,7 @@ const breath = () => new Promise<void>(done => setTimeout(done));
 
 /**
  * The way to run the city from outside, one frame at a time: for pictures, films and checks. Between calls it stands still and costs nothing.
- * The same calls give the same picture, provided the page tells the time by `now` and not by the real clock: see studio/page.
+ * The same calls give the same picture, provided the page tells the time by `now` and not by the real clock: see tools/studio/page.
  */
 export class Stage {
   /** Milliseconds of life since the moment was chosen. */

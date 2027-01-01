@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chance, dayOff, errand, flow, formation, guestsAt, homeward, isOpen, type Occasion, phrase, type Place, placeOf, type When } from './errands.ts';
-import { open } from '../../engine/city.ts';
+import { open } from '../city.ts';
 import { tashkent } from '../../tashkent/index.ts';
 
 open(tashkent);

@@ -6,15 +6,16 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "example": "vite engine/example",
     "build": "tsc && vite build",
     "ready": "node tools/ready.mjs",
     "preview": "vite preview",
-    "test": "node --test 'engine/**/*.test.ts' 'tashkent/**/*.test.ts' 'src/**/*.test.ts' 'scripts/**/*.test.ts' 'tools/**/*.test.mjs' 'studio/**/*.test.mjs'",
-    "shoot": "node studio/shoot.mjs",
-    "city:fetch": "node scripts/fetch-osm.ts",
-    "city:sites": "node scripts/update-sites.ts && node scripts/district-facts.ts",
-    "city:build": "node scripts/build-city.ts && node scripts/parks.ts && node scripts/old-names.ts && node scripts/quarters.ts && node scripts/districts.ts && node scripts/washes.ts && node scripts/district-facts.ts",
-    "city:names": "node scripts/old-names.ts"
+    "test": "node --test 'engine/**/*.test.ts' 'tashkent/**/*.test.ts' 'app/**/*.test.ts' 'tools/**/*.test.ts' 'tools/**/*.test.mjs'",
+    "shoot": "node tools/studio/shoot.mjs",
+    "city:fetch": "node tools/map/fetch-osm.ts",
+    "city:sites": "node tools/map/update-sites.ts && node tools/map/district-facts.ts",
+    "city:build": "node tools/map/build-city.ts && node tools/map/parks.ts && node tools/map/old-names.ts && node tools/map/quarters.ts && node tools/map/districts.ts && node tools/map/washes.ts && node tools/map/district-facts.ts",
+    "city:names": "node tools/map/old-names.ts"
   },
   "dependencies": {
     "react": "^19.3.1",

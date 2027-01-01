@@ -581,7 +581,7 @@ export function buildStation(design: Design, colour: string) {
 
 /** The same carriage as on the viaduct. */
 async function loadCarriage(): Promise<Model> {
-  const { scene } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/carriage.glb`);
+  const { scene } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/metro/carriage.glb`);
   scene.updateMatrixWorld(true);
   const parts: Model = [];
   scene.traverse(o => {

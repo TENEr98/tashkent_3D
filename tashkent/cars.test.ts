@@ -4,7 +4,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { open } from '../engine/city.ts';
 import { OWN } from '../engine/models/models.ts';
-import { triangles } from '../engine/models/triangles.ts';
+import { triangles } from '../tools/checks/triangles.ts';
 import { carOf, colourOf, driveIn } from '../engine/traffic/cars.ts';
 import { lampsOf, SHINE } from '../engine/traffic/lamps.ts';
 import { CARS } from './cars.ts';
@@ -23,7 +23,7 @@ test('a number always means the same car, and all models are met as often as the
 });
 
 test('every car has its file', () => {
-  for (const c of CARS) assert.ok(existsSync(`public/models/${c.model}.glb`), c.model);
+  for (const c of CARS) assert.ok(existsSync(`public/models/cars/${c.model}.glb`), c.model);
 });
 
 test('every car has lamps, and they lie on its body', () => {

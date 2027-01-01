@@ -7,7 +7,7 @@ import { LANDMARKS } from './index.ts';
 import { spans } from './soviet.ts';
 import type { Cell, Transport } from '../../engine/types.ts';
 import { open } from '../../engine/city.ts';
-import { tashkent } from '../../tashkent/index.ts';
+import { tashkent } from '../index.ts';
 
 open(tashkent);
 

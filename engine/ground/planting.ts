@@ -1,7 +1,7 @@
 import { city } from '../city.ts';
 import { type Cell, cellOrigin, Kind, type Points, type Road } from '../types.ts';
 
-/** The trees there are models of, three of each kind: how high they are, the radius of the crown and how high it begins, metres; see scripts/models/trees.mjs. */
+/** The trees there are models of, three of each kind: how high they are, the radius of the crown and how high it begins, metres; see tools/blender/trees.mjs. */
 export const TREES = {
   plane: { height: [19, 22, 16.5], radius: [7.6, 8.4, 6.6], clear: [4.2, 4.8, 3.6] },
   poplar: { height: [23.5, 27, 20], radius: [2, 2.3, 1.8], clear: [1.6, 1.9, 1.3] },

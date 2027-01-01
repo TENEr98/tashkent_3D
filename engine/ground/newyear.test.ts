@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { decorated, elka, FENCE, NewYear, saluting, SPARKS, strings } from './newyear.ts';
 import { type Cell, cellOrigin } from '../types.ts';
-import { open } from '../../engine/city.ts';
+import { open } from '../city.ts';
 import { tashkent } from '../../tashkent/index.ts';
 
 open(tashkent);

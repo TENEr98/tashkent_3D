@@ -142,7 +142,7 @@ export function footprint(group: THREE.Object3D) {
   return points;
 }
 
-/** community/<folder>/place.json, described in CONTRIBUTING.md. */
+/** tashkent/community/<folder>/place.json, described in CONTRIBUTING.md. */
 export interface Place {
   name: string;
   about: string;

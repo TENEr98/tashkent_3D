@@ -7,7 +7,7 @@ import { type Building, type Cell, cellOrigin } from '../types.ts';
 import { rect } from './walk.ts';
 
 // Car washes. Metres, on the ground in the middle of the thing, the entry looks to +x, bays stand side by side along z.
-// The layout and the sizes are used by scripts/washes.ts to find room, so what is drawn is what was checked.
+// The layout and the sizes are used by tools/map/washes.ts to find room, so what is drawn is what was checked.
 
 const DARK = '#23282b';
 const STEEL = '#8b9294';

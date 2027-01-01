@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import test from 'node:test';
-import { project } from '../../scripts/geo.ts';
+import { project } from '../../tools/map/geo.ts';
 import { frontLights } from './geometry.ts';
 import { finish } from './kit.ts';
 import { dress, STREET, type Placed, type StreetKind } from './street.ts';

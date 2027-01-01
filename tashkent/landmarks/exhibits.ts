@@ -7,7 +7,7 @@ export type Spot = [x: number, z: number, degrees: number, y?: number];
 /** Fetches models and puts them among the parts of a landmark, for its `near`. Small ones are seen only from close by. */
 export const exhibits = (models: Record<string, Spot[]>, small = false) => (group: THREE.Group) => Promise.all(Object.entries(models).map(async ([name, spots]) => {
   try {
-    const { scene } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/${name}.glb`);
+    const { scene } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/museums/${name}.glb`);
     scene.traverse(o => { o.castShadow = o.receiveShadow = true; });
     for (const [x, z, degrees, y = 0] of spots) {
       const copy = scene.clone();

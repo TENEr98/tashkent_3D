@@ -24,6 +24,6 @@ test('every model of the museums is there and its author is named', () => {
   const code = readFileSync(new URL('museums.ts', import.meta.url), 'utf8');
   const names = [...new Set([...code.matchAll(/\b([a-z]+\d+): \[(?:standing|inPark|FIGHTER)/g)].map(m => m[1]))];
   assert.equal(names.length, 9);
-  for (const name of names) assert.ok(existsSync(new URL(`../../public/models/${name}.glb`, import.meta.url)), name);
+  for (const name of names) assert.ok(existsSync(new URL(`../../public/models/museums/${name}.glb`, import.meta.url)), name);
   for (const author of ['Ryan.Qin', 'Nikcore', 'Vermishel', 'manilov.ap', 'RomanGurd', 'cosenkokir', 'Pavluha', 'TomattoNutshell']) assert.ok(credits.includes(`автор ${author}`), author);
 });

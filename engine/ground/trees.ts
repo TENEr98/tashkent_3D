@@ -123,7 +123,7 @@ export class Trees {
   }
 
   /** The simple models first: from them all that is far away is drawn. The full ones wait for the first view. */
-  async load(folder = `${import.meta.env.BASE_URL}models/`) {
+  async load(folder = `${import.meta.env.BASE_URL}models/trees/`) {
     await counted(this.loadSimple(folder));
     // Not counted while it waits, or whoever waits for everything to have come would never let the first view stand.
     await firstView;

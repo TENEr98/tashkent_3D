@@ -6,7 +6,7 @@ import { open as openCity } from '../city.ts';
 import { tashkent } from '../../tashkent/index.ts';
 import { CARS } from '../../tashkent/cars.ts';
 import { type Around, Droppings, PLACES, seedOf, spotsOf, topsOf } from './droppings.ts';
-import { triangles } from '../models/triangles.ts';
+import { triangles } from '../../tools/checks/triangles.ts';
 import { type Cell, cellOrigin } from '../types.ts';
 
 openCity(tashkent);

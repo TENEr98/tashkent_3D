@@ -1,7 +1,7 @@
 // A browser for one piece of work: it waits for its turn, takes pictures and always goes away. What it is made of lies in the studio.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { launch, serve, sleep } from '../../studio/browser.mjs';
+import { launch, serve, sleep } from '../studio/browser.mjs';
 import { release, turn } from '../queue.mjs';
 
 export { serve, sleep };

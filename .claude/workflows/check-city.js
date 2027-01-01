@@ -14,7 +14,7 @@ phase('Осмотр')
 // Both are needed before judging: the worst three are chosen out of everything found.
 const found = (await parallel([
   () => agent(`Осмотри город глазами в папке ${tree}. Собери пробную сборку и сними пять мест сверху и с улицы, днём и ночью (tools/look/shots.mjs), и то, что менялось: ${about || 'неизвестно, посмотри git log -5'}. Проверь и на телефоне (--phone). Назови проблемы, которые видно, с весом от 1 до 10.`, { agentType: 'inspector', label: 'глазами', schema: FOUND }),
-  () => agent(`Измерь город в папке ${tree}, без разглядывания картинок: node scripts/check-traffic.ts, node scripts/check-people.ts, и скорость кадра до (${before}) и после (tools/look/build.mjs, tools/look/cost.mjs). Проверки движения сравни с тем же на ${before}, если они есть в той сборке. Назови проблемы, которые видно по числам, с весом от 1 до 10.`, { agentType: 'inspector', label: 'числами', schema: FOUND }),
+  () => agent(`Измерь город в папке ${tree}, без разглядывания картинок: node tools/checks/traffic.ts, node tools/checks/people.ts, и скорость кадра до (${before}) и после (tools/look/build.mjs, tools/look/cost.mjs). Проверки движения сравни с тем же на ${before}, если они есть в той сборке. Назови проблемы, которые видно по числам, с весом от 1 до 10.`, { agentType: 'inspector', label: 'числами', schema: FOUND }),
 ])).filter(Boolean)
 const worst = found.flatMap(f => f.problems).sort((a, b) => b.weight - a.weight)
 log(`найдено проблем: ${worst.length}, проверяю шесть самых тяжёлых`)

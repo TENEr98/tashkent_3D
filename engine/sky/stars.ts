@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { counted } from '../models/assets.ts';
 import { centuries, horizonRows } from './sun.ts';
 
-/** public/sky/stars.json, written by scripts/stars.ts: hundredths of a degree of right ascension and declination (J2000), tenths of magnitude and of B-V. */
+/** public/sky/stars.json, written by tools/map/stars.ts: hundredths of a degree of right ascension and declination (J2000), tenths of magnitude and of B-V. */
 export interface Catalogue {
   stars: number[];
   /** Lines as pairs of star numbers. */

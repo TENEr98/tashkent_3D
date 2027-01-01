@@ -11,7 +11,7 @@ export interface Model {
   twigs: { p: THREE.Vector3; way: THREE.Vector3; face: THREE.Vector3; size: number; fold: number; luck: number; sky: number }[];
 }
 
-/** Reads what scripts/models/trees.mjs has written. */
+/** Reads what tools/blender/trees.mjs has written. */
 export function unpack(file: ArrayBuffer): Model[] {
   const length = new Uint32Array(file, 0, 1)[0];
   const head: [kind: number, height: number, radius: number, clear: number, limbs: number, twigs: number][] = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, length)));

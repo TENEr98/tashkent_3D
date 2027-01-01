@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { type Catalogue, equatorial, planets, skyMatrix, starlight, Stars } from './stars.ts';
 import { moonVector } from './sun.ts';
-import { open } from '../../engine/city.ts';
+import { open } from '../city.ts';
 import { tashkent } from '../../tashkent/index.ts';
 
 open(tashkent);

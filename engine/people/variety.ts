@@ -3,7 +3,7 @@ import type { Part } from '../models/many.ts';
 
 /**
  * Small differences between copies of one car, by its number, so that the same car always looks the same.
- * scripts/models/car_kit.py names the parts: Plate, Glass, Body, and what only some cars have: Rack, Shades and Visors.
+ * tools/blender/car_kit.py names the parts: Plate, Glass, Body, and what only some cars have: Rack, Shades and Visors.
  */
 const OPTIONS = ['Rack', 'Shades', 'Visors'];
 

@@ -1,4 +1,4 @@
-// The format scripts/build-city.ts writes and the browser reads.
+// The format tools/map/build-city.ts writes and the browser reads.
 // Coordinates are decimetres from cellOrigin(): x grows east, z grows south.
 
 import type { Fountain } from './ground/fountains.ts';

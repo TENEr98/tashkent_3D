@@ -14,7 +14,7 @@ registerHooks({
 // The clock stands still, as in the studio: whatever works for a few milliseconds of a frame has to come to its end all the same.
 performance.now = () => 0;
 
-const { files } = await import('../examples/town/town.ts');
+const { files } = await import('./example/town.ts');
 const { Actors } = await import('./actors.ts');
 const { open } = await import('./city.ts');
 const { BARE, NO_LINES } = await import('./types.ts');

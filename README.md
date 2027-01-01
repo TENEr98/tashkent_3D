@@ -39,6 +39,18 @@ npm run dev
 
 Then open http://localhost:5173. If `git clone` complains about the hash algorithm, update git: this repository uses SHA-256.
 
+## Where things are
+
+| Folder | What is in it |
+| --- | --- |
+| [`app`](app) | the site: buttons, search, cards |
+| [`engine`](engine) | the engine: roads, cars, people, sky. It knows nothing about Tashkent and can show any city |
+| [`tashkent`](tashkent) | Tashkent itself: landmarks, metro, cars, customs, buildings sent in by residents |
+| [`public`](public) | what the browser loads: the map, models, sounds, pictures |
+| [`tools`](tools) | for developers: the map builder, Blender scripts, the photo studio, checks |
+| [`docs`](docs) | how it works, how to help, what is real and what is invented |
+| [`deploy`](deploy) | putting it on a server |
+
 ## Landmarks
 
 | Chorsu Bazaar | Tashkent Circus |
@@ -46,6 +58,8 @@ Then open http://localhost:5173. If `git clone` complains about the hash algorit
 | ![Chorsu Bazaar](public/places/bazar-chorsu.jpg) | ![Tashkent Circus](public/places/tashkentskiy-tsirk.jpg) |
 | **Amir Timur Museum** | **Alisher Navoi metro station** |
 | ![Amir Timur Museum](public/places/gosudarstvennyy-muzey-istorii-temuridov.jpg) | ![Alisher Navoi metro station](docs/metro.jpg) |
+
+![One street in April, July, October and January](docs/shots/trees-seasons.jpg)
 
 ## What is real and what is not
 
@@ -56,9 +70,9 @@ Streets, building outlines, parks, metro lines and bus routes come from the map.
 - [x] Morning, day, sunset and night, with lit windows and street lamps
 - [ ] Traffic without jams (in progress), and emergency vehicles that drive to a real call
 - [ ] Districts with their own character: mahallas, Soviet blocks, business towers
-- [ ] Better trees, including plane trees and poplars
+- [x] Trees with real crowns, plane trees and poplars, through all four seasons
 - [ ] The cars Tashkent actually drives: Cobalt, Gentra, Spark
-- [ ] All the museums
+- [x] All the museums
 
 Everything else is in the [issues](https://github.com/TENEr98/tashkent_3D/issues), each with its limits and acceptance criteria.
 
@@ -66,7 +80,7 @@ Everything else is in the [issues](https://github.com/TENEr98/tashkent_3D/issues
 
 You don't need to write code to help. If you live in Tashkent and a building looks wrong, [open an issue](https://github.com/TENEr98/tashkent_3D/issues/new/choose) with a photo and one sentence about what's off.
 
-You can also add a building yourself: put a 3D model and a short description into a folder and send a pull request. The steps are in [CONTRIBUTING.md](CONTRIBUTING.md) (in Russian). Good places to start: [good first issue](https://github.com/TENEr98/tashkent_3D/labels/good%20first%20issue).
+You can also add a building yourself: put a 3D model and a short description into a folder and send a pull request. The steps are in [CONTRIBUTING.md](docs/CONTRIBUTING.md) (in Russian). Good places to start: [good first issue](https://github.com/TENEr98/tashkent_3D/labels/good%20first%20issue).
 
 ## Built with
 
@@ -88,7 +102,7 @@ The code is under the [MIT License](LICENSE). It does not cover the models, phot
 
 По улицам ездят машины, на перекрёстках работают светофоры, по тротуарам идут люди, можно спуститься в метро, а камеру поднять над городом или опустить до уровня пешехода.
 
-Запуск описан в разделе [Quick start](#quick-start). Если какое-то здание не похоже на настоящее, [создайте issue](https://github.com/TENEr98/tashkent_3D/issues/new/choose) с фотографией и парой слов о том, что не так. Своё здание можно добавить самому: [как это сделать](CONTRIBUTING.md).
+Запуск описан в разделе [Quick start](#quick-start), что в какой папке лежит, в разделе [Where things are](#where-things-are), по-русски в [docs](docs). Если какое-то здание не похоже на настоящее, [создайте issue](https://github.com/TENEr98/tashkent_3D/issues/new/choose) с фотографией и парой слов о том, что не так. Своё здание можно добавить самому: [как это сделать](docs/CONTRIBUTING.md).
 
 ---
 

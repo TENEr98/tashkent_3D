@@ -1,5 +1,5 @@
 // node tools/look/town.mjs
-// The made-up town of examples/town, from above and from the street, by day and by night: the engine has to work without Tashkent.
+// The made-up town of engine/example, from above and from the street, by day and by night: the engine has to work without Tashkent.
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { ROOT, studio } from '../studio.mjs';
@@ -7,7 +7,7 @@ import { open, serve, sleep } from './browser.mjs';
 import { fly, settle, sheet, stand } from './city.mjs';
 
 const out = studio('builds', 'town');
-execFileSync('nice', ['npx', 'vite', 'build', 'examples/town', '-c', 'tools/look/build.config.ts', '--base', './', '--outDir', out, '--emptyOutDir'], { cwd: ROOT, stdio: 'inherit' });
+execFileSync('nice', ['npx', 'vite', 'build', 'engine/example', '-c', 'tools/look/build.config.ts', '--base', './', '--outDir', out, '--emptyOutDir'], { cwd: ROOT, stdio: 'inherit' });
 const site = await serve(out, join(ROOT, 'public'));
 const files = [];
 const labels = [];

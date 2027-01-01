@@ -266,7 +266,7 @@ export const netting = () =>
     c.stroke();
   }, 128);
 
-/** Pictures painted on lanes, four in a row, as numbered in ARROW of scripts/roads.ts. Up is the way the traffic goes. */
+/** Pictures painted on lanes, four in a row, as numbered in ARROW of tools/map/roads.ts. Up is the way the traffic goes. */
 export const arrows = () =>
   canvas(c => {
     c.clearRect(0, 0, 1024, 1024);

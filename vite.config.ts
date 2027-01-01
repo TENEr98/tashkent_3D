@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin, transformWithOxc } from 'vite';
-import { feeds } from './scripts/feeds.ts';
-import { pages, sitemap } from './scripts/pages.ts';
+import { feeds } from './tools/site/feeds.ts';
+import { pages, sitemap } from './tools/site/pages.ts';
 
 const landmarkPages: Plugin = {
   name: 'landmark-pages',
@@ -31,7 +32,7 @@ const offline: Plugin = {
   enforce: 'post',
   async generateBundle(_, bundle) {
     const core = ['', 'icon.svg', 'manifest.webmanifest', ...Object.keys(bundle).filter(file => file.startsWith('assets/')).sort()];
-    const source = ['sw-rules', 'sw'].map(name => readFileSync(new URL(`./src/${name}.ts`, import.meta.url), 'utf8')).join('\n').replace(/^(import .*|export (?=(function|const|interface|type) ))/gm, '');
+    const source = ['sw-rules', 'sw'].map(name => readFileSync(new URL(`./app/${name}.ts`, import.meta.url), 'utf8')).join('\n').replace(/^(import .*|export (?=(function|const|interface|type) ))/gm, '');
     const { code } = await transformWithOxc(source, 'sw.ts');
     const version = createHash('sha256').update(core.join() + code).digest('hex').slice(0, 12);
     this.emitFile({ type: 'asset', fileName: 'sw.js', source: `const VERSION = '${version}';\nconst CORE = ${JSON.stringify(core)};\n${code}` });
@@ -39,9 +40,12 @@ const offline: Plugin = {
 };
 
 export default defineConfig({
+  root: 'app',
+  // Whole paths: the town in engine/example is served with the same settings.
+  publicDir: join(import.meta.dirname, 'public'),
   plugins: [react(), landmarkPages, siteFeeds, offline],
   // Trial builds and the copies agents work in lie inside this folder: without this every one of them would reload the open page.
-  server: { watch: { ignored: ['**/.studio/**', '**/.claude/**', '**/data-cache/**'] } },
+  server: { fs: { allow: [import.meta.dirname] }, watch: { ignored: ['**/.studio/**', '**/.claude/**', '**/data-cache/**'] } },
   // three.js alone is about 700 kB before gzip.
-  build: { chunkSizeWarningLimit: 1000 },
+  build: { outDir: join(import.meta.dirname, 'dist'), emptyOutDir: true, chunkSizeWarningLimit: 1000 },
 });
