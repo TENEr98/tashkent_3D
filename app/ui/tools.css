@@ -45,3 +45,6 @@
   text-decoration: line-through;
 }
 .fixes a.button { display: inline-block; padding: 8px 14px; border-radius: 6px; background: var(--accent); color: #fff; text-decoration: none; }
+.guess-map { display: block; width: min(100%, 36vh); height: auto; aspect-ratio: 1; margin: 0 auto; background: #f4f8f8; border-radius: 6px; touch-action: manipulation; }
+.guess-map:focus-visible { outline: 3px solid var(--accent); }
+.guess { max-height: 52vh; overflow-y: auto; }
