@@ -11,6 +11,7 @@ import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeo
 import { city } from './city.ts';
 import { arena, card, clearThings, footprint, type Landmark, measured, openTrees, plain } from './ground/landmark.ts';
 import * as models from './models/models.ts';
+import { closer, lookFrom, Many } from './models/many.ts';
 import { type Door, entranceKind, walkIn } from './metro/stationEntrances.ts';
 import { pitch } from './ground/pitch.ts';
 import { type Command, commandFor, type Mode, Player } from './traffic/player.ts';
@@ -459,8 +460,8 @@ export class CityScene {
   private shapes = {
     tree: treeGeometry(false),
     farTree: treeGeometry(true),
-    parked: models.parkedCar(),
-    parkedNear: models.car(),
+    parked: [{ geometry: models.parkedCar(), material: this.metal }],
+    parkedNear: [{ geometry: models.car(), material: this.metal }],
     lamps: [models.lamp(), models.yardLamp(), models.lantern()],
     bulbs: [new THREE.BoxGeometry(0.66, 0.06, 0.26).translate(1.9, 7.88, 0), new THREE.SphereGeometry(0.15, 8, 6).translate(0.95, 5.9, 0), new THREE.SphereGeometry(0.24, 10, 8).translate(0, 3.68, 0)],
   };
@@ -810,7 +811,7 @@ export class CityScene {
       this.pickable.push(mesh);
     }
     if (cell.parked.length) {
-      const cars = new THREE.InstancedMesh(this.shapes.parked, this.metal, cell.parked.length / 3);
+      const cars = new Many(this.shapes.parked, cell.parked.length / 3);
       cars.castShadow = cars.receiveShadow = true;
       group.add((group.userData.parked = cars));
       cars.userData = { places: cell.parked, away: new Map<number, THREE.Matrix4>() };
@@ -832,7 +833,7 @@ export class CityScene {
   }
 
   /** Gives the simple cars in the yards the size and colour of the real ones that take their place close by. */
-  private park(cars: THREE.InstancedMesh) {
+  private park(cars: Many) {
     const { places, away } = cars.userData as { places: number[]; away: Map<number, THREE.Matrix4> };
     const [matrix, size] = [new THREE.Matrix4(), new THREE.Vector3()];
     for (let i = 0; i < cars.count; i++) {
@@ -949,7 +950,7 @@ export class CityScene {
 
   /** The walls and things of a square stand now: cars have moved off the walls, people walk round what is new. */
   private furnished(key: string, what: Dressed) {
-    const cars = this.cells.get(key)?.userData.parked as THREE.InstancedMesh | undefined;
+    const cars = this.cells.get(key)?.userData.parked as Many | undefined;
     if (cars) {
       const { places, away } = cars.userData as { places: number[]; away: Map<number, THREE.Matrix4> };
       away.clear();
@@ -1031,6 +1032,7 @@ export class CityScene {
       this.squares.delete(group.id);
       this.actors.removeRoads(key);
       this.bridges = this.bridges.filter(b => b.id !== group.id);
+      (group.userData.parked as Many | undefined)?.dispose();
       for (const child of group.children as THREE.Mesh[]) {
         if (!child.geometry) continue; // models standing in for blocks share theirs
         if (child instanceof THREE.InstancedMesh) child.dispose(); // the shape itself is shared
@@ -1135,11 +1137,11 @@ export class CityScene {
 
   /** The parked cars nearest to the viewer are drawn by the actors, with real models; their plain copies step aside. */
   private valet(x: number, z: number, close: boolean) {
-    const near: { number: number; x: number; z: number; heading: number; range: number; mesh: THREE.InstancedMesh; i: number }[] = [];
-    const meshes: THREE.InstancedMesh[] = [];
+    const near: { number: number; x: number; z: number; heading: number; range: number; mesh: Many; i: number }[] = [];
+    const meshes: Many[] = [];
     const reach = this.light ? 35 : 75;
     for (const [key, group] of this.cells) {
-      const mesh = group?.userData.parked as THREE.InstancedMesh | undefined;
+      const mesh = group?.userData.parked as Many | undefined;
       if (!mesh) continue;
       const [cx, cz] = cellOrigin(key);
       if (mesh.userData.away.size) meshes.push(mesh);
@@ -1151,7 +1153,7 @@ export class CityScene {
       }
     }
     this.actors.parked = near.sort((a, b) => a.range - b.range).slice(0, this.light ? 15 : 60);
-    const wanted = new Map<THREE.InstancedMesh, Set<number>>(meshes.map(m => [m, new Set()]));
+    const wanted = new Map<Many, Set<number>>(meshes.map(m => [m, new Set()]));
     for (const { mesh, i } of this.actors.parked as typeof near) wanted.set(mesh, (wanted.get(mesh) ?? new Set()).add(i));
     for (const [mesh, set] of wanted) {
       const away = mesh.userData.away as Map<number, THREE.Matrix4>;
@@ -1167,15 +1169,17 @@ export class CityScene {
         mesh.setMatrixAt(i, new THREE.Matrix4().makeScale(0, 0, 0));
         mesh.instanceMatrix.needsUpdate = true;
       }
+      if (mesh.visible) mesh.settle();
     }
   }
 
   /** Balconies, cornices and entrances for the blocks close to the viewer. */
   private refine(distance: (key: string) => number) {
     this.exchange(distance);
+    lookFrom(this.scene, this.camera, this.renderer.domElement.height, this.frozen);
     for (const [key, group] of this.cells) {
       const trees = group?.userData.trees as THREE.InstancedMesh | undefined;
-      const parked = group?.userData.parked as THREE.InstancedMesh | undefined;
+      const parked = group?.userData.parked as Many | undefined;
       if (group?.userData.unlit && this.mains.size && distance(key) < 3000) {
         group.add((group.userData.lamps = this.lamps(key, group.userData.unlit)));
         group.userData.unlit = undefined;
@@ -1184,8 +1188,9 @@ export class CityScene {
       if (group?.userData.lamps) (group.userData.lamps as THREE.Group).visible = distance(key) < (this.night > 0.3 ? 3000 : 1600);
       if (parked) {
         parked.visible = this.camera.position.y < 900 && distance(key) < 2400;
-        // The full model only where one can stand next to it.
-        parked.geometry = this.camera.position.y < 60 && distance(key) < 720 ? this.shapes.parkedNear : this.shapes.parked;
+        // The full model only where one can stand next to it, or where a long lens brings it as near.
+        parked.parts = this.camera.position.y < 60 * closer() && distance(key) < 720 * closer() ? this.shapes.parkedNear : this.shapes.parked;
+        if (parked.visible) parked.settle();
       }
       if (trees) {
         const slack = this.stays(trees.geometry === this.shapes.tree) ? 1.3 : 1;

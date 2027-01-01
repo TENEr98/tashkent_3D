@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { counted, firstView } from '../models/assets.ts';
+import { Many } from '../models/many.ts';
 import { bake, BONES, bytes, type Clips, FEET, type Motion, MOTIONS, ON_MAT, readClips, type Rig, RIGHT_HAND, skeleton } from './motions.ts';
 import { bowl, china } from '../tea/china.ts';
 
@@ -92,7 +93,7 @@ const table = (numbers: Uint16Array<ArrayBuffer>, bones: number) => {
 
 /** Copies of one person. */
 class Look {
-  mesh: THREE.InstancedMesh | null = null;
+  mesh: Many | null = null;
   stride = 1.4;
   frames = 24;
   /** Seconds in one round of standing about. */
@@ -114,15 +115,11 @@ class Look {
         const texture = (this.poses = { value: table(new Uint16Array(bytes(poses)), bones) });
         const { material, geometry } = source;
         if (material.map) material.map.anisotropy = 4;
-        geometry.setAttribute('gait', new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(THREE.DynamicDrawUsage));
         pose(material, texture, frames, true);
         const shadow = new THREE.MeshDepthMaterial({ map: material.map, alphaTest: 0.5, side: THREE.DoubleSide });
         pose(shadow, texture, frames, false);
-        const mesh = new THREE.InstancedMesh(geometry, material, capacity);
-        mesh.customDepthMaterial = shadow;
-        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-        mesh.setColorAt(0, PLAIN);
-        mesh.frustumCulled = false;
+        const mesh = new Many([{ geometry, material, depth: shadow }], capacity);
+        mesh.extras.gait = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
         mesh.receiveShadow = true;
         mesh.count = 0;
         group.add(mesh);
@@ -230,7 +227,7 @@ export class People {
     if (!look) this.looks.set(name, (look = new Look(name, this.capacity, this.group)));
     pace(gait, x, z, this.dt);
     const { mesh, frames } = look;
-    if (!mesh || mesh.count >= this.capacity) return;
+    if (!mesh || mesh.count >= this.capacity || !mesh.sees(x, y, z)) return;
     const i = mesh.count++;
     const tall = height(id);
     mesh.setMatrixAt(i, matrix.compose(position.set(x, y, z), turn.setFromAxisAngle(up, -heading), size.setScalar(tall)));
@@ -240,7 +237,7 @@ export class People {
     if (n >= 0) look.learn();
     const doing = n >= 0 && look.rounds ? n + 1 : 0;
     const frame = round(this.now / 1000 / (doing ? look.rounds![n] : look.idle) + chance(id, 4));
-    mesh.geometry.getAttribute('gait').setXYZW(i, round(gait.metres / (look.stride * tall)), doing * frames + frame, gait.moving, chance(id, 5));
+    mesh.extras.gait.setXYZW(i, round(gait.metres / (look.stride * tall)), doing * frames + frame, gait.moving, chance(id, 5));
     if (doing && motion === 'tea') this.serve(look, frame, matrix);
   }
   /** Everything one would know somebody by, for whoever draws them from close by. */
@@ -252,14 +249,11 @@ export class People {
   face = (id: number) => this.gaits.get(id)?.name;
   end() {
     for (const [id, g] of this.gaits) if (this.now - g.seen > 5000) this.gaits.delete(id);
-    for (const { mesh } of this.looks.values()) {
-      if (!mesh) continue;
-      mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = mesh.geometry.getAttribute('gait').needsUpdate = true;
-    }
+    for (const { mesh } of this.looks.values()) mesh?.spread();
     if (this.bowls) this.bowls.instanceMatrix.needsUpdate = true;
   }
   set castShadow(on: boolean) {
-    for (const { mesh } of this.looks.values()) if (mesh) mesh.castShadow = on;
+    for (const { mesh } of this.looks.values()) mesh?.cast(on);
   }
 }
 
