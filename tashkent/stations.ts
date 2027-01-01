@@ -120,7 +120,7 @@ export const DESIGNS: Record<string, Design> = {
     ceiling: { kind: 'vault', css: '#eceae6', ribs: { step: 12, width: 2.9, art: 'ceramic', css: '#2f7a5a' } },
     wall: { stone: SAND, plinth: '#33241e', letters: '#6a5030', motif: 'frieze' },
     floor: { pattern: 'plain', colours: ['#8f918f', '#5c5e5e', '#a2a4a2'] },
-    lamps: 'torch', light: 1.4, source: 'https://ru.wikipedia.org/wiki/Хамида_Алимджана_(станция_метро)', sure: true,
+    lamps: 'torch', light: 2.1, source: 'https://ru.wikipedia.org/wiki/Хамида_Алимджана_(станция_метро)', sure: true,
     about: 'Открыта 18 августа 1980 года. Архитекторы Я. Мансуров, В. Русанов, А. Табибов, Х. Убайдуллаев и В. Махмудов, керамика М. Усманова и И. Шермухамедова, торшеры Ирены Липиене, скульптор И. Джаббаров. Букеты на арках и панно в торцах показаны по мотивам, рисунок свой. Горельеф поэта не показан: его снимка не нашлось. Второй торец, верхние залы и лестницы построены примерно.',
   },
   Пушкин: {

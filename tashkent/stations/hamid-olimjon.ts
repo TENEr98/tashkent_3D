@@ -147,7 +147,7 @@ export default function hamidOlimjon(k: StationKit) {
     tint *= 1.0 - 0.14 * crack_;
     float x_ = mod(place.x + 1.5, 3.0) - 1.5, h = max(0.0, place.y - 1.74), w = 0.19 + 0.62 * h;
     float fan_ = exp(-x_ * x_ / (w * w)) * (0.07 / (h + 0.055)) * smoothstep(3.6, 1.9, place.y);
-    tint = mix(tint, tint * vec3(0.95, 0.94, 1.06), min(1.0, fan_ * 2.0));
+    tint = mix(tint, tint * vec3(0.92, 0.94, 1.10), min(1.0, fan_ * 2.0));
     glow = fan_ * 7.0;` });
   const WHITE = '#dad9d5', upper = lines(-8.6, 8.6, 1.02, [6.475, 7.05, 7.6, 8.1].flatMap(s => [-s, s])), lower = [8.6, 8.95, 9.3, 9.6, 9.9, 10.28];
   along(vaulted, (x0, x1) => {
@@ -236,7 +236,7 @@ export default function hamidOlimjon(k: StationKit) {
   for (const x of [-JOINTS, 0, JOINTS]) both('hall', cement, joint(x), '#8b8a8c');
   // Lamps lie all along the gutter behind it; where three of them are strongest the plaster itself knows.
   const lamp = k.skin('Glow', { rough: 0.5, glow: 21 }), gutter = (x0: number, x1: number) => { const xs = lines(x0, x1, 0.375); return net(xs.length - 1, 1, (i, j) => [xs[i], 1.6, 8.625 - j * 0.045, xs[i], j], () => [0, 1, 0]); };
-  for (const [node, x0, x1] of [['bay', 1.875, 6], ['bay', -6, -1.875], ['hall', 48, 53.625], ['hall', -53.625, -48]] as const) both(node, lamp, gutter(x0, x1), '#eceaff');
+  for (const [node, x0, x1] of [['bay', 1.875, 6], ['bay', -6, -1.875], ['hall', 48, 53.625], ['hall', -53.625, -48]] as const) both(node, lamp, gutter(x0, x1), '#dfe3ff');
 
   arches(k, both, plaster);
 
@@ -299,7 +299,7 @@ function arches(k: StationKit, both: (node: string, look: THREE.Material, shapes
     vec3 paint = textureGrad(sheet, uv, dx, dy).rgb;
     float glazed_ = smoothstep(0.015, 0.09, max(paint.g, paint.b) - paint.r);
     vec4 g = grains(place.xz + place.y * 0.7, 0.61), f = grains(place.xz - place.y, 2.3);
-    tint *= paint * mix(1.0 + 0.36 * g.g, 1.12 + 0.6 * g.g, glazed_) * (0.94 + 0.12 * f.a);
+    tint *= paint * mix(1.1 + 0.36 * g.g, 1.12 + 0.6 * g.g, glazed_) * (0.94 + 0.12 * f.a);
     // Up there it is darker: less light, and the soot of forty years.
     tint *= 1.0 - smoothstep(2.4, 4.4, place.y) * mix(0.22, 0.45, glazed_);
     carve(slopes, uv, dx, dy, 0.9, n, shade);
@@ -320,7 +320,7 @@ function arches(k: StationKit, both: (node: string, look: THREE.Material, shapes
   for (let i = 1; i < lip.length; i++) run[i] = run[i - 1] + Math.hypot(lip[i][0] - lip[i - 1][0], lip[i][1] - lip[i - 1][1]);
   const slope = net(lip.length - 1, 3, (i, j) => { const t = wide(lip[i][0]), [s, d] = !j ? tucked[i] : j === 1 ? edge_[i] : [0, 1].map(n => edge_[i][n] + ((j === 2 ? close : far)[i][n] - edge_[i][n]) * (0.3 + 0.7 * t)), { y, z } = lie(s, [-0.004, -0.018, -0.056 - 0.01 * (1 - t), -0.11][j]); return [d, y, z, run[i], [-0.012, 0.022, 0.1, 0.16][j]]; });
   // Dirt lies in the corners: a dark line beside the glaze, a soft one where the plaster meets the vault.
-  const white = k.skin('Plaster', { rough: 0.55, shine: 0.03, code: 'vec4 g = grains(uv, 0.31), f = grains(uv, 1.4); float e = uv.y, grime_ = 0.66 * smoothstep(0.012, 0.002, e) + 0.26 * smoothstep(0.06, 0.0, e) + (0.2 + 0.2 * g.g) * smoothstep(0.070, 0.110, e) + 0.35 * smoothstep(0.096, 0.112, e); tint *= (0.93 + 0.1 * g.g) * (1.0 - min(0.9, grime_) * vec3(0.86, 0.95, 1.08)) * (1.0 - 0.10 * smoothstep(0.6, 0.85, f.a)); n += (across * (f.g - 0.5) + up * (f.a - 0.5)) * 0.03;' });
+  const white = k.skin('Plaster', { rough: 0.55, shine: 0.03, code: 'vec4 g = grains(uv, 0.31), f = grains(uv, 1.4); float e = uv.y, grime_ = 0.66 * smoothstep(0.012, 0.002, e) + 0.26 * smoothstep(0.06, 0.0, e) + (0.2 + 0.2 * g.g) * smoothstep(0.070, 0.110, e) + 0.5 * smoothstep(0.094, 0.110, e); tint *= (0.93 + 0.1 * g.g) * (1.0 - min(0.9, grime_) * vec3(0.86, 0.95, 1.08)) * (1.0 - 0.10 * smoothstep(0.6, 0.85, f.a)); n += (across * (f.g - 0.5) + up * (f.a - 0.5)) * 0.03;' });
   const pale = new THREE.Color('#e2e0da'), earth = new THREE.Color('#857a68');
   for (const g of twice(seen(slope))) for (const [shape] of [[g], across(g)]) { const q = shape.getAttribute('position'), colours = new Float32Array(q.count * 3); for (let i = 0; i < q.count; i++) pale.clone().lerp(earth, smooth(3.2, 2.3, q.getY(i))).toArray(colours, i * 3); k.add('bay', white, shape.setAttribute('color', new THREE.BufferAttribute(colours, 3))); }
 
@@ -489,13 +489,13 @@ function torchere(k: StationKit): [THREE.Material, THREE.BufferGeometry[], strin
     tint = mix(tint, tint * vec3(0.55, 0.95, 0.68), smoothstep(0.95, 0.3, t + (cloud_ - 0.5) * 0.5));
     tint = mix(vec3(0.05, 0.036, 0.022) * (1.0 + 3.0 * smoothstep(0.09, 0.02, abs(lie_ - wide_ - 0.05))), tint, open_);
     rough = mix(0.45, rough, open_);` });
-  return [[stone, white, '#d8d6ca'], [bronze, dark, DARK], [bronze, worn, WORN], [foliage, leafy, DARK], [petals, shapes.lit, '#fdfbf0'], [k.skin('Glow', { rough: 1, glow: 42 }), shapes.lamp, '#fffaf0']];
+  return [[stone, white, '#d8d6ca'], [bronze, dark, DARK], [bronze, worn, WORN], [foliage, leafy, DARK], [petals, shapes.lit, '#fdfbf0'], [k.skin('Glow', { rough: 1, glow: 42 }), shapes.lamp, '#fff3e0']];
 }
 
 /** An end of the hall: the wall under the vault with a great flower of glaze, lilies on two pillars, a frame of green ribbon round the ways; behind it three escalators. */
 function finale(k: StationKit, end: 1 | -1, plaster: ReturnType<StationKit['skin']>) {
   const room = k.rooms[0], stairs = 3.3, door = 2.95, apron = 4.4, floor = 5.6, from = 9.8;
-  const steel = (r = room) => k.once('escalator steps', 'Metal', { rough: 0.55, metal: 0.2, code: 'float rib_ = abs(fract(place.z / 0.012) - 0.5) * 2.0; tint *= mix(0.62, mix(0.35, 1.15, rib_), 1.0 - smoothstep(0.002, 0.008, point));' }, r);
+  const steel = (r = room) => k.once('escalator steps', 'Metal', { rough: 0.55, metal: 0.2, code: 'float rib_ = abs(fract(place.z / 0.012) - 0.5) * 2.0; tint *= mix(0.62, mix(0.35, 1.15, rib_), 1.0 - smoothstep(0.002, 0.008, point)); if (place.y < 0.006 && n.y > 0.5) { vec2 cell = vec2(place.z / 0.66 + dice(vec2(floor(place.x / 0.5333), 3.0)), place.x / 0.5333), id = floor(cell), f = fract(cell); float line = seam(min(min(f.x, 1.0 - f.x) * 0.66, min(f.y, 1.0 - f.y) * 0.5333), 0.003); tint = mix(vec3(0.20, 0.205, 0.19), vec3(0.31, 0.31, 0.28), dice(id)) * mix(1.0, granite(quarry(place.xz, id)), 0.55) * (1.0 - 0.45 * line); rough = 0.2; metal = 0.0; gloss *= 0.35 * (1.0 - line); }' }, r);
   const chalk = k.once('end wall', 'Plaster', { rough: 0.6, code: 'vec4 g = grains(uv, 0.23); tint *= vec3(1.24, 1.36, 1.66) * (0.93 + 0.1 * g.g);' });
   const grey = (r = room, walls = false) => k.once(walls ? 'streaky walls' : 'streaky marble', 'Stone', { rough: 0.24, shine: 0.045, code: slabs({ size: [0.62, 1.1], shift: 0.5, kind: 'marble', drawn: 0.5, vary: 0.08, seam: 0.003, dark: 0.55 }) + 'float streak = grains(vec2(uv.x * 2.6, uv.y * 0.14), 0.9).g, hair = grains(vec2(uv.x * 4.0, uv.y * 0.1) + 0.4, 1.9).g; tint *= ' + (walls ? 'vec3(0.90, 1.0, 1.25)' : 'vec3(0.60, 0.575, 0.53)') + ' * (0.62 + 0.55 * streak + 0.25 * hair);' }, r);
   const upper = finish(k, room, { end, half: HALF, stairs, top: 5.5, wall: 8.9, track: TRACK, door, apron, from, landing: 0, floor, long: 26, wide: 8.4, high: 3.3, exits: end > 0 ? [4, 5] : [1, 2, 3], looks: { end: chalk, steps: steel() } }, {
