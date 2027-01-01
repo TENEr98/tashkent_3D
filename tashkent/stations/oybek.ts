@@ -25,6 +25,8 @@ const STEP = 6, COUNT = 15, HALF = (STEP * COUNT) / 2;
 const [EDGE, ROW, WALL, TRACK] = [5.05, 2.98, 8.33, 6.45];
 /** Half a column, half of its ceramic strip, its black foot, where it meets the beam. */
 const [THICK, HEAD, FOOT] = [0.33, 3.654, 0.097], HALF_STRIP = STRIP.wide / 2;
+/** How far the hollow with the lamps round the head of a column goes up into the beam. */
+const HOLLOW = 0.12;
 /** The beam: its inner and outer lower edge; the lip that leans over the hall and hides the lamps. */
 const BEAM = { inner: 2.425, outer: 3.58, lip: [2.109, 4.022] as Point };
 /** The vault over the middle from its crown to its foot behind the lip: at the joints, which lie every three metres; between them it is a little higher. */
@@ -34,7 +36,7 @@ const SIDE: Point[] = [[3.68, 4.4], [5.2, 4.4], [6.7, 4.395], [7.04, 4.363], [7.
 /** Courses of the wall: the upper one, the dark one under it, the lower ones, the foot of steel. */
 const [TOP, DARK, BODY, LOW] = [2.129, 1.65, 1.404, -0.52];
 /** The stairs in the middle of the platform: from their first step to the wall at the far end; half their width, and with the kerb; its height. Down there the passage is wider and ends at a door. */
-const WELL = { from: 19.15, to: 12.78, open: 19.54, half: 1.1, out: 1.33, end: 12.38, kerb: 0.255, steps: 32, rise: 0.145, goes: 0.325, lintel: -0.49, wide: 2.35, door: 7.3 };
+const WELL = { from: 19.15, to: 12.84, open: 19.5, half: 1.04, out: 1.33, end: 12.55, kerb: 0.29, steps: 32, rise: 0.145, goes: 0.325, lintel: -0.49, wide: 2.35, door: 7.3 };
 /** The passage from the hall to the stairs: half its width and its height, how far the wall with the panel lies behind the hall; the floor upstairs. */
 const GATE = { half: 3.1, high: 3.78, deep: 3.4, floor: 4.5 };
 
@@ -44,16 +46,16 @@ vec3 honey(vec2 at, vec2 id) {
   float a = dice(id + 3.0), b = dice(id + 11.0);
   vec2 q = quarry(at, id);
   vec4 g = grains(q, 0.45), s = grains(vec2(at.y * 0.3 + at.x * 1.1, at.y * 1.1 - at.x * 0.3) * vec2(0.4, 1.3) + dice(id + 21.0) * 9.0, 0.55), c = grains(q.yx * vec2(1.0, 1.3) + 0.41, 0.9);
-  vec3 tone = a < 0.34 ? vec3(0.575, 0.47, 0.30) : a < 0.62 ? vec3(0.66, 0.575, 0.43) : a < 0.86 ? vec3(0.60, 0.44, 0.295) : vec3(0.50, 0.39, 0.21);
-  tone *= (1.0 + (b - 0.5) * 0.3) * (1.0 + (g.g - 0.5) * 0.26 + (s.g - 0.5) * 0.16 + (grains(q.yx, 1.9).a - 0.5) * 0.07);
-  float rust = smoothstep(0.56, 0.92, s.g * 0.6 + g.g * 0.5) * step(0.66, dice(id + 8.0)), crack = smoothstep(0.35, 1.0, c.b) * step(0.7, dice(id + 15.0));
-  tone = mix(tone, vec3(0.42, 0.27, 0.12), rust * 0.3);
-  return tone * (1.0 - vec3(0.12, 0.17, 0.22) * crack);
+  vec3 tone = a < 0.4 ? vec3(0.60, 0.50, 0.335) : a < 0.7 ? vec3(0.655, 0.565, 0.41) : a < 0.9 ? vec3(0.60, 0.465, 0.315) : vec3(0.53, 0.425, 0.26);
+  tone *= (1.0 + (b - 0.5) * 0.2) * (1.0 + (g.g - 0.5) * 0.3 + (s.g - 0.5) * 0.24 + (grains(q.yx, 1.9).a - 0.5) * 0.12);
+  float rust = smoothstep(0.5, 0.9, s.g * 0.6 + g.g * 0.5) * step(0.5, dice(id + 8.0)), crack = smoothstep(0.25, 1.0, c.b) * step(0.45, dice(id + 15.0)), vein = smoothstep(0.5, 1.0, grains(q * vec2(1.3, 0.8) + 0.17, 1.3).b) * step(0.4, dice(id + 27.0));
+  tone = mix(tone, vec3(0.42, 0.29, 0.14), rust * 0.32);
+  return mix(tone * (1.0 - vec3(0.16, 0.2, 0.25) * crack), vec3(0.70, 0.66, 0.57), vein * 0.3);
 }`;
 /** Ceilings: paint that has been laid on many times. */
 const PAINT = 'vec4 g = grains(uv, 0.33), f = grains(uv, 1.9); tint *= 0.95 + 0.07 * g.g + 0.03 * f.a; n += (across * (g.g - 0.5) + up * (g.a - 0.5)) * 0.025;';
 /** Shamot, before the picture of its slopes has come. */
-const [WHITE, WARM] = ['#dcdad4', '#d6d0c4'];
+const [WHITE, WARM, UNDER] = ['#dcdad4', '#d2cec6', '#b3aea3'];
 
 export default function oybek(k: StationKit) {
   const room = k.room([-HALF, BED, -WALL], [HALF, 5.2, WALL], { step: STEP, heart: [3, 1.7, 0] });
@@ -81,21 +83,21 @@ export default function oybek(k: StationKit) {
   }
   // Behind the lip a trough with the lamps; then the lip, the slope, the underside that lies in the shade.
   const [lz, ly] = BEAM.lip;
-  both('bay', under, sheet([[2.47, 3.9], [2.45, 3.74], [2.32, 3.74], [lz + 0.03, ly + 0.01], [lz, ly]], xs, { fine: 0.4, crease: 20 }), WHITE);
+  both('bay', under, sheet([[2.47, 3.9], [2.46, 3.78], [2.4, 3.78], [lz + 0.03, ly + 0.012], [lz, ly]], xs, { fine: 0.4, crease: 20 }), WHITE);
   both('bay', under, sheet([[lz, ly], [BEAM.inner, HEAD]], xs, { fine: 0.25 }), WARM);
   // The underside leaves out the heads of the columns with their lamps.
-  both('bay', under, toward(framed([-3, 3], [BEAM.inner, BEAM.outer], [{ a: [-0.47, 0.47], b: [ROW - 0.47, ROW + 0.47] }], (x, z) => [x, HEAD, z], 0.6), [0, -1, 0]), WARM);
+  both('bay', under, toward(framed([-3, 3], [BEAM.inner, BEAM.outer], [{ a: [-0.47, 0.47], b: [ROW - 0.47, ROW + 0.47] }], (x, z) => [x, HEAD, z], 0.6), [0, -1, 0]), UNDER);
   // Outside it ends in a low lip as well, and behind that lie the lamps of the vault over the track.
-  both('bay', under, sheet([[BEAM.outer, HEAD], [3.66, 3.7], [3.7, 3.82], [3.68, 3.83], [3.57, 3.72], [3.55, 4.4]], xs, { fine: 0.35, crease: 20 }), WARM);
+  both('bay', under, sheet([[BEAM.outer, HEAD], [3.66, 3.7], [3.7, 3.82], [3.68, 3.83], [3.57, 3.74], [3.55, 4.4]], xs, { fine: 0.35, crease: 20 }), WARM);
   both('bay', white, sheet([[3.55, 4.4], ...soft(SIDE, false, 2)], xs, { fine: 0.45, crease: 60 }), WHITE);
   // Tubes in both troughs, over the hall the bright ones by the columns: every pair of columns has an arch of light over it.
   const hidden = k.skin('Glow', { rough: 1, glow: 74 }), round6 = ring(0.02, 6);
   const tube = (x0: number, x1: number, y: number, z: number) => sheet(round6.map(([a, b]): Point => [z + a, y + b]), lines(x0, x1, 0.45), { crease: 70 });
-  const [BY, NEXT, FAR, TRACKS] = ['#fff0dc', '#6b6255', '#37332d', '#63666a'];
+  const [BY, NEXT, FAR, TRACKS] = ['#fff1e0', '#4e483f', '#26231f', '#5d6268'];
   both('bay', hidden, tube(-0.93, 0.93, 3.87, 2.35), BY);
   both('bay', hidden, [...tube(-1.95, -1, 3.87, 2.35), ...tube(1, 1.95, 3.87, 2.35)], NEXT);
   both('bay', hidden, [...tube(-3, -2.02, 3.87, 2.35), ...tube(2.02, 3, 3.87, 2.35)], FAR);
-  both('bay', hidden, tube(-3, 3, 3.8, 3.625), TRACKS);
+  both('bay', hidden, tube(-3, 3, 3.862, 3.63), TRACKS);
   lamps(k);
 
   wall(k, xs);
@@ -144,13 +146,13 @@ function floor(k: StationKit) {
     float speck = granite(quarry(in_, id)), near_ = 1.0 - smoothstep(0.008, 0.05, point);
     // White crystals as large as a nail lie about in the grey stone, in the black one grey clouds.
     vec4 big = grains(place.xz, 1.1), mist = grains(place.xz + 0.3, 0.9);
-    vec3 light_ = vec3(0.40, 0.40, 0.38) * (0.25 + 0.75 * speck) * (1.0 + (smoothstep(0.86, 0.97, big.r) * 0.42 + smoothstep(0.72, 0.9, grains(place.xz, 2.1).a) * 0.25) * near_ + 0.1 * (mist.g - 0.5));
-    vec3 warm = vec3(0.285, 0.25, 0.18) * (0.8 + 0.2 * speck) * (0.92 + 0.16 * mist.g), dark = vec3(0.034, 0.036, 0.040) * (0.7 + 0.3 * speck) * (0.8 + 0.5 * mist.g);
-    tint = mix(mix(mix(light_, light_ * vec3(0.80, 0.76, 0.69), rim), warm, beige), dark, black) * (0.80 + 0.38 * a);
+    vec3 light_ = mix(vec3(0.325, 0.33, 0.335), vec3(0.345, 0.325, 0.29), b) * (row > 0.2 ? vec3(0.95, 0.90, 0.83) : vec3(1.0)) * (0.1 + 0.9 * speck) * (1.0 + (smoothstep(0.84, 0.97, big.r) * 0.6 - smoothstep(0.2, 0.05, big.r) * 0.3 + smoothstep(0.7, 0.9, grains(place.xz, 2.1).a) * 0.35) * near_ + 0.16 * (mist.g - 0.5));
+    vec3 warm = vec3(0.325, 0.295, 0.235) * (0.6 + 0.4 * speck) * (0.92 + 0.16 * mist.g), dark = vec3(0.034, 0.036, 0.040) * (0.7 + 0.3 * speck) * (0.8 + 0.5 * mist.g);
+    tint = mix(mix(mix(light_, light_ * vec3(0.88, 0.85, 0.80), rim), warm, beige), dark, black) * (0.76 + 0.48 * a);
     lean += vec3(b - 0.5, 0.0, c - 0.5) * 0.004;
     rough = mix(0.12, 0.2, grains(place.xz, 0.19).g) + rim * 0.14 + beige * 0.06 - 0.02 * black;
     float line = max(max(seam(from.x, 0.0028), seam(from.y, 0.0028)), max(seam(abs(deep), 0.003), ring < 1.3 ? seam(abs(pale), 0.003) : 0.0));
-    tint *= 1.0 - mix(0.42, 0.2, black) * line;
+    tint *= 1.0 - mix(0.36, -0.9, black) * line;
     gloss *= 1.0 - 0.9 * line;
     float yellow = smoothstep(4.44 - point, 4.44 + point, z) * (1.0 - smoothstep(4.51 - point, 4.51 + point, z));
     tint = mix(tint, vec3(0.66, 0.44, 0.045) * (0.75 + 0.4 * grains(place.xz, 1.3).a), yellow * 0.95);
@@ -159,7 +161,7 @@ function floor(k: StationKit) {
   const put = (a: number, b: number): [number, number, number] => [a, 0, b];
   // Denser about the rows of columns, where the light of their lamps falls.
   const zs: [number, number][] = [[-EDGE, -3.6], [-3.6, -2.4], [-2.4, 2.4], [2.4, 3.6], [3.6, EDGE]];
-  for (const z of zs) k.add('hall', stone, toward(framed([-HALF, HALF], z, z[0] === -2.4 ? [{ a: [WELL.end, WELL.from], b: [-WELL.out, WELL.out] }] : [], put, Math.abs(z[0]) + Math.abs(z[1]) === 6 ? 0.6 : 0.75), [0, 1, 0]));
+  for (const z of zs) k.add('hall', stone, toward(framed([-HALF, HALF], z, z[0] === -2.4 ? [{ a: [WELL.end, WELL.from], b: [-WELL.out, WELL.out] }] : [], put, Math.abs(z[0]) + Math.abs(z[1]) === 6 ? 0.6 : 0.75), [0, 1, 0]), '#86857f');
 }
 
 /** Square columns: slabs of cream marble, in the middle of every side a strip of glazed tiles from the black foot to the beam. */
@@ -171,7 +173,7 @@ function columns(k: StationKit) {
     if (t < a) { b = a; c -= 1.0; a = c + (dice(vec2(c, seed)) - 0.5) * 0.56; } else if (t > b) { a = b; c += 1.0; b = c + 1.0 + (dice(vec2(c + 1.0, seed)) - 0.5) * 0.56; }
     vec2 id = vec2(c, seed), at = vec2(abs(uv.x) - ${float(HALF_STRIP)}, (t - a) * 0.74);
     float joint = min(t - a, b - t) * 0.74, line = uv.y < 0.45 ? 0.0 : seam(joint, 0.003), edge = ${float(THICK)} - abs(uv.x);
-    tint *= honey(at, id);
+    tint = honey(at, id);
     lean += (across * (dice(id + 1.0) - 0.5) + up * (dice(id + 2.0) - 0.5)) * 0.008;
     // The slab of the next side ends here: a dark groove, and its own edge.
     line = max(line, 1.3 * seam(abs(edge - 0.018), 0.006));
@@ -186,13 +188,15 @@ function columns(k: StationKit) {
     vec2 size = vec2(${float(STRIP.wide)}, ${float(STRIP.high)}), sheet = vec2(0.5, 1.0), ddx = dx / size * sheet, ddy = dy / size * sheet;
     vec2 in_ = vec2(uv.x / size.x, low_ > 0.5 ? (up_ + size.y) / size.y : up_ / size.y - c), at = vec2((in_.x + low_) * 0.5, in_.y);
     vec2 to = sunk(slopes, at, ddx, ddy, size / sheet, ${float(STRIP.deep)});
+    // Looked at from aside, the edge of the marble before it hides a part of it.
+    float aside = (abs(to.x - low_ * 0.5 - 0.25) - 0.25) * 2.0 * size.x;
     to.x = clamp(to.x, low_ * 0.5 + 0.002, low_ * 0.5 + 0.498);
     vec4 paint = textureGrad(glaze, to, ddx, ddy), h = textureGrad(slopes, to, ddx, ddy);
     vec2 id = vec2(c, dot(floor(own.xz * 1.5 + 0.5), vec2(3.0, 7.0)) + floor(place.x / 6.0 + 0.5) * 5.0 + sign(place.z) * 2.0);
     float a = dice(id + 1.0), b = dice(id + 9.0), ground = 1.0 - smoothstep(0.16, 0.34, h.a);
     vec4 g = grains(uv, 0.9), f = grains(uv + id * 0.37, 2.3);
     // No two tiles came out of the kiln alike: greener or browner, the blue thin or deep.
-    tint *= paint.rgb * mix(mix(vec3(0.82, 1.06, 0.86), vec3(1.20, 1.02, 0.74), a), mix(vec3(0.72, 0.78, 0.84), vec3(1.25, 1.2, 1.2), b), ground) * (0.82 + 0.36 * f.g);
+    tint = paint.rgb * mix(mix(vec3(0.84, 1.06, 0.9), vec3(1.16, 1.02, 0.82), a), mix(vec3(0.72, 0.78, 0.84), vec3(1.25, 1.2, 1.2), b), ground) * (0.82 + 0.36 * f.g);
     vec2 slope = (h.xy * 2.0 - 1.0);
     n += (across * slope.x + up * slope.y) * 1.5;
     shade *= mix(0.45, 1.0, h.z);
@@ -201,17 +205,17 @@ function columns(k: StationKit) {
     // Light gets into the hollows, and little of it comes out again.
     gloss *= mix(0.5, 1.0, smoothstep(0.1, 0.7, h.a));
     // A gap between the tiles and the marble, joints between the tiles.
-    float edge = min(uv.x, ${float(STRIP.wide)} - uv.x), gap = 1.0 - smoothstep(0.004, 0.0065 + point, edge), joint = seam(min(in_.y, 1.0 - in_.y) * size.y, 0.0016);
+    float edge = min(uv.x, ${float(STRIP.wide)} - uv.x), gap = max(1.0 - smoothstep(0.003, 0.005 + point, edge), smoothstep(-0.001, 0.0005, aside)), joint = seam(min(in_.y, 1.0 - in_.y) * size.y, 0.0016);
     tint = mix(tint, vec3(0.045, 0.028, 0.016), gap);
     tint *= 1.0 - 0.6 * joint;
     gloss *= (1.0 - gap) * (1.0 - joint);` });
-  const ys = [FOOT, 0.6, 1.15, 1.7, 2.2, 2.65, 3, 3.25, 3.45, HEAD];
+  const ys = [FOOT, 0.6, 1.15, 1.7, 2.2, 2.65, 3, 3.25, 3.45, 3.58, HEAD + HOLLOW];
   // One side of a column that looks to +x; the others are turned.
   const side = (a: number, b: number, from: number) => net(1, ys.length - 1, (i, j) => { const w = i ? b : a; return [THICK, ys[j], -w, w + from, ys[j]]; }, () => [1, 0, 0]);
   for (let q = 0; q < 4; q++) {
     const turn = (g: THREE.BufferGeometry) => g.rotateY((q * Math.PI) / 2).translate(0, 0, ROW);
-    both_(k, marble, [side(-THICK, -HALF_STRIP, 0), side(HALF_STRIP, THICK, 0)].map(turn));
-    both_(k, glazed, [turn(side(-HALF_STRIP, HALF_STRIP, HALF_STRIP))]);
+    both_(k, marble, [side(-THICK, -HALF_STRIP, 0), side(HALF_STRIP, THICK, 0)].map(turn), '#cdbea0');
+    both_(k, glazed, [turn(side(-HALF_STRIP, HALF_STRIP, HALF_STRIP))], '#3c4444');
   }
   both_(k, k.once('jet', 'Stone', { rough: 0.16, code: 'tint *= 0.8 + 0.5 * grains(uv, 0.9).g;' }), block([-0.309, 0, ROW - 0.309], [0.309, FOOT + 0.004, ROW + 0.309], { bare: 'y-y+', fine: 0.7 }), '#121213');
   return marble;
@@ -221,17 +225,17 @@ function both_(k: StationKit, look: THREE.Material, shapes: THREE.BufferGeometry
   k.add('bay', look, shapes, css).add('bay', look, shapes.map(g => g.clone().translate(0, 0, -2 * ROW)), css);
 }
 
-/** About the head of every column four open troughs with a tube, each longer than its side and past the next one, as the sails of a mill; in the middle of a bay a box for the dark hours. */
+/** Round the head of every column the beam is hollow: along each side a tube, longer to one end than to the other, as the sails of a mill; in the middle of a bay a box for the dark hours. */
 function lamps(k: StationKit) {
-  const tin = k.skin('Plaster', { rough: 0.45 }), lit = k.skin('Glow', { rough: 1, glow: 30 }), c = ring(0.019, 6);
-  const [a, b, y] = [-THICK - 0.14, THICK + 0.01, HEAD - 0.062];
+  const white = k.skin('Plaster', { rough: 0.6 }), lit = k.skin('Glow', { rough: 1, glow: 30 }), c = ring(0.015, 6), [open, top] = [0.47, 0.44];
   for (let q = 0; q < 4; q++) {
     const turn = (g: THREE.BufferGeometry) => g.rotateY((q * Math.PI) / 2).translate(0, 0, ROW);
-    // Over the tube a roof, outside a slanted wing, a cap at each end.
-    const roof = (z0: number, y0: number, z1: number, y1: number, look: [number, number, number]) => toward(net(2, 1, (i, j) => [a + ((b - a) * i) / 2, j ? y1 : y0, j ? z1 : z0, i, j]), look);
-    both_(k, tin, [...roof(THICK + 0.01, HEAD - 0.01, THICK + 0.1, HEAD - 0.01, [0, -1, 0]), ...roof(THICK + 0.1, HEAD - 0.01, THICK + 0.125, HEAD - 0.088, [0, -0.3, -1]), ...[a, b].flatMap(x => [1, -1].flatMap(w => toward(net(1, 1, (i, j) => [x, HEAD - 0.01 - j * 0.07, THICK + 0.01 + i * (0.1 + j * 0.02), i, j]), [w, 0, 0])))].map(turn), '#d9d9d6');
-    both_(k, tin, roof(THICK + 0.1, HEAD, THICK + 0.129, HEAD - 0.088, [0, 0.3, 1]).map(turn), '#b3b3b0');
-    both_(k, lit, [facing(net(6, 2, (i, j) => [a + 0.03 + ((b - a - 0.06) * j) / 2, y + c[i][0], THICK + 0.055 + c[i][1], i, j], i => [0, c[i][0], c[i][1]]))].map(turn), '#f6f1e6');
+    // Of those across the beam one sees the tubes, along the hall the edge of the beam hides them.
+    const y = HEAD + (q % 2 ? 0.01 : 0.066), [a, b] = [-0.17, 0.43];
+    const wall = toward(net(4, 1, (i, j) => { const w = j ? top : open; return [(i / 2 - 1) * w, HEAD + j * HOLLOW, w, i, j]; }), [0, 0, -1]), roof = toward(net(4, 1, (i, j) => { const w = j ? top : THICK - 0.01; return [(i / 2 - 1) * w, HEAD + HOLLOW, w, i, j]; }), [0, -1, 0]);
+    both_(k, white, [...wall, ...roof].map(turn), '#d2d0c9');
+    both_(k, lit, [facing(net(6, 2, (i, j) => [a + ((b - a) * j) / 2, y + c[i][0], THICK + 0.07 + c[i][1], i, j], i => [0, c[i][0], c[i][1]]))].map(turn), '#f6f1e6');
+    both_(k, k.once('lampholder', 'Plaster', { rough: 0.5 }), [a - 0.014, b + 0.014].flatMap(x => block([x - 0.014, y - 0.018, THICK + 0.05], [x + 0.014, HEAD + HOLLOW, THICK + 0.09], { bare: 'y+', fine: 1 })).map(turn), '#3c3a36');
   }
   both_(k, k.once('grey box', 'Metal', { rough: 0.5, metal: 0.3 }), block([2.48, HEAD - 0.055, ROW - 0.02], [2.9, HEAD, ROW + 0.13], { bare: 'y+', fine: 1 }), '#4a4b49');
 }
@@ -257,7 +261,7 @@ function wall(k: StationKit, xs: number[]) {
     float lumps = smoothstep(0.58, 0.78, f.g * 0.5 + g.g * 0.35 + s.a * 0.25) * smoothstep(0.55, 0.95, u + 0.3 * smoothstep(0.8, -0.4, y) * grains(vec2(place.x, y) + side * 3.0, 0.07).g);
     tone = mix(tone, vec3(0.13, 0.12, 0.095) * (0.7 + 0.7 * f.a), lumps * 0.72);
     if (row == 6.0) tone = mix(tone * 0.85, vec3(0.16, 0.165, 0.145) * (0.7 + 0.8 * g.g), smoothstep(0.2, 0.45, u) * (0.55 + 0.35 * f.g));
-    tint *= tone * (0.9 + 0.2 * dice(id + 7.0));
+    tint = tone * (0.9 + 0.2 * dice(id + 7.0));
     lean += (across * (dice(id + 5.0) - 0.5) + up * (dice(id + 6.0) - 0.5)) * 0.014;
     float from = min(min(on - a, b - on) * 0.5, min(at.y, high_ - y)), line = seam(from, 0.0035) * 0.55, gap = abs(mod(place.x + 1.5, 3.0) - 1.5);
     // Panels do not touch each other; the upper course throws a shadow on the next.
@@ -266,7 +270,7 @@ function wall(k: StationKit, xs: number[]) {
     tint *= 1.0 - 0.85 * line;
     gloss *= 1.0 - line;
     rough = mix(0.26, 0.38, g.g);` });
-  both2(k, 'bay', stone, [...sheet([[WALL, TOP], [WALL, DARK]], xs, { fine: 0.5 }), ...sheet([[WALL + 0.012, DARK], [WALL + 0.012, LOW]], xs, { fine: 0.55 })]);
+  both2(k, 'bay', stone, [...sheet([[WALL, TOP], [WALL, DARK]], xs, { fine: 0.5 }), ...sheet([[WALL + 0.012, DARK], [WALL + 0.012, LOW]], xs, { fine: 0.55 })], '#b9ab94');
   const steel = k.skin('Metal', { rough: 0.36, metal: 0.25, code: `
     // Sheets three metres long, scratched and dusty.
     vec4 g = grains(uv * vec2(0.3, 1.6), 0.9), f = grains(uv, 0.37);
@@ -296,8 +300,13 @@ function well(k: StationKit, marble: THREE.Material) {
 
   // Pale marble on the walls of the shaft, a black strip that follows the steps.
   const pale = k.skin('Stone', { rough: 0.24, shine: 0.045, more: HONEY, code: `
-    vec2 size = vec2(0.52, 0.46), cell = vec2(uv.x / size.x + dice(vec2(floor(uv.y / size.y), 5.0)), uv.y / size.y), id = floor(cell) + 40.0, at = fract(cell) * size, from_ = min(at, size - at);
-    tint *= honey(at, id) * mix(vec3(0.98, 1.06, 1.24), vec3(1.08, 1.12, 1.18), dice(id));
+    vec2 size = vec2(0.56, 0.40), cell = vec2(uv.x / size.x + dice(vec2(floor(uv.y / size.y), 5.0)), uv.y / size.y), id = floor(cell) + 40.0, at = fract(cell) * size, from_ = min(at, size - at);
+    vec4 g_ = grains(quarry(at, id), 0.55), s_ = grains(vec2(at.x + at.y, at.y * 0.6 - at.x) * vec2(0.5, 1.5) + dice(id) * 7.0, 0.5);
+    // Grey-white with spots of rust; over the passage brown, with veins as wide as a hand.
+    vec3 grey_ = mix(vec3(0.56, 0.535, 0.48), vec3(0.64, 0.62, 0.575), dice(id + 2.0)) * (1.0 + (g_.g - 0.5) * 0.34 + (s_.g - 0.5) * 0.14);
+    grey_ = mix(grey_, vec3(0.33, 0.19, 0.09), smoothstep(0.66, 0.86, g_.g * 0.5 + s_.a * 0.6) * step(0.45, dice(id + 5.0)) * 0.6);
+    vec3 brown_ = mix(vec3(0.50, 0.36, 0.22), vec3(0.60, 0.50, 0.36), smoothstep(0.35, 0.7, s_.g)) * (1.0 + (g_.g - 0.5) * 0.3);
+    tint = mix(grey_, brown_, step(0.5, abs(own.x)) * step(${float(lintel - 0.001)}, place.y)) * (0.94 + 0.12 * dice(id + 9.0));
     float stair = (place.x - ${float(from)}) * ${float(rise / goes)}, skirt = step(abs(own.x), 0.5) * smoothstep(0.1 + point, 0.1, place.y - stair) * step(abs(place.z), ${float(half + 0.01)}) * step(place.x, ${float(from + 0.3)});
     float line = max(seam(from_.x, 0.003), seam(from_.y, 0.003));
     tint = mix(tint, vec3(0.02), skirt);
@@ -336,13 +345,13 @@ function well(k: StationKit, marble: THREE.Material) {
   for (const x of [11.4, 9.2]) k.add('hall', lamp, toward(net(1, 3, (i, j) => [x + i * 0.2, lintel - 0.02, (j / 3 - 0.5) * 2.4, i, j]), [0, -1, 0]), '#f3f4ff');
   const plate = (key: string, w: number, h: number, dense: number, draw: Parameters<typeof signs.face>[4], x: number, y: number, z: number, css: string) => k.add('hall', signs.look, signs.face(key, w, h, dense, draw).rotateY(Math.PI / 2).translate(x, y, z), css);
   // As the photograph shows it: it is what tells where these stairs go.
-  plate('to the other line', 1.06, 0.4, 380, (c, _, w, h) => {
+  plate('to the other line', 0.97, 0.3, 420, (c, _, w, h) => {
     c.fillStyle = '#2f5a22';
     c.fillRect(0, 0, w, h);
-    ['YUNUSOBOD YO‘LIGA O‘TISH JOYI', 'SOAT 5 DAN 00 GACHA ISHLAYDI', 'ПЕРЕХОД НА ЮНУСАБАДСКУЮ ЛИНИЮ', 'РАБОТАЕТ С 5 ДО 00 ЧАСОВ'].forEach((text, i) => write(c, text, w / 2, 0.065 + i * 0.083 + (i > 1 ? 0.03 : 0), 0.058, '#e9e6c8', { align: 'center', wide: w - 0.08, weight: 700 }));
+    ['YUNUSOBOD YO‘LIGA O‘TISH JOYI', 'SOAT 5 DAN 00 GACHA ISHLAYDI', 'ПЕРЕХОД НА ЮНУСАБАДСКУЮ ЛИНИЮ', 'РАБОТАЕТ С 5 ДО 00 ЧАСОВ'].forEach((text, i) => write(c, text, w / 2, 0.047 + i * 0.063 + (i > 1 ? 0.018 : 0), 0.046, '#e9e6c8', { align: 'center', wide: w - 0.08, weight: 700 }));
     c.fillStyle = '#e9e6c8';
-    c.fillRect(w * 0.33, h * 0.49, w * 0.34, 0.006);
-  }, to + 0.004, kerb - 0.03 - 0.22, 0, '#2c4a22');
+    c.fillRect(w * 0.33, h * 0.492, w * 0.34, 0.005);
+  }, to + 0.004, kerb - 0.03 - 0.153, 0, '#2c4a22');
   for (const z of [-1.55, 0, 1.55]) plate('passage', 1.15, 0.66, 150, (c, { stops, here }, w, h) => {
     const sky = c.createLinearGradient(0, 0, 0, h);
     for (const [at, css] of [[0, '#1180c8'], [0.62, '#2f63c9'], [0.64, '#a01d86'], [1, '#8a1a7c']] as const) sky.addColorStop(at, css);
@@ -357,19 +366,18 @@ function well(k: StationKit, marble: THREE.Material) {
 
 /** Painted tubes on the kerb: a thick one on top and one at the foot, two thin ones between; the ends at the steps are bent round. Hand rails go down along the walls. */
 function railing(k: StationKit) {
-  const { to, open, half, out, end, kerb, from, rise, goes } = WELL, paint = k.skin('Plaster', { rough: 0.3, shine: 0.05, code: 'tint *= 0.92 + 0.14 * grains(uv, 1.1).g;' }), css = '#a9b2b8', z = (half + out) / 2 - 0.03, x0 = (end + to) / 2, x1 = open - 0.35;
+  const { to, open, half, out, end, kerb, from, rise, goes } = WELL, paint = k.skin('Plaster', { rough: 0.3, shine: 0.05, code: 'tint *= 0.92 + 0.14 * grains(uv, 1.1).g;' }), css = '#a9b2b8', z = (half + out) / 2 - 0.005, x0 = (end + to) / 2, x1 = open - 0.35;
   const along = (points: [number, number, number][], r: number, n: number, sides = 7) => k.add('hall', paint, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)), false, 'catmullrom', 0.06), n, r, sides), css);
   // From one open end round the far side to the other. Corners are short bends.
   const way = (y: number, tail: number, bend: number): [number, number, number][] => [[x1 + tail, y, z], [x0 + bend, y, z], [x0 + bend * 0.3, y, z - bend * 0.3], [x0, y, z - bend], [x0, y, -z + bend], [x0 + bend * 0.3, y, -z + bend * 0.3], [x0 + bend, y, -z], [x1 + tail, y, -z]];
-  const [high, low] = [1.13, 0.61];
-  along(way(high, 0.02, 0.16), 0.034, 34);
-  along(way(low, 0.02, 0.16), 0.027, 34);
-  for (const y of [0.955, 0.785]) along(way(y, 0.2, 0.12), 0.0105, 30, 5);
-  for (const s of [1, -1]) along([[x1 + 0.02, high, s * z], [x1 + 0.14, high - 0.02, s * z], [x1 + 0.22, high - 0.12, s * z], [x1 + 0.2, (high + low) / 2, s * z], [x1 + 0.16, low + 0.1, s * z], [x1 + 0.09, low + 0.01, s * z], [x1 + 0.02, low, s * z]], 0.03, 16);
-  const post = (x: number, zz: number, y0: number, foot: boolean) => { k.add('hall', paint, column(ring(0.026, 8), [[y0], [high]], { crease: 60, fine: 2 }).translate(x, 0, zz), css); if (foot) k.add('hall', paint, column(ring(0.062, 10), [[kerb], [kerb + 0.018], [kerb + 0.03, 0.5]], { crease: 40, fine: 1 }).translate(x, 0, zz), css); };
-  const many = 5;
-  for (const s of [1, -1]) for (let i = 0; i < many * 2 - 1; i++) { const x = x1 + ((x0 + 0.2 - x1) * i) / (many * 2 - 2); post(x, s * z, i % 2 ? low : kerb, i % 2 === 0); }
-  for (const [zz, foot] of [[-0.62, true], [0, false], [0.62, true]] as [number, boolean][]) post(x0, zz, foot ? kerb : low, foot);
+  const [high, low] = [1.165, 0.62];
+  along(way(high, 0.02, 0.16), 0.031, 34);
+  along(way(low, 0.02, 0.16), 0.025, 34);
+  for (const y of [0.98, 0.785]) along(way(y, 0.2, 0.12), 0.0095, 30, 5);
+  for (const s of [1, -1]) along([[x1 + 0.02, high, s * z], [x1 + 0.14, high - 0.02, s * z], [x1 + 0.22, high - 0.12, s * z], [x1 + 0.2, (high + low) / 2, s * z], [x1 + 0.16, low + 0.1, s * z], [x1 + 0.09, low + 0.01, s * z], [x1 + 0.02, low, s * z]], 0.028, 16);
+  const post = (x: number, zz: number, y0: number, foot: boolean) => { k.add('hall', paint, column(ring(0.0225, 8), [[y0], [high]], { crease: 60, fine: 2 }).translate(x, 0, zz), css); if (foot) k.add('hall', paint, column(ring(0.057, 10), [[kerb], [kerb + 0.014], [kerb + 0.015, 0.68], [kerb + 0.03, 0.66], [kerb + 0.031, 0.4]], { crease: 40, fine: 1 }).translate(x, 0, zz), css); };
+  for (const s of [1, -1]) for (let i = 0; i < 7; i++) post(18.94 - i * 0.955, s * z, i % 2 ? low : kerb, i % 2 === 0);
+  for (const [zz, foot] of [[-0.82, true], [0, false], [0.82, true]] as [number, boolean][]) post(x0, zz, foot ? kerb : low, foot);
   // Down the stairs: a tube on brackets, which bends into the wall at its upper end.
   const slope = rise / goes, y = (x: number) => (x - from) * slope + 0.86;
   for (const s of [1, -1]) {
@@ -478,16 +486,16 @@ function stairs(k: StationKit, hall: Room, end: 1 | -1) {
     vec2 id = vec2(seed, r), at = vec2(uv.x - c * w, (t - a) * 0.86), q = quarry(at, id);
     vec4 g = grains(q, 0.5), s = grains(vec2(at.x * 1.5 + at.y * 0.35, at.y * 0.45 - at.x * 0.3) + dice(id) * 9.0, 0.6);
     float u = dice(id + 1.0), v = dice(id + 4.0);
-    vec3 tone = mix(vec3(0.60, 0.62, 0.55), u > 0.72 ? vec3(0.68, 0.68, 0.61) : u < 0.25 ? vec3(0.47, 0.51, 0.46) : vec3(0.57, 0.575, 0.495), 0.8) * (1.0 + (g.g - 0.5) * 0.24 + (s.g - 0.5) * 0.2);
+    vec3 tone = mix(vec3(0.575, 0.60, 0.545), u > 0.72 ? vec3(0.66, 0.67, 0.615) : u < 0.25 ? vec3(0.46, 0.495, 0.455) : vec3(0.55, 0.565, 0.505), 0.8) * (1.0 + (g.g - 0.5) * 0.24 + (s.g - 0.5) * 0.2);
     // Ochre came through some of them in tongues.
     tone = mix(tone, vec3(0.50, 0.36, 0.17), smoothstep(0.56, 0.72, s.g * 0.7 + g.g * 0.35) * step(0.74, v) * 0.75);
     tone *= 1.0 - vec3(0.2, 0.22, 0.28) * s.b * step(0.5, v);
     float line = max(seam(min(at.x, w - at.x), 0.0025), seam(min(t - a, b - t) * 0.86, 0.0025));
-    tint *= tone * (0.92 + 0.16 * dice(id + 7.0)) * (1.0 - 0.4 * line);
+    tint = tone * (0.92 + 0.16 * dice(id + 7.0)) * (1.0 - 0.4 * line);
     lean += (across * (dice(id + 5.0) - 0.5) + up * (dice(id + 6.0) - 0.5)) * 0.01;
     gloss *= (1.0 - line) * smoothstep(-0.5, 0.3, place.y);
     // The wall that carries the panel is painted, and so is all that stands over the marble by the stairs.
-    bool over = abs(abs(place.x) - ${float(x0)}) < 0.02 || (place.y > 5.93 && abs(place.z) < ${float(half + 0.2)});
+    bool over = (abs(own.x) > 0.5 && abs(abs(place.x) - ${float(x0)}) < 0.02) || (place.y > 5.93 && abs(place.z) < ${float(half + 0.2)});
     if (over) { tint = vec3(0.70, 0.705, 0.69) * (0.95 + 0.08 * grains(uv, 0.33).g); rough = 0.65; shine = 0.03; lean = vec3(0.0); gloss = 1.0; }`, }, room);
   let stone!: ReturnType<typeof upright>;
   const upper = finish(own, hall, { end, half: HALF, stairs: half, top: 4.9, wall: 8.6, track: TRACK, door: high, from: deep, landing: 1.4, step: goes, level: true, exits: end > 0 ? [3, 4] : [1, 2], floor: level, long: 27, wide: 8.4, high: 3.15, looks: { end: face, steps: treads } }, {
@@ -500,13 +508,13 @@ function stairs(k: StationKit, hall: Room, end: 1 | -1) {
   const paint = k.skin('Plaster', { rough: 0.62, code: PAINT }, room), wood = k.skin('Stone', { rough: 0.3, code: 'tint *= (0.7 + 0.5 * grains(uv * vec2(0.35, 3.0), 1.1).g) * (0.9 + 0.2 * grains(uv, 0.7).g);' }, room);
   for (const s of [1, -1]) {
     // The well of the stairs is a hall of its own: its walls go up to the ceiling. Over the marble the plaster stands out a little.
-    put(stone, block([x0, level + 0.9, Math.min(s * half, s * (half + 0.16))], [last - 0.3, ceiling, Math.max(s * half, s * (half + 0.16))], { bare: 'x-y+', fine: 0.8 }));
+    put(stone, block([x0, level + 0.9, Math.min(s * half, s * (half + 0.16))], [last - 0.3, ceiling, Math.max(s * half, s * (half + 0.16))], { bare: 'x-y+', fine: 0.8 }), '#c4c8bb');
     put(paint, block([x0, 5.93, Math.min(s * half, s * (half - 0.05))], [last - 0.3, ceiling, Math.max(s * half, s * (half - 0.05))], { bare: s > 0 ? 'x-y+z+' : 'x-y+z-', fine: 0.8 }), WHITE);
     // A board on the wall for the hand.
     const [rise, run] = goes, slope = rise / run, first = HALF + 0.9, mid = first + 16 * run;
     for (const [a, b, y] of [[first - 0.35, mid + 0.1, 0], [mid + 1.3, mid + 1.4 + 16 * run + 0.2, level / 2]] as [number, number, number][]) {
       const from = y ? mid + 1.4 : first, at = (x: number) => y + (x - from) * slope + 0.93, zs = [s * (half - 0.115), s * (half - 0.065)].sort((p, q) => p - q), board = block([a, 0, zs[0]], [b, 0.15, zs[1]], { fine: 1.2 });
-      put(wood, board.map(g => { const p = g.getAttribute('position'); for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + at(p.getX(i)) - 0.15); g.computeVertexNormals(); return g; }), '#7a4a22');
+      put(wood, board.map(g => { const p = g.getAttribute('position'); for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + at(p.getX(i)) - 0.15); g.computeVertexNormals(); return g; }), '#84603a');
     }
   }
   // A beam over the panel, and behind it, out of sight, the lamps that shine on the clay.

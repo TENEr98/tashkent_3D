@@ -10,110 +10,135 @@ import { paper, type Pen, relief } from '../../engine/metro/relief.ts';
 export const STRIP = { wide: 0.296, high: 0.3065, low: 0.286, deep: 0.019 };
 const SHEET: [number, number] = [1024, 530], SCALE = SHEET[0] / 2 / STRIP.wide;
 
-/** Glaze: where it lies thick on the slopes, and what shows on the ridges. */
+/** Glaze: where it lies thick in the hollows, and what shows on the ridges. */
 type Glaze = [slope: string, ridge: string];
-const GREEN: Glaze = ['#2a5038', '#7ba583'], OLIVE: Glaze = ['#3c5638', '#a3a47c'], CLAY: Glaze = ['#4a5638', '#bda889'], YELLOW: Glaze = ['#7d6e30', '#cdb968'], BARK: Glaze = ['#405040', '#a8957c'], RUST: Glaze = ['#4a2014', '#7c3b25'];
+const GREEN: Glaze = ['#1b3524', '#659272'], OLIVE: Glaze = ['#22382a', '#5b7a5f'], CLAY: Glaze = ['#3a4230', '#a2856c'], YELLOW: Glaze = ['#665a24', '#bdae5c'], BARK: Glaze = ['#2b3526', '#8b6c54'], RUST: Glaze = ['#3a140c', '#6f2f1f'], DEEP: Glaze = ['#14261a', '#2a4a33'];
+const mixed = (a: string, b: string, t: number) => `rgb(${[1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t)).join()})`;
 /** Ridges and lobes of one tile: the same drawing gives the colours or, as greys, the heights. Metres from the middle of a tile, y up. */
 class Tile {
   readonly c: Pen;
-  private high: boolean;
+  readonly high: boolean;
   constructor(c: Pen, high: boolean) { [this.c, this.high] = [c, high]; }
-  private ink([slope, ridge]: Glaze, t: number, height: number) { const g = Math.round(255 * height); return this.high ? `rgb(${g},${g},${g})` : t < 0.45 ? slope : ridge; }
+  private ink([slope, ridge]: Glaze, t: number, height: number) { const g = Math.round(255 * height); return this.high ? `rgb(${g},${g},${g})` : mixed(slope, ridge, Math.min(1, t * 1.25)); }
   private way(points: Spot[], closed: boolean) { const { c } = this; c.beginPath(); points.forEach(([x, y], i) => c[i ? 'lineTo' : 'moveTo'](x, y)); if (closed) c.closePath(); }
   /** A round ridge along a line; `from` the height of its foot. */
   ridge(points: Spot[], wide: number, height: number, glaze: Glaze, { closed = false, curved = true, from = 0.14 } = {}) {
-    const { c } = this, line = curved ? soft(points, closed, 8) : points, n = this.high ? 7 : 3;
+    const { c } = this, line = curved ? soft(points, closed, 8) : points, n = 8;
     c.lineCap = c.lineJoin = 'round';
-    for (let k = 0; k < n; k++) { const t = k / (n - 1); this.way(line, closed); c.lineWidth = wide * (1 - t * (this.high ? 0.86 : 0.62)); c.strokeStyle = this.ink(glaze, t, from + (height - from) * Math.sqrt(1 - (1 - t) ** 2)); c.stroke(); }
+    for (let k = 0; k < n; k++) { const t = k / (n - 1); this.way(line, closed); c.lineWidth = wide * (1 - t * 0.88); c.strokeStyle = this.ink(glaze, t, from + (height - from) * Math.sqrt(1 - (1 - t) ** 2)); c.stroke(); }
     return this;
   }
-  /** A swollen leaf or petal within a closed line. */
+  /** Glaze of another colour along a line, no clay. */
+  stain(points: Spot[], wide: number, css: string, { closed = false, curved = true } = {}) {
+    const { c } = this;
+    if (this.high) return this;
+    c.lineCap = c.lineJoin = 'round';
+    for (const [w, a] of [[1.5, '40'], [1, '70'], [0.5, '90']] as const) { this.way(curved ? soft(points, closed, 8) : points, closed); c.lineWidth = wide * w; c.strokeStyle = css + a; c.stroke(); }
+    return this;
+  }
+  /** A swollen leaf or petal within a closed line, or with a `from` over its `height` a hollow. */
   lobe(points: Spot[], height: number, glaze: Glaze, { curved = true, rim = 0.006, from = 0.2 } = {}) {
-    const { c } = this, line = curved ? soft(points, true, 8) : points, n = this.high ? 6 : 2;
+    const { c } = this, line = curved ? soft(points, true, 8) : points, n = 8;
     c.lineJoin = 'round';
     // From its edge inwards: what is drawn later lies higher.
-    this.way(line, true);
-    c.fillStyle = this.ink(glaze, 0, from + 0.1);
-    c.fill();
     c.save();
+    this.way(line, true);
     c.clip();
     c.fillStyle = this.ink(glaze, 1, height);
     c.fill();
-    for (let k = n; k > 0; k--) { const t = (n - k) / n; this.way(line, true); c.lineWidth = rim * 2 * (k / n); c.strokeStyle = this.ink(glaze, t * 0.44, from + (height - from) * Math.sqrt(1 - (1 - t) ** 2)); c.stroke(); }
+    for (let k = n; k > 0; k--) { const t = (n - k) / n; this.way(line, true); c.lineWidth = rim * 2 * (k / n); c.strokeStyle = this.ink(glaze, t * 0.8, from + (height - from) * Math.sqrt(1 - (1 - t) ** 2)); c.stroke(); }
     c.restore();
     return this;
   }
-  ball(x: number, y: number, r: number, height: number, glaze: Glaze) { return this.lobe(Array.from({ length: 10 }, (_, i): Spot => [x + Math.cos(i * 0.6283) * r, y + Math.sin(i * 0.6283) * r]), height, glaze, { rim: r * 0.8 }); }
+  ball(x: number, y: number, r: number, height: number, glaze: Glaze, from = 0.2) { return this.lobe(Array.from({ length: 10 }, (_, i): Spot => [x + Math.cos(i * 0.6283) * r, y + Math.sin(i * 0.6283) * r]), height, glaze, { rim: r * 0.8, from }); }
+  /** Drawn in measures of its own: from (0, y), so many times as large. */
+  at(y: number, size: number, draw: (t: this) => unknown) { const { c } = this; c.save(); c.translate(0, y); c.scale(size, size); draw(this); c.restore(); return this; }
   /** The same to both sides of the upright axis. */
   twice(draw: (t: this) => unknown) { const { c } = this; for (const s of [1, -1]) { c.save(); c.scale(s, 1); draw(this); c.restore(); } return this; }
   over(draw: (t: this) => unknown) { const { c } = this; for (const s of [1, -1]) { c.save(); c.scale(1, s); draw(this); c.restore(); } return this; }
 }
 const turned = (points: Spot[], a: number): Spot[] => points.map(([x, y]) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)]);
 
-/** The frame: lines one within another, `d` metres from its outer edge. */
-const hexagon = (d: number): Spot[] => { const [x, y, top] = [0.114 - d, 0.0875 - 0.5427 * d, 0.1616 - 1.1927 * d]; return [[0, top], [x, y], [x, -y], [0, -top], [-x, -y], [-x, y]]; };
+// All of it is measured on two photographs laid flat by their cameras (column-close.jpg and across.jpg): a point of them is less than a millimetre.
+/** The frame: lines one within another, `d` metres from its outer edge. Its points above and below are cut off by the joint. */
+const hexagon = (d: number): Spot[] => { const [x, y, top] = [0.118 - d, 0.0925 - 0.525 * d, 0.1739 - 1.215 * d]; return [[0, top], [x, y], [x, -y], [0, -top], [-x, -y], [-x, y]]; };
 /** Of the lowest tile: pointed above, below it is cut square with hollow corners. y from the joint over it. */
-const shield = (d: number): Spot[] => { const [x, y, top, low, cut] = [0.114 - d, -0.0657 - 0.5427 * d, 0.0084 - 1.1927 * d, -0.262 + d, 0.033]; const half: Spot[] = [[0, top], [x, y], [x, -0.217], [0.108 - d * 0.9, -0.226 + d * 0.15], [0.094 - d * 0.7, -0.2325 + d * 0.5], [0.083 - d * 0.6, -0.243 + d * 0.8], [0.114 - cut - d * 0.55, low]]; return [...half, ...half.slice(1).reverse().map(([a, b]): Spot => [-a, b])]; };
+const shield = (d: number): Spot[] => {
+  const [x, y, top, low, r] = [0.1145 - d, -0.0565 - 0.525 * d, 0.0225 - 1.215 * d, -0.269, 0.038 + 0.68 * d], [a, b] = [Math.acos(d / r), Math.asin(d / r)];
+  const half: Spot[] = [[0, top], [x, y], ...Array.from({ length: 6 }, (_, i): Spot => { const t = a + ((b - a) * i) / 5; return [0.1145 - r * Math.cos(t), low + r * Math.sin(t)]; })];
+  return [...half, ...half.slice(1).reverse().map(([p, q]): Spot => [-p, q])];
+};
+/** From its edge inwards: a thread of yellow, a thick ridge brown on one side and green on the other, a dark hollow, a yellow ridge. */
 function frame(t: Tile, line: (d: number) => Spot[]) {
   const flat = { closed: true, curved: false };
-  t.ridge(line(0.0135), 0.027, 0.42, OLIVE, { ...flat, from: 0.3 });
-  t.ridge(line(0.0015), 0.003, 0.56, YELLOW, { ...flat, from: 0.3 });
-  t.ridge(line(0.0075), 0.0088, 0.98, BARK, { ...flat, from: 0.4 });
-  t.ridge(line(0.0165), 0.0085, 0.86, GREEN, { ...flat, from: 0.4 });
-  t.ridge(line(0.0255), 0.0032, 0.6, YELLOW, { ...flat, from: 0.2 });
+  t.ridge(line(0.0148), 0.0296, 0.34, DEEP, { ...flat, from: 0.3 });
+  t.ridge(line(0.0019), 0.004, 0.66, YELLOW, { ...flat, from: 0.3 });
+  t.ridge(line(0.0108), 0.0142, 1, OLIVE, { ...flat, from: 0.36 });
+  t.stain(line(0.0082), 0.0048, '#8b6c54', flat).stain(line(0.0132), 0.0036, '#7ea98a', flat);
+  t.ridge(line(0.0258), 0.0074, 0.84, YELLOW, { ...flat, from: 0.3 });
 }
-/** Two leaves that curl away from each other, over and under every flower. Their middle at (0, y). */
-const volutes = (t: Tile, y: number) => t.twice(u => {
-  u.ridge([[0.001, y - 0.002], [0.007, y + 0.012], [0.015, y + 0.028]], 0.0068, 0.7, CLAY);
-  u.lobe([[0.006, y + 0.006], [0.016, y + 0.013], [0.032, y + 0.014], [0.048, y + 0.008], [0.07, y - 0.008], [0.058, y - 0.009], [0.051, y - 0.005], [0.046, y - 0.012], [0.039, y - 0.006], [0.033, y - 0.013], [0.027, y - 0.006], [0.018, y - 0.004]], 0.74, GREEN, { rim: 0.005 });
-  u.ridge([[0.006, y - 0.001], [0.01, y + 0.009], [0.021, y + 0.011], [0.027, y + 0.002], [0.021, y - 0.005], [0.0165, y + 0.001]], 0.0052, 0.86, CLAY);
-  u.ridge([[0.027, y + 0.009], [0.045, y + 0.005], [0.066, y - 0.007]], 0.0036, 0.84, CLAY);
+/** Two leaves that curl away from each other under crossed stems, over and under every flower; from the knot between them. */
+const volutes = (t: Tile) => t.twice(u => {
+  u.ridge([[0.001, -0.003], [0.01, 0.015], [0.0205, 0.0365]], 0.0088, 0.7, CLAY).stain([[0.0045, 0.002], [0.0135, 0.016], [0.0225, 0.034]], 0.0026, '#659272');
+  u.lobe([[0.0705, -0.0135], [0.0585, -0.0015], [0.0435, 0.0105], [0.0285, 0.019], [0.012, 0.018], [0.001, 0.0065], [0.004, -0.0065], [0.0145, -0.0145], [0.0265, -0.0165], [0.0325, -0.0135], [0.0395, -0.0175], [0.0465, -0.0135], [0.0525, -0.0165], [0.0615, -0.0165]], 0.7, GREEN, { rim: 0.0075 });
+  // Shadows between its fingers, then the ridge along its back, and the curl.
+  u.stain([[0.038, 0.007], [0.0375, -0.004], [0.033, -0.0125]], 0.0036, '#3a2c20').stain([[0.0505, -0.001], [0.0505, -0.008], [0.047, -0.0125]], 0.003, '#3a2c20').stain([[0.0435, 0.004], [0.044, -0.006], [0.041, -0.0145]], 0.003, '#a2856c');
+  u.ridge([[0.003, 0.0055], [0.0125, 0.0145], [0.0275, 0.0155], [0.0435, 0.0065], [0.058, -0.0045], [0.0695, -0.013]], 0.0062, 0.9, GREEN, { from: 0.5 });
+  u.ridge([[0.0125, 0.0105], [0.0245, 0.0105], [0.0305, 0.0015], [0.0265, -0.0095], [0.0165, -0.0105], [0.0122, -0.003], [0.0175, 0.002], [0.0212, -0.0025]], 0.0056, 0.94, CLAY, { from: 0.4 });
+  u.ball(0, 0, 0.0075, 0.86, CLAY);
 });
 /** What grows beside the frames: a lily across the joint, and a bow from it along the edge of the strip into the side of the frame. */
 const aside = (t: Tile, joint: number, s: number) => t.twice(u => {
   const at = (x: number, y: number): Spot => [x, joint + s * y];
-  u.ridge([at(0.123, 0.0135), at(0.134, 0.024), at(0.1425, 0.045), at(0.1425, 0.075), at(0.132, 0.108), at(0.112, 0.128)], 0.0088, 0.66, OLIVE);
-  u.ridge([at(0.127, 0.022), at(0.1365, 0.045), at(0.137, 0.075), at(0.128, 0.104)], 0.0034, 0.5, GREEN);
-  u.lobe([at(0.118, 0.014), at(0.129, 0.008), at(0.141, 0.011), at(0.134, 0.016), at(0.139, 0.021), at(0.127, 0.021)], 0.68, CLAY, { rim: 0.004 });
-  u.ridge([at(0.03, 0.0035), at(0.05, 0.0012), at(0.072, 0.0045)], 0.0062, 0.6, CLAY);
-  u.lobe([at(0.07, -0.002), at(0.08, 0.008), at(0.087, 0.03), at(0.095, 0.036), at(0.099, 0.018), at(0.112, 0.01), at(0.118, -0.002)], 0.76, GREEN, { rim: 0.005 });
-  u.ridge([at(0.076, 0.002), at(0.088, 0.014), at(0.0945, 0.033)], 0.0038, 0.88, CLAY);
-  u.ridge([at(0.082, -0.001), at(0.096, 0.011), at(0.117, 0.004)], 0.0034, 0.84, CLAY);
+  u.ridge([at(0.1185, 0.0245), at(0.1325, 0.044), at(0.1385, 0.0715), at(0.1335, 0.098), at(0.1155, 0.1255)], 0.0122, 0.68, OLIVE).stain([at(0.1215, 0.025), at(0.1355, 0.0445), at(0.1415, 0.0715), at(0.136, 0.099), at(0.118, 0.127)], 0.0042, '#8b6c54');
+  u.lobe([at(0.1165, 0.021), at(0.126, 0.0205), at(0.1385, 0.0155), at(0.1375, 0.0235), at(0.1305, 0.0305), at(0.1215, 0.0335)], 0.74, OLIVE, { rim: 0.005 }).stain([at(0.1215, 0.026), at(0.1365, 0.0185)], 0.003, '#a2856c');
+  u.ridge([at(0.071, 0.0015), at(0.055, 0.0055), at(0.034, 0.013)], 0.0068, 0.6, GREEN);
+  // Of four petals two belong to this tile.
+  u.lobe([at(0.0862, 0.043), at(0.0955, 0.0335), at(0.1055, 0.018), at(0.1115, 0.0065), at(0.106, -0.001), at(0.084, -0.001), at(0.0735, 0.0035), at(0.069, 0.0125), at(0.0725, 0.0245), at(0.0795, 0.0355)], 0.66, GREEN, { rim: 0.0065 });
+  u.stain([at(0.0875, 0.0335), at(0.0905, 0.018), at(0.088, 0.004)], 0.0042, '#14261a');
+  u.ridge([at(0.0875, 0.0395), at(0.0985, 0.0225), at(0.109, 0.0065)], 0.0062, 0.9, CLAY, { from: 0.4 }).ridge([at(0.0855, 0.0385), at(0.0762, 0.0225), at(0.0745, 0.0105), at(0.082, 0.0035)], 0.0054, 0.86, GREEN, { from: 0.4 });
+  u.lobe([at(0.094, -0.002), at(0.099, 0.0035), at(0.1105, 0.0065), at(0.124, 0.0032), at(0.144, 0.0006), at(0.144, -0.002)], 0.8, BARK, { rim: 0.004 });
 });
-const petal = (from: number, to: number, half: number): Spot[] => [[from, 0], [from + (to - from) * 0.3, half * 0.86], [from + (to - from) * 0.66, half], [to - 0.004, half * 0.56], [to, 0], [to - 0.004, -half * 0.56], [from + (to - from) * 0.66, -half], [from + (to - from) * 0.3, -half * 0.86]];
+const petal = (from: number, to: number, half: number): Spot[] => { const at = (t: number) => from + (to - from) * t; return [[at(0), 0], [at(0.28), half * 0.66], [at(0.6), half], [at(0.86), half * 0.78], [at(1), 0], [at(0.86), -half * 0.78], [at(0.6), -half], [at(0.28), -half * 0.66]]; };
 function flower(t: Tile) {
-  // Six round lobes behind, six petals before them, a button.
-  for (let i = 0; i < 6; i++) { const a = (i * Math.PI) / 3, [x, y] = [Math.cos(a) * 0.0505, Math.sin(a) * 0.0505]; t.ball(x, y, 0.0162, 0.66, GREEN).ball(x + Math.cos(a) * 0.002, y + Math.sin(a) * 0.002, 0.0052, 0.6, RUST); }
-  t.twice(u => u.ridge([[0.064, 0], [0.0735, 0.0045], [0.0775, 0]], 0.0066, 0.55, BARK).ridge([[0.064, 0], [0.0735, -0.0045], [0.0775, 0]], 0.0066, 0.55, BARK));
+  // Six round lobes behind, a clasp to each side; six petals before them, each a green seed in a brown rim; a button.
+  t.twice(u => u.ridge([[0.0765, 0.0012], [0.083, 0.0075], [0.0905, 0.0052]], 0.0066, 0.6, CLAY).ridge([[0.0765, -0.0012], [0.083, -0.0075], [0.0905, -0.0052]], 0.0066, 0.6, CLAY));
+  for (let i = 0; i < 6; i++) { const a = (i * Math.PI) / 3, [x, y] = [Math.cos(a), Math.sin(a)]; t.ball(x * 0.0655, y * 0.0655, 0.0172, 0.68, GREEN).ball(x * 0.067, y * 0.067, 0.0064, 0.72, RUST, 0.6); }
   for (let i = 0; i < 6; i++) {
-    const a = ((i + 0.5) * Math.PI) / 3;
-    t.lobe(turned(petal(0.012, 0.0585, 0.0182), a), 0.9, CLAY, { rim: 0.0045, from: 0.3 }).lobe(turned(petal(0.02, 0.0525, 0.0118), a), 0.55, GREEN, { rim: 0.003, from: 0.9 }).lobe(turned(petal(0.024, 0.049, 0.0085), a), 0.84, GREEN, { rim: 0.006, from: 0.5 }).lobe(turned(petal(0.031, 0.042, 0.0034), a), 0.8, RUST, { rim: 0.002, from: 0.7 });
+    const a = ((i + 0.5) * Math.PI) / 3, leaf = (from: number, to: number, half: number) => turned(petal(from, to, half), a);
+    t.lobe(leaf(0.0165, 0.0805, 0.0206), 0.6, GREEN, { rim: 0.005, from: 0.22 }).lobe(leaf(0.018, 0.0785, 0.0188), 0.9, CLAY, { rim: 0.0036, from: 0.55 });
+    t.lobe(leaf(0.0245, 0.0725, 0.0134), 0.4, DEEP, { rim: 0.0026, from: 0.88 }).lobe(leaf(0.0275, 0.0685, 0.0096), 0.9, GREEN, { rim: 0.0075, from: 0.4 }).lobe(leaf(0.0375, 0.0595, 0.0044), 0.94, RUST, { rim: 0.002, from: 0.88 });
   }
-  t.ball(0, 0, 0.0185, 0.98, CLAY).ball(0, 0, 0.0128, 0.6, GREEN).ball(0, 0, 0.0098, 0.95, YELLOW).ball(0, 0, 0.0052, 0.9, RUST);
+  t.ball(0, 0, 0.0218, 0.98, CLAY, 0.3).lobe(Array.from({ length: 10 }, (_, i): Spot => [Math.cos(i * 0.6283) * 0.0152, Math.sin(i * 0.6283) * 0.0152]), 0.44, DEEP, { rim: 0.003, from: 0.94 }).ball(0, 0, 0.0122, 0.92, YELLOW, 0.44).ball(0, 0, 0.006, 1, RUST, 0.9);
 }
+/** Within the lowest frame: two stems that meet as a heart, crowned with tulips, and a sprout in it. */
+const heart = (t: Tile) => {
+  t.twice(u => {
+    u.ridge([[0.0715, -0.1395], [0.0815, -0.1395]], 0.0075, 0.55, CLAY).lobe([[0.056, -0.211], [0.066, -0.2035], [0.0735, -0.2185], [0.0655, -0.229]], 0.6, CLAY, { rim: 0.004 });
+    const stem: Spot[] = [[0.0015, -0.0775], [0.0095, -0.0925], [0.0245, -0.107], [0.0425, -0.1165], [0.0575, -0.1295], [0.0655, -0.149], [0.064, -0.1745], [0.0535, -0.1965], [0.0375, -0.2095], [0.019, -0.212], [0.006, -0.2065], [0.0005, -0.198]];
+    u.ridge(stem, 0.0128, 0.8, OLIVE).stain(stem.map(([x, y]): Spot => [x * 0.95, -0.15 + (y + 0.15) * 0.95]), 0.0038, '#a2856c');
+    // The tulip on its shoulder: three points.
+    u.lobe([[0.0665, -0.0955], [0.0705, -0.1215], [0.0685, -0.139], [0.0605, -0.1385], [0.0475, -0.1215], [0.0395, -0.1105], [0.0505, -0.1085]], 0.86, GREEN, { rim: 0.0055, curved: false }).stain([[0.0635, -0.102], [0.0575, -0.1165], [0.0615, -0.133]], 0.0034, '#14261a').stain([[0.0668, -0.1], [0.0692, -0.121], [0.0675, -0.136]], 0.0028, '#a2856c');
+    u.ridge([[0.0012, -0.1265], [0.0125, -0.1385], [0.0245, -0.1485]], 0.0085, 0.74, CLAY).ball(0.0088, -0.1175, 0.0088, 0.9, CLAY);
+    u.lobe([[0.0255, -0.1475], [0.0365, -0.1435], [0.0495, -0.1475], [0.0475, -0.1535], [0.0425, -0.157], [0.0385, -0.1685], [0.0305, -0.1645]], 0.8, CLAY, { rim: 0.006 });
+    u.lobe([[0.0465, -0.1935], [0.0405, -0.1785], [0.0285, -0.171], [0.0145, -0.172], [0.0025, -0.1815], [0.0015, -0.196], [0.0185, -0.1985], [0.0355, -0.194]], 0.84, OLIVE, { rim: 0.005 }).lobe([[0.0335, -0.186], [0.0205, -0.178], [0.0085, -0.1845], [0.0185, -0.191]], 0.5, DEEP, { rim: 0.002, from: 0.8 }).lobe([[0.0305, -0.1858], [0.0205, -0.1802], [0.0115, -0.1845], [0.0185, -0.189]], 0.9, CLAY, { rim: 0.005, from: 0.5 });
+  });
+  t.lobe([[0, -0.141], [0.0085, -0.1535], [0.0148, -0.1685], [0, -0.1765], [-0.0148, -0.1685], [-0.0085, -0.1535]], 0.84, GREEN, { rim: 0.0045 }).lobe([[0, -0.1495], [0.0062, -0.163], [0, -0.172], [-0.0062, -0.163]], 0.46, DEEP, { rim: 0.002, from: 0.8 }).lobe([[0, -0.154], [0.0042, -0.1635], [0, -0.17], [-0.0042, -0.1635]], 0.9, CLAY, { rim: 0.004, from: 0.5 });
+};
 function tiles(c: Pen, high: boolean) {
   const t = new Tile(c, high);
-  c.fillStyle = high ? '#242424' : '#121c4c';
+  c.fillStyle = high ? '#242424' : '#16225a';
   c.fillRect(0, 0, ...SHEET);
   const cell = (x: number, y: number, draw: () => void) => { c.save(); c.beginPath(); c.rect(x, 0, SHEET[0] / 2, SHEET[1]); c.clip(); c.translate(x + SHEET[0] / 4, y); c.scale(SCALE, -SCALE); draw(); c.restore(); };
   // Deep where it is thick, thin and light along the ridges: the blue has clouds.
-  const blue = () => { if (high) return; for (let i = 0; i < 90; i++) { const [x, y, r] = [(noise(i * 3.7, 1) - 0.5) * 0.3, (noise(i * 5.1, 7) - 0.5) * 0.32, 0.01 + noise(i, 3) * 0.03], g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, i % 2 ? '#24378c55' : '#0c133855'); g.addColorStop(1, '#121c4c00'); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); } };
-  cell(0, SHEET[1] / 2, () => { blue(); for (const s of [1, -1]) aside(t, s * (STRIP.high / 2), -s); t.over(u => volutes(u, 0.0755)); flower(t); frame(t, hexagon); });
+  const blue = () => { if (high) return; for (let i = 0; i < 90; i++) { const [x, y, r] = [(noise(i * 3.7, 1) - 0.5) * 0.3, (noise(i * 5.1, 7) - 0.5) * 0.32, 0.01 + noise(i, 3) * 0.03], g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, i % 2 ? '#2b429c55' : '#0c133855'); g.addColorStop(1, '#16225a00'); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); } };
+  cell(0, SHEET[1] / 2, () => { blue(); for (const s of [1, -1]) aside(t, s * (STRIP.high / 2), -s); t.over(u => u.at(0.0922, 1, volutes)); flower(t); frame(t, hexagon); });
   // The lowest tile hangs from the joint over it.
   cell(SHEET[0] / 2, 0, () => {
     c.save(); c.translate(0, -0.14); blue(); c.restore();
     aside(t, 0, -1);
-    volutes(t, -0.0735);
-    t.twice(u => {
-      u.ridge([[0.002, -0.09], [0.024, -0.106], [0.052, -0.125], [0.068, -0.154], [0.064, -0.184], [0.04, -0.203], [0.016, -0.2], [0.003, -0.187]], 0.0098, 0.86, OLIVE);
-      u.ridge([[0.06, -0.14], [0.077, -0.157], [0.092, -0.156]], 0.0062, 0.6, CLAY);
-      u.lobe([[0.05, -0.125], [0.052, -0.108], [0.062, -0.094], [0.064, -0.11], [0.077, -0.112], [0.066, -0.13]], 0.8, GREEN, { rim: 0.004 });
-      u.ridge([[0.002, -0.13], [0.012, -0.138], [0.026, -0.153], [0.04, -0.15], [0.041, -0.139]], 0.0066, 0.76, CLAY);
-      u.lobe([[0.004, -0.178], [0.016, -0.168], [0.034, -0.166], [0.044, -0.171], [0.03, -0.184], [0.014, -0.186]], 0.78, GREEN, { rim: 0.005 });
-      u.ridge([[0.002, -0.19], [0.008, -0.18], [0.03, -0.172]], 0.004, 0.84, CLAY);
-      u.lobe([[0.002, -0.127], [0.006, -0.118], [0.014, -0.116], [0.016, -0.126], [0.008, -0.132]], 0.72, CLAY, { rim: 0.004 });
-    });
-    t.lobe([[0, -0.14], [0.0105, -0.156], [0, -0.178], [-0.0105, -0.156]], 0.84, GREEN, { rim: 0.005 }).ball(0, -0.158, 0.0042, 0.9, RUST);
+    heart(t);
+    t.at(-0.0565, 0.86, volutes);
     frame(t, shield);
   });
 }
