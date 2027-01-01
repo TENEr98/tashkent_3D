@@ -13,7 +13,8 @@ import { sheet } from './city.mjs';
 const { values, positionals: [name] } = parseArgs({ allowPositionals: true, options: { views: { type: 'string' }, only: { type: 'string' }, out: { type: 'string' }, 'no-mirrors': { type: 'boolean' }, bright: { type: 'string', default: '1' }, cost: { type: 'boolean' }, pictures: { type: 'boolean' }, wide: { type: 'string', default: '1000' } } });
 if (!name) throw new Error('node tools/look/hall.mjs <станция> [--views views.json]');
 const file = resolve(values.views ?? studio('refs', `station-${name}`, 'views.json')), views = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
-const out = studio('builds', 'hall');
+// Two stations may be looked at from two folders at once.
+const out = studio('builds', `hall-${name}`);
 execFileSync('npx', ['vite', 'build', '-c', 'tools/look/hall/build.config.ts', '--outDir', out], { cwd: ROOT, stdio: 'inherit' });
 const folder = studio('shots', values.out ?? `hall-${name}`), site = await serve(out, join(ROOT, 'public'));
 mkdirSync(folder, { recursive: true });

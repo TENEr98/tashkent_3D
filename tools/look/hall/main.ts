@@ -13,8 +13,8 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 0.0
 scene.background = new THREE.Color('#0a0a0b');
 scene.fog = new THREE.Fog('#0a0a0b', 70, 190);
 
-/** What a picture is taken with: the eye, which way it looks (0 along x, turning to the left), f and the vanishing point in points of the picture. */
-interface Shot { eye: [number, number, number]; yaw: number; pitch?: number; f: number; at: [number, number]; size: [number, number]; tall?: number; bright?: number }
+/** What a picture is taken with: the eye, which way it looks (0 along x, turning to the left; up; rolled to the left), f and the middle of the lens in points of the picture. */
+interface Shot { eye: [number, number, number]; yaw: number; pitch?: number; roll?: number; f: number; at: [number, number]; size: [number, number]; tall?: number; bright?: number }
 let hall: THREE.Group | null = null;
 Object.assign(window, {
   async open(name: string, { mirrors = true, bright = 1 } = {}) {
@@ -42,11 +42,11 @@ Object.assign(window, {
     const all = performance.now() - started;
     return { fault, built: Math.round(built), all: Math.round(all), painted: Math.round(await painted) };
   },
-  shot({ eye, yaw, pitch = 0, f, at, size: [w, h], tall = 1 }: Shot, quality = 0.9) {
+  shot({ eye, yaw, pitch = 0, roll = 0, f, at, size: [w, h], tall = 1 }: Shot, quality = 0.9) {
     renderer.setPixelRatio(1);
     renderer.setSize(w, h);
     camera.position.set(...eye);
-    camera.rotation.set(pitch, yaw - Math.PI / 2, 0, 'YXZ');
+    camera.rotation.set(pitch, yaw - Math.PI / 2, roll, 'YXZ');
     camera.fov = (Math.atan(h / 2 / f) * 360) / Math.PI;
     camera.aspect = w / h;
     camera.setViewOffset(w, h, w / 2 - at[0], h / 2 - at[1], w, h);

@@ -1,0 +1,223 @@
+import * as THREE from 'three';
+import { finish } from '../../engine/metro/ends.ts';
+import { BED, tracks } from '../../engine/metro/fittings.ts';
+import { across, block, lines, net, type StationKit, toward } from '../../engine/metro/kit.ts';
+import { float } from '../../engine/metro/skin.ts';
+import { archway, height, type Pointed, type Sails, sails, sailStops, turned, walk } from '../../engine/metro/vault.ts';
+
+// Alisher Navoiy, 1984. Architects V. Mahmudov and Ya. Mansurov, ceramics by A. Shaymuradov, panels by Chingiz Ahmarov, ornament by
+// R. Muhamadjonov and A. Rahimov: pictures and ornament here are drawings of our own on the same subjects. Measured from seven photographs
+// at once (docs/metro.md); the step of the columns, 6 m, is the scale.
+
+const STEP = 6, COUNT = 16, HALF = (STEP * COUNT) / 2;
+const [ROW, EDGE, TRACK, FACE, WALL] = [3, 5.05, 6.5, 8.6, 8.672];
+/** Half a column: at the floor and where the arches begin; that height; the block at its foot and the courses over it. */
+const [THICK, THIN, FOOT, BASE, COURSE] = [0.341, 0.283, 3.868, 0.333, 0.345];
+const ARCH: Pointed = { half: ROW - THIN, rise: 2.072, r: 1.617, turn: (52 * Math.PI) / 180 }, BAND = 0.25;
+const SAILS: Sails = { half: ROW - THIN, proud: 0.05, arch: ARCH, foot: FOOT, band: BAND, border: 0.06, step: 0.055, apex: 6.295, cross: 6.175, top: 6.5, deep: [0.29, 0.05] };
+/** Over the track the square is a little narrower than over the middle. */
+const SIDE = { z: (ROW + THIN + FACE) / 2, squeeze: (FACE - ROW - THIN) / 2 / (ROW - THIN) };
+/** The dome is a part of a ball; its rim hides behind the cornice. */
+const BALL = { r: 2.95, y: 5.74, rim: 2.58 };
+/** Foot of the stone wall behind the track, under the level of the platform. */
+const SILL = -0.55;
+const MARBLE = '#cbc4b3', BLUE = '#bccdd8', WHITE = '#e4e4e6';
+/** What marble is multiplied by: clouds, and dark streaks that run aslant through some of the slabs, `many` of them from 0 to 1. */
+const VEINS = `
+float streaks(vec2 at, float many) {
+  vec2 turned = vec2(at.x * 0.83 + at.y * 0.56, at.y * 0.83 - at.x * 0.56);
+  vec4 g = grains(at, 0.6), s = grains(turned * vec2(0.28, 1.0), 0.9), f = grains(at.yx + 0.37, 1.9);
+  return 1.0 + (g.g - 0.5) * 0.16 + (f.a - 0.5) * 0.07 - many * many * (s.b * 0.3 + smoothstep(0.62, 0.9, s.g) * 0.16);
+}`;
+/** How deep a place lies within a star of two squares; \`half_\` of their side. */
+const STAR = 'float star8(vec2 p, float half_) { p = abs(p); return half_ - min(max(p.x, p.y), (p.x + p.y) * 0.70711); }\n';
+
+export default function navoiy(k: StationKit) {
+  const hall = k.room([-HALF, BED, -WALL], [HALF, 6.2, WALL], { step: STEP, heart: [3, 1.7, 0] });
+  const both = (node: string, look: THREE.Material, shapes: THREE.BufferGeometry | THREE.BufferGeometry[], css = '#ffffff') => k.add(node, look, shapes, css).add(node, look, across(shapes), css);
+
+  // Pale marble in slabs: on a column between posts at its corners, on an arch one slab to a stone.
+  const stone = k.skin('Stone', {
+    rough: 0.2, more: VEINS, code: `
+    float y = uv.y, row, low_, high_, face = uv.x > 5.0 ? 1.0 : 0.0;
+    vec2 id;
+    if (y < ${float(FOOT)}) {
+      row = y < ${float(BASE)} ? 0.0 : 1.0 + floor((y - ${float(BASE)}) / ${float(COURSE)});
+      low_ = row < 0.5 ? 0.0 : ${float(BASE)} + (row - 1.0) * ${float(COURSE)};
+      high_ = row < 0.5 ? ${float(BASE)} : min(low_ + ${float(COURSE)}, ${float(FOOT)});
+      id = vec2(floor((place.x + 3.0) / 6.0) * 5.0 + own.x * 1.3, sign(place.z) * 3.0 + own.z * 1.7);
+    } else {
+      // From the joint at the foot of an arch to its apex; every half of it, and both its faces, of other stones.
+      row = 20.0 + floor((y - ${float(FOOT + 0.232)}) / ${float(COURSE)});
+      low_ = max(${float(FOOT + 0.232)} + (row - 20.0) * ${float(COURSE)}, ${float(FOOT)});
+      high_ = ${float(FOOT + 0.232)} + (row - 19.0) * ${float(COURSE)};
+      bool over = face > 0.5 ? abs(own.x) > 0.5 : abs(own.x) < 0.01;
+      id = over ? vec2(floor((place.x + 1.5) / 3.0) * 2.0 + face * own.x * 0.4, sign(place.z) * (abs(place.z) < 2.85 ? 1.0 : abs(place.z) < ${float(+SIDE.z.toFixed(3))} ? 2.0 : 3.0)) : vec2(floor(place.x / 3.0) * 2.0 + 90.0, sign(place.z) * (abs(place.z) < 5.0 ? 4.0 : 5.0) + face * own.z * 0.4);
+    }
+    vec2 slab = id * 7.3 + vec2(row * 3.1, row);
+    float t = dice(slab), from = min(y - low_, high_ - y);
+    vec2 in_ = vec2(uv.x + 0.35, y - low_);
+    tint *= mix(vec3(1.0, 0.985, 0.94), vec3(0.94, 0.96, 0.97), dice(slab + 4.0)) * (0.84 + 0.24 * dice(slab + 9.0)) * (t > 0.84 ? 0.66 : 1.0);
+    tint *= streaks(quarry(in_, slab), dice(slab + 2.0));
+    n += (across * (dice(slab + 5.0) - 0.5) + up * (dice(slab + 6.0) - 0.5)) * 0.006;
+    float line = seam(from, 0.004);
+    if (y < ${float(FOOT)}) {
+      // The posts stand a little behind the slabs, which end over the block at the foot.
+      float post = ${float(THICK)} - ${float(+((THICK - THIN) / FOOT).toFixed(5))} * y - abs(uv.x), away = sign(uv.x);
+      float groove = max(seam(abs(post - 0.072), 0.007), 0.6 * seam(abs(post - 0.036), 0.004)), body = smoothstep(0.066, 0.078, post);
+      if (row > 0.5) {
+        line = max(line * mix(step(0.985, dice(slab)), 1.0, body), groove);
+        n += across * away * (smoothstep(0.012 + point, 0.0, abs(post - 0.079)) - smoothstep(0.012 + point, 0.0, post)) * 0.5;
+        line = max(line, body * 1.4 * seam(y - ${float(BASE)}, 0.014));
+      }
+      tint *= mix(1.04, 1.0, body);
+      // Soles and brooms have darkened the foot.
+      tint *= 1.0 - 0.3 * smoothstep(0.16, 0.0, y) * (0.5 + grains(uv, 0.9).g);
+    } else if (face < 0.5) {
+      // Two dowels in every stone within reach of a ladder.
+      float hole = length(vec2(abs(uv.x) - 0.13, y - (low_ + high_) * 0.5));
+      tint *= 1.0 - 0.8 * smoothstep(0.011 + point, 0.006, hole) * step(row, 25.5) * step(point, 0.03);
+    }
+    line = max(line, seam(abs(y - ${float(FOOT)}), 0.016));
+    tint *= 1.0 - 0.52 * min(1.0, line) * vec3(0.85, 1.0, 1.15);
+    rough = mix(0.17, 0.24, grains(uv, 0.37).g) + 0.35 * min(1.0, line);`,
+  });
+  // The wall behind the track: courses of 30 cm, no two slabs of one length, rust and damp in the stone.
+  const wall = k.skin('Stone', {
+    rough: 0.3, more: VEINS, code: `
+    float side = sign(place.z), row = floor((uv.y - ${float(SILL)}) / 0.3), y = uv.y - ${float(SILL)} - row * 0.3, flat_ = uv.x > 5.0 ? 1.0 : 0.0, x = place.x / 0.5 + dice(vec2(row, side)) * 9.0, cell = floor(x);
+    vec2 slab, at;
+    float from = min(y, 0.3 - y);
+    if (flat_ > 0.5) { slab = vec2(floor((place.x + 3.0) / 6.0) * 3.0, row + side * 40.0); at = vec2(uv.x - 9.7, y); tint *= vec3(0.93, 0.97, 1.05); }
+    else {
+      float a = cell + (dice(vec2(cell, row * 2.0 + side)) - 0.5) * 0.62, b = cell + 1.0 + (dice(vec2(cell + 1.0, row * 2.0 + side)) - 0.5) * 0.62;
+      if (x < a) { b = a; cell -= 1.0; a = cell; } else if (x > b) { a = b; cell += 1.0; b = cell + 1.0; }
+      slab = vec2(cell, row * 2.0 + side * 50.0);
+      at = vec2((x - cell) * 0.5, y);
+      from = min(from, min(x - a, b - x) * 0.5 + (b == cell + 1.0 || a == cell ? 0.0 : 0.0));
+    }
+    float t = dice(slab + 1.0), big = grains(vec2(place.x + side * 31.0, uv.y * 0.7), 0.083).g, damp = grains(vec2(place.x + side * 17.0, uv.y * 0.35), 0.21).g;
+    vec3 tone = t < 0.3 ? vec3(0.90, 0.95, 0.98) : t < 0.75 ? vec3(1.0, 0.97, 0.90) : vec3(1.08, 0.98, 0.76);
+    tint *= tone * (0.8 + 0.34 * dice(slab + 7.0)) * streaks(quarry(at, slab), dice(slab + 3.0));
+    // Where water came through, iron has coloured the stone.
+    tint *= mix(vec3(1.0), vec3(1.12, 0.78, 0.42), smoothstep(0.6, 0.78, big) * (0.35 + 0.65 * dice(slab + 11.0)) * (1.0 - flat_ * 0.7)) * (0.9 + 0.2 * damp);
+    float line = seam(from, 0.004);
+    tint *= 1.0 - 0.45 * line * vec3(0.9, 1.0, 1.1);
+    n += (across * (dice(slab + 5.0) - 0.5) + up * (dice(slab + 6.0) - 0.5)) * 0.012;
+    rough = mix(0.24, 0.36, grains(uv, 0.5).g) + 0.3 * line;`,
+  });
+  const granite = k.skin('Stone', {
+    rough: 0.26, code: `
+    vec2 cell = vec2(uv.x / 0.9 + sign(place.z) * 0.37, 0.0), id = vec2(floor(cell.x), sign(place.z)), at = vec2(fract(cell.x) * 0.9, uv.y);
+    tint *= granite(quarry(at, id)) * (0.85 + 0.3 * dice(id)) * (0.75 + 0.5 * grains(uv * vec2(1.0, 0.3), 0.4).g);
+    float line = seam(min(at.x, 0.9 - at.x), 0.004);
+    tint *= 1.0 - 0.5 * line;
+    rough += 0.3 * line;`,
+  });
+  // Plaster. uv tells what it is: 50 and more a border with a line scratched into it, 200 and 400 the carved belts, 600 the ring.
+  const plaster = k.skin('Plaster', {
+    rough: 0.55, code: `
+    vec4 g = grains(uv, 0.37), f = grains(uv, 1.7);
+    float line = 0.0;
+    if (uv.x > 595.0) line = max(seam(abs(uv.y - 0.012), 0.007), seam(abs(uv.y - 0.05), 0.005));
+    else if (uv.x > 195.0) {
+      // Triangles cut into the belt, head up and head down by turns, each to a point in its middle; a plain rim on both sides.
+      float wide = 0.083, t = (uv.y - 0.009) / (wide - 0.018), per = 0.104, p = uv.x / per, c = floor(p), q = abs(fract(p) * 2.0 - 1.0), small = smoothstep(0.004, 0.02, point), way = sign(fract(p) - 0.5);
+      if (t > 0.0 && t < 1.0) {
+        bool up_ = t < 1.0 - q;
+        float foot_ = up_ ? t : 1.0 - t, flank = up_ ? (1.0 - q - t) : (t - 1.0 + q), lean_ = up_ ? way : -way;
+        vec2 cut = foot_ * 1.15 < flank ? vec2(0.0, up_ ? 1.0 : -1.0) : vec2(lean_ * -0.86, up_ ? -0.5 : 0.5);
+        float deep = min(foot_ * 1.15, flank);
+        n += (across * cut.x + up * cut.y) * 0.75 * (1.0 - small) * smoothstep(0.0, 0.06, deep);
+        shade *= mix(1.0 - 0.45 * smoothstep(0.0, 0.34, deep), 0.84, small);
+      } else line = 0.35 * max(seam(abs(t) * 0.065, 0.004), seam(abs(t - 1.0) * 0.065, 0.004));
+    } else if (uv.x > 45.0) line = seam(abs(uv.y - 0.053), 0.0045);
+    tint *= (0.95 + 0.1 * g.g) * (0.97 + 0.06 * f.a) * (1.0 - 0.62 * line);
+    n += (across * (g.g - 0.5) + up * (g.a - 0.5)) * 0.05;`,
+  });
+  // Terracotta granite; in every bay a large star of pale marble edged with dark granite, a small dark one under every column.
+  const floor = k.skin('Stone', {
+    rough: 0.16, mirror: true, more: VEINS + STAR, code: `
+    float x = mod(place.x, 6.0) - 3.0, z = place.z, side = sign(z), az = abs(z), wide = 0.0022;
+    vec2 bay_ = vec2(floor(place.x / 6.0), 0.0), post = vec2(mod(place.x + 3.0, 6.0) - 3.0, az - 3.0), size = vec2(0.9, 0.6), cell, id, at;
+    float big = star8(vec2(x, z), 1.48), pale = star8(vec2(x, z), 1.22), plate = 0.86 - max(abs(post.x), abs(post.y)), small_ = star8(post, 0.61), rim = smoothstep(4.545 - point, 4.545 + point, az);
+    float kind = big > 0.0 ? (pale > 0.0 ? 1.0 : 2.0) : plate > 0.0 ? (small_ > 0.0 ? 2.0 : 1.0) : 0.0;
+    if (kind > 0.5 && big > 0.0) size = vec2(1.2, 0.6);
+    if (rim > 0.5) size = vec2(1.1, 0.505);
+    float row = floor((z - side * (rim > 0.5 ? 4.545 : 0.0)) / size.y), long_ = place.x / size.x + (kind > 0.5 ? row * 0.5 : dice(vec2(row, 3.0)) * 7.0);
+    float c = floor(long_), a = c, b = c + 1.0;
+    if (kind < 0.5) { a = c + (dice(vec2(c, row)) - 0.5) * 0.5; b = c + 1.0 + (dice(vec2(c + 1.0, row)) - 0.5) * 0.5; if (long_ < a) { b = a; c -= 1.0; a = c; } else if (long_ > b) { a = b; c += 1.0; b = c + 1.0; } }
+    id = vec2(c, row + side * 0.3 + kind * 40.0);
+    float y = mod(z - side * (rim > 0.5 ? 4.545 : 0.0), size.y);
+    at = vec2((long_ - c) * size.x, y);
+    float line = max(seam(min(long_ - a, b - long_) * size.x, wide), seam(min(y, size.y - y), wide));
+    line = max(line, max(seam(abs(big), wide), max(seam(abs(pale), wide), big > 0.0 ? 0.0 : max(seam(abs(plate), wide), plate > 0.0 ? seam(abs(small_), wide) : 0.0))));
+    float speck = mix(granite(quarry(at, id)), 1.0, smoothstep(0.004, 0.02, point) * 0.5), t = dice(id + 2.0);
+    vec3 clay_ = mix(vec3(0.335, 0.205, 0.148), vec3(0.40, 0.29, 0.20), t * t) * (0.86 + 0.28 * dice(id + 5.0)) * speck, marble_ = vec3(0.47, 0.475, 0.44) * (0.92 + 0.14 * t) * mix(1.0, streaks(quarry(at, id), 0.3), 0.5), dark_ = vec3(0.088, 0.092, 0.102) * (0.8 + 0.4 * t) * speck;
+    tint = mix(kind < 0.5 ? clay_ : kind < 1.5 ? marble_ : dark_, vec3(0.27, 0.245, 0.225) * speck * (0.9 + 0.2 * t), rim);
+    n += vec3(dice(id + 7.0) - 0.5, 0.0, dice(id + 8.0) - 0.5) * 0.0035;
+    rough = mix(0.14, 0.2, grains(place.xz, 0.21).g) + rim * 0.22;
+    tint *= 1.0 - 0.42 * line;
+    float yellow = smoothstep(4.455 - point, 4.455 + point, az) * (1.0 - smoothstep(4.545 - point, 4.545 + point, az));
+    tint = mix(tint, vec3(0.80, 0.55, 0.04) * (0.8 + 0.3 * grains(place.xz, 1.3).a), yellow);
+    rough = mix(rough, 0.5, max(line * 0.8, yellow));`,
+  });
+  const lamp = k.skin('Glow', { rough: 1, glow: 150 });
+
+  const xs = lines(-3, 3, 0.75), zs = lines(EDGE, -EDGE, 0.75, [3.34, 2.66, -2.66, -3.34]);
+  k.add('bay', floor, net(xs.length - 1, zs.length - 1, (i, j) => [xs[i], 0, zs[j], xs[i], zs[j]], () => [0, 1, 0]));
+
+  // Columns, half of each in this bay and half in the next: a square that grows narrower, its corners set off by grooves.
+  const wide = (y: number) => THICK - ((THICK - THIN) * y) / FOOT, ys = [0, BASE, 1.5, 2.7, FOOT];
+  for (const s of [1, -1]) both('bay', stone, [
+    ...toward(net(1, 4, (i, j) => { const y = ys[j], w = wide(y), a = (i * 2 - 1) * w; return [s * (3 - w), y, ROW + a, a, y]; }), [-s, 0, 0]),
+    ...[1, -1].flatMap(o => toward(net(1, 4, (i, j) => { const y = ys[j], w = wide(y), x = s * (3 - (i ? w : 0)); return [x, y, ROW + o * w, x - s * 3, y]; }), [0, 0, o])),
+  ], MARBLE);
+
+  // Arches across the hall, half of each; between the columns; before the wall.
+  const stops = sailStops(SAILS), half = { stops, faces: [true, false] as [boolean, boolean], run: FOOT };
+  for (const s of [1, -1]) {
+    k.add('bay', stone, archway(ARCH, [-THIN, 0], BAND, (a, y, d) => [s * (3 + d), FOOT + y, a], half), MARBLE);
+    both('bay', stone, archway(ARCH, [-THIN, 0], BAND, (a, y, d) => [s * (3 + d), FOOT + y, SIDE.z + a * SIDE.squeeze], half), MARBLE);
+  }
+  both('bay', stone, [
+    archway(ARCH, [-THIN, THIN], BAND, (a, y, d) => [a, FOOT + y, ROW + d], { stops, run: FOOT }),
+    archway(ARCH, [0, WALL - FACE], BAND, (a, y, d) => [a, FOOT + y, FACE + d], half),
+  ], MARBLE);
+
+  // The wall behind the track under its arch, flat pillars between the bays, the granite at its foot.
+  both('bay', wall, [
+    ...toward(net(12, 6, (i, j) => { const x = [1, 0.985, 0.93, 0.82, 0.6, 0.3, 0][Math.min(i, 12 - i)] * ARCH.half * (i < 6 ? -1 : 1), top = FOOT + height(ARCH, 0, Math.abs(x)) + 0.05, y = SILL + ((top - SILL) * j) / 6; return [x, y, WALL, x, y]; }), [0, 0, -1]),
+    ...[1, -1].flatMap(s => [
+      ...toward(net(1, 4, (i, j) => { const x = s * (ARCH.half + i * THIN), y = SILL + ((FOOT - SILL) * j) / 4; return [x, y, FACE, 10 + x - s * 3, y]; }), [0, 0, -1]),
+      ...toward(net(1, 4, (i, j) => { const y = SILL + ((FOOT - SILL) * j) / 4; return [s * ARCH.half, y, FACE + i * (WALL - FACE), 10 + i * 0.07, y]; }), [-s, 0, 0]),
+    ]),
+  ], '#b9b09a');
+  both('bay', granite, toward(net(8, 2, (i, j) => [-3 + i * 0.75, BED + ((SILL - BED) * j) / 2, FACE, -3 + i * 0.75, j * 0.5]), [0, 0, -1]), '#4b3523');
+
+  tracks(k, hall, { z: TRACK, edge: EDGE, wall: FACE }, STEP);
+
+  // Three domes on folded sails.
+  const at = (z: number) => (g: THREE.BufferGeometry) => (z ? g.clone().scale(1, 1, SIDE.squeeze).translate(0, 0, z) : g);
+  const vault = sails(SAILS), r = vault.round, n = vault.sides;
+  for (const z of [0, SIDE.z, -SIDE.z]) {
+    const put = (shapes: THREE.BufferGeometry[], look: THREE.Material, css: string) => k.add('bay', look, shapes.map(at(z)), css);
+    put([vault.blue, vault.under], plaster, BLUE);
+    // The ring, the white cove with its lamps, two belts of carving, and the ledge behind which the dome begins.
+    put([turned([[r, 6.5], [r, 6.56]], n, { x: 600 }), turned([[r, 6.56], [2.59, 6.77]], n), turned([[2.59, 6.77], [2.533, 6.83]], n, { x: 200 }), turned([[2.533, 6.83], [2.313, 6.84]], n), turned([[2.313, 6.84], [2.292, 6.92]], n, { x: 400 }), turned([[2.292, 6.92], [2.27, 7.025]], n), ...toward(turned([[2.27, 7.025], [BALL.rim, 7.03]], n), [0, 1, 0])], plaster, WHITE);
+    const rim = Math.asin(BALL.rim / BALL.r);
+    put([turned(walk(rim, 0, 6).map(a => [BALL.r * Math.sin(a), BALL.y + BALL.r * Math.cos(a)]), n, { soft: true })], plaster, '#d9dade');
+    for (let q = 0; q < 4; q++) for (const s of [1, -1]) {
+      // Over the tracks only one of the eight burns, on the side of the platform.
+      const a = (q * Math.PI) / 2 + s * 0.496, lit = !z || (q === (z > 0 ? 3 : 1) && s * z > 0), set = (g: THREE.BufferGeometry) => g.rotateY(-a);
+      put([set(new THREE.CylinderGeometry(0.016, 0.016, 1.2, 6, 1, true).rotateX(Math.PI / 2).translate(2.395, 6.752, 0))], lit ? lamp : plaster, lit ? '#eef3ff' : '#c9ccd0');
+      put([...block([2.305, 6.735, -0.6], [2.355, 6.832, 0.6], { bare: 'y+z-z+', fine: 0.7 }), ...[1, -1].flatMap(e => block([2.3, 6.725, e * 0.618 - 0.014], [2.42, 6.79, e * 0.618 + 0.014], { bare: 'y+', fine: 2 }))].map(set), plaster, '#dfd8c2');
+    }
+  }
+
+  for (const end of [1, -1] as const) finish(k, hall, { end, half: HALF, stairs: 2.7, top: 6, wall: WALL, track: TRACK, exits: end > 0 ? [2, 3] : [1], looks: {} });
+  k.walk(-HALF, HALF, -EDGE, EDGE);
+  for (let i = 1; i < COUNT; i++) for (const s of [1, -1]) k.post(i * STEP - HALF, s * ROW, 0.7);
+  k.mark('train_1', 0, -1.1, TRACK).mark('train_2', 0, -1.1, -TRACK, Math.PI);
+  return { step: STEP, count: COUNT };
+}
