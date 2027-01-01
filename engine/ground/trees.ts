@@ -76,6 +76,14 @@ export class Trees {
   private heaps: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   private yard = new THREE.WebGLRenderTarget(512, 512, { type: THREE.HalfFloatType, depthBuffer: false });
   private raked = '';
+  /** Leaves lying elsewhere than under the crowns, drawn into the same map: see leaves.ts. */
+  litter: THREE.Mesh | null = null;
+  /** The map of the ground is drawn anew at the next look. */
+  stir() {
+    this.raked = '';
+  }
+  /** Where the map lies: its middle and its side, metres. */
+  readonly map = { value: new THREE.Vector3(0, 0, 1) };
   private replant = false;
   private repaint = false;
   /** How the viewer stood when the trees were last chosen. */
@@ -96,6 +104,7 @@ export class Trees {
     const { material, depth } = modelLooks(this.shared, this.pictures, 'bush');
     this.bushes = Object.assign(material, { userData: { depth } });
     this.heaps = new THREE.Mesh(new THREE.InstancedBufferGeometry(), heapLook(this.shared));
+    this.heaps.material.uniforms.map = this.map;
     this.heaps.geometry.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)).setIndex([0, 2, 1, 0, 3, 2]);
     this.heaps.frustumCulled = false;
     air.leafMap.value[0] = this.yard.texture;
@@ -275,11 +284,17 @@ export class Trees {
     if (key === this.raked) return;
     this.raked = key;
     Object.assign(air.airLeaves.value, { x, y: z, z: size });
-    this.heaps.material.uniforms.map.value.set(x, z, size);
+    this.map.value.set(x, z, size);
     const [colour, alpha] = [renderer.getClearColor(new THREE.Color()), renderer.getClearAlpha()];
     renderer.setClearColor('#000', 0);
     renderer.setRenderTarget(this.yard);
     renderer.render(this.heaps, new THREE.Camera());
+    if (this.litter) {
+      const clears = renderer.autoClear;
+      renderer.autoClear = false;
+      renderer.render(this.litter, new THREE.Camera());
+      renderer.autoClear = clears;
+    }
     renderer.setRenderTarget(null);
     renderer.setClearColor(colour, alpha);
   }

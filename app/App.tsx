@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { Command, Mode } from '../engine/traffic/player.ts';
-import { CityScene, type MetroStop, type Spot, type TaxiView, type WalkerView } from '../engine/scene.ts';
+import { CityScene, type House, type MetroStop, type Spot, type TaxiView, type WalkerView } from '../engine/scene.ts';
 import { Sound } from '../engine/sound.ts';
 import type { Building, OldStreet, SiteCard } from '../engine/types.ts';
 import type { Table } from '../engine/tea/seat.ts';
@@ -90,7 +90,7 @@ export function App() {
   ride.current ??= parseRide(localStorage.getItem(CAR));
   const [site, setSite] = useState<SiteCard | null>(null);
   /** The house whose window one looks out of. */
-  const [peep, setPeep] = useState<{ p: number[]; floors: number; building?: boolean } | null>(null);
+  const [peep, setPeep] = useState<(House & { building?: boolean }) | null>(null);
   const [garage, setGarage] = useState(false);
   const [copied, setCopied] = useState(false);
   /** The topchan beside the visitor, and the one they sit on. */

@@ -23,3 +23,11 @@ test('the eyes are at their storey, a step outside the wall that looks the chose
   }
   assert.equal(windowView([0, 0, 10, 0, 5, 8], 1, 0)?.eye.z, -0.5);
 });
+
+test('a neighbour drawn over the middle of a wall moves the window along it, and one over all of it shuts that side', () => {
+  const square = [0, 0, 20, 0, 20, 20, 0, 20];
+  const half = windowView(square, 2, 180, x => x > 6 && x < 14)!;
+  assert.deepEqual([half.eye.x, half.eye.z], [15, 20.5]);
+  assert.equal(windowView(square, 2, 180, (_, z) => z > 20), null);
+  assert.equal(windowView(square, 2, 180, (_, z) => z > 22.5 && z < 24), null, 'a wall two metres ahead');
+});

@@ -19,7 +19,7 @@ const { smoothstep } = THREE.MathUtils;
 export const dryLeaves = () => KINDS.flatMap(k => (LEAVES[k].dry ?? ['#fff', '#fff']).map(c => new THREE.Color(c).multiplyScalar(1 / LEAVES[k].light)));
 
 /** Counted from 1, with its days as a share. */
-const monthOf = (date: string) => Number(date.slice(5, 7)) + (Number(date.slice(8, 10)) - 1) / 31;
+export const monthOf = (date: string) => Number(date.slice(5, 7)) + (Number(date.slice(8, 10)) - 1) / 31;
 
 /** For every kind: share of twigs with leaves, share of those that have turned (up to 2: all are old and brown), how young the leaves are, share in blossom. `date` as 2026-12-31. */
 export function season(date: string): THREE.Vector4[] {
@@ -37,11 +37,12 @@ export function season(date: string): THREE.Vector4[] {
   });
 }
 
-/** How thick the leaves of every kind lie on the ground, 0 to 1. They begin to fall as soon as they turn, and by the middle of winter they are gone. */
+/** How thick the leaves of every kind lie on the ground, 0 to 1. They begin to fall as soon as they turn; from the end of November the yard
+ * keepers rake them away, and by the middle of winter they are gone. */
 export const fallen = (date: string) => KINDS.map(kind => {
   const at = monthOf(date), [, , turn, , , bare] = city.trees?.year[kind] ?? YEAR;
   const month = at < 6 ? at + 12 : at;
-  return LEAVES[kind].dry ? (1 - Math.exp(-3.4 * smoothstep(month, turn, bare))) * (1 - smoothstep(month, bare, bare + 1.3)) : 0;
+  return LEAVES[kind].dry ? (1 - Math.exp(-3.4 * smoothstep(month, turn, bare))) * (1 - smoothstep(month, bare, bare + 1.3)) * (1 - 0.85 * smoothstep(month, 11.8, 12.5)) : 0;
 });
 /** What covers a lawn and ground that nobody waters. */
 export function grass(date: string): [lawn: THREE.Color, wild: THREE.Color] {

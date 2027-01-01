@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Weather } from './sky/weather.ts';
 import { air, awake, HAZE, health, LAMPS, LampLight, relate, skyAt, TRADING } from './sky/air.ts';
 import { Actors, type Found } from './actors.ts';
-import { counted, loadModel, loadModels, type Model, type ModelName, photo, type Stand, standIn } from './models/assets.ts';
+import { counted, loadModel, loadModels, type Model, type ModelName, photo, seenOutline, type Stand, standIn } from './models/assets.ts';
 import { carOf, colourOf, driveIn } from './traffic/cars.ts';
 import { worn } from './ground/asphalt.ts';
 import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, fenceGeometry, footGeometry, frontLights, frontOf, goreGeometry, holeGeometry, kerbGeometry, markingGeometry, middleGeometry, panelGeometry, pavementGeometry, PAVEMENT, pitGeometry, railGeometry, ribbonGeometry, roadGeometry, signGeometry, spanGeometry, stainGeometry, stopGeometry, trackGeometry, worksGeometry, YEAR_ZERO } from './ground/geometry.ts';
@@ -16,6 +16,9 @@ import { closer, lookFrom, Many } from './models/many.ts';
 import { type Door, ENTRANCES, entranceKind, gate, isShut, plate, walkIn } from './metro/stationEntrances.ts';
 import { pitch } from './ground/pitch.ts';
 import { porches } from './ground/porch.ts';
+import { Roofs } from './ground/roofs.ts';
+import { Leaves } from './ground/leaves.ts';
+import { BOW, dusty, rainbow, type Rgb, SECOND, underlight } from './sky/evening.ts';
 import { type Command, commandFor, type Mode, Player } from './traffic/player.ts';
 import { ROOM_FUNCTIONS, ROOM_PIXEL } from './rooms/rooms.ts';
 import { type Block, sunMinutes } from './ground/shade.ts';
@@ -28,7 +31,7 @@ import { Fountains, season } from './ground/fountains.ts';
 import { NewYear } from './ground/newyear.ts';
 import { type Hearing, toLine } from './sound.ts';
 import { Parks } from './ground/parks.ts';
-import { type Park, parkAt, type ParksData } from './ground/parks-layout.ts';
+import { contains, type Park, parkAt, type ParksData } from './ground/parks-layout.ts';
 import { makePath } from './traffic/net.ts';
 import { type Deck, footing } from './traffic/traffic.ts';
 import { CLOUDS, Stars } from './sky/stars.ts';
@@ -58,6 +61,9 @@ export type WalkerView = NonNullable<ReturnType<Actors['tell']>>;
 export interface Plan { x: number; z: number; floors: number; length: number; width: number; angle: number }
 
 export interface Quality { shadows: boolean; people: number; cars: number; trees: boolean; far: number }
+
+/** A house one may look out of: its outline in metres, its storeys, and whether a place is inside a neighbour. */
+export interface House { p: number[]; floors: number; taken(x: number, z: number, y: number): boolean }
 
 export interface SceneEvents {
   onPick(building: Building | null): void;
@@ -327,6 +333,7 @@ export class CityScene {
   private radius = this.light ? 1600 : 3200;
   private events: SceneEvents;
   private actors = new Actors(this.light);
+  private roofs = new Roofs();
   private player = new Player();
   private mode: Mode = 'fly';
   private spoken = -1;
@@ -397,6 +404,11 @@ export class CityScene {
   /** Where the wind blows to, and how hard. */
   private breeze = { value: new THREE.Vector2(0.02, 0) };
   private trees = new Trees(this.time, this.breeze, this.sunDirection, this.light);
+  private leaves = (() => {
+    const leaves = new Leaves(this.trees.map);
+    this.trees.litter = leaves.litter;
+    return leaves;
+  })();
   private trim = withYears(new THREE.MeshStandardMaterial({ name: 'trim', vertexColors: true, roughness: 0.8 }));
   /** Walls with gates, things of streets and yards, car washes. */
   private around = new Surroundings({
@@ -467,10 +479,10 @@ export class CityScene {
       new THREE.ShaderMaterial({
         side: THREE.BackSide,
         depthWrite: false,
-        uniforms: { ...air, zenith: { value: css('#fff') }, fogColor: { value: css('#fff') }, sun: { value: this.sunDirection }, moon: { value: new THREE.Vector4() }, glow: { value: 1 }, night: { value: 0 }, cover: { value: 0 }, time: this.time },
+        uniforms: { ...air, zenith: { value: css('#fff') }, fogColor: { value: css('#fff') }, sun: { value: this.sunDirection }, moon: { value: new THREE.Vector4() }, glow: { value: 1 }, night: { value: 0 }, cover: { value: 0 }, bow: { value: 0 }, under: { value: 0 }, time: this.time },
         vertexShader: 'varying vec3 dir; void main() { dir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
         // Colours are mixed as they look on the screen, like the haze over the city, or there would be a seam at the horizon.
-        fragmentShader: `varying vec3 dir; uniform vec3 zenith, sun; uniform vec4 moon; uniform float glow, night, cover, time;
+        fragmentShader: `varying vec3 dir; uniform vec3 zenith, sun; uniform vec4 moon; uniform float glow, night, cover, time, bow, under;
           ${HAZE}
           ${CLOUDS}
           void main() {
@@ -491,7 +503,20 @@ export class CityScene {
               // Clouds take the colour of the low sun from below, and at night are a little lighter than the sky.
               vec3 lit = mix(mix(low, vec3(1.0), 0.6 * (1.0 - night)), airGlow, airSun.w * (0.25 + 0.5 * s) * (1.0 - cover));
               lit *= 1.0 + night * 0.25;
+              // After sunset the sun still reaches the clouds from below, most on its own side.
+              lit = mix(lit, vec3(1.0, 0.45, 0.3), under * (0.35 + 0.65 * s));
               c = mix(c, mix(lit, lit * 0.76, clouds(p + 0.35)), thick * smoothstep(0.02, 0.2, d.y) * 0.85);
+            }
+            // A bow round the point opposite the sun; the ground and the houses are drawn over it.
+            if (bow > 0.0) {
+              float angle = degrees(acos(clamp(dot(d, -airSun.xyz), -1.0, 1.0)));
+              // Where in its band, violet 0 to red 1: the first bow has red outside, the second inside.
+              float first = (angle - (${BOW}.0 - 1.4)) / 2.2, second = (${SECOND}.0 + 2.4 - angle) / 3.2;
+              float at = angle < 46.0 ? first : second;
+              if (at > 0.0 && at < 1.0) {
+                vec3 hue = clamp(vec3(1.5) - abs(vec3(at * 4.0) - vec3(3.2, 2.0, 0.8)), 0.0, 1.0) + vec3(0.25, 0.0, 0.0) * (1.0 - smoothstep(0.0, 0.25, at));
+                c += hue * bow * sin(at * 3.1416) * (angle < 46.0 ? 0.42 : 0.15);
+              }
             }
             gl_FragColor = sRGBTransferEOTF(vec4(clamp(c, 0.0, 1.0), 1.0));
             #include <colorspace_fragment>
@@ -524,7 +549,7 @@ export class CityScene {
     this.dim.frustumCulled = false;
     this.dim.renderOrder = 50;
     this.dim.visible = false;
-    this.scene.add(plane, this.dome, this.sun, this.sun.target, this.wide, this.wide.target, this.sky, this.actors.group, this.falling, this.dim, this.stars.group, this.around.group, this.trees.group, this.droppings.group, this.company.group, this.newYear.group);
+    this.scene.add(plane, this.dome, this.sun, this.sun.target, this.wide, this.wide.target, this.sky, this.actors.group, this.roofs.group, this.falling, this.dim, this.stars.group, this.around.group, this.trees.group, this.leaves.group, this.droppings.group, this.company.group, this.newYear.group);
     this.actors.absent = this.company.has;
     this.company.clink = () => this.events.onClink();
 
@@ -784,6 +809,7 @@ export class CityScene {
     this.squares.set(group.id, square);
     if (trees.length) group.userData.unplanted = () => {
       this.trees.add(key, x, z, (square.trees = plant(key, cell, trees, mainsAround(this.mains, x, z))));
+      this.leaves.add(key, x, z, square.trees, [...cell.pavements, ...cell.fences]);
     };
     group.userData.heard = { trees, areas: cell.areas.filter(a => a.k === 'water'), waterways: cell.waterways };
     if (cell.lamps.length || cell.bridgeLamps) {
@@ -965,6 +991,7 @@ export class CityScene {
       if (!group || distance(key) < radius * (this.frozen ? 1 : 1.35)) continue;
       this.scene.remove(group);
       const gone = new Set<THREE.Object3D>(group.children);
+      for (const wall of this.pickable) if (gone.has(wall)) [wall.uuid, `${wall.uuid} own`].forEach(k => this.roofs.delete(k));
       this.pickable = this.pickable.filter(m => !gone.has(m));
       this.walls3x3.set(key, this.walls3x3.get(key)!.filter(o => o !== group.userData.obstacles));
       this.squares.delete(group.id);
@@ -983,6 +1010,7 @@ export class CityScene {
       for (const name of [key, `${key} doors`]) if (this.lampCells.delete(name)) this.lampVersion++;
       this.around.leave(key);
       this.trees.remove(key);
+      this.leaves.remove(key);
       this.actors.fence(key);
       this.actors.people.dress(key);
       this.redraw();
@@ -1025,6 +1053,7 @@ export class CityScene {
   private stays = (there: unknown) => !!there && !this.frozen;
 
   private strip(wall: THREE.Mesh) {
+    this.roofs.delete(`${wall.uuid} own`);
     const own = wall.userData.own as THREE.Mesh | undefined;
     if (!own) return;
     own.removeFromParent();
@@ -1142,6 +1171,9 @@ export class CityScene {
     }
     let budget = 1;
     const { x, z } = this.controls.target;
+    // In the history of the city a house that is not built yet has nothing on its roof; the things know no years, so all are put away.
+    this.roofs.group.visible = shared.upTo.value >= 254;
+    if (this.roofs.update()) this.redraw();
     for (const wall of this.pickable) {
       const group = wall.parent!;
       const trim = wall.userData.trim as THREE.Mesh | undefined;
@@ -1155,6 +1187,7 @@ export class CityScene {
       else if (!wall.userData.own && budget) {
         budget--;
         group.add((wall.userData.own = Object.assign(new THREE.Mesh(detailGeometry((wall.userData.list as Building[]).filter(b => standIn(b))), this.trim), { castShadow: true, receiveShadow: true, customDepthMaterial: this.wallDepth })));
+        this.roofs.set(`${wall.uuid} own`, group.position.x, group.position.z, (wall.userData.list as Building[]).filter(b => standIn(b)));
         this.redraw();
       }
       const wanted = this.camera.position.y < (this.stays(trim) ? 900 : 700) && wall.material === this.walls && distance(group.userData.key) < (this.light ? 600 : 1000) * (this.stays(trim) ? 1.3 : 1);
@@ -1164,6 +1197,7 @@ export class CityScene {
         mesh.castShadow = mesh.receiveShadow = true;
         mesh.customDepthMaterial = this.wallDepth;
         group.add((wall.userData.trim = mesh));
+        this.roofs.set(wall.uuid, group.position.x, group.position.z, (wall.userData.list as Building[]).filter(b => !standIn(b)));
         const foot = new THREE.Mesh(footGeometry(wall.userData.list as Building[]), this.foot);
         foot.renderOrder = 1;
         group.add((wall.userData.foot = foot));
@@ -1186,6 +1220,7 @@ export class CityScene {
         (wall.userData.foot as THREE.Mesh).geometry.dispose();
         if (this.lampCells.delete(`${group.userData.key} doors`)) this.lampVersion++;
         trim.geometry.dispose();
+        this.roofs.delete(wall.uuid);
         for (const board of trim.children as THREE.Mesh[]) {
           board.geometry.dispose();
           (board.material as THREE.MeshStandardMaterial).map?.dispose();
@@ -1296,6 +1331,10 @@ export class CityScene {
     this.erect();
     // A few milliseconds a frame: with its longest step no frame waits for more than eight. Run from outside nobody waits for the next one.
     if (this.around.update(this.camera.position, target, now, this.frozen ? Infinity : 4)) [this.dirty, this.shaded[0]] = [true, ''];
+    if (this.leaves.lay(this.breeze.value, target)) {
+      this.trees.stir();
+      this.dirty = true;
+    }
     const grown = this.trees.update(this.renderer, this.camera, dt);
     if (grown === 'new') this.redraw();
     else if (grown) this.dirty = true;
@@ -1325,6 +1364,7 @@ export class CityScene {
     if (this.followed && frame - this.followedAt > 400) this.follow(this.followed, frame);
     if (this.droppings.update(now, { x: view.x, z: view.z, clock, cars: this.actors.parked, light: this.light, own: visitor?.driving ? { ...visitor.body, car: this.actors.own } : null, birds: this.actors.droppers, rain: this.weather?.rain ?? 0, shaded: this.around.shaded }, this.camera)) this.dirty = true;
     if (this.fountains?.update(now, view, this.breeze.value)) this.dirty = true;
+    if (this.leaves.update(this.camera, target, now / 1000, this.breeze.value)) this.dirty = true;
     if (this.parks?.update(now, view)) this.dirty = true;
     if (this.newYear.update(now, view)) this.dirty = true;
     // Moving shadows at a third of the frame rate look just as good.
@@ -1926,16 +1966,20 @@ export class CityScene {
       .lerp(css('#b9a27f').multiplyScalar(0.12 + 0.88 * (1 - night)), smog ** 0.7 * dust);
     const { uniforms } = this.dome.material;
     uniforms.zenith.value = dull(look.zenith, 0.12).clone().convertLinearToSRGB();
-    this.fog.color.copy(dull(look.horizon, 0.7));
+    // The low sky of a dusty day is red, that of a clean one golden: every evening has its own weather. Over the grey of the dust itself.
+    const red = (colour: THREE.Color) => colour.fromArray(dusty(colour.toArray() as Rgb, height, cloud, pm25 ?? 0));
+    this.fog.color.copy(red(dull(look.horizon, 0.7)));
     uniforms.fogColor.value = this.fog.color.clone().convertLinearToSRGB();
     // Changed in place: every material holds these very objects.
-    const { r, g, b } = dull(look.glow, 0.45).clone().convertLinearToSRGB();
+    const { r, g, b } = red(dull(look.glow, 0.45)).clone().convertLinearToSRGB();
     Object.assign(air.airGlow.value, { r, g, b });
     Object.assign(air.airSun.value, { x, y: height, z, w: look.tint * (1 - overcast * 0.85) });
     uniforms.moon.value.set(...moon.to, moon.lit);
     this.stars.setMoment(this.date, this.hour, height, cloud, smog, moon.to);
     uniforms.night.value = night;
     uniforms.cover.value = cloud / 100;
+    uniforms.bow.value = rainbow(height, rain, this.weather?.wet ?? 0, cloud);
+    uniforms.under.value = underlight(height, cloud);
     uniforms.glow.value = THREE.MathUtils.smoothstep(height, -0.03, 0.02) * (1 - overcast * 0.95);
 
     // By night the same light plays the moon, if there is one; both are out when they change places.
@@ -1987,6 +2031,9 @@ export class CityScene {
     // Wet asphalt shines, and goes on shining till it has dried.
     const wet = this.weather?.wet ?? (rain > 0 ? 1 : 0);
     for (const m of [this.street, this.avenue, this.pavement]) m.roughness = lerp(0.95, 0.35, wet);
+    // Wet leaves do not fly, and under snow nothing is to be seen of any.
+    this.leaves.setMoment(this.date, wet);
+    this.leaves.group.visible = cover < 0.3 && this.graphics.trees;
 
     const falls = rain > 0.05 || snow > 0.02;
     this.falling.visible = falls;
@@ -2311,14 +2358,23 @@ export class CityScene {
   private looked: string | null = null;
 
   /** The outline, metres, and the storeys of the clicked house, or of the highest block of a building site. */
-  houseOf(site?: SiteCard): { p: number[]; floors: number } | null {
+  houseOf(site?: SiteCard): House | null {
     if (site) {
       const [top] = this.plans.filter(b => b.s !== undefined && this.cards[b.s]?.id === site.id).sort((a, b) => b.floors - a.floors);
-      return top ? { p: top.p.map(v => v / 10), floors: top.floors } : null;
+      return top ? { p: top.p.map(v => v / 10), floors: top.floors, taken: this.insideAnother() } : null;
     }
     if (!this.chosen) return null;
     const { building: b, x, z } = this.chosen;
-    return { p: b.p.map((v, i) => v / 10 + (i % 2 ? z : x)), floors: b.l ?? storeys((b.h - (b.r ?? 0)) / 10) };
+    return { p: seenOutline(b).map((v, i) => v / 10 + (i % 2 ? z : x)), floors: b.l ?? storeys((b.h - (b.r ?? 0)) / 10), taken: this.insideAnother(b) };
+  }
+
+  /** Whether a place at this height is inside a house of the city other than `own`. */
+  private insideAnother(own?: Building) {
+    // All the walls that stand: of the detailed squares and of the outline, where the big houses are. A famous place is skipped: its
+    // outline here is a square around it, not its walls.
+    const houses = this.pickable.map(wall => ({ x: wall.parent!.position.x, z: wall.parent!.position.z, list: wall.userData.list as Building[] }));
+    return (px: number, pz: number, y: number) =>
+      houses.some(({ x, z, list }) => list.some(b => b !== own && !b.about && y < b.h / 10 + 1 && y > (b.m ?? 0) / 10 && contains(seenOutline(b), (px - x) * 10, (pz - z) * 10)));
   }
 
   /** Looks out of a window; the camera is not moved by hand until unpeep(). */
@@ -2404,7 +2460,7 @@ export class CityScene {
     }
     if (was.people !== next.people) this.actors.people.crowd(next.people);
     this.actors.cars.many = next.cars;
-    this.trees.group.visible = next.trees;
+    this.trees.group.visible = this.leaves.group.visible = next.trees;
     this.radius = (this.light ? 1600 : 3200) * next.far;
     this.redraw();
   }
