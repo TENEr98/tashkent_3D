@@ -233,6 +233,18 @@ export function pierced([a0, a1]: [number, number], [b0, b1]: [number, number], 
   });
 }
 
+/** A flat wall, floor or ceiling from corner to corner with square openings in it, divided so that light can change along it. */
+export function framed([a0, a1]: [number, number], [b0, b1]: [number, number], holes: { a: [number, number]; b: [number, number] }[], put: (a: number, b: number) => [number, number, number], fine = 0.7) {
+  const cut = (from: number, to: number, more: number[]) => [...new Set([from, ...more.filter(v => v > from + 1e-4 && v < to - 1e-4), to])].sort((p, q) => p - q);
+  const [as, bs] = [cut(a0, a1, holes.flatMap(h => h.a)), cut(b0, b1, holes.flatMap(h => h.b))], shapes: THREE.BufferGeometry[] = [];
+  for (let j = 1; j < bs.length; j++) for (let i = 1; i < as.length; i++) {
+    const [a, b] = [(as[i - 1] + as[i]) / 2, (bs[j - 1] + bs[j]) / 2];
+    if (holes.some(h => a > h.a[0] && a < h.a[1] && b > h.b[0] && b < h.b[1])) continue;
+    const [u, v] = [lines(as[i - 1], as[i], fine), lines(bs[j - 1], bs[j], fine)];
+    shapes.push(net(u.length - 1, v.length - 1, (p, q) => [...put(u[p], v[q]), u[p], v[q]]));
+  }
+  return shapes;
+}
 /** Steps up from (x0, y0) to (x1, y1), as wide as z0 to z1: treads and risers. */
 export function steps(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, count: number) {
   const way = Math.sign(x1 - x0), zs = lines(z1, z0, 0.6);

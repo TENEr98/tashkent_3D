@@ -1,5 +1,6 @@
 import { BLUE, CHALK, type Clay, DEEP, ease, type Head, OCHRE, SKIN, type Tone } from '../../engine/metro/clay.ts';
 import { Painting } from '../../engine/metro/painter.ts';
+import { paper, type Pen, relief, ribbon, scroll } from '../../engine/metro/relief.ts';
 
 // Twelve medallions on the subjects of those by Arnold Gan at Kosmonavtlar: the same size, place, colours and manner, the drawings are our
 // own. No face is a likeness. From the east to the west; first the wall behind the track to Beruniy, then the one behind the track to Do'stlik.
@@ -184,7 +185,59 @@ const WORKS: ((p: Painting) => Painting)[] = [
 
 /** All of them on one sheet, four in a row. */
 export function medals(size = 512) {
-  const sheet = Object.assign(document.createElement('canvas'), { width: size * 4, height: size * 3 }), c = sheet.getContext('2d')!;
+  const { canvas, c } = paper(size * 4, size * 3);
   WORKS.forEach((work, i) => c.drawImage(work(new Painting(size, i + 1)).canvas, (i % 4) * size, Math.floor(i / 4) * size));
-  return sheet;
+  return canvas;
 }
+
+/** Leaves and scrolls that grow to both sides of a pane, eight different panes, as heights. */
+function foliage(c: Pen, wide: number, high: number) {
+  const [w, h] = [wide / 4, high / 2];
+  let seed = 5;
+  const dice = (a: number, b: number) => a + (b - a) * ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let n = 0; n < 8; n++) {
+    c.save();
+    c.beginPath();
+    c.rect((n % 4) * w, Math.floor(n / 4) * h, w, h);
+    c.clip();
+    c.translate(((n % 4) + 0.5) * w, Math.floor(n / 4) * h);
+    // Ripples of the melt under the drawing.
+    for (let i = 0; i < 26; i++) { const [x, y] = [dice(-0.5, 0.5) * w, dice(0, 1) * h]; ribbon(c, [[x, y, 10], [x + dice(-14, 14), y + dice(20, 70), 7], [x + dice(-20, 20), y + dice(70, 130), 2]], dice(0.18, 0.4)); }
+    // Leaves curl out of a stem that wanders up the pane, large ones first, small ones wherever there is room.
+    for (const [many, big] of [[9, 1], [22, 0.55], [30, 0.3]]) for (let i = 0; i < many; i++) {
+      const t = (i + dice(0, 1)) / many, y = h * (1.02 - t * 1.05), x = Math.sin(t * 7 + n * 2) * w * 0.1 + dice(-0.34, 0.34) * w * (big < 1 ? 1.25 : 0.5), hand = dice(0, 1) > 0.5 ? 1 : -1, size = w * dice(0.24, 0.42) * big;
+      ribbon(c, scroll(x, y, -Math.PI / 2 + hand * dice(-0.9, 0.5), size, hand, dice(0.1, 0.17), dice(0.5, 1.5)), dice(0.45, 1));
+      if (big === 1) ribbon(c, [[x, y, 3], [x - hand * w * 0.1, y - h * 0.05, 8], [x - hand * w * dice(0.16, 0.3), y - h * dice(0.1, 0.16), 2]], dice(0.5, 0.9));
+    }
+    c.restore();
+  }
+}
+/** The cast glass of the columns. */
+export const leaves = () => relief(foliage, [1024, 1024], { depth: 0.012, span: 0.832, soft: 2 });
+
+
+// Those who flew until 1984, in the order of their first flights, as they stand in bronze on the dark wall of the upper hall.
+const FLEW = 'ГАГАРИН ТИТОВ НИКОЛАЕВ ПОПОВИЧ БЫКОВСКИЙ ТЕРЕШКОВА КОМАРОВ ФЕОКТИСТОВ ЕГОРОВ БЕЛЯЕВ ЛЕОНОВ БЕРЕГОВОЙ ШАТАЛОВ ВОЛЫНОВ ЕЛИСЕЕВ ХРУНОВ ШОНИН КУБАСОВ ФИЛИПЧЕНКО ВОЛКОВ ГОРБАТКО СЕВАСТЬЯНОВ РУКАВИШНИКОВ ДОБРОВОЛЬСКИЙ ПАЦАЕВ ЛАЗАРЕВ МАКАРОВ КЛИМУК ЛЕБЕДЕВ АРТЮХИН САРАФАНОВ ДЁМИН ГУБАРЕВ ГРЕЧКО ЖОЛОБОВ ВОЛЫНОВ ЗУДОВ РОЖДЕСТВЕНСКИЙ ГЛАЗКОВ КОВАЛЁНОК РЮМИН РОМАНЕНКО ДЖАНИБЕКОВ ИВАНЧЕНКОВ ЛЯХОВ ПОПОВ МАЛЫШЕВ АКСЁНОВ СТРЕКАЛОВ КИЗИМ САВИНЫХ БЕРЕЗОВОЙ СЕРЕБРОВ САВИЦКАЯ АЛЕКСАНДРОВ СОЛОВЬЁВ АТЬКОВ ВОЛК 1984'.split(' ').filter((name, i, all) => all.indexOf(name) === i);
+/** Their names as raised letters. */
+export const honour = () => relief((c, wide, high) => {
+  c.fillStyle = '#fff';
+  c.textBaseline = 'middle';
+  const size = high / 15;
+  c.font = `600 ${size}px Optima, "Gill Sans", "Trebuchet MS", sans-serif`;
+  const dot = size * 0.9, lines: string[][] = [[]];
+  for (const name of FLEW) {
+    const line = lines.at(-1)!, long = [...line, name].reduce((sum, n) => sum + c.measureText(n).width + dot, -dot);
+    if (long > wide * 0.95 && line.length) lines.push([name]); else line.push(name);
+  }
+  lines.forEach((line, i) => {
+    const words = line.reduce((sum, n) => sum + c.measureText(n).width, 0), gap = line.length > 1 ? Math.min(size * 2.4, (wide * 0.95 - words) / (line.length - 1)) : 0;
+    let x = wide * 0.025;
+    line.forEach((name, k) => {
+      const y = ((i + 1) * high) / (lines.length + 1);
+      c.fillText(name, x, y);
+      x += c.measureText(name).width;
+      if (k < line.length - 1) { c.beginPath(); c.arc(x + gap / 2, y, size * 0.16, 0, 7); c.fill(); }
+      x += gap;
+    });
+  });
+}, [1536, 768], { depth: 0.02, span: 5.6 });

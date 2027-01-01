@@ -41,7 +41,8 @@ export function work(scene: THREE.Object3D, { rays: many = 224, lamps: looks = 6
       if (area < 1e-7) continue;
       side.normalize();
       // Long lamps in short pieces, or one piece would stand for its far end too.
-      const parts = Math.max(1, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(d), d.distanceTo(a)) / 0.3));
+      // A faint ceiling that shines all over may stay in large ones.
+      const parts = Math.max(1, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(d), d.distanceTo(a)) / (glow > 20 ? 0.3 : 1.3)));
       for (let u = 0; u < parts; u++) for (let v = 0; v < parts - u; v++) for (const half of v < parts - u - 1 ? [0, 1] : [0]) {
         const [s, t] = half ? [(u + 2 / 3) / parts, (v + 2 / 3) / parts] : [(u + 1 / 3) / parts, (v + 1 / 3) / parts];
         lamps.push({ p: [0, 1, 2].map(k => a.getComponent(k) + (b.getComponent(k) - a.getComponent(k)) * s + (d.getComponent(k) - a.getComponent(k)) * t), n: side.toArray(), area: area / parts ** 2, power });

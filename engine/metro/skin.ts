@@ -28,8 +28,8 @@ export interface Skin {
   code?: string;
   /** Functions for it. */
   more?: string;
-  /** Pictures for it, made when they are first needed: uniform sampler2D by the same name. */
-  pictures?: Record<string, () => THREE.Texture>;
+  /** Pictures for it, uniform sampler2D by the same name. They are made when they are first needed and may come later; until then it is an even grey without slopes. */
+  pictures?: Record<string, () => THREE.Texture | Promise<THREE.Texture>>;
   /** Both sides are seen. */
   both?: true;
 }
@@ -114,6 +114,10 @@ export function grains(size = 512) {
   spots = Object.assign(new THREE.DataTexture(out, size, size), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 8, needsUpdate: true });
   return spots;
 }
+
+let nothing: THREE.DataTexture | null = null;
+/** Grey, level, open to the light: what is shown instead of a picture that has not come yet. */
+const even = () => (nothing ??= Object.assign(new THREE.DataTexture(new Uint8Array([128, 128, 255, 128]), 1, 1), { needsUpdate: true }));
 
 const VERTEX = `
 attribute vec3 light;
@@ -286,11 +290,19 @@ export class SkinMaterial extends THREE.ShaderMaterial {
   ready() {
     if (this.uniforms.spots.value) return this;
     this.uniforms.spots.value = grains();
-    for (const [key, make] of Object.entries(this.skin.pictures ?? {})) this.uniforms[key].value = make();
+    for (const [key, make] of Object.entries(this.skin.pictures ?? {})) {
+      this.uniforms[key].value = even();
+      const made = make(), hang = (texture: THREE.Texture) => { if (this.gone) texture.dispose(); else this.uniforms[key].value = texture; };
+      if (made instanceof THREE.Texture) hang(made); else this.coming.push(made.then(hang, (error: unknown) => console.error(`no picture ${key}`, error)));
+    }
     return this;
   }
+  /** Pictures that are still being made. */
+  readonly coming: Promise<void>[] = [];
+  private gone = false;
   override dispose() {
-    for (const key of Object.keys(this.skin.pictures ?? {})) (this.uniforms[key].value as THREE.Texture | null)?.dispose();
+    this.gone = true;
+    for (const key of Object.keys(this.skin.pictures ?? {})) if (this.uniforms[key].value !== nothing) (this.uniforms[key].value as THREE.Texture | null)?.dispose();
     super.dispose();
   }
 }

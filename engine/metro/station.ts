@@ -5,7 +5,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { dressed, People } from '../people/people.ts';
 import { domeArt, floorArt, lettering, marble, PANELS, panelArt, ribArt, signArt, vaultArt, wallArt } from './stationArt.ts';
 import type { Ceiling, Design, Rings } from './design.ts';
+import { StationKit } from './kit.ts';
+import { lit, shine } from './light.ts';
+import { still } from './mirror.ts';
 import { readStation, type StationModel } from './model.ts';
+import type { Room } from './skin.ts';
 import { type Finish, Kit, LAMPS } from './stationParts.ts';
 import { AWAY, TRACKS } from './timetable.ts';
 import { PIECE, Tunnel } from './tunnel.ts';
@@ -535,10 +539,11 @@ export function buildStation(design: Design, colour: string, month = Number(city
   };
 }
 
-/** A station that comes as a file of its own, see model.ts. */
-export function furnished(model: StationModel, design: Design, colour: string, month = Number(cityNow().date.slice(5, 7))): Station {
+/** A station that comes as a file of its own, see model.ts, or is built in code: then it has `rooms` that are mirrored in its stone. */
+export function furnished(model: StationModel, design: Design, colour: string, month = Number(cityNow().date.slice(5, 7)), rooms: Room[] = []): Station {
   const group = new THREE.Group();
   const { hall, bay, floor, exits, trains, boards, lamps } = model;
+  // Parts that lie far apart are left out one by one when they are not in sight.
   if (hall) group.add(hall);
   bay?.object.traverse(o => {
     if (!(o instanceof THREE.Mesh)) return;
@@ -566,7 +571,8 @@ export function furnished(model: StationModel, design: Design, colour: string, m
     }
     return [];
   }));
-  const crowd = new People(dressed(month), 8);
+  // All that stands still, without people and trains.
+  const shell = [...group.children], crowd = new People(dressed(month), 8);
   group.add(crowd.group);
   const [{ at: door }] = exits;
   return {
@@ -577,7 +583,14 @@ export function furnished(model: StationModel, design: Design, colour: string, m
     start: { x: trains[0].at.x - 40, z: trains[0].at.z > 0 ? trains[0].at.z - 3.4 : 0 },
     top: { x: door.x, y: door.y, z: door.z },
     leaves: (x: number, y = 0, z = 0) => exits.some(({ at }) => Math.abs(at.y - y) < 1 && Math.hypot(at.x - x, at.z - z) < 0.6),
-    ...lively(group, trains, crowd, people, [], Math.max(...trains.map(({ at }) => Math.max(floor.box.max.x - at.x, at.x - floor.box.min.x)))),
+    reflect(renderer: THREE.WebGLRenderer, strong: boolean) {
+      if (!rooms.length) return;
+      const hall = new THREE.Group().add(...shell);
+      for (const room of rooms) room.reflect(renderer, hall, strong ? 512 : 256);
+      group.add(...hall.children);
+      if (strong) for (const o of shell) if (o instanceof THREE.Mesh) still(o);
+    },
+    ...lively(group, trains, crowd, people, [], bay ? (bay.step * bay.count) / 2 : Math.max(...trains.map(({ at }) => Math.max(floor.box.max.x - at.x, at.x - floor.box.min.x)))),
   };
 }
 
@@ -620,11 +633,21 @@ function lively(group: THREE.Group, tracks: { at: THREE.Vector3; way: number }[]
 
 export interface Station extends Omit<ReturnType<typeof buildStation>, 'top'> {
   top: { x: number; y?: number; z: number } | null;
+  /** Once, before it is seen: lets its polished stone see the hall. `strong`: this computer can draw floors like still water. */
+  reflect?(renderer: THREE.WebGLRenderer, strong: boolean): void;
 }
 
 /** The station from its own file, or null when that is missing or has faults: then it is built of the usual hall. */
 export async function loadStation(design: Design, colour: string, month?: number): Promise<Station | null> {
   if (!design.model) return null;
+  if (design.build) {
+    const [{ default: build }, light] = await Promise.all([design.build(), fetch(`${import.meta.env.BASE_URL}models/metro/stations/${design.model}.light`).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`HTTP ${r.status}`)))).catch((error: unknown) => void console.error(`${design.model}: no light`, error))]);
+    const kit = new StationKit(), scene = kit.done(build(kit)), fault = light && shine(scene, light);
+    if (fault) console.error(`${design.model}: ${fault}`);
+    kit.bright.value *= design.light ?? 1;
+    for (const mesh of lit(scene)) mesh.material.ready();
+    return furnished(readStation(scene), { ...design, light: 1 }, colour, month, kit.rooms);
+  }
   const response = await fetch(`${import.meta.env.BASE_URL}models/metro/stations/${design.model}.glb`);
   if (!response.ok) throw new Error(`${design.model}: HTTP ${response.status}`);
   const file = await response.arrayBuffer();

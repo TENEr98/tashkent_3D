@@ -24,6 +24,7 @@ Object.assign(window, {
     const file = await fetch(`/models/metro/stations/${name}.light`), fault = file.ok ? shine(model, await file.arrayBuffer()) : 'света ещё нет';
     kit.bright.value *= bright;
     for (const mesh of lit(model)) mesh.material.ready();
+    const painted = Promise.all(lit(model).flatMap(mesh => mesh.material.coming)).then(() => performance.now() - started);
     hall = new THREE.Group();
     model.updateMatrixWorld(true);
     hall.add(model.getObjectByName('hall')!);
@@ -38,7 +39,8 @@ Object.assign(window, {
     const built = performance.now() - started;
     for (const room of (model.userData as { rooms: Room[] }).rooms) room.reflect(renderer, hall);
     if (mirrors) hall.traverse(o => still(o as THREE.Mesh));
-    return { fault, built: Math.round(built), all: Math.round(performance.now() - started) };
+    const all = performance.now() - started;
+    return { fault, built: Math.round(built), all: Math.round(all), painted: Math.round(await painted) };
   },
   shot({ eye, yaw, pitch = 0, f, at, size: [w, h], tall = 1 }: Shot, quality = 0.9) {
     renderer.setPixelRatio(1);
@@ -56,9 +58,14 @@ Object.assign(window, {
   },
   /** Pictures that the station has painted for itself. */
   pictures() {
-    const found = new Set<HTMLCanvasElement>();
-    hall?.traverse(o => { if (o instanceof THREE.Mesh) for (const u of Object.values((o.material as THREE.ShaderMaterial).uniforms ?? {})) if ((u as THREE.IUniform).value instanceof THREE.CanvasTexture) found.add((u as THREE.IUniform).value.image as HTMLCanvasElement); });
-    return [...found].map(c => c.toDataURL('image/jpeg', 0.9));
+    const found = new Set<ImageBitmap>();
+    hall?.traverse(o => { if (o instanceof THREE.Mesh) for (const u of Object.values((o.material as THREE.ShaderMaterial).uniforms ?? {})) { const image = ((u as THREE.IUniform).value as THREE.Texture | null)?.image as unknown; if (image instanceof ImageBitmap) found.add(image); } });
+    return [...found].map(image => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }), c = canvas.getContext('2d')!;
+      c.scale(1, -1);
+      c.drawImage(image, 0, -image.height);
+      return canvas.toDataURL('image/jpeg', 0.9);
+    });
   },
   /** Milliseconds a picture takes, waited for. */
   cost(times = 30) {

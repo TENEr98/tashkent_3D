@@ -179,11 +179,12 @@ export const DESIGNS: Record<string, Design> = {
   },
   Космонавтов: {
     latin: 'KOSMONAVTLAR',
+    model: 'kosmonavtlar', build: () => import('./stations/kosmonavtlar.ts'),
     columns: { sides: 10, step: 6.25, rings: [[0, 0.45, '#1c1f20'], [0.2, 0.42, '#23493d'], [1.6, 0.42, '#2f5a4a'], [3.1, 0.42, '#1f4439'], [4.4, 0.42, '#356350']] },
     ceiling: { kind: 'coffers', css: '#a3a29b', sides: 28, r: 0.95, count: [2, 1], back: '#fff3d6', glow: true, middle: 'milkyway' },
     wall: { stone: ['#0c1030'], plinth: '#15161a', letters: '#1b1d22', motif: 'cosmos', panels: 'cosmos' },
     floor: { pattern: 'frames', colours: ['#c4c1b4', '#2b3036', '#9b9a90'] },
-    light: 0.75, source: commons('Kosmonavtlar'), sure: true,
+    light: 1.7, source: commons('Kosmonavtlar'), sure: true,
   },
   Айбек: {
     latin: 'OYBEK',

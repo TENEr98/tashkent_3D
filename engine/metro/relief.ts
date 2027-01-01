@@ -1,14 +1,22 @@
-import * as THREE from 'three';
-
 // Carving, casting and modelling: drawn as heights, black deep and white high, and turned into slopes that light plays on.
+// Only numbers come out of here: it works in a thread of its own, without three.js.
 
-type Draw = (c: CanvasRenderingContext2D, wide: number, high: number) => void;
+/** What one draws on, in a window or in a thread without one. */
+export type Pen = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+/** A sheet to draw on. */
+export function paper(wide: number, high: number): { canvas: HTMLCanvasElement | OffscreenCanvas; c: Pen } {
+  const canvas = typeof document === 'undefined' ? new OffscreenCanvas(wide, high) : Object.assign(document.createElement('canvas'), { width: wide, height: high });
+  return { canvas, c: canvas.getContext('2d', { willReadFrequently: true }) as Pen };
+}
+/** A picture as numbers, four a point, the lowest line first. */
+export interface Slopes { data: Uint8Array<ArrayBuffer>; width: number; height: number }
+type Draw = (c: Pen, wide: number, high: number) => void;
 /**
  * A picture of slopes: red and green lean along uv, blue says how open the place is to light, alpha how high it is. `depth`: metres from
  * black to white, `span`: metres that the picture takes across. Goes on without a seam where the drawing does.
  */
-export function relief(draw: Draw, [wide, high]: [number, number], { depth, span, soft = 1 }: { depth: number; span: number; soft?: number }) {
-  const canvas = Object.assign(document.createElement('canvas'), { width: wide, height: high }), c = canvas.getContext('2d', { willReadFrequently: true })!;
+export function relief(draw: Draw, [wide, high]: [number, number], { depth, span, soft = 1 }: { depth: number; span: number; soft?: number }): Slopes {
+  const { c } = paper(wide, high);
   c.fillStyle = '#000';
   c.fillRect(0, 0, wide, high);
   draw(c, wide, high);
@@ -20,10 +28,15 @@ export function relief(draw: Draw, [wide, high]: [number, number], { depth, span
     let now = v;
     for (const [dx, dy] of [[1, 0], [0, 1]]) {
       const next = new Float32Array(v.length);
-      for (let y = 0; y < high; y++) for (let x = 0; x < wide; x++) {
+      // A window slides along the line: what comes in is added, what goes out is taken away.
+      for (let line = 0; line < (dx ? high : wide); line++) {
         let sum = 0;
-        for (let k = -r; k <= r; k++) sum += at(now, x + k * dx, y + k * dy);
-        next[y * wide + x] = sum / (r * 2 + 1);
+        for (let k = -r; k < r; k++) sum += at(now, dx ? k : line, dx ? line : k);
+        for (let i = 0; i < (dx ? wide : high); i++) {
+          sum += at(now, dx ? i + r : line, dx ? line : i + r);
+          next[dx ? line * wide + i : i * wide + line] = sum / (r * 2 + 1);
+          sum -= at(now, dx ? i - r : line, dx ? line : i - r);
+        }
       }
       now = next;
     }
@@ -34,17 +47,17 @@ export function relief(draw: Draw, [wide, high]: [number, number], { depth, span
     const i = y * wide + x, sx = (at(smooth, x + 1, y) - at(smooth, x - 1, y)) * steep, sy = (at(smooth, x, y - 1) - at(smooth, x, y + 1)) * steep, long = Math.sqrt(1 + sx * sx + sy * sy);
     out[i * 4] = (-sx / long) * 127.5 + 127.5;
     out[i * 4 + 1] = (-sy / long) * 127.5 + 127.5;
-    out[i * 4 + 2] = THREE.MathUtils.clamp(1 + (smooth[i] - around[i]) * 2.2, 0, 1) * 255;
+    out[i * 4 + 2] = Math.max(0, Math.min(1, 1 + (smooth[i] - around[i]) * 2.2)) * 255;
     out[i * 4 + 3] = smooth[i] * 255;
   }
   // The first line of a picture is its top, the first line of a texture its bottom.
   const turned = new Uint8Array(out.length);
   for (let y = 0; y < high; y++) turned.set(out.subarray(y * wide * 4, (y + 1) * wide * 4), (high - 1 - y) * wide * 4);
-  return Object.assign(new THREE.DataTexture(turned, wide, high), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 8, needsUpdate: true });
+  return { data: turned, width: wide, height: high };
 }
 
 /** A ribbon along points `[x, y, half its width]`, highest in the middle, as if squeezed out of a tube. */
-export function ribbon(c: CanvasRenderingContext2D, path: [number, number, number][], height = 1) {
+export function ribbon(c: Pen, path: [number, number, number][], height = 1) {
   c.globalCompositeOperation = 'lighten';
   path.slice(1).forEach(([x1, y1, r1], i) => {
     const [x0, y0, r0] = path[i], n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / Math.max(0.7, Math.min(r0, r1) * 0.3)));

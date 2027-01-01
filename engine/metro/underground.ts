@@ -48,6 +48,8 @@ export class Underground {
   /** Pictures on their way to the video card: one a frame, so that nothing stumbles. */
   private pictures: THREE.Texture[] = [];
   private gone = false;
+  /** A phone does not draw the hall a second time for its floor. */
+  private strong = !matchMedia('(pointer: coarse)').matches;
   private fog = new THREE.Fog('#0a0a0b', 70, 190);
   private sway: [number, number] = [0, 0];
   private speed = 0;
@@ -115,6 +117,7 @@ export class Underground {
     stage.add(hall.group);
     this.renderer.compile(stage, this.camera);
     stage.remove(hall.group);
+    hall.reflect?.(this.renderer, this.strong);
   }
 
   private show(hall: Station) {

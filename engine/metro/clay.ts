@@ -2,6 +2,8 @@
 // like clay, each flowing into what is there already. The same board can be painted over with strokes, as a picture, or cast in bronze.
 // Places are from -1 to 1, y up; heights in the same measure.
 
+import type { Pen } from './relief.ts';
+
 export type Tone = [r: number, g: number, b: number];
 export interface Lump { tone?: Tone; /** How softly it flows into what it lies on: 0 cut off sharply. */ blend?: number; /** How thickly the paint lies there, 0 to 1. */ thick?: number }
 export const CHALK: Tone = [232, 236, 232], BLUE: Tone = [112, 158, 192], OCHRE: Tone = [204, 168, 116], DEEP: Tone = [78, 94, 116], SKIN: Tone = [232, 216, 198];
@@ -150,7 +152,7 @@ export class Clay {
   }
 
   /** Lit from a side and covered with strokes that follow its shape, over whatever is on the canvas already. */
-  paint(c: CanvasRenderingContext2D, { light = [-0.5, 0.62, 0.6], shade = [34, 23, 20] as Tone, rim = 0.5 }: { light?: [number, number, number]; shade?: Tone; rim?: number } = {}) {
+  paint(c: Pen, { light = [-0.5, 0.62, 0.6], shade = [34, 23, 20] as Tone, rim = 0.5 }: { light?: [number, number, number]; shade?: Tone; rim?: number } = {}) {
     const { size, h, tones } = this, picture = c.getImageData(0, 0, size, size), d = picture.data, l = Math.hypot(...light), [lx, ly, lz] = light.map(v => v / l), at = (i: number, j: number, other: number) => { const v = h[Math.max(0, Math.min(size - 1, j)) * size + Math.max(0, Math.min(size - 1, i))]; return v <= -0.99 ? other : v; };
     for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
       const k = j * size + i, v = h[k];

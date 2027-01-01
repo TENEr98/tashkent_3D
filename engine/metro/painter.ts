@@ -2,17 +2,17 @@
 // Places are from -1 to 1, y up.
 
 import { BLUE, CHALK, Clay, noise, type Tone } from './clay.ts';
+import { paper, type Pen } from './relief.ts';
 
 /** One round picture of \`size\` points. \`ground\`: colour of the board. */
 export class Painting {
-  readonly canvas: HTMLCanvasElement;
-  readonly c: CanvasRenderingContext2D;
+  readonly canvas: HTMLCanvasElement | OffscreenCanvas;
+  readonly c: Pen;
   readonly size: number;
   private seed: number;
   constructor(size: number, seed: number) {
     [this.size, this.seed] = [size, seed * 7919 + 17];
-    this.canvas = Object.assign(document.createElement('canvas'), { width: size, height: size });
-    this.c = this.canvas.getContext('2d', { willReadFrequently: true })!;
+    ({ canvas: this.canvas, c: this.c } = paper(size, size));
   }
   dice = (a = 0, b = 1) => a + (b - a) * ((this.seed = (this.seed * 16807) % 2147483647) / 2147483647);
   x = (x: number) => ((x + 1) / 2) * this.size;
