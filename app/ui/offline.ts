@@ -5,7 +5,7 @@ export const LIMITS = [50, 100, 200, 300];
 export interface Stored { used: number; limit: number; failed: number }
 
 /** Names of the files of the city that a saved district cannot do without. */
-const CORE = ['index', 'overview', 'marks', 'transport', 'sites', 'sites-meta', 'washes', 'parks', 'districts', 'quarters', 'search', 'addresses', 'old-names'];
+const CORE = ['index', 'overview', 'marks', 'transport', 'sites', 'sites-meta', 'washes', 'parks', 'districts', 'quarters', 'search', 'addresses', 'old-names', 'street-names'];
 
 /** What to keep so that the district round a place opens without the network: its squares, the city's own files and what the page has loaded. */
 export function toKeep(base: string, cells: string[], x: number, z: number, loaded: string[]) {

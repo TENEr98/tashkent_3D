@@ -58,7 +58,7 @@ const ROUND = 4.8;
 const CELL = 8;
 
 export const halfLength = (a: Body) => 2.3 + (a.long ?? 0);
-const halfWidth = (a: Body) => a.wide ?? 0.9;
+export const halfWidth = (a: Body) => a.wide ?? 0.9;
 const girth = (a: Body) => Math.min(SQUEEZE - 0.09, halfWidth(a) + 0.05);
 
 /** Middles of the lanes of one direction, metres to the right of the path, from left to right. */

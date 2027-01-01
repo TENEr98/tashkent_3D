@@ -271,6 +271,11 @@ export class Crowd {
     return null;
   }
 
+  /** Takes away whoever is nearer than `reach` metres to a place. */
+  clear({ x, z }: { x: number; z: number }, reach: number) {
+    for (const a of this.agents) if (a.path && Math.hypot(a.x - x, a.z - z) < reach + (a.long ?? 0)) this.driving.vanish(a);
+  }
+
   update(dt: number, x: number, z: number, radius: number, around?: Neighbours, stop?: (a: Look) => number) {
     this.look(x, z, radius);
     // A lone path should not carry a procession.

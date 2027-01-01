@@ -56,6 +56,7 @@ const Poster = lazy(() => import('./ui/Poster.tsx'));
 const Fifteen = lazy(() => import('./ui/Fifteen.tsx'));
 const NoiseMap = lazy(() => import('./ui/NoiseMap.tsx').then(m => ({ default: m.default })));
 const Trip = lazy(() => import('./ui/Trip.tsx').then(m => ({ default: m.Trip })));
+const MiniMap = lazy(() => import('./ui/MiniMap.tsx'));
 const EmbedCode = lazy(() => import('./ui/Embed.tsx').then(m => ({ default: m.EmbedCode })));
 /** The developer's window, never offered to a visitor. */
 const developer = typeof location !== 'undefined' && new URLSearchParams(location.search).has('state');
@@ -450,7 +451,7 @@ export function App() {
             <button onClick={() => scene.current?.leave()}>Вернуться наверх</button>
             {mode === 'drive' && <output className="speed">{speed} км/ч</output>}
           </div>
-          <p className="hint">{mode === 'walk' ? 'WASD или стрелки: идти, Shift: бежать. Щёлкните, чтобы осматриваться мышью. Esc: выход' : 'W или ↑: газ, пробел: тормоз, S или ↓: назад, A и D: руль, Esc: выход'}</p>
+          <p className="hint">{mode === 'walk' ? 'WASD или стрелки: идти, Shift: бежать. Щёлкните, чтобы осматриваться мышью. M: карта, Esc: выход' : 'W или ↑: газ, пробел: тормоз, S или ↓: назад, A и D: руль, M: карта, Esc: выход'}</p>
           <div className="pad">
             {PAD.filter(([command]) => mode === 'drive' || command !== 'brake').map(([command, sign, name]) => (
               <button
@@ -473,6 +474,7 @@ export function App() {
           <button onClick={() => { localStorage.setItem('tip', '1'); setTip(false); }}>Понятно</button>
         </div>
       )}
+      {mode !== 'fly' && !seat && !station && !inside && scene.current && <Suspense><MiniMap scene={scene.current} walking={mode === 'walk'} /></Suspense>}
       {taxi && <TaxiHud state={taxi} onAgain={startTaxi} />}
       {tool === 'history' && <History onYear={year => scene.current?.showYear(year)} onStreet={showStreet} onClose={() => open(null)} />}
       {(tool === 'tour' || tool === 'lesson') && <Guide key={tool} kind={tool} onStop={showStop} onView={view => scene.current?.restore(view)} onClose={() => open(null)} />}

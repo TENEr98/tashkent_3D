@@ -73,3 +73,24 @@ test('a fast car does not fly through a wall between two frames', () => {
   for (let t = 0; t < 3; t += 0.1) player.step('drive', 0.1, wall, [], { top: 210, brisk: 6 });
   assert.ok(player.body.x < 20 && player.crashes > 0);
 });
+
+test('cars touch where their bodies are: one passes in the next lane and stops at the bumper ahead', () => {
+  const drive = (other: { x: number; z: number; long?: number; wide?: number }) => {
+    const player = new Player();
+    Object.assign(player.body, { speed: 12 });
+    player.held.add('up');
+    for (let t = 0; t < 4; t += 0.02) player.step('drive', 0.02, [], [{ heading: 0, speed: 0, ...other }], { size: [4.5, 1.5, 1.8] });
+    return player;
+  };
+  const beside = drive({ x: 25, z: 2.2 });
+  assert.ok(beside.crashes === 0 && beside.body.x > 50, 'a lane is wide enough for two');
+  const behind = drive({ x: 25, z: 0 });
+  assert.ok(behind.crashes > 0 && behind.body.x < 25 - 4.5 && behind.body.x > 25 - 8, `${behind.body.x}`);
+  const bus = drive({ x: 25, z: 2.0, long: 3.6, wide: 1.25 });
+  assert.ok(bus.crashes > 0, 'a bus is wider');
+  // Somebody has run into the visitor: out of it they can drive away.
+  const player = new Player();
+  player.held.add('up');
+  for (let t = 0; t < 3; t += 0.02) player.step('drive', 0.02, [], [{ x: -3, z: 0, heading: 0, speed: 0 }]);
+  assert.ok(player.body.x > 5);
+});

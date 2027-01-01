@@ -327,6 +327,8 @@ export class Actors {
   /** Models of cars, each downloaded when the first such car comes near. */
   private garage = new Map<ModelName, Closeup>();
   private light: boolean;
+  /** The buses close to the viewer. */
+  private coaches: Body[] = [];
   /** Cars parked around the viewer. */
   parked: Parked[] = [];
   /** Birds on the wing that may leave a mark, as of the last update. */
@@ -783,6 +785,10 @@ export class Actors {
   }
 
   /** Nearest place on a road, facing along its right-hand lane. */
+  /** Whatever with wheels is on the roads around the visitor and can be run into. */
+  vehicles(): Body[] {
+    return [...this.cars.agents.filter(a => a.path), ...this.coaches, ...this.parked.map(p => ({ ...p, speed: 0 }))];
+  }
   nearestRoad(x: number, z: number): Body | null {
     let best: { path: Path; s: number; distance: number } | null = null;
     for (const path of this.roads.paths) {
@@ -790,9 +796,15 @@ export class Actors {
       if (!best || near.distance < best.distance) best = { path, ...near };
     }
     if (!best) return null;
-    const at = along(best.path, best.s);
-    const side = best.path.oneway ? 0 : best.path.width / 4;
-    return { x: at.x - at.dz * side, z: at.z + at.dx * side, heading: Math.atan2(at.dz, at.dx), speed: 0, y: at.y };
+    const { path, s } = best, side = path.oneway ? 0 : path.width / 4, others = this.vehicles();
+    const places = [0, 9, -9, 18, -18, 27, -27, 36, -36].filter(off => !off || (s + off > 2 && s + off < path.length - 2)).map(off => {
+      const at = along(path, s + off);
+      return { x: at.x - at.dz * side, z: at.z + at.dx * side, heading: Math.atan2(at.dz, at.dx), speed: 0, y: at.y };
+    });
+    const free = places.find(p => !others.some(o => Math.hypot(o.x - p.x, o.z - p.z) < 6.5 + (o.long ?? 0)));
+    // In a solid jam whoever stands there makes way.
+    if (!free) this.cars.clear(places[0], 8);
+    return free ?? places[0];
   }
 
   /** Somewhere on a road between `min` and `max` metres from here. */
@@ -1102,6 +1114,7 @@ export class Actors {
       cones.begin();
       glare.begin();
       const halted: Body[] = [];
+      this.coaches = [];
       if (running) {
         for (const [number, service] of this.buses.entries()) {
           for (const s of service.positions(view.clock)) {
@@ -1109,6 +1122,7 @@ export class Actors {
             const { x, z, heading } = kerbside(at);
             if (Math.hypot(x - view.x, z - view.z) > 5000) continue;
             if (Math.hypot(x - view.x, z - view.z) < 550) halted.push({ ...kerbside(along(service.path, s)), speed: 0 });
+            if (Math.hypot(x - view.x, z - view.z) < 60) this.coaches.push({ x, z, heading, speed: 0, y: at.y, long: 3.6, wide: 1.25 });
             const pitch = Math.atan(at.climb);
             const shines = lit + (service.stops.some(stop => stop >= s && stop < s + SLOWS) ? SHINE.brake : 0);
             if (view.distance < 700 * lens && Math.hypot(x - view.x, z - view.z) < 400 * lens && bus.put(x, at.y, z, heading, pitch, shines, undefined, 0, s)) this.beam(bus, x, at.y, z, heading, pitch, shines);

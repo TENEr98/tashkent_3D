@@ -1,0 +1,48 @@
+/* The small map while one walks or drives */
+.minimap { position: fixed; right: 12px; bottom: 48px; width: 210px; }
+.minimap .sheet { position: relative; display: block; width: 100%; height: 210px; padding: 0; overflow: hidden; border: 3px solid var(--ink); border-radius: 16px; background: #14323b; box-shadow: 0 6px 20px #0006; cursor: pointer; }
+.minimap canvas { display: block; width: 100%; height: 100%; }
+.minimap .sheet span { position: absolute; left: 0; right: 0; bottom: 0; padding: 5px 10px; overflow: hidden; background: #0d2b33e6; color: #fff; font-size: 13px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.minimap .scales { position: absolute; right: 9px; top: 9px; display: grid; gap: 4px; }
+.minimap .scales button { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 7px; background: #0d2b33cc; color: #fff; font-size: 17px; line-height: 1; cursor: pointer; }
+.minimap .scales button:disabled { opacity: 0.4; cursor: default; }
+
+/* The sign of the street one has turned into: white on blue, as on the corners of Tashkent */
+.plate { position: fixed; left: 50%; top: 62px; transform: translateX(-50%); width: max-content; max-width: min(560px, calc(100vw - 24px)); pointer-events: none; }
+.plate p { margin: 0; padding: 9px 20px 10px; display: grid; gap: 1px; border: 2px solid #fff; border-radius: 8px; outline: 3px solid #1a4a96; background: #1a4a96; color: #fff; text-align: center; box-shadow: 0 8px 24px #0007; animation: plate 4.5s both; }
+.plate b { font-size: 22px; font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; }
+.plate span { font-size: 15px; color: #dbe6fa; }
+@keyframes plate { 0% { opacity: 0; transform: translateY(-14px); } 6%, 90% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .plate p { animation: none; } }
+/* The name of the district makes room for it, and it for the taxi. */
+body:has(.plate p) .where { top: 150px; }
+body:has(.taxi) .plate { top: 190px; }
+
+.citymap { inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: #14323b; }
+.citymap canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.citymap canvas:active { cursor: grabbing; }
+.citymap .me { position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; pointer-events: none; }
+.citymap .me::before { content: ''; position: absolute; inset: -4px; border-radius: 50%; background: #ff7a1a; animation: me 1.8s infinite ease-out; }
+.citymap .me svg { position: relative; display: block; }
+.citymap .me path { fill: #ff7a1a; stroke: #fff; stroke-width: 2.5; stroke-linejoin: round; paint-order: stroke; }
+@keyframes me { from { opacity: 0.55; transform: scale(0.4); } to { opacity: 0; transform: scale(2); } }
+@media (prefers-reduced-motion: reduce) { .citymap .me::before { animation: none; opacity: 0.3; } }
+.citymap button { min-height: 40px; padding: 8px 14px; border: 0; border-radius: 8px; background: #fffffff0; color: var(--ink); font-weight: 600; cursor: pointer; }
+.citymap .shut { position: absolute; right: 12px; top: 12px; }
+.citymap .moves { position: absolute; right: 12px; bottom: 44px; display: grid; gap: 6px; justify-items: end; }
+.citymap .moves button[aria-label] { width: 44px; height: 44px; padding: 0; font-size: 22px; }
+.citymap .osm { position: absolute; right: 12px; bottom: 12px; padding: 3px 8px; border-radius: 6px; background: #ffffffd0; color: #11272d; font-size: 12px; }
+
+/* Where one drives with the thumbs, the lower corner is theirs. */
+@media (pointer: coarse), (max-width: 700px) {
+  .minimap { top: 118px; bottom: auto; width: 124px; }
+  .minimap .sheet { height: 124px; border-width: 2px; border-radius: 14px; }
+  .minimap .sheet span { padding: 3px 6px 4px; font-size: 11px; line-height: 1.2; white-space: normal; }
+  .minimap .scales { display: none; }
+  .plate { left: 12px; right: 148px; top: 118px; width: auto; transform: none; }
+  .plate p { padding: 7px 12px 8px; }
+  .plate b { font-size: 17px; }
+  .plate span { font-size: 13px; }
+  body:has(.taxi) .plate { top: 250px; }
+  body:has(.plate p) .where { top: 250px; }
+}

@@ -658,6 +658,7 @@ export class CityScene {
       clearThings(transport);
       this.around.learnTransport(transport);
       this.actors.setTransport(transport, cards);
+      this.metroLines = transport.metro.map(({ colour, p }) => ({ colour, p: p.map(v => v / 10) }));
       this.metro = transport.metro.flatMap(line => line.stops.map(([name, x, z]) => ({ name, line: line.name, colour: line.colour, x, z })));
       this.metroDoors = Array.from({ length: transport.entrances.length / 3 }, (_, i) => {
         const [x, z, turn] = transport.entrances.slice(i * 3, i * 3 + 3);
@@ -1465,7 +1466,7 @@ export class CityScene {
     const { x, z } = body;
     // Houses do not reach down into an underpass.
     const walls = this.nearby(x, z).filter(o => this.mode === 'drive' || !(this.fenced.has(o) || this.around.doors.has(o)));
-    player.step(this.mode as 'walk' | 'drive', dt, (body.y ?? 0) < -2.5 ? [] : walls, this.actors.cars.agents.filter(c => c.path), this.actors.own); // the others are not on the road now
+    player.step(this.mode as 'walk' | 'drive', dt, (body.y ?? 0) < -2.5 ? [] : walls, this.actors.vehicles(), this.actors.own);
     const stairs = this.mode === 'walk' ? this.descend({ x, z }) : null;
     // With the eyes at the level of the street it would be cut by the screen and leave a gap.
     this.lid.visible = !stairs;
@@ -1672,6 +1673,10 @@ export class CityScene {
     };
   }
 
+  /** The visitor on foot or at the wheel: where, facing which way, and how fast, metres a second. */
+  visitor() {
+    return this.mode === 'fly' ? null : this.player.body;
+  }
   /** The person on foot or behind the wheel, else the middle of the view; null from too high to be anywhere. */
   whereAmI(): { x: number; z: number } | null {
     if (this.mode !== 'fly') return this.player.body;
@@ -1728,6 +1733,9 @@ export class CityScene {
   }
 
   private metro: MetroStop[] = [];
+  /** For a map: the lines of the metro as they run, metres. */
+  metroLines: { colour: string; p: number[] }[] = [];
+  get metroStops(): readonly MetroStop[] { return this.metro; }
   private metroDoors: Door[] = [];
   /** Entrances as a car sees them. On foot one goes in, see walkIn. */
   private fenced = new Set<Obstacles>();
