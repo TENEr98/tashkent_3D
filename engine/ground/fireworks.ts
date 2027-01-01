@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { air } from '../sky/air.ts';
 
 // The midnight fireworks. Which shell flies when is a programme that depends on the time alone, so the same second always shows the same
 // sky. It is kept here in plain numbers, and the shader only draws what it is told: every star as a streak between two moments of its flight.
@@ -62,6 +63,8 @@ interface Shell extends Burst {
   seed: number;
   /** Brightness of the comet it rises as; none when it rides the rocket of another. */
   comet: number;
+  /** Which square fired it. */
+  site: number;
 }
 
 /** Repeatable luck from whole numbers, 0 to 1: the same in every browser, which the sine of a shader is not. */
@@ -150,7 +153,7 @@ function act(sites: Sites, k: number): Shell[] {
           kind: p.kind, colour: p.colour, size: p.size, crackle,
           second: p.second, needs: p.needs + (rank / sites.length) ** 0.85 * (p.together ? 0.3 : 0.97 - p.needs),
           life, trail, fall, figure, flags: p.flags, lasts: Math.max(life + 3.2 * trail, crackle ? life * 1.3 + 0.1 : 0),
-          seed: own(20 + i), comet: rider ? 0 : 0.7 + 0.3 * own(30 + i),
+          seed: own(20 + i), comet: rider ? 0 : 0.7 + 0.3 * own(30 + i), site,
         });
       });
     });
@@ -216,6 +219,9 @@ const ROWS = 8;
 const [TAIL, LOOSE] = [10, 24];
 /** A light wind carries the whole burst, metres a second. */
 const WIND = [3.2, 0, 1.4];
+/** A shell lights the city: at this many metres it gives half its light. */
+const REACH = 260;
+const smooth = (x: number, from: number, to: number) => THREE.MathUtils.smoothstep(x, from, to);
 
 const VERTEX = (arms: number, segs: number) => `#include <common>
 #include <logdepthbuf_pars_vertex>
@@ -412,8 +418,11 @@ export class Salute {
     this.mesh.onBeforeRender = renderer => void renderer.getDrawingBufferSize(uniforms.screen.value);
   }
 
-  /** Tells the shader what is in the air at `time`, seconds of the hour. `calm` is for those who asked for less motion: nothing blinks. */
-  update(time: number, power: number, calm = false) {
+  /**
+   * Tells the shader what is in the air at `time`, seconds of the hour. `calm` is for those who asked for less motion: nothing blinks.
+   * The city is lit by the squares nearest to `eye`, the place that is looked at.
+   */
+  update(time: number, power: number, calm = false, eye = { x: 0, z: 0 }) {
     // A shell in the air keeps the power it was launched at, so turning the power never makes a burst appear or vanish in mid-air.
     if (time < this.seen || time - this.seen > 1) this.past = [];
     this.seen = time;
@@ -427,6 +436,7 @@ export class Salute {
       [data[i], data[i + 1], data[i + 2], data[i + 3]] = [x, y, z, w];
     };
     let [broken, rising] = [0, 0];
+    const lit: { glow: number; flash: number; s: Shell }[] = [];
     // The newest first: should the sky ever hold more than can be drawn, the oldest embers go.
     for (const s of shells(this.sites, time - KEEP, time + CLIMB, then).reverse()) {
       const age = time - s.t;
@@ -436,15 +446,51 @@ export class Salute {
         put(2, broken, ...s.second, s.life);
         put(3, broken, s.figure, s.trail, s.fall, calm ? s.flags & ~(CRACKLE | STROBE) : s.flags);
         put(4, broken++, s.seed, s.lasts, 0, 0);
+        // The light it gives: a flash at the break, then steady while the stars burn; the embers of charcoal glow on a little.
+        const flash = calm ? 0 : 2.5 * Math.exp(-age / 0.09);
+        const glow = (s.size / 100) ** 2 * (flash + smooth(age, 0, 0.1) * (1 - smooth(age / s.life, 0.75, 1.05)) + (s.trail > 0.3 ? 0.3 * Math.exp(-Math.max(age - s.life, 0) / s.trail) : 0));
+        if (glow > 0.01) lit.push({ glow, flash: flash * (s.size / 100) ** 2, s });
       } else if (age < 0 && time >= s.launched && s.comet && rising < COMETS) {
         put(5, rising, ...s.from, time - s.launched);
         put(6, rising, ...s.at, s.t - s.launched);
         put(7, rising++, 1, 0.82, 0.55, s.comet);
       }
     }
+    this.light(lit, eye);
     for (let i = broken; i < BURSTS; i++) data[i * 4 + 3] = -1;
     for (let i = rising; i < COMETS; i++) data[(7 * BURSTS + i) * 4 + 3] = 0;
     this.map.needsUpdate = true;
     return { broken, rising };
+  }
+
+  /** Every square lights the city as one lamp, hung where its shells burn; the shader has room for four, so the nearest ones. */
+  private light(lit: { glow: number; flash: number; s: Shell }[], eye: { x: number; z: number }) {
+    this.dark();
+    const squares = this.sites.map(([x, z]) => ({ far: Math.hypot(x - eye.x, z - eye.z), glow: 0, at: [0, 0, 0], tint: [0, 0, 0] }));
+    for (const { glow, flash, s } of lit) {
+      const [square, white] = [squares[s.site], (0.6 * flash) / glow];
+      const colour = s.flags & CHANGE && this.seen - s.t > s.life * 0.46 ? s.second : s.colour;
+      square.glow += glow;
+      for (let k = 0; k < 3; k++) {
+        square.at[k] += s.at[k] * glow;
+        // The flash of the break is nearly white.
+        square.tint[k] += (colour[k] + ([1, 0.95, 0.85][k] - colour[k]) * white) * glow;
+      }
+    }
+    squares.filter(q => q.glow > 0).sort((a, b) => a.far - b.far).slice(0, 4).forEach((q, i) => {
+      // The eye gets used to a sky full of fire: a volley is brighter than one shell, but not twenty times.
+      const each = 1.3 / (1 + 0.12 * q.glow);
+      air.airFire.value.set([...q.at.map(v => v / q.glow), REACH ** 2], i * 4);
+      air.airFireTint.value.set(q.tint.map(v => v * each), i * 3);
+    });
+  }
+
+  /** No light on the city: the show is over. */
+  dark() {
+    // An idle light has a reach, or the shader would divide by nothing; only the first says whether there is any light at all.
+    air.airFire.value.fill(0).set([1], 7);
+    air.airFire.value.set([1], 11);
+    air.airFire.value.set([1], 15);
+    air.airFireTint.value.fill(0);
   }
 }

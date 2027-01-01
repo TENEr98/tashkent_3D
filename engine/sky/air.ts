@@ -20,6 +20,10 @@ export const air = {
   leafMap: { value: { length: 1, 0: null as THREE.Texture | null } },
   /** x: how much of the ground is under snow, 0 to 1. */
   airSnow: { value: { x: 0, y: 0 } },
+  /** Fireworks: where four lights hang in the sky, metres, and the square of the distance at which each gives half its light. The first has none when the sky is dark. */
+  airFire: { value: new Float32Array(16) },
+  /** Their colours times their strength. */
+  airFireTint: { value: new Float32Array(12) },
 };
 Object.assign(THREE.UniformsLib.fog, air);
 for (const { uniforms } of Object.values(THREE.ShaderLib)) if ('fogColor' in uniforms) Object.assign(uniforms, air);
@@ -32,7 +36,7 @@ const chunk = THREE.ShaderChunk as Record<string, string>;
 chunk.fog_pars_vertex = '#ifdef USE_FOG\nvarying vec3 vCity;\n#endif';
 chunk.fog_vertex = '#ifdef USE_FOG\nvCity = cameraPosition + transpose(mat3(viewMatrix)) * mvPosition.xyz;\n#endif';
 chunk.fog_pars_fragment = `#ifdef USE_FOG
-uniform float fogNear, fogFar; uniform vec4 airLamps, airWide, airLeaves; uniform vec2 airSnow; uniform sampler2D lampMap[1], leafMap[1]; varying vec3 vCity;
+uniform float fogNear, fogFar; uniform vec4 airLamps, airWide, airLeaves, airFire[4]; uniform vec3 airFireTint[4]; uniform vec2 airSnow; uniform sampler2D lampMap[1], leafMap[1]; varying vec3 vCity;
 ${HAZE}
 float cityLuck(vec2 p) { p = fract(p * vec2(0.1031, 0.103)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
 float cityNoise(vec2 p) {
@@ -99,6 +103,17 @@ if (airLamps.w > 0.0) {
     reflectedLight.directSpecular += lamp * lamp * lamp * (0.35 + 0.65 * pow(1.0 + mirrored.y, 3.0)) * 0.5 * airLamps.w * step(abs(there.x - 0.5), 0.5) * step(abs(there.y - 0.5), 0.5);
   }
   #endif
+}
+// Fireworks light what faces them, the nearer the more, and a little of everything else through the smoke. They are no lights of
+// three.js: a light more or less would have every material of the city compiled anew at midnight.
+if (airFire[0].w > 0.0) {
+  vec3 facing = normal * mat3(viewMatrix), glare = vec3(0.0);
+  for (int i = 0; i < 4; i++) {
+    vec3 to = airFire[i].xyz - vCity;
+    float far = dot(to, to);
+    glare += airFireTint[i] * (0.12 + 0.88 * max(dot(facing, to) * inversesqrt(far), 0.0)) / (1.0 + far / airFire[i].w);
+  }
+  reflectedLight.directDiffuse += diffuseColor.rgb * glare;
 }
 #endif`;
 

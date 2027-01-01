@@ -211,6 +211,7 @@ export class NewYear {
   setMoment(date: string, hour: number, night: number) {
     this.group.visible = !!city.newYear && decorated(date);
     this.fresh = true;
+    if (!this.group.visible || !saluting(date, hour)) this.built?.salute.dark();
     if (!this.group.visible) return;
     this.night = night;
     const built = (this.built ??= this.build());
@@ -232,7 +233,7 @@ export class NewYear {
     uniforms.time.value = time;
     if (salute.mesh.visible) {
       // For those who asked for less motion the show is slow and sparse.
-      salute.update(calm ? time * 0.45 : time, calm ? Math.min(this.power, 0.3) : this.power, !!calm);
+      salute.update(calm ? time * 0.45 : time, calm ? Math.min(this.power, 0.3) : this.power, !!calm, view);
       return true;
     }
     // Twinkling alone is not worth sixty frames a second, nor any from far away.
