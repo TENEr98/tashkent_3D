@@ -30,6 +30,18 @@ function metric(g: THREE.BufferGeometry) {
   return g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
 }
 
+/** Normals and colours in bytes, as the houses of the city have them: two fifths less to keep in memory. */
+function slim(g: THREE.BufferGeometry) {
+  for (const [key, Bytes, one] of [['normal', Int8Array, 127], ['color', Uint8Array, 255]] as const) {
+    const a = g.getAttribute(key)?.array;
+    if (!a) continue;
+    const bytes = new Bytes(a.length);
+    for (let i = 0; i < a.length; i++) bytes[i] = Math.round(a[i] * one);
+    g.setAttribute(key, new THREE.BufferAttribute(bytes, 3, true));
+  }
+  return g;
+}
+
 /**
  * Collects the parts of one landmark and merges them, one mesh per material.
  * Local axes: x along `degrees` of the plan (as in OpenStreetMap turned to our z south), z to the right of it, y up.
@@ -177,7 +189,7 @@ export class Model {
   build() {
     const group = new THREE.Group();
     for (const [name, list] of this.parts) {
-      const mesh = new THREE.Mesh(mergeGeometries(list).applyMatrix4(this.origin), looks()[name.replace('~', '') as keyof ReturnType<typeof looks>]);
+      const mesh = new THREE.Mesh(slim(mergeGeometries(list).applyMatrix4(this.origin)), looks()[name.replace('~', '') as keyof ReturnType<typeof looks>]);
       mesh.castShadow = mesh.receiveShadow = true;
       if (name.endsWith('~')) mesh.name = 'fine';
       group.add(mesh);

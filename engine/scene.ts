@@ -1254,8 +1254,8 @@ export class CityScene {
     if (!this.index) return;
     const from = this.camera.position;
     const away = ({ clear: [[x, z]] }: Landmark) => Math.hypot(x - from.x, z - from.z);
-    // The many small ones, which have no page, wait until one comes near.
-    const due = this.unbuilt.filter(l => l.page !== false || away(l) < 4000);
+    // While the first view is on its way only what stands in it is built. The many small ones, which have no page, always wait until one comes near.
+    const due = this.unbuilt.filter(l => away(l) < (this.loading ? 1500 : l.page === false ? 4000 : Infinity));
     if (due.length) {
       const next = due.reduce((a, b) => (away(b) < away(a) ? b : a));
       this.unbuilt.splice(this.unbuilt.indexOf(next), 1);
