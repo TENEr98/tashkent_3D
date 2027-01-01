@@ -12,7 +12,8 @@ settles it. x along the hall, y up, z across to the right when one looks along x
 A point is three formulas of the sizes and where it is seen; c and s take degrees. Yaw is to the right, as z. What helps most: corners of a
 near column at its foot and its head, columns far away on both sides, and the same kind of place on every photograph. Columns are all alike, so
 each photograph may count them from the one nearest to it. A circle that is round in life (a dome) pins down the lens: give its near and far edge.
-A good result: two or three points of error at a width of 1500. With a second file the cameras are written there as tools/look/hall.mjs reads them;
+Is the model of the phone written in the file (sips -g model)? Then its lens is known: f = millimetres on 35 mm film / 43.27 * diagonal in points,
+and "lens": true beside that f holds it. A good result: two or three points of error at a width of 1500. With a second file the cameras are written there as tools/look/hall.mjs reads them;
 add the x of the column that was counted as the first one to `eye`.
 """
 import json
@@ -52,7 +53,8 @@ def solve(data):
         now = {**SAY, **{k: sizes[k] for k in fixed}, **dict(zip(loose, v))}
         cams = np.reshape(v[len(loose):], (-1, 9))
         out = [(project(cams[n], [eval(q, now) for q in place], shapes[n]) - pixel) / shapes[n][0] * 1500 for n, place, pixel in points]
-        return np.concatenate([*out, *[[cam[KEYS.index(k)] * w for k, w in SOFT.items()] for cam in cams]])
+        held = [(cams[n][6] - math.log(p['f'])) * 3000 for n, p in enumerate(photos.values()) if p.get('lens')]
+        return np.concatenate([*out, *[[cam[KEYS.index(k)] * w for k, w in SOFT.items()] for cam in cams], held])
 
     v, damp = np.array(first, float), 1e-2
     r = miss(v)
