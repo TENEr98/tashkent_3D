@@ -2,7 +2,7 @@
 
 use std::{fs, io, path::{Path, PathBuf}};
 
-use application::{Packing, PortError, Shelf, Source};
+use application::{Library, Packing, PieceName, PortError, Shelf, Source};
 use domain::{Region, RegionId};
 
 /// `public/city` of the site: its regions lie in `far`.
@@ -50,10 +50,41 @@ impl Shelf for ShelfFolder {
     fn publish(&self, manifest: &[u8]) -> Result<(), PortError> { self.write(&self.home.join(LIST), manifest) }
 }
 
+/// The same folder from the other side: only read, by the one who gives pieces out.
+pub struct LibraryFolder(ShelfFolder);
+impl LibraryFolder {
+    /// The folder has to be there already: the worker makes it.
+    pub fn open(home: impl AsRef<Path>) -> Result<Self, PortError> {
+        let home = home.as_ref().to_path_buf();
+        if !home.is_dir() { return Err(PortError::Missing(home.display().to_string())); }
+        Ok(Self(ShelfFolder { home }))
+    }
+    fn read(path: &Path, what: &str) -> Result<Vec<u8>, PortError> {
+        fs::read(path).map_err(|e| if e.kind() == io::ErrorKind::NotFound { PortError::Missing(what.to_owned()) } else { PortError::failed(what, e) })
+    }
+}
+impl Library for LibraryFolder {
+    fn manifest(&self) -> Result<Vec<u8>, PortError> { Self::read(&self.0.home.join(LIST), LIST) }
+    fn piece(&self, name: &PieceName, packing: Packing) -> Result<Vec<u8>, PortError> { Self::read(&self.0.path(name.as_str(), packing), name.as_str()) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    #[test]
+    fn what_was_put_on_the_shelf_can_be_taken_from_it() {
+        let home = tempfile::tempdir().expect("a folder");
+        assert!(matches!(LibraryFolder::open(home.path().join("nowhere")), Err(PortError::Missing(_))));
+        let (shelf, library) = (ShelfFolder::open(home.path()).expect("a shelf"), LibraryFolder::open(home.path()).expect("a library"));
+        assert!(matches!(library.manifest(), Err(PortError::Missing(_))));
+        let name: PieceName = "0_0.near.3fa9c01b22de.json".parse().expect("a name");
+        shelf.put(name.as_str(), Packing::Brotli, b"pressed").expect("put");
+        shelf.publish(b"{}").expect("published");
+        assert_eq!(library.manifest().expect("a list"), b"{}");
+        assert_eq!(library.piece(&name, Packing::Brotli).expect("a piece"), b"pressed");
+        assert!(matches!(library.piece(&name, Packing::Plain), Err(PortError::Missing(_))));
+    }
     #[test]
     fn regions_are_read_from_the_folder_and_pieces_written_whole() {
         let home = tempfile::tempdir().expect("a folder");

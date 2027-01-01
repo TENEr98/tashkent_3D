@@ -3,6 +3,8 @@
 use domain::{Region, RegionId};
 use thiserror::Error;
 
+use crate::PieceName;
+
 #[derive(Debug, Error)]
 pub enum PortError {
     #[error("{what}: {why}")]
@@ -32,6 +34,12 @@ pub enum Packing {
 pub trait Packer: Sync {
     fn brotli(&self, bytes: &[u8]) -> Result<Vec<u8>, PortError>;
     fn fingerprint(&self, bytes: &[u8]) -> String;
+}
+
+/// Where finished pieces are taken from, to be given out.
+pub trait Library: Send + Sync {
+    fn manifest(&self) -> Result<Vec<u8>, PortError>;
+    fn piece(&self, name: &PieceName, packing: Packing) -> Result<Vec<u8>, PortError>;
 }
 
 /// Where finished pieces lie.

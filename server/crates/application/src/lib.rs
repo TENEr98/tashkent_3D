@@ -2,10 +2,12 @@
 
 pub mod choose;
 pub mod manifest;
+pub mod name;
 pub mod ports;
 pub mod prepare;
 
 pub use choose::{Wish, choose};
 pub use manifest::{FORMAT, Manifest, Piece};
-pub use ports::{Packer, Packing, PortError, Shelf, Source};
+pub use name::PieceName;
+pub use ports::{Library, Packer, Packing, PortError, Shelf, Source};
 pub use prepare::{Report, prepare};

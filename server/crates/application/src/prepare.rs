@@ -3,7 +3,7 @@
 use domain::{detail::LEVELS, lighten};
 use thiserror::Error;
 
-use crate::{Manifest, Packer, Packing, Piece, PortError, Shelf, Source};
+use crate::{Manifest, Packer, Packing, Piece, PieceName, PortError, Shelf, Source};
 
 #[derive(Debug, Error)]
 pub enum PrepareError {
@@ -31,11 +31,11 @@ pub fn prepare(source: &dyn Source, packer: &dyn Packer, shelf: &dyn Shelf) -> R
         for (i, level) in LEVELS.into_iter().enumerate() {
             let plain = serde_json::to_vec(&lighten(&region, level))?;
             let packed = packer.brotli(&plain)?;
-            let name = format!("{id}.{level}.{}.json", packer.fingerprint(&plain));
-            shelf.put(&name, Packing::Plain, &plain)?;
-            shelf.put(&name, Packing::Brotli, &packed)?;
+            let name = PieceName::new(id, level, &packer.fingerprint(&plain));
+            shelf.put(name.as_str(), Packing::Plain, &plain)?;
+            shelf.put(name.as_str(), Packing::Brotli, &packed)?;
             report.packed[i] += packed.len();
-            manifest.add(id, level, Piece { name, plain: plain.len(), packed: packed.len() });
+            manifest.add(id, level, Piece { name: name.to_string(), plain: plain.len(), packed: packed.len() });
         }
     }
     shelf.publish(&serde_json::to_vec(&manifest)?)?;
