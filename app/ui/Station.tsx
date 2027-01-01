@@ -243,16 +243,16 @@ export function Station({ name, line, colour, date, outside = null, walked = fal
   );
 }
 
-/** Where the train is among the stations around: three behind and three ahead. */
+/** Where the train is among the stations around: three behind and three ahead, on a narrow screen two. */
 function Route({ view: { stop, ride } }: { view: View }) {
   const { stops, colour } = stop.line, { way, next, running, done } = ride!;
   const to = running && next ? stops.indexOf(next) : stops.indexOf(stop), from = running ? to - way : to;
-  const first = Math.max(0, Math.min(stops.length - 7, Math.min(from, to) - 3)), list = stops.slice(first, first + 7);
+  const shown = innerWidth <= 700 ? 5 : 7, first = Math.max(0, Math.min(stops.length - shown, Math.min(from, to) - (shown >> 1))), list = stops.slice(first, first + shown);
   // In the order one rides.
   const order = way > 0 ? list : [...list].reverse(), at = (i: number) => (way > 0 ? i - first : first + list.length - 1 - i);
   const place = at(from) + (at(to) - at(from)) * done;
   return (
-    <ol className="route" aria-label="Схема линии" style={{ ['--line' as string]: colour }}>
+    <ol className="route" aria-label="Схема линии" style={{ ['--line' as string]: colour, ['--half' as string]: `${50 / list.length}%` }}>
       {order.map(s => (
         <li key={s.name} aria-current={stops.indexOf(s) === to ? 'step' : undefined} className={(stops.indexOf(s) - to) * way < 0 ? 'past' : ''}>
           <i aria-hidden="true" className={s.change.length ? 'change' : ''} />{s.name}
