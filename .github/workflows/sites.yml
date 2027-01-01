@@ -26,6 +26,6 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add public/city/sites.json public/city/sites-meta.json
+          git add public/city/sites.json public/city/sites-meta.json public/city/district-facts.json
           git diff --cached --quiet || git commit -m 'Weekly update of building sites'
           git push

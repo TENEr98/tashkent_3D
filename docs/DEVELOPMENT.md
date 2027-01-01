@@ -24,6 +24,8 @@ npm run city:names   # только старые названия улиц (publ
 | `scripts/build-city.ts` | превращает карту в компактную модель по клеткам 1 км |
 | `scripts/heights.ts` | высота мостов, съездов и подземных проездов |
 | `scripts/districts.ts` | границы двенадцати районов в `public/city/districts.json` |
+| `scripts/district-facts.ts` | числа для сравнения районов, `public/city/district-facts.json`; идёт после `districts.ts` и после обновления строек |
+| `scripts/models-list.ts` | размеры и треугольники моделей в `public/models/about.json`: новую модель впишите туда с автором и лицензией, страница `?models` |
 | `scripts/quarters.ts` | махалли и массивы для подписи при входе, `public/city/quarters.json` |
 | `scripts/washes.ts` | места автомоек и сторона въезда, `public/city/washes.json`; предметы и расстановка в `engine/ground/wash.ts` |
 | `scripts/feeds.ts` | ленты RSS об изменениях строек, создаются при сборке |
