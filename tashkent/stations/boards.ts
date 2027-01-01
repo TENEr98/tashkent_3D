@@ -12,7 +12,7 @@ export function overStairs(k: StationKit, end: 1 | -1, x: number, { top, y = 3.2
   k.add('hall', body, block([end * x - 0.06, y, -w / 2], [end * x + 0.06, y + h, w / 2], { fine: 0.8 }), '#1c1a1b');
   for (const z of [-0.42, 0.42]) k.add('hall', body, column(ring(0.02, 6), [[y + h], [top]], { crease: 80, fine: 9 }).translate(end * x, 0, z), '#1c1a1b');
   for (const way of [1, -1]) {
-    const to = (g: THREE.BufferGeometry, z: number) => g.translate(z, 0, 0).rotateY((way * Math.PI) / 2).translate(end * x + way * 0.063, y + h / 2, 0);
+    const to = (g: THREE.BufferGeometry, z: number) => g.translate(z, 0, 0).rotateY((way * Math.PI) / 2).translate(end * x + way * 0.072, y + h / 2, 0); // a centimetre before the board: nearer they flicker from the far end of the hall
     if (white) {
       // Looking along `-way`, the first track is on the left when way > 0.
       for (const s of [1, -1]) k.add('hall', signs.look, to(signs.face(`portal ${s * way}`, 0.98, 0.61, 330, (c, { stops, here, colour }, a, b) => {
