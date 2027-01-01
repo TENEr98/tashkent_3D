@@ -250,6 +250,8 @@ export type SearchEntry = [name: string, x: number, z: number, alt?: string];
 export interface CityIndex {
   /** Keys of the cells that have a detail file. */
   cells: string[];
+  /** The overview in pieces, see ground/regions.ts. */
+  regions?: string[];
   stats: { buildings: number; trees: number; mappedTrees: number; roadKm: number; date: string };
   /** Buildings by the year their place was built up; 1985 is everything before 1986, 2016 everything after 2015. */
   years: Record<number, number>;

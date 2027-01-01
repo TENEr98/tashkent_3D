@@ -11,7 +11,7 @@ import { CellWindow } from './ground/cellWindow.ts';
 import { worn } from './ground/asphalt.ts';
 import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, shutNear, fenceGeometry, footGeometry, frontLights, frontOf, goreGeometry, holeGeometry, kerbGeometry, markingGeometry, middleGeometry, panelGeometry, pavementGeometry, PAVEMENT, pitGeometry, railGeometry, ribbonGeometry, roadGeometry, signGeometry, spanGeometry, stainGeometry, stopGeometry, trackGeometry, worksGeometry, YEAR_ZERO } from './ground/geometry.ts';
 import { city } from './city.ts';
-import { arena, card, clearThings, footprint, type Landmark, measured, openTrees, plain } from './ground/landmark.ts';
+import { arena, card, clearThings, footprint, type Landmark, measured, openTrees, plain, seenFrom } from './ground/landmark.ts';
 import * as models from './models/models.ts';
 import { closer, lookFrom, Many } from './models/many.ts';
 import type { Glance } from './metro/underground.ts';
@@ -58,6 +58,8 @@ import { beside, bowlAt, eyes, look, outside, type Table } from './tea/seat.ts';
 import { cityNow, moonVector, sunVector } from './sky/sun.ts';
 import * as textures from './models/textures.ts';
 import { storeys } from './ground/window.ts';
+import { handOver, PICKED, WALLS } from './ground/handOver.ts';
+import { type Region, regionAway, regionOf, regionsAbout } from './ground/regions.ts';
 import { BARE, type Building, CELL, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Mark, NO_LINES, type Road, type SearchEntry, type Site, type SiteCard, type Transport } from './types.ts';
 import type { Walker } from './people/walkers.ts';
 import { freeSpot, type Obstacles, obstacles, openHeading } from './ground/walk.ts';
@@ -340,8 +342,17 @@ export class CityScene {
   private beat = 0;
   private valetAt = 0;
   private loading = true;
-  /** The outline of the whole city is built. */
+  /** The outline of the city is built, as far as `reach`. */
   private standing = false;
+  /** Squares of each region of the overview that stands; null while it is on its way. */
+  private regions = new Map<string, string[] | null>();
+  private regionNames: string[] = [];
+  /** What the overview has built, by square. */
+  private afar = new Map<string, THREE.Group>();
+  /** Lane lines by square, and the group they are drawn in while somebody is near. */
+  private lanes = new Map<string, { marks: Mark[]; group?: THREE.Group }>();
+  private approaching = false;
+  private horizonAt = 0;
   private failedUntil = 0;
   private last = 0;
   /** Average frame time in ms, and when the sharpness was last changed. */
@@ -353,6 +364,8 @@ export class CityScene {
   private light = matchMedia('(pointer: coarse)').matches;
   private newYear = new NewYear(this.light);
   private radius = this.light ? 1600 : 3200;
+  /** How far the overview is kept: on a phone a little further than one sees through the haze, elsewhere all of it. */
+  private reach = this.light ? 8000 : Infinity;
   private events: SceneEvents;
   private actors = new Actors(this.light);
   private roofs = new Roofs();
@@ -644,8 +657,6 @@ export class CityScene {
   private async start() {
     const { signal } = this.abort;
     try {
-      const whole = json<Record<string, Cell>>('overview.json', signal);
-      whole.catch(() => {});
       // The city works without them.
       const washes = json<Wash[]>('washes.json', signal).catch(error => (signal.aborted || console.error('No car washes', error), []));
       const index = await json<CityIndex>('index.json', signal);
@@ -653,39 +664,18 @@ export class CityScene {
       this.awaited = new Set(index.cells);
       this.index = new CellWindow(index.cells);
       this.events.onProgress(0.15);
+      this.regionNames = index.regions ?? [];
+      this.trees.load().catch(error => signal.aborted || console.error('No trees', error));
       // The city appears from the middle outwards instead of a blank screen until all of it is ready.
-      const { x, z } = this.controls.target;
-      const away = ([key]: [string, Cell]) => { const [a, b] = cellOrigin(key); return Math.hypot(a + 500 - x, b + 500 - z); };
-      let until = performance.now() + 30;
-      const cells = Object.entries(await whole).map(([key, cell]): [string, Cell] => [key, { ...BARE, ...cell }]).sort((a, b) => away(a) - away(b));
-      this.events.onProgress(0.4);
+      await this.approach(part => this.events.onProgress(0.15 + 0.7 * part));
+      if (signal.aborted) return;
       // Only now, or it would hold up the city itself.
       const later = Promise.all([json<Transport>('transport.json', signal), json<SiteCard[]>('sites.json', signal)]);
-      later.catch(() => {}); // reported below, unless the overview has failed first
-      this.trees.load().catch(error => signal.aborted || console.error('No trees', error));
-      for (const [key, cell] of cells) {
-        this.mains.set(key, cell.roads.filter(r => r.c < 2));
-        this.outline.set(key, cell);
-      }
-      for (const [i, [key, cell]] of cells.entries()) {
-        this.scene.add(this.build(key, cell));
-        this.actors.addRoads(`o${key}`, key, cell);
-        if (performance.now() < until) continue;
-        this.redraw();
-        this.events.onProgress(0.4 + (0.45 * i) / cells.length);
-        await new Promise(resolve => setTimeout(resolve));
-        if (signal.aborted) return;
-        until = performance.now() + 30;
-      }
+      later.catch(() => {}); // reported below
       this.standing = true;
       performance.mark('city-stands');
       this.redraw();
       this.around.warm(samples => this.renderer.compileAsync(samples, this.camera, this.scene));
-      // The city works without them.
-      json<Record<string, Mark[]>>('marks.json', signal).then(lanes => {
-        for (const [key, marks] of Object.entries(lanes)) this.scene.add(this.paintLanes(key, marks));
-        this.redraw();
-      }).catch(error => signal.aborted || console.error('No lane lines', error));
       const [lines, cards] = await later;
       const transport = { ...NO_LINES, ...lines };
       if (signal.aborted) return;
@@ -738,6 +728,104 @@ export class CityScene {
     }
   }
 
+  /** Brings the regions of the overview that lie within reach and are not here yet, the nearest first. */
+  private async approach(told: (part: number) => void = () => {}) {
+    const { signal } = this.abort, { x, z } = this.controls.target, away = (name: string) => regionAway(name, x, z);
+    const wanted = this.regionNames.filter(name => !this.regions.has(name) && away(name) < this.reach).sort((a, b) => away(a) - away(b));
+    if (!wanted.length) return;
+    this.approaching = true;
+    // The next few are on their way while one is built.
+    const ask = (name: string) => { this.regions.set(name, null); const way = json<Region>(`far/${name}.json`, signal); way.catch(() => {}); return way; }, coming = wanted.slice(0, 5).map(ask);
+    let until = performance.now() + 30;
+    try {
+      for (const [i, name] of wanted.entries()) {
+        const { cells, marks } = await coming[i];
+        if (wanted[i + 5]) coming.push(ask(wanted[i + 5]));
+        const list = Object.entries(cells).map(([key, cell]): [string, Cell, number, number] => [key, { ...BARE, ...cell }, ...cellOrigin(key)]).sort((a, b) => Math.hypot(a[2] + 500 - x, a[3] + 500 - z) - Math.hypot(b[2] + 500 - x, b[3] + 500 - z));
+        for (const [key, cell] of list) {
+          this.mains.set(key, cell.roads.filter(r => r.c < 2));
+          this.outline.set(key, cell);
+        }
+        for (const [key, lanes] of Object.entries(marks)) this.lanes.set(key, { marks: lanes });
+        for (const [n, [key, cell]] of list.entries()) {
+          const group = this.build(key, cell);
+          this.afar.set(key, group);
+          this.scene.add(group);
+          this.actors.addRoads(`o${key}`, key, cell);
+          if (performance.now() < until) continue;
+          this.redraw();
+          told((i + (n + 1) / list.length) / wanted.length);
+          await new Promise(resolve => setTimeout(resolve));
+          if (signal.aborted) return;
+          until = performance.now() + (this.standing ? 8 : 30);
+        }
+        this.regions.set(name, list.map(([key]) => key));
+      }
+    } finally {
+      // What did not come may be asked for again.
+      for (const name of wanted) if (!this.regions.get(name)) this.regions.delete(name);
+      this.approaching = false;
+      this.redraw();
+    }
+  }
+
+  /** As one moves about: regions ahead come, those far behind are let go, and lane lines lie only where they can be seen. */
+  private horizon(now: number) {
+    if (!this.standing || now - this.horizonAt < 500) return;
+    this.horizonAt = now;
+    const { x, z } = this.controls.target, low = this.camera.position.y < 2500;
+    if (!this.approaching && now >= this.failedUntil && this.reach < Infinity) this.approach().catch(error => { this.failedUntil = performance.now() + 5000; this.fail(error); });
+    if (!this.approaching) for (const [name, keys] of this.regions) {
+      if (!keys || regionAway(name, x, z) < this.reach * 1.4) continue;
+      for (const key of keys) {
+        this.demolish(key, this.afar.get(key)!);
+        this.afar.delete(key);
+        this.actors.removeRoads(`o${key}`);
+        this.mains.delete(key);
+        this.outline.delete(key);
+        const lanes = this.lanes.get(key)?.group;
+        if (lanes) this.erase(lanes);
+        this.lanes.delete(key);
+      }
+      this.regions.delete(name);
+      this.redraw();
+    }
+    let budget = this.frozen ? Infinity : 2;
+    for (const [key, lane] of this.lanes) {
+      const [a, b] = cellOrigin(key), near = Math.hypot(a + CELL / 2 - x, b + CELL / 2 - z) < 3000 * (this.stays(lane.group) ? 1.3 : 1) && low;
+      if (near === !!lane.group || (near && budget-- <= 0)) continue;
+      if (near) this.scene.add((lane.group = this.paintLanes(key, lane.marks)));
+      else { this.erase(lane.group!); lane.group = undefined; }
+      this.redraw();
+    }
+  }
+  /** Everything a group holds of its own goes, and so does the group. */
+  private erase(group: THREE.Group) {
+    this.scene.remove(group);
+    for (const child of group.children as THREE.Mesh[]) {
+      if (!child.geometry) continue; // models standing in for blocks share theirs
+      if (child instanceof THREE.InstancedMesh) child.dispose(); // the shape itself is shared
+      else child.geometry.dispose();
+      const own: THREE.MeshStandardMaterial | undefined = child.userData.own instanceof THREE.Material ? child.userData.own as THREE.MeshStandardMaterial : undefined;
+      own?.map?.dispose();
+      own?.dispose();
+    }
+  }
+  /** A built square goes with its walls, obstacles and bridges. */
+  private demolish(key: string, group: THREE.Group) {
+    const gone = new Set<THREE.Object3D>(group.children);
+    for (const wall of this.pickable) if (gone.has(wall)) [wall.uuid, `${wall.uuid} own`].forEach(k => this.roofs.delete(k));
+    this.pickable = this.pickable.filter(m => !gone.has(m));
+    const left = this.walls3x3.get(key)!.filter(o => o !== group.userData.obstacles);
+    if (left.length) this.walls3x3.set(key, left); else this.walls3x3.delete(key);
+    this.squares.delete(group.id);
+    this.bridges = this.bridges.filter(b => b.id !== group.id);
+    (group.userData.parked as Many | undefined)?.dispose();
+    this.erase(group);
+  }
+  /** The main roads around a square are known: what grows and shines there depends on them. */
+  private knows = (key: string) => this.regionNames.length > 0 && regionsAbout(key).every(name => !this.regionNames.includes(name) || !!this.regions.get(name));
+
   private async loadSeries() {
     for (const name of ['block4', 'block5', 'block6'] as const) {
       try {
@@ -769,7 +857,7 @@ export class CityScene {
     group.position.set(x, 0, z);
     stationary(group);
     const add: Add = (geometry, material, order) => {
-      const mesh = cellBounds(stationary(new THREE.Mesh(geometry, material)), x, z);
+      const mesh = cellBounds(stationary(new THREE.Mesh(handOver(geometry, material === this.walls || material === this.glass ? WALLS : []), material)), x, z);
       mesh.renderOrder = order;
       mesh.receiveShadow = true;
       group.add(mesh);
@@ -938,7 +1026,7 @@ export class CityScene {
       const { solid, dashed } = markingGeometry(list);
       for (const [geometry, look] of [[solid, this.paint], [dashed, this.dashes]] as const) {
         if (!geometry.index!.count) continue;
-        const mesh = cellBounds(stationary(new THREE.Mesh(geometry, look)), x, z);
+        const mesh = cellBounds(stationary(new THREE.Mesh(handOver(geometry), look)), x, z);
         mesh.renderOrder = order;
         mesh.receiveShadow = true;
         group.add(mesh);
@@ -1031,29 +1119,15 @@ export class CityScene {
   private stream(now: number) {
     const { index, radius } = this;
     if (!index) return;
+    this.horizon(now);
     const distance = (key: string) => index.distance(key, this.controls.target);
     // On a flight what will be seen on landing is asked for: the overview of the whole city stands on the way as it is.
     const [aim, from] = this.flight?.to ?? [this.controls.target, this.camera.position];
     const ahead = (key: string) => index.distance(key, aim);
     for (const [key, group] of this.cells) {
       if (!group || Math.min(distance(key), ahead(key)) < radius * (this.frozen ? 1 : 1.35)) continue;
-      this.scene.remove(group);
-      const gone = new Set<THREE.Object3D>(group.children);
-      for (const wall of this.pickable) if (gone.has(wall)) [wall.uuid, `${wall.uuid} own`].forEach(k => this.roofs.delete(k));
-      this.pickable = this.pickable.filter(m => !gone.has(m));
-      this.walls3x3.set(key, this.walls3x3.get(key)!.filter(o => o !== group.userData.obstacles));
-      this.squares.delete(group.id);
+      this.demolish(key, group);
       this.actors.removeRoads(key);
-      this.bridges = this.bridges.filter(b => b.id !== group.id);
-      (group.userData.parked as Many | undefined)?.dispose();
-      for (const child of group.children as THREE.Mesh[]) {
-        if (!child.geometry) continue; // models standing in for blocks share theirs
-        if (child instanceof THREE.InstancedMesh) child.dispose(); // the shape itself is shared
-        else child.geometry.dispose();
-        const own: THREE.MeshStandardMaterial | undefined = child.userData.own;
-        own?.map?.dispose();
-        own?.dispose();
-      }
       this.cells.delete(key);
       for (const name of [key, `${key} doors`]) if (this.lampCells.delete(name)) this.lampVersion++;
       this.around.leave(key);
@@ -1067,11 +1141,13 @@ export class CityScene {
     // As many blocks as fit into a few milliseconds: the city fills in fast and the picture still moves. What is looked at first.
     const sooner = byUrgency(from, aim);
     if (this.ready.length > 1) this.ready.sort((a, b) => sooner(a.key, b.key));
-    const until = performance.now() + 14;
+    const until = performance.now() + 14, early: typeof this.ready = [];
     for (let next = this.ready.shift(); next; next = performance.now() < until ? this.ready.shift() : undefined) {
       this.coming.delete(next.key);
       // Left far behind while it waited: let it be asked for again when one comes back.
       if (Math.min(distance(next.key), ahead(next.key)) >= radius * 1.35) { this.cells.delete(next.key); continue; }
+      // Walls and fences go round the big houses, which only the overview knows.
+      if (this.regionNames.includes(regionOf(next.key)) && !this.regions.get(regionOf(next.key))) { early.push(next); continue; }
       const group = this.build(next.key, next.cell);
       this.actors.addRoads(next.key, next.key, next.cell);
       this.around.arrive(next.key, next.cell);
@@ -1079,6 +1155,7 @@ export class CityScene {
       this.scene.add(group);
       this.redraw();
     }
+    this.ready.push(...early);
     const nearby = index.around(this.controls.target, 1100);
     // What has come and waits to be built is neither wanted nor on its way.
     const came = new Set(this.ready.map(r => r.key));
@@ -1214,13 +1291,13 @@ export class CityScene {
     for (const [key, group] of this.cells) {
       const parked = group?.userData.parked as Many | undefined;
       // What grows where depends on the main roads, which may come later; one square a frame, for it takes some milliseconds.
-      if (group?.userData.unplanted && this.mains.size && !planted) {
+      if (group?.userData.unplanted && !planted && this.knows(key)) {
         group.userData.unplanted();
         group.userData.unplanted = undefined;
         planted = !this.frozen;
         this.redraw();
       }
-      if (group?.userData.unlit && this.mains.size && distance(key) < 3000) {
+      if (group?.userData.unlit && distance(key) < 3000 && this.knows(key)) {
         group.add((group.userData.lamps = this.lamps(key, group.userData.unlit)));
         group.userData.unlit = undefined;
         this.redraw();
@@ -1307,8 +1384,9 @@ export class CityScene {
     if (!this.index) return;
     const from = this.camera.position;
     const away = ({ clear: [[x, z]] }: Landmark) => Math.hypot(x - from.x, z - from.z);
-    // While the first view is on its way only what stands in it is built. The many small ones, which have no page, always wait until one comes near.
-    const due = this.unbuilt.filter(l => away(l) < (this.loading ? 1500 : l.page === false ? 4000 : Infinity));
+    // While the first view is on its way only what stands in it is built. The many small ones, which have no page, always wait until one comes near,
+    // and nobody is built before he can be seen.
+    const due = this.unbuilt.filter(l => away(l) < (this.loading ? 1500 : Math.min(l.page === false ? 4000 : Infinity, seenFrom(l.high ?? 40) * 1.05)));
     if (due.length) {
       const next = due.reduce((a, b) => (away(b) < away(a) ? b : a));
       this.unbuilt.splice(this.unbuilt.indexOf(next), 1);
@@ -1317,6 +1395,8 @@ export class CityScene {
       this.answer(group);
       this.landmarks.add(group);
       this.actors.people.block(next.clear[0], () => footprint(group));
+      // Shapes that several of them share are drawn by instances and stay whole.
+      group.traverse(o => { if (o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh)) handOver(o.geometry as THREE.BufferGeometry, PICKED); });
       this.glow();
       this.redraw();
     }
@@ -1324,7 +1404,7 @@ export class CityScene {
       const { landmark, building } = group.userData as { landmark?: Landmark; building: Building };
       if (!landmark) continue;
       const far = away(landmark);
-      group.visible = far < 2500 + building.h * 8 && (building.y ?? YEAR_ZERO) - YEAR_ZERO <= shared.upTo.value;
+      group.visible = far < seenFrom(building.h / 10) && (building.y ?? YEAR_ZERO) - YEAR_ZERO <= shared.upTo.value;
       for (const part of group.children) if (part.name === 'fine') part.visible = far < 500;
       if (!landmark.near || group.userData.met || far > 700) continue;
       group.userData.met = true;

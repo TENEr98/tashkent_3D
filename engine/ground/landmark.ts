@@ -15,6 +15,8 @@ export interface Landmark {
   clear: [x: number, z: number, radius: number][];
   /** Where the front looks: one arrives from that side. */
   face: [x: number, z: number];
+  /** Metres, for what is taller than forty: from so much further it is seen and has to be built. */
+  high?: number;
   /** First year it can be seen in the history of the city; without it, always. */
   since?: number;
   /** No page for search engines: too small for one, or its picture is still to be taken. */
@@ -30,6 +32,9 @@ export interface Landmark {
   /** Called once, when somebody comes near: adds what is too heavy to fetch for everybody. */
   near?(group: THREE.Group): Promise<unknown>;
 }
+
+/** From how far a famous place is drawn, metres: the taller, the further. */
+export const seenFrom = (metres: number) => 2500 + metres * 80;
 
 /** Stadiums come from the map, so their place is known only when it has loaded. */
 export function arena(s: Stadium): Landmark {

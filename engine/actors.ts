@@ -83,11 +83,13 @@ class Closeup extends Many {
   hearts: Hearts | null = null;
   /** Of its front wheels, metres. */
   private rim = 0.3;
+  /** Fetched when the first of its kind comes near, and not before: until then, and while it is on its way, the simple one is drawn. */
+  private fetch: (() => void) | null;
   constructor(name: ModelName, capacity: number, tint: string | null = null, lamps?: Parameters<typeof lampsOf>[1]) {
     super([], capacity);
     this.count = 0;
     this.castShadow = this.receiveShadow = true;
-    loadModel(name).then(
+    this.fetch = () => loadModel(name).then(
       parts => {
         // What sets each copy apart: only for the cars made for this city, see variety.ts.
         if (parts.some(p => p.material.name === 'Plate')) this.extras.carMarks = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1);
@@ -112,8 +114,13 @@ class Closeup extends Many {
       error => console.error(`${name}: the simple model stays`, error),
     );
   }
+  wake() {
+    this.fetch?.();
+    this.fetch = null;
+  }
   /** Length, height and width; null until it has loaded. */
   get size() {
+    this.wake();
     const box = new THREE.Box3();
     for (const { geometry } of this.parts) box.union(geometry.boundingBox!);
     return this.parts.length ? box.getSize(new THREE.Vector3()) : null;
@@ -123,6 +130,7 @@ class Closeup extends Many {
   }
   /** False when it has not loaded or all copies are in use: draw the simple one. `shines`: which of its lamps are on. `gone`: how far it has driven, metres, and `steer`: how its front wheels stand, radians to the right. */
   put(x: number, y: number, z: number, heading: number, pitch: number, shines = 0, colour?: THREE.Color, number = 0, gone = number * 0.37, steer = 0) {
+    if (!this.parts.length) this.wake();
     if (!this.parts.length || this.count >= this.instanceMatrix.count) return false;
     if (!this.sees(x, y, z)) return true;
     this.setMatrixAt(this.count, matrix.compose(position.set(x, y, z), turn.setFromEuler(euler.set(0, -heading, pitch)), one));
@@ -376,6 +384,8 @@ export class Actors {
   private carriages!: Record<Stock, Fleet>;
   siteGroup = stationary(new THREE.Group());
   private settledSites: Pick<View, 'x' | 'z' | 'distance'> | null = null;
+  /** Scanned monuments nobody has come near yet: each is a file of its own, up to a megabyte. */
+  private scans: Transport['scans'] = [];
   /** Neighbourhoods with building sites. Those of a whole city are seconds of work and hundreds of megabytes, so each is built when the viewer comes near. */
   private yards: { x: number; z: number; radius: number; make(): THREE.Mesh; mesh?: THREE.Mesh }[] = [];
   /** Something has been built that throws a shadow. */
@@ -562,12 +572,7 @@ export class Actors {
       if (!list.length) return;
       this.stand(fixed(models.stock[kind](), material, triples(list), RAILHEAD));
     });
-    for (const { model, x, z, angle } of t.scans) {
-      loadModel(model).then(
-        parts => this.stand(standing(parts, [new THREE.Matrix4().makeRotationY((-angle * Math.PI) / 180).setPosition(x, 0, z)])),
-        error => console.error(`${model}: scan not shown`, error),
-      );
-    }
+    this.scans = [...t.scans];
     for (const line of t.metro) {
       if (line.raised) this.raise(line, doors.filter(d => d.kind === 'lift').map(d => d.place));
       // Drawn over the dimmed city: a glow, the line itself, and a white ring at every station.
@@ -698,6 +703,14 @@ export class Actors {
   /** Builds the sites around the viewer, one neighbourhood a frame and the nearest first, and forgets those left far behind. */
   private dig(view: View) {
     const { x, z, distance } = view;
+    this.scans = this.scans.filter(({ model, x: sx, z: sz, angle }) => {
+      if (Math.hypot(sx - x, sz - z) - distance > 1200) return true;
+      loadModel(model).then(
+        parts => { this.stand(standing(parts, [new THREE.Matrix4().makeRotationY((-angle * Math.PI) / 180).setPosition(sx, 0, sz)])); this.grown = true; },
+        error => console.error(`${model}: scan not shown`, error),
+      );
+      return false;
+    });
     const last = this.settledSites;
     if (last && last.x === x && last.z === z && last.distance === distance) return;
     let [next, least] = [null as (typeof this.yards)[number] | null, 1500];

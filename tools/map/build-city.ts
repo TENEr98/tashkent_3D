@@ -8,6 +8,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { fromArrayBuffer } from 'geotiff';
 import { type Addresses, type Area, type Building, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Points, type Road, type Runway, type SearchEntry, type SignKind, SIGNS, type SiteCard, type Sport, type Thing, type Transport, WALK, type WalkEdge } from '../../engine/types.ts';
 import { fountains } from './fountains.ts';
+import { writeRegions } from './regions.ts';
 import { COVERED, liftWays, type Way } from './heights.ts';
 import { ARROW, approaches, type Approach, type Carriageway, clip, laneArrows, narrowed, Roads, walk as along } from './roads.ts';
 import { bend as curve } from '../../engine/ground/geometry.ts';
@@ -1758,5 +1759,6 @@ write('walk.json', walk);
 console.log(Object.entries(transport.things).map(([k, v]) => `${k} ${v.length / 4}`).join(', '), `, ${transport.signals.length / 5} signals, ${stationCount} filling stations`);
 console.log(transport.metro.map(l => `${l.name}: ${l.stops.length} stations, ${l.p.length / 2} points`), `${transport.buses.length} bus routes, ${transport.busStops.length / 3} stops, ${transport.runways.length} runways`);
 for (const [key, data] of cells.detail) write(`${key}.json`, data);
+console.log(`${writeRegions(OUT)} regions of the overview`);
 console.log(`${lifted.size} ways lifted for bridges`);
 console.log(index.stats, `${index.cells.length} cells, ${named.length} names, ${(bytes / 1e6).toFixed(1)} MB`);
