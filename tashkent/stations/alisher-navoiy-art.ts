@@ -314,7 +314,14 @@ function frame(t: Tiles) {
     u.at(0, 0.184, Math.PI / 2, v => v.piece(petal(0.142, 0.142), TILE, 0.7, { to: 0.14, wide: 0.007 }).at(0.022, 0, 0, q => q.piece(petal(0.098, 0.09), WELL, 0.5, { to: 0.1, rim: TILE, wide: 0.006 })).at(0.056, 0, 0, q => { for (let k = 0; k < 5; k++) q.at(0, 0, (k / 5) * 6.283, z => z.piece(petal(0.026, 0.016), CREAM, 0.85, { to: 0.026, wide: 0.002 })); q.ball(0, 0, 0.007, BLUE, 0.9); }));
   });
   plain(t, -half, crest - 0.004, 0.05, crest + 0.004, TILE, 0.7);
+  // Joints between the tiles.
+  const joint = (x0: number, y0: number, x1: number, y1: number) => t.line(d => { d.moveTo(x0, y0); d.lineTo(x1, y1); }, JOINT, 0.0035, 0.12);
+  for (let y = crest - 0.44; y > band; y -= 0.44) joint(-half, y, -half + band, y);
+  for (let x = -half + 0.45; x < 0.05; x += 0.45) { joint(x, 0, x, band); joint(x, crest - band, x, crest); }
+  for (let i = 0; i < 8; i++) { joint(-half + (i + 0.5) * wide, crest, -half + (i + 0.5) * wide, high); }
+  joint(-half, crest, 0.05, crest);
 }
+const JOINT: Glaze = ['#1d3f38', '#1d3f38'];
 /** A quarter of the ring: two rows of beads and between them a garland on white. */
 function wreath(t: Tiles) {
   const [r0, r1] = PANEL.ring, { c } = t, belt = (a: number, b: number, glaze: Glaze, height: number) => { c.beginPath(); c.arc(0, 0, b, 0, Math.PI * 2); c.moveTo(a, 0); c.arc(0, 0, a, 0, Math.PI * 2, true); c.fillStyle = t.grey(height) ?? glaze[height > 0.4 ? 1 : 0]; c.fill(); };
@@ -328,6 +335,7 @@ function wreath(t: Tiles) {
     const from = (k * Math.PI) / 4, at = (s: number) => { const a = from + s * (Math.PI / 4), r = mid + Math.sin(s * Math.PI * 5) * 0.017; return [Math.cos(a) * r, Math.sin(a) * r, a] as const; };
     t.stem(Array.from({ length: 31 }, (_, i): [number, number, number] => { const [x, y] = at(0.07 + (i / 30) * 0.86); return [x, y, 0.005]; }), TILE, 0.6);
     for (let i = 0; i < 9; i++) { const [x, y, a] = at(0.14 + i * 0.09); t.at(x, y, a, u => { if (i % 2) for (let q = 0; q < 6; q++) u.at(0, 0, (q * Math.PI) / 3, v => v.piece(round(0.0145, 0, 0.0095), WHITE, 0.8, { from: 0, to: 0.024, wide: 0.003 })); else u.at(0, 0, 0.6, v => v.piece(box(-0.0165, -0.0165, 0.0165, 0.0165), VINE, 0.75, { from: -0.016, to: 0.016, wide: 0.004 })); u.ball(0, 0, 0.007, BLUE, 0.9); u.at(0, 0, i % 2 ? 2.2 : -0.9, v => v.at(0.02, 0, 0, w => w.piece(leaf(0.026, 0.016, 0.005), TILE, 0.55, { to: 0.026, wide: 0.002 }))); }); }
+    t.at(0, 0, from + 0.07, u => u.line(d => { d.moveTo(r0, 0); d.lineTo(r1, 0); }, JOINT, 0.0035, 0.12));
     t.at(Math.cos(from) * mid, Math.sin(from) * mid, from, u => { u.piece(round(0, 0, 0.04), TILE, 0.6, { from: -0.04, to: 0.04, wide: 0.006 }); for (let q = 0; q < 4; q++) u.at(0, 0, (q * Math.PI) / 2, v => v.piece(petal(0.034, 0.026), SKY, 0.8, { to: 0.034, wide: 0.003 })); u.ball(0, 0, 0.01, BLUE, 0.9); });
   }
 }
@@ -348,6 +356,7 @@ function plate(t: Tiles) {
   }, even, 0.3, { wide: 0.006 });
   for (const s of [1, -1]) {
     for (let x = -0.155; x > -0.66; x -= 0.056) bead(t, x, s * 0.192, 0.02);
+    for (const x of [-0.18, -0.4, -0.63]) t.line(c => { c.moveTo(x, 0); c.lineTo(x, s * 0.228); }, JOINT, 0.0025, 0.2);
     for (const [x, y] of [[0, 0.282], [-0.046, 0.246], [-0.095, 0.214], [-0.7, 0.262], [-0.748, 0.226], [-0.796, 0.19], [-0.83, 0.142], [-0.862, 0.09], [-0.882, 0.036]]) bead(t, x, s * y, 0.02);
   }
 }
@@ -395,188 +404,304 @@ export function panel() {
 export const panelRelief = () => relief(c => panelSheet(c, true), SHEETS.size, { depth: 0.032, span: SHEETS.size[0] / SHEETS.scale, soft: 1 });
 
 
-// The medallions: figures modelled in clay as a low relief, glazed pale blue and white, their outlines scratched in and dark. What stands behind
-// and before them is laid of pieces. Places from -1 to 1, y up; the picture is a disc of radius 0.98.
-const INK: Tone = [70, 66, 104], FLESH: Tone = [222, 232, 226], MILK: Tone = [236, 242, 238], WATER: Tone = [150, 196, 204], LIME: Tone = [196, 204, 112], NIGHT: Tone = [62, 70, 140], MAUVE: Tone = [150, 124, 140], SAND: Tone = [206, 196, 150];
+// The medallions: figures modelled in clay as a low relief, glazed pale blue and white, every line of them scratched in and filled with ink. What
+// stands behind and before them is laid of pieces. Places from -1 to 1, y up; the picture is a disc of radius 1.
+const INK: Tone = [66, 60, 104], FLESH: Tone = [224, 231, 226], MILK: Tone = [232, 237, 232], WATER: Tone = [158, 193, 199], LIME: Tone = [197, 199, 118], NIGHT: Tone = [66, 72, 142], MAUVE: Tone = [156, 132, 140], SAND: Tone = [205, 192, 150], SHADE: Tone = [132, 142, 176];
 interface Scene { back(t: Tiles): unknown; clay(c: Clay): unknown; front?(t: Tiles): unknown }
+type Spot = [x: number, y: number];
 const css = ([r, g, b]: Tone, k = 1) => `rgb(${[r, g, b].map(v => Math.round(Math.min(255, v * k))).join()})`, pair = (tone: Tone): Glaze => [css(tone, 0.8), css(tone, 1.08)];
 const MILKY = pair(MILK), WATERY = pair(WATER), LIMY = pair(LIME), NIGHTLY = pair(NIGHT), LINE: Glaze = [css(INK), css(INK)];
 /** A scratched line through places. */
-const scratch = (t: Tiles, points: [number, number][], wide = 0.01, glaze = LINE) => t.line(c => points.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))), [glaze[0], glaze[0]], wide, 0.2);
-const slab = (t: Tiles, points: [number, number][], glaze: Glaze, height: number, wide = 0.009) => t.piece(c => { points.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); }, glaze, height, { from: Math.min(...points.map(p => p[0])), to: Math.max(...points.map(p => p[0])), rim: LINE, wide });
+const scratch = (t: Tiles, points: Spot[], wide = 0.01, glaze = LINE) => t.line(c => points.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))), [glaze[0], glaze[0]], wide, 0.2);
+const slab = (t: Tiles, points: Spot[], glaze: Glaze, height: number, wide = 0.009) => t.piece(c => { points.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); }, glaze, height, { from: Math.min(...points.map(p => p[0])), to: Math.max(...points.map(p => p[0])), rim: LINE, wide });
 /** A strip with beads on it, as curtains and carpets have. */
 const trim = (t: Tiles, x0: number, y0: number, x1: number, y1: number, glaze = LIMY, size = 0.014) => { const long = Math.hypot(x1 - x0, y1 - y0), n = Math.round(long / (size * 2.9)); scratch(t, [[x0, y0], [x1, y1]], size * 2.5, LINE); for (let i = 0; i <= n; i++) t.ball(x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n, size, glaze, 0.5); };
 
-/** Somebody from the head to the waist: shoulders, a robe that falls in folds, a neck. `s`: half a head. */
-function bust(c: Clay, x: number, y: number, s: number, tone: Tone, { wide = 1, shirt = MILK, z = 0 }: { wide?: number; shirt?: Tone; z?: number } = {}) {
-  c.limb([[x - 1.5 * s * wide, y - 5.4 * s, z - 0.3, 1.5 * s], [x - 0.9 * s * wide, y - 3 * s, z - 0.2, 1.35 * s], [x - 0.1 * s, y - 1.95 * s, z - 0.16, 0.95 * s]], { tone, folds: 4, deep: 0.07, blend: 0.02 });
-  c.limb([[x + 1.5 * s * wide, y - 5.4 * s, z - 0.3, 1.5 * s], [x + 0.9 * s * wide, y - 3 * s, z - 0.2, 1.35 * s], [x + 0.1 * s, y - 1.95 * s, z - 0.16, 0.95 * s]], { tone, folds: 4, deep: 0.07, blend: 0.02 });
-  c.add([x - 0.5 * s, y - 2.5 * s, x + 0.5 * s, y - 1.1 * s], (px, py) => { const [a, b] = [Math.abs(px - x) / s, (py - y) / s]; return a > 0.46 * (b + 2.5) / 1.3 ? NaN : z + 0.32 * s; }, { tone: shirt, blend: 0 });
-  return c.limb([[x, y - 0.6 * s, z + 0.1 * s, 0.34 * s], [x, y - 1.5 * s, z + 0.16 * s, 0.38 * s]], { tone: FLESH, blend: 0.01 });
+/** A soft line through places, or a closed one. */
+function soft(p: Spot[], closed = false, n = 6): Spot[] {
+  const at = (i: number) => p[closed ? (i + p.length) % p.length : Math.max(0, Math.min(p.length - 1, i))];
+  return Array.from({ length: (p.length - (closed ? 0 : 1)) * n + (closed ? 0 : 1) }, (_, k) => { const i = Math.floor(k / n), t = (k % n) / n, [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)]; return [0, 1].map(m => 0.5 * (2 * b[m] + (c[m] - a[m]) * t + (2 * a[m] - 5 * b[m] + 4 * c[m] - d[m]) * t * t + (3 * b[m] - a[m] - 3 * c[m] + d[m]) * t ** 3)) as Spot; });
 }
-/** From a shoulder over the elbow to a hand that points where `turn` says. */
-function arm(c: Clay, from: [number, number], elbow: [number, number], to: [number, number], s: number, tone: Tone, turn: number, thumb: 1 | -1, { bent = 0.2, sleeve = 1, z = 0.1 }: { bent?: number; sleeve?: number; z?: number } = {}) {
-  c.hand(to[0], to[1], z + 0.1, s * 0.62, turn, thumb, bent, { tone: FLESH });
-  return c.limb([[...from, z - 0.05, s * 0.62], [...elbow, z + 0.02, s * 0.52 * sleeve], [to[0] - Math.cos(turn) * s * 0.05, to[1] - Math.sin(turn) * s * 0.05, z + 0.08, s * 0.33 * sleeve]], { tone, folds: 5, deep: 0.1, blend: 0.012 });
+/** Cloth, hair, a hat: what lies within a closed line, swollen towards its middle. */
+function cloth(c: Clay, line: Spot[], z: number, swell: number, tone: Tone, edge = swell * 1.8) {
+  const p = soft(line, true, 5), [xs, ys] = [0, 1].map(k => p.map(q => q[k]));
+  return c.add([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], (x, y) => {
+    let [inside, near] = [false, Infinity];
+    for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+      const [[ax, ay], [bx, by]] = [p[j], p[i]], [ex, ey] = [bx - ax, by - ay], t = Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey || 1)));
+      if (ay > y !== by > y && x < (ex * (y - ay)) / ey + ax) inside = !inside;
+      near = Math.min(near, (x - ax - ex * t) ** 2 + (y - ay - ey * t) ** 2);
+    }
+    return inside ? z + swell * Math.sqrt(1 - (1 - Math.min(1, Math.sqrt(near) / edge)) ** 2) : NaN;
+  }, { tone, blend: 0 });
 }
-const turban = (c: Clay, x: number, y: number, s: number, way: number, tone = MILK, cap: Tone | null = null) => {
-  if (cap) c.ball(x + way * 0.1 * s, y + 1.25 * s, 0.1, 0.46 * s, 0.4 * s, 0.3 * s, 0, { tone: cap, blend: 0.01 });
-  for (const [dy, r, w, tip] of [[0.55, 0.24, 0.86, 0.1], [0.78, 0.25, 0.92, 0.14], [1.0, 0.22, 0.74, 0.18]]) c.limb([[x - w * s, y + (dy - 0.06) * s, 0.02, r * s * 0.75], [x - way * 0.2 * s, y + (dy + tip - 0.08) * s, 0.42 * s, r * s], [x + 0.4 * s, y + (dy + tip + 0.04) * s, 0.36 * s, r * s], [x + w * s, y + (dy + 0.04) * s, 0.02, r * s * 0.75]], { tone, folds: 6, deep: 0.1, blend: 0.008 });
-  return c;
-};
-const whiskers = (c: Clay, x: number, y: number, s: number, way: number, long: number, tone: Tone = NIGHT) => {
-  const q = x + way * 0.3 * s;
-  c.strands(34, t => [q + (t - 0.5) * 1.05 * s, y - (0.3 + 0.34 * (1 - (2 * t - 1) ** 2)) * s], t => [q + (t - 0.5) * 1.1 * s, y - (0.75 + long * 0.3) * s], (t, r) => [q + (t - 0.5) * 0.5 * s + (r - 0.5) * 0.1 * s, y - (0.86 + long * (1 - Math.abs(t - 0.5))) * s], 0.66 * s, s * 0.05, { tone });
-  return c.strands(12, t => [q + (t - 0.5) * 0.14 * s, y - 0.3 * s], t => [q + (t - 0.5) * 0.5 * s, y - 0.28 * s], (t, r) => [q + (t - 0.5) * 0.8 * s, y - (0.42 + r * 0.06) * s], 0.84 * s, s * 0.035, { tone });
-};
-/** Long hair that falls behind the shoulders. */
-const locks = (c: Clay, x: number, y: number, s: number, long: number, side: 1 | -1 | 0, tone: Tone = NIGHT) => { for (const e of side ? [side] : [-1, 1]) c.strands(20, t => [x + e * (0.35 + t * 0.35) * s, y + (0.85 - t * 0.1) * s], t => [x + e * (0.95 + t * 0.2) * s, y - 0.3 * s], (t, r) => [x + e * (0.75 + t * 0.5) * s, y - (long + r * 0.25) * s], 0.02, s * 0.085, { tone }); return c; };
-const plume = (t: Tiles, x: number, y: number, size: number, lean: number) => { for (const a of [lean - 0.22, lean + 0.2, lean]) t.at(x, y, a, u => u.piece(leaf(size, size * 0.26, size * 0.22), MILKY, 0.72, { to: size, rim: LINE, wide: 0.007 })); return t.ball(x, y, size * 0.12, NIGHTLY, 0.9); };
+/** A stroke that is thin at both its ends. */
+const ink = (c: Clay, points: Spot[], wide = 0.0042, tone = INK) => c.cut(soft(points), wide, 0.014, tone);
+/** From the measures of a head, \`s\` half its height, into the picture. */
+const from = (x: number, y: number, s: number, over = 1) => (a: number, b: number): Spot => [x + a * s * over, y + b * s];
+
+/** A face as miniatures have them: softly modelled, and its brows, lids, nose and lips drawn with a pen. Gives back where its places lie: aside from the nose, up from the eyes. */
+function face(c: Clay, x: number, y: number, s: number, way: number, { lean = 0, wide = 0.94, z = 0.06, ...look }: Head & { z?: number } = {}) {
+  c.head(x, y, z, s, { way, lean, wide, tone: FLESH, ...look });
+  const [p, q] = [Math.cos(lean), Math.sin(lean)], { stern = 0, smile = 0.2 } = look;
+  const on = (f: number, b: number): Spot => { const v = (b - 0.05) / (b > 0.05 ? 0.93 : 1), half = (0.74 - 0.3 * ease(0.1, -0.95, b) ** 1.6) * wide, a = half * Math.sqrt(Math.max(0.05, 1 - v * v * 0.9)) * Math.sin(Math.asin(Math.max(-1, Math.min(1, f / 0.74))) + way); return [x + (a * p - b * q) * s, y + (a * q + b * p) * s]; };
+  const k = Math.sign(way) || 1;
+  for (const e of [-1, 1]) {
+    if (Math.abs(Math.asin((e * 0.275) / 0.74) + way) > 1.2) continue;
+    c.tint(...on(e * 0.28 + way * 0.06, 0.102), s * 0.05, s * 0.062, [44, 42, 78]);
+    ink(c, [on(e * 0.08, 0.3 - stern * 0.05), on(e * 0.25, 0.385), on(e * 0.5, 0.29 + stern * 0.03)], s * 0.032);
+    ink(c, [on(e * 0.11, 0.075), on(e * 0.2, 0.155), on(e * 0.33, 0.168), on(e * 0.48, 0.09)], s * 0.026);
+    ink(c, [on(e * 0.15, 0.06), on(e * 0.28, 0.03), on(e * 0.42, 0.075)], s * 0.012);
+  }
+  ink(c, [on(k * 0.06, 0.24), on(k * 0.05, 0.02), on(k * 0.1, -0.15), on(k * 0.07, -0.235), on(-k * 0.02, -0.25), on(-k * 0.08, -0.215)], s * 0.016);
+  ink(c, [on(-0.16, -0.425 + smile * 0.05), on(-0.05, -0.42), on(0, -0.437), on(0.05, -0.42), on(0.16, -0.425 + smile * 0.05)], s * 0.019);
+  ink(c, [on(-0.07, -0.53), on(0, -0.545), on(0.07, -0.53)], s * 0.012);
+  return on;
+}
+type On = ReturnType<typeof face>;
+/** A beard of fine strokes, \`long\` in heads, and a moustache. */
+function beard(c: Clay, on: On, s: number, long: number, tone: Tone, z = 0.1) {
+  const root = (t: number) => on((t - 0.5) * 1.24, -0.2 - 0.42 * Math.sin(Math.PI * t) ** 0.7), tip = (t: number, r = 0.5): Spot => { const [a, b] = root(t), [m, n] = on(0, -1); return [a + (m - a) * 0.35 + (r - 0.5) * 0.05 * s, Math.min(b - 0.1 * s, b + (n - b) * 0.55 - long * s * Math.sin(Math.PI * (0.12 + t * 0.76)) ** 1.5)]; }, via = (t: number): Spot => { const [[a, b], [m, n]] = [root(t), tip(t)]; return [a * 0.62 + m * 0.38, b * 0.45 + n * 0.55]; };
+  c.strands(44, root, via, tip, z, s * 0.05, { tone });
+  for (let i = 0; i < 30; i++) { const t = (i + 0.5) / 30; ink(c, [root(t), via(t), tip(t, noise(i * 3.1, 7))], s * 0.011); }
+  for (const e of [-1, 1]) { c.strands(7, t => on(e * 0.02, -0.3 - t * 0.05), () => on(e * 0.14, -0.315), t => on(e * 0.3, -0.42 - t * 0.05), z + 0.02, s * 0.03, { tone }); for (const d of [0, 0.03, 0.06]) ink(c, [on(e * 0.02, -0.3 - d), on(e * 0.15, -0.32 - d), on(e * 0.31, -0.45 - d * 0.5)], s * 0.013); }
+}
+/** Cloth wound about a head, its turns meeting over the brow on the side where it looks. */
+function turban(c: Clay, x: number, y: number, s: number, way: number, { tone = MILK, cap }: { tone?: Tone; cap?: Tone } = {}) {
+  const k = Math.sign(way) || 1, at = from(x, y, s, k);
+  if (cap) { cloth(c, [at(-0.5, 1.2), at(-0.36, 1.56), at(0, 1.72), at(0.36, 1.56), at(0.5, 1.2), at(0, 1.1)], 0.08, 0.05, cap); for (const a of [-0.2, 0, 0.2]) ink(c, [at(a * 1.5, 1.3), at(a, 1.56), at(0, 1.72)]); }
+  cloth(c, [at(-0.76, 0.34), at(-1.0, 0.6), at(-1.02, 0.95), at(-0.72, 1.28), at(-0.2, 1.44), at(0.3, 1.4), at(0.74, 1.2), at(0.96, 0.88), at(0.9, 0.56), at(0.74, 0.44), at(0.34, 0.6), at(-0.2, 0.6)], 0.14, 0.06, tone, 0.07);
+  for (const line of [[[0.42, 0.6], [-0.1, 0.78], [-0.9, 0.62]], [[0.48, 0.62], [-0.05, 0.96], [-1.0, 0.86]], [[0.52, 0.64], [0.05, 1.16], [-0.9, 1.1]], [[0.56, 0.66], [0.25, 1.28], [-0.45, 1.38]], [[0.6, 0.64], [0.62, 0.95], [0.4, 1.36]], [[0.62, 0.6], [0.82, 0.8], [0.8, 1.14]], [[0.66, 0.56], [0.84, 0.64], [0.94, 0.8]]] as Spot[][]) ink(c, line.map(([a, b]) => at(a, b)));
+}
+/** Somebody from the shoulders down, in a robe open over a shirt. */
+function robe(c: Clay, x: number, y: number, s: number, tone: Tone, { wide = 1, shirt = MILK, z = -0.1 }: { wide?: number; shirt?: Tone; z?: number } = {}) {
+  const at = from(x, y, s), side: Spot[] = [[0.3, -1.05], [0.56, -1.36], [1.12, -1.62], [1.74, -2.02], [2.06, -2.8], [2.16, -4.0], [2.3, -5.4], [2.36, -7]].map(([a, b]) => [a > 0.5 ? a * wide : a, b]), all = [...side, ...[...side].reverse().map(([a, b]): Spot => [-a, b])];
+  cloth(c, all.map(([a, b]) => at(a, b)), z, 0.11, tone, 0.16);
+  c.limb([[...at(0, -0.5), z + 0.13, 0.37 * s * wide], [...at(0, -1.7), z + 0.11, 0.42 * s * wide]], { tone: FLESH, blend: 0.01 });
+  cloth(c, [at(-0.5, -1.3), at(0, -1.62), at(0.5, -1.3), at(0.3, -2.0), at(0, -2.9), at(-0.3, -2.0)], z + 0.115, 0.03, shirt, 0.03);
+  ink(c, [at(0, -2.9), at(-0.05, -4.4), at(0.02, -6.6)], 0.005);
+  for (const e of [1, -1]) {
+    ink(c, [at(e * 0.56, -1.3), at(e * 0.4, -2.0), at(0, -2.95)], 0.006);
+    ink(c, [at(e * 0.76, -1.46), at(e * 0.62, -2.1), at(e * 0.16, -3.05), at(e * 0.14, -4.6), at(e * 0.2, -6.6)], 0.0045);
+    // Folds run from the shoulder and the waist.
+    for (const line of [[[1.0, -2.4], [0.86, -3.3], [0.9, -4.3]], [[1.3, -2.7], [1.16, -3.8], [1.26, -5.2]], [[0.6, -3.6], [0.66, -4.6], [0.52, -5.8]]] as Spot[][]) ink(c, line.map(([a, b]) => at(e * a * wide, b)));
+  }
+  return at;
+}
+/** From a shoulder over the elbow to a hand that points where \`turn\` says; the sleeve folds at the elbow. */
+function arm(c: Clay, a: Spot, b: Spot, to: Spot, s: number, tone: Tone, turn: number, thumb: 1 | -1, { bent = 0.2, z = 0.12, cuff = LIME, full = 1 }: { bent?: number; z?: number; cuff?: Tone; /** Width of the sleeve. */ full?: number } = {}) {
+  c.hand(to[0], to[1], z + 0.05, s * 0.6, turn, thumb, bent, { tone: FLESH });
+  const end: Spot = [to[0] + Math.cos(turn) * s * 0.06, to[1] + Math.sin(turn) * s * 0.06], path: [number, number, number, number][] = [[...a, z - 0.1, s * 0.54 * full], [(a[0] * 2 + b[0]) / 3, (a[1] * 2 + b[1]) / 3, z - 0.06, s * 0.55 * full], [...b, z, s * 0.48 * full], [(b[0] + end[0]) / 2, (b[1] + end[1]) / 2, z + 0.03, s * 0.42 * full], [...end, z + 0.05, s * 0.34]];
+  c.limb(path, { tone, blend: 0.004 });
+  const way = Math.sign((b[0] - a[0]) * (end[1] - b[1]) - (b[1] - a[1]) * (end[0] - b[0])) || 1, cross = (t: number, from_: number, to_: number, slip: number): Spot[] => { const i = Math.min(3, Math.floor(t)), f = t - i, [p, q] = [path[i], path[i + 1]], long = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, [dx, dy] = [(q[0] - p[0]) / long, (q[1] - p[1]) / long], r = p[3] + (q[3] - p[3]) * f, [x, y] = [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f]; return [0, 0.5, 1].map(u => { const k = from_ + (to_ - from_) * u, m = slip * r * (u - 0.5 + 0.5 * Math.sin(Math.PI * u)); return [x - dy * way * r * k + dx * m, y + dx * way * r * k + dy * m]; }); };
+  for (const [t, p, q, slip] of [[1.15, 0.9, -0.3, -0.9], [1.55, 0.95, -0.55, -0.5], [1.95, 0.95, -0.2, 0.1], [2.3, 0.95, -0.5, 0.6], [2.75, 0.9, 0, 0.8], [0.55, -0.9, 0.1, 0.7], [0.9, -0.95, -0.1, 0.5]]) ink(c, cross(t, p, q, slip));
+  // The cuff.
+  const hem: [number, number, number, number][] = [3.5, 3.95].map(t => { const [, m] = cross(t, 0.5, -0.5, 0); return [m[0], m[1], z + 0.055, s * (t > 3.9 ? 0.36 : 0.41) * (t > 3.9 ? 1 : 0.5 + full * 0.5)]; });
+  c.limb(hem, { tone: cuff, blend: 0.002 });
+  for (const t of [3.3, 3.62, 3.9]) ink(c, cross(t, 0.95, -0.95, 0.25), 0.0045);
+}
+/** Hair parted in the middle and drawn back to the ears. */
+function tresses(c: Clay, x: number, y: number, s: number, way: number, tone: Tone, lean = 0) {
+  const k = Math.sign(way) || 1, [p, q] = [Math.cos(lean), Math.sin(lean)], at = (a: number, b: number): Spot => [x + (a * k * p - b * q) * s, y + (a * k * q + b * p) * s];
+  for (const line of [[[0.2, 0.98], [-0.35, 0.96], [-0.74, 0.62], [-0.86, 0.1], [-0.74, -0.34], [-0.6, -0.1], [-0.52, 0.28], [-0.24, 0.6], [0.16, 0.72]], [[0.14, 0.98], [0.5, 0.86], [0.72, 0.5], [0.76, 0.06], [0.68, 0.22], [0.5, 0.52], [0.18, 0.72]]] as Spot[][]) cloth(c, line.map(([a, b]) => at(a, b)), 0.13, 0.04, tone, 0.05);
+  for (const line of [[[0.14, 0.86], [-0.3, 0.8], [-0.62, 0.4], [-0.72, -0.1]], [[0.12, 0.92], [-0.36, 0.88], [-0.7, 0.5], [-0.8, 0.02]], [[0.16, 0.8], [-0.24, 0.72], [-0.56, 0.32], [-0.66, -0.16]], [[0.2, 0.86], [0.5, 0.7], [0.7, 0.32]], [[0.18, 0.92], [0.54, 0.78], [0.74, 0.42]]] as Spot[][]) ink(c, line.map(([a, b]) => at(a, b)), 0.0032, [40, 40, 92]);
+}
+/** A plait that falls through places. */
+function plait(c: Clay, path: [number, number, number][], r: number, tone: Tone) {
+  c.limb(path.map(([a, b, z]) => [a, b, z, r]), { tone, blend: 0.002 });
+  const line = soft(path.map(([a, b]): Spot => [a, b]), false, 8);
+  for (let i = 1, run = 0; i < line.length; i++) { const [p, q] = [line[i - 1], line[i]], long = Math.hypot(q[0] - p[0], q[1] - p[1]); run += long; if (run < r * 1.25) continue; run = 0; const [dx, dy] = [(q[0] - p[0]) / long, (q[1] - p[1]) / long]; for (const e of [1, -1]) ink(c, [[q[0] - dy * r * 0.95 * e - dx * r, q[1] + dx * r * 0.95 * e - dy * r], [q[0] - dy * r * 0.3 * e, q[1] + dx * r * 0.3 * e], [q[0] + dx * r * 0.5, q[1] + dy * r * 0.5]], 0.0036, [34, 34, 84]); }
+}
+const plume = (t: Tiles, x: number, y: number, size: number, lean: number) => { for (const a of [lean - 0.2, lean + 0.16]) t.at(x, y, a, u => { u.piece(leaf(size, size * 0.24, size * 0.26), MILKY, 0.72, { to: size, rim: LINE, wide: 0.005 }); for (let i = 1; i < 7; i++) scratch(u, [[size * i * 0.13, size * 0.02 * i], [size * (i * 0.13 + 0.1), size * (0.16 + 0.01 * i)]], 0.003); }); return t.ball(x, y, size * 0.1, NIGHTLY, 0.9).ball(x, y, size * 0.05, LIMY, 1); };
+/** A crown of five leaves, its lower edge from one place to another. */
+const crown = (t: Tiles, [x0, y0]: Spot, [x1, y1]: Spot, high: number) => { const turn = Math.atan2(y1 - y0, x1 - x0), long = Math.hypot(x1 - x0, y1 - y0); t.at(x0, y0, turn, u => { for (let i = 0; i < 5; i++) u.at((i + 0.5) * (long / 5), high * 0.3, Math.PI / 2, v => v.piece(petal(high * (i === 2 ? 0.95 : 0.7), (long / 5) * 0.95), LIMY, 0.95, { to: high, rim: LINE, wide: 0.005 }).ball(high * 0.28, 0, 0.011, NIGHTLY, 1)); u.piece(c => { c.moveTo(0, 0); c.quadraticCurveTo(long / 2, -high * 0.16, long, 0); c.lineTo(long * 1.02, high * 0.36); c.quadraticCurveTo(long / 2, high * 0.2, -long * 0.02, high * 0.36); c.closePath(); }, LIMY, 0.95, { from: 0, to: long, rim: LINE, wide: 0.006 }); for (let i = 0; i < 7; i++) u.ball(long * (0.08 + i * 0.14), high * 0.13 - Math.sin((i / 6) * Math.PI) * high * 0.07, 0.008, MILKY, 1); }); };
+/** Beads on a soft line. */
+const beads = (t: Tiles, line: Spot[], size = 0.01, glaze = LIMY, other = glaze) => { const p = soft(line, false, 24); let run = 0, n = 0; t.ball(...p[0], size, glaze, 0.95); for (let i = 1; i < p.length; i++) { run += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); if (run > size * 2.1) { run = 0; t.ball(...p[i], size, ++n % 2 ? other : glaze, 0.95); } } };
+/** A small flower woven into cloth. */
+const woven = (t: Tiles, places: Spot[], size = 0.018, glaze = LIMY) => places.forEach(([x, y], k) => t.at(x, y, k, u => { for (let i = 0; i < 5; i++) u.at(0, 0, (i * Math.PI) / 2.5, v => v.piece(petal(size, size * 0.6), glaze, 0.72, { to: size, wide: 0.0022 })); u.ball(0, 0, size * 0.24, NIGHTLY, 0.8); }));
 /** Lattice of stars on a wall, between two places. */
-const lattice = (t: Tiles, x0: number, y0: number, x1: number, y1: number, pitch = 0.12) => { t.c.save(); t.c.beginPath(); t.c.rect(x0, y0, x1 - x0, y1 - y0); t.c.clip(); plain(t, x0, y0, x1, y1, [css(WATER, 0.86), css(WATER, 0.9)], 0.24); for (let y = y0; y < y1 + pitch; y += pitch) for (let x = x0; x < x1 + pitch; x += pitch) for (const turn of [0, Math.PI / 4]) t.at(x, y, turn, u => u.line(box(-pitch * 0.31, -pitch * 0.31, pitch * 0.31, pitch * 0.31), LINE, 0.006, 0.2)); t.c.restore(); };
-/** A cloth over a low table, with a bowl of fruit and a jug on it. */
+const lattice = (t: Tiles, x0: number, y0: number, x1: number, y1: number, pitch = 0.12) => { t.c.save(); t.c.beginPath(); t.c.rect(x0, y0, x1 - x0, y1 - y0); t.c.clip(); plain(t, x0, y0, x1, y1, [css(WATER, 0.84), css(WATER, 0.9)], 0.24); for (let y = y0; y < y1 + pitch; y += pitch) for (let x = x0; x < x1 + pitch; x += pitch) for (const turn of [0, Math.PI / 4]) t.at(x, y, turn, u => u.line(box(-pitch * 0.31, -pitch * 0.31, pitch * 0.31, pitch * 0.31), LINE, 0.005, 0.2)); t.c.restore(); };
+const bowl = (t: Tiles, x: number, y: number, size: number) => { t.piece(c => { c.moveTo(x - size, y + size * 0.5); c.lineTo(x + size, y + size * 0.5); c.bezierCurveTo(x + size * 0.95, y - size * 0.4, x + size * 0.5, y - size * 0.55, x + size * 0.28, y - size * 0.62); c.lineTo(x + size * 0.34, y - size * 0.95); c.lineTo(x - size * 0.34, y - size * 0.95); c.lineTo(x - size * 0.28, y - size * 0.62); c.bezierCurveTo(x - size * 0.5, y - size * 0.55, x - size * 0.95, y - size * 0.4, x - size, y + size * 0.5); c.closePath(); }, LIMY, 0.95, { from: x - size, to: x + size, rim: LINE, wide: 0.006 }); scratch(t, [[x - size * 0.94, y + size * 0.25], [x + size * 0.94, y + size * 0.25]], 0.005); for (let i = -3; i <= 3; i++) t.ball(x + i * size * 0.25, y + size * 0.05, size * 0.07, NIGHTLY, 1); };
+/** A cloth over a low table, with fruit in a dish, a jug and a box on it. */
 const table = (t: Tiles, y: number, half: number) => {
-  t.piece(c => { c.moveTo(-half, y); c.lineTo(half, y); c.bezierCurveTo(half * 1.05, y - 0.3, half * 1.5, y - 0.5, half * 1.35, y - 0.8); c.lineTo(-half * 1.35, y - 0.8); c.bezierCurveTo(-half * 1.5, y - 0.5, -half * 1.05, y - 0.3, -half, y); c.closePath(); }, [css(WATER), css(MILK)], 0.66, { from: -half * 1.3, to: half * 1.3, rim: LINE, wide: 0.01 });
-  for (const s of [0, Math.PI]) t.at(0, 0, s, u => { const e = 1; for (const [k, glaze] of [[1, LIMY], [0.62, WATERY]] as [number, Glaze][]) u.stem(Array.from({ length: 16 }, (_, i): [number, number, number] => { const q = i / 15; return [q * half * 1.16 * k, e * (y - 0.1 - 0.16 * k - Math.abs(Math.sin(q * 7)) * 0.13 * k - q * 0.08) * (s ? -1 : 1), 0.014]; }), glaze, 0.76); }, 1, s ? 1 : 1);
-  trim(t, -half, y - 0.035, half, y - 0.035, MILKY, 0.011);
-  for (let i = 0; i < 9; i++) t.ball(-0.2 + (i % 5) * 0.062 + (i > 4 ? 0.03 : 0), y + 0.13 + (i > 4 ? 0.05 : 0), 0.036, i % 3 ? LIMY : NIGHTLY, 0.9);
-  slab(t, [[-0.28, y + 0.12], [0.1, y + 0.12], [0.02, y + 0.03], [0.05, y], [-0.23, y], [-0.2, y + 0.03]], MILKY, 0.85);
-  t.piece(c => { c.moveTo(0.16, y); c.bezierCurveTo(0.1, y + 0.1, 0.2, y + 0.13, 0.215, y + 0.2); c.lineTo(0.205, y + 0.34); c.lineTo(0.275, y + 0.34); c.lineTo(0.265, y + 0.2); c.bezierCurveTo(0.28, y + 0.13, 0.38, y + 0.1, 0.32, y); c.closePath(); }, LIMY, 0.9, { from: 0.12, to: 0.36, rim: LINE, wide: 0.009 });
+  t.piece(c => { c.moveTo(-half, y); c.lineTo(half, y); c.bezierCurveTo(half * 1.1, y - 0.16, half * 1.3, y - 0.34, half * 1.5, y - 0.8); c.lineTo(-half * 1.5, y - 0.8); c.bezierCurveTo(-half * 1.3, y - 0.34, -half * 1.1, y - 0.16, -half, y); c.closePath(); }, [css(WATER), css(MILK)], 0.66, { from: -half * 1.3, to: half * 1.3, rim: LINE, wide: 0.008 });
+  // Scallops hang along its hem one under another, a ribbon winds between them.
+  for (const [low, n, glaze] of [[0.03, 7, LIMY], [0.1, 9, WATERY]] as [number, number, Glaze][]) for (let i = 0; i < n; i++) { const w = (half * (2 + low)) / n, x = -half * (1 + low / 2) + (i + 0.5) * w; t.piece(c => { c.moveTo(x - w / 2, y - low + 0.02); c.quadraticCurveTo(x - w * 0.45, y - low - 0.05, x, y - low - 0.06); c.quadraticCurveTo(x + w * 0.45, y - low - 0.05, x + w / 2, y - low + 0.02); }, glaze, 0.72, { from: x - w / 2, to: x + w / 2, rim: LINE, wide: 0.005 }); t.ball(x, y - low - 0.024, 0.009, NIGHTLY, 0.9); }
+  for (const e of [1, -1]) { t.stem(Array.from({ length: 24 }, (_, i): [number, number, number] => { const q = i / 23; return [e * q * half * 1.16, y - 0.25 + Math.sin(q * 9.4) * 0.035 - q * 0.05, 0.011]; }), LIMY, 0.76); for (let i = 0; i < 4; i++) t.at(e * half * (0.17 + i * 0.3), y - 0.33 - i * 0.012, Math.PI / 2, u => u.piece(petal(0.05, 0.034), WATERY, 0.75, { to: 0.05, rim: LINE, wide: 0.004 })); }
+  trim(t, -half, y - 0.012, half, y - 0.012, MILKY, 0.009);
+  for (let i = 0; i < 9; i++) t.ball(-0.235 + (i % 5) * 0.056 + (i > 4 ? 0.028 : 0), y + 0.115 + (i > 4 ? 0.046 : 0), 0.033, i % 3 ? LIMY : NIGHTLY, 0.9);
+  t.piece(c => { c.moveTo(-0.3, y + 0.11); c.lineTo(0.06, y + 0.11); c.bezierCurveTo(0.03, y + 0.05, -0.02, y + 0.035, -0.06, y + 0.03); c.lineTo(-0.04, y); c.lineTo(-0.2, y); c.lineTo(-0.18, y + 0.03); c.bezierCurveTo(-0.22, y + 0.035, -0.27, y + 0.05, -0.3, y + 0.11); c.closePath(); }, MILKY, 0.85, { from: -0.3, to: 0.06, rim: LINE, wide: 0.006 });
+  for (let i = 0; i < 6; i++) t.ball(-0.25 + i * 0.052, y + 0.075 - Math.sin((i / 5) * Math.PI) * 0.014, 0.008, NIGHTLY, 1);
+  t.piece(c => { c.moveTo(0.14, y); c.bezierCurveTo(0.08, y + 0.08, 0.16, y + 0.13, 0.19, y + 0.19); c.lineTo(0.18, y + 0.33); c.lineTo(0.25, y + 0.33); c.lineTo(0.24, y + 0.19); c.bezierCurveTo(0.27, y + 0.13, 0.35, y + 0.08, 0.29, y); c.closePath(); }, LIMY, 0.9, { from: 0.1, to: 0.34, rim: LINE, wide: 0.007 });
+  for (const [h, w] of [[0.05, 0.088], [0.1, 0.07], [0.2, 0.03], [0.26, 0.032]]) scratch(t, [[0.215 - w, y + h], [0.215, y + h - 0.008], [0.215 + w, y + h]], 0.004);
 };
-const curtain = (t: Tiles, x0: number, x1: number, y1 = 1, y0 = -0.5) => { plain(t, x0, y0, x1, y1, [css(MILK, 0.86), css(WATER, 1.16)], 0.42); const n = Math.round((x1 - x0) / 0.055); for (let i = 1; i < n; i++) scratch(t, [[x0 + ((x1 - x0) * i) / n, y1], [x0 + ((x1 - x0) * i) / n, y0]], 0.005); };
+const curtain = (t: Tiles, x0: number, x1: number, y1 = 1, y0 = -0.5) => { plain(t, x0, y0, x1, y1, [css(MILK, 0.86), css(MILK, 0.96)], 0.42); const n = Math.round((x1 - x0) / 0.055); for (let i = 1; i < n; i++) scratch(t, [[x0 + ((x1 - x0) * i) / n, y1], [x0 + ((x1 - x0) * i) / n, y0]], 0.004); };
 
 const SCENES: Scene[] = [
   // Saddi Iskandariy: the ruler and the builder over the model of a city.
   {
-    back: t => { for (const s of [1, -1]) curtain(t, Math.min(s * 0.22, s * 0.56), Math.max(s * 0.22, s * 0.56)); for (const x of [-0.58, -0.2, 0.2, 0.58]) trim(t, x, 1, x, -0.4, MILKY, 0.013); for (const x of [-0.76, 0.76]) for (let y = -0.4; y < 0.9; y += 0.13) t.at(x, y, 0.785, u => u.piece(box(-0.032, -0.032, 0.032, 0.032), LIMY, 0.5, { from: -0.03, to: 0.03, rim: LINE, wide: 0.006 })); },
+    back: t => { plain(t, -1.1, -1.1, 1.1, 1.1, [css(WATER, 1.06), css(WATER, 1.12)], 0.3); for (const s of [1, -1]) { curtain(t, Math.min(s * 0.2, s * 0.6), Math.max(s * 0.2, s * 0.6)); trim(t, s * 0.2, 1, s * 0.2, -0.4, MILKY, 0.011); trim(t, s * 0.6, 1, s * 0.6, -0.4, MILKY, 0.011); for (let y = -0.4; y < 0.9; y += 0.115) t.at(s * 0.78, y, 0.785, u => u.piece(box(-0.026, -0.026, 0.026, 0.026), LIMY, 0.5, { from: -0.03, to: 0.03, rim: LINE, wide: 0.005 })); for (const x of [0.71, 0.85]) scratch(t, [[s * x, 1], [s * x, -0.5]], 0.005); } },
     clay: c => {
-      bust(c, 0.5, 0.32, 0.17, MAUVE, { shirt: LIME });
-      arm(c, [0.66, -0.05], [0.72, -0.36], [0.4, -0.2], 0.17, MAUVE, 2.5, 1, { bent: 0.35 });
-      c.head(0.5, 0.32, 0.05, 0.19, { way: -0.3, stern: 0.5, smile: 0.1, age: 0.3, tone: FLESH });
-      whiskers(c, 0.5, 0.32, 0.19, -0.3, 0.25);
-      turban(c, 0.5, 0.33, 0.19, -0.3, MILK);
-      bust(c, -0.52, 0.22, 0.165, SAND, { shirt: MILK });
-      arm(c, [-0.68, -0.12], [-0.66, -0.42], [-0.36, -0.34], 0.165, SAND, 0.35, -1, { bent: 0.15 });
-      c.head(-0.5, 0.24, 0.05, 0.18, { way: 0.6, stern: 0.2, smile: 0.15, age: 0.8, tone: FLESH });
-      whiskers(c, -0.5, 0.24, 0.18, 0.6, 0.7, MILK);
-      turban(c, -0.51, 0.25, 0.18, 0.5, MILK, LIME);
+      const at = robe(c, 0.47, 0.3, 0.165, MAUVE, { shirt: LIME, z: -0.14 });
+      arm(c, at(1.72, -2.35), at(1.5, -4.5), at(-0.55, -3.3), 0.165, MAUVE, 2.55, 1, { bent: 0.45 });
+      const on = face(c, 0.47, 0.3, 0.18, -0.42, { stern: 0.55, smile: 0.1, age: 0.3 });
+      beard(c, on, 0.18, 0.16, SHADE);
+      turban(c, 0.47, 0.3, 0.18, -0.42);
+      const to = robe(c, -0.49, 0.22, 0.16, SAND, { shirt: MILK, z: -0.16 });
+      arm(c, to(-1.7, -2.35), to(-1.55, -4.3), to(0.35, -3.9), 0.16, SAND, 0.35, -1, { bent: 0.2 });
+      const ob = face(c, -0.49, 0.22, 0.175, 0.5, { stern: 0.15, smile: 0.15, age: 0.9 });
+      beard(c, ob, 0.175, 0.7, MILK);
+      turban(c, -0.49, 0.22, 0.175, 0.5, { cap: LIME });
     },
     front: t => {
-      // A crown about the turban and a feather on it.
-      for (let i = -2; i <= 2; i++) t.at(0.46 + i * 0.062, 0.475 - Math.abs(i) * 0.012, Math.PI / 2, u => u.piece(petal(0.1, 0.07), LIMY, 0.95, { to: 0.1, rim: LINE, wide: 0.006 }));
-      plume(t, 0.46, 0.58, 0.26, 1.25);
-      // A plan in the hands of the builder.
-      slab(t, [[-0.36, -0.3], [-0.1, -0.24], [-0.14, 0.14], [-0.4, 0.08]], MILKY, 0.9);
-      for (const [a, b] of [[0.06, 0.04], [0.12, 0.1], [0.19, 0.12]]) scratch(t, [[-0.34, -0.26 + a * 1.4], [-0.15, -0.21 + a * 1.4]], 0.006, NIGHTLY), scratch(t, [[-0.3 + b, -0.25], [-0.32 + b, 0.04]], 0.005, NIGHTLY);
+      crown(t, [0.33, 0.43], [0.6, 0.45], 0.13);
+      plume(t, 0.44, 0.58, 0.28, 1.35);
+      beads(t, [[0.38, 0.04], [0.4, -0.06], [0.47, -0.19]], 0.011, LIMY);
+      beads(t, [[0.56, 0.04], [0.54, -0.06], [0.47, -0.19]], 0.011, LIMY);
+      for (const e of [1, -1]) beads(t, [[0.47 + e * 0.2, 0.01], [0.47 + e * 0.3, -0.05], [0.47 + e * 0.345, -0.2]], 0.008, MILKY, LIMY);
+      // A plan in the hand of the builder.
+      slab(t, [[-0.4, -0.44], [-0.13, -0.38], [-0.17, 0.02], [-0.44, -0.04]], MILKY, 0.9, 0.007);
+      t.at(-0.4, -0.44, 0.1, u => { u.line(box(0.035, 0.035, 0.235, 0.36), NIGHTLY, 0.004, 0.3); for (const [x0, y0, x1, y1] of [[0.07, 0.07, 0.2, 0.07], [0.07, 0.07, 0.07, 0.2], [0.07, 0.2, 0.1, 0.24], [0.1, 0.24, 0.17, 0.24], [0.17, 0.24, 0.2, 0.2], [0.2, 0.2, 0.2, 0.07], [0.07, 0.135, 0.2, 0.135], [0.135, 0.07, 0.135, 0.24]]) scratch(u, [[x0, y0], [x1, y1]], 0.004, NIGHTLY); u.line(round(0.135, 0.3, 0.03), NIGHTLY, 0.004, 0.3); });
       // The city: a gate, domes, a tower, walls with merlons all round.
-      slab(t, [[0.08, -0.44], [0.08, 0.02], [0.13, 0.06], [0.18, 0.02], [0.18, -0.44]], MILKY, 0.78);
-      for (const [x, y, r] of [[-0.07, -0.16, 0.075], [0.28, -0.2, 0.065]]) { t.piece(c => { c.moveTo(x - r, y); c.bezierCurveTo(x - r * 1.2, y + r * 0.9, x - r * 0.3, y + r * 1.25, x, y + r * 1.7); c.bezierCurveTo(x + r * 0.3, y + r * 1.25, x + r * 1.2, y + r * 0.9, x + r, y); c.closePath(); }, WATERY, 0.8, { from: x - r, to: x + r, rim: LINE, wide: 0.008 }); slab(t, [[x - r, y], [x + r, y], [x + r, y - 0.24], [x - r, y - 0.24]], MILKY, 0.76); }
-      slab(t, [[-0.17, -0.62], [-0.17, -0.1], [0.07, -0.1], [0.07, -0.62]], MILKY, 0.86);
-      t.piece(c => { c.moveTo(-0.13, -0.62); c.lineTo(-0.13, -0.3); c.quadraticCurveTo(-0.12, -0.2, -0.05, -0.15); c.quadraticCurveTo(0.02, -0.2, 0.03, -0.3); c.lineTo(0.03, -0.62); c.closePath(); }, WATERY, 0.66, { from: -0.13, to: 0.03, rim: NIGHTLY, wide: 0.012 });
-      for (const [x0, x1, y] of [[-0.42, -0.17, -0.3], [0.07, 0.42, -0.34]]) { slab(t, [[x0, -0.66], [x0, y], [x1, y], [x1, -0.66]], MILKY, 0.8); for (let x = x0 + 0.05; x < x1 - 0.04; x += 0.085) t.piece(c => { c.moveTo(x, -0.6); c.lineTo(x, y - 0.12); c.quadraticCurveTo(x + 0.026, y - 0.05, x + 0.052, y - 0.12); c.lineTo(x + 0.052, -0.6); c.closePath(); }, WATERY, 0.68, { from: x, to: x + 0.05, rim: LINE, wide: 0.006 }); }
-      const wall = (points: [number, number][]) => { const low = [...points].reverse().map(([x, y]): [number, number] => [x, y - 0.2]); slab(t, [...points, ...low], MILKY, 0.95); points.slice(1).forEach(([x1, y1], i) => { const [x0, y0] = points[i], n = Math.round(Math.hypot(x1 - x0, y1 - y0) / 0.085); for (let k = 0; k < n; k++) { const [a, b] = [(k + 0.2) / n, (k + 0.8) / n]; slab(t, [[x0 + (x1 - x0) * a, y0 + (y1 - y0) * a - 0.01], [x0 + (x1 - x0) * a, y0 + (y1 - y0) * a + 0.055], [x0 + (x1 - x0) * ((a + b) / 2), y0 + (y1 - y0) * ((a + b) / 2) + 0.08], [x0 + (x1 - x0) * b, y0 + (y1 - y0) * b + 0.055], [x0 + (x1 - x0) * b, y0 + (y1 - y0) * b - 0.01]], MILKY, 0.95, 0.006); } for (const d of [0.05, 0.085]) scratch(t, [[x0, y0 - d], [x1, y1 - d]], 0.006); }); };
-      plain(t, -1, -1, 1, -0.84, [css(WATER, 0.8), css(WATER, 0.95)], 0.5);
-      wall([[-0.98, -0.42], [-0.66, -0.5], [-0.42, -0.66], [0.42, -0.66], [0.66, -0.5], [0.98, -0.42]]);
-      trim(t, -0.42, -0.84, 0.42, -0.84, WATERY, 0.011);
+      slab(t, [[0.1, -0.44], [0.1, 0.0], [0.145, 0.04], [0.19, 0.0], [0.19, -0.44]], MILKY, 0.78, 0.006);
+      for (const y of [-0.04, -0.1]) scratch(t, [[0.1, y], [0.19, y]], 0.004);
+      for (const [x, y, r] of [[-0.24, -0.26, 0.07], [0.29, -0.24, 0.065]]) { t.piece(c => { c.moveTo(x - r, y); c.bezierCurveTo(x - r * 1.2, y + r * 0.9, x - r * 0.3, y + r * 1.25, x, y + r * 1.7); c.bezierCurveTo(x + r * 0.3, y + r * 1.25, x + r * 1.2, y + r * 0.9, x + r, y); c.closePath(); }, WATERY, 0.8, { from: x - r, to: x + r, rim: LINE, wide: 0.006 }); for (const k of [-0.5, 0, 0.5]) scratch(t, [[x + k * r * 1.2, y], [x + k * r * 1.1, y + r * 0.8], [x, y + r * 1.6]], 0.0035); slab(t, [[x - r, y], [x + r, y], [x + r, y - 0.24], [x - r, y - 0.24]], MILKY, 0.76, 0.006); scratch(t, [[x - r, y - 0.03], [x + r, y - 0.03]], 0.004); }
+      slab(t, [[-0.15, -0.62], [-0.15, -0.1], [0.08, -0.1], [0.08, -0.62]], MILKY, 0.86, 0.007);
+      t.line(box(-0.125, -0.62, 0.055, -0.125), LINE, 0.004, 0.3);
+      t.piece(c => { c.moveTo(-0.1, -0.62); c.lineTo(-0.1, -0.32); c.quadraticCurveTo(-0.095, -0.22, -0.035, -0.17); c.quadraticCurveTo(0.025, -0.22, 0.03, -0.32); c.lineTo(0.03, -0.62); c.closePath(); }, WATERY, 0.66, { from: -0.1, to: 0.03, rim: NIGHTLY, wide: 0.009 });
+      for (const [x0, x1, y] of [[-0.42, -0.15, -0.36], [0.08, 0.42, -0.38]]) { slab(t, [[x0, -0.66], [x0, y], [x1, y], [x1, -0.66]], MILKY, 0.8, 0.007); scratch(t, [[x0, y - 0.03], [x1, y - 0.03]], 0.004); for (let x = x0 + 0.03; x < x1 - 0.05; x += 0.08) t.piece(c => { c.moveTo(x, -0.62); c.lineTo(x, y - 0.12); c.quadraticCurveTo(x + 0.026, y - 0.05, x + 0.052, y - 0.12); c.lineTo(x + 0.052, -0.62); c.closePath(); }, WATERY, 0.68, { from: x, to: x + 0.05, rim: LINE, wide: 0.005 }); }
+      const wall = (points: Spot[]) => { const low = [...points].reverse().map(([x, y]): Spot => [x, y - 0.17]); slab(t, [...points, ...low], MILKY, 0.95, 0.007); points.slice(1).forEach(([x1, y1], i) => { const [x0, y0] = points[i], n = Math.round(Math.hypot(x1 - x0, y1 - y0) / 0.07); for (let k = 0; k < n; k++) { const q = (u: number, v: number): Spot => [x0 + ((x1 - x0) * (k + u)) / n, y0 + ((y1 - y0) * (k + u)) / n + v]; slab(t, [q(0.18, -0.01), q(0.18, 0.04), q(0.5, 0.066), q(0.82, 0.04), q(0.82, -0.01)], MILKY, 0.95, 0.005); } for (const d of [0.04, 0.066]) scratch(t, [[x0, y0 - d], [x1, y1 - d]], 0.004); }); };
+      plain(t, -1.1, -1.1, 1.1, -0.8, [css(WATER, 0.96), css(WATER, 1.04)], 0.5);
+      wall([[-1.02, -0.42], [-0.68, -0.5], [-0.42, -0.66], [0.42, -0.66], [0.68, -0.5], [1.02, -0.42]]);
+      for (const y of [-0.855, -0.9]) { trim(t, -0.44, y, 0.44, y, WATERY, 0.009); for (const s of [1, -1]) trim(t, s * 0.44, y, s * 0.74, y + 0.18, WATERY, 0.009); }
     },
   },
   // Sab'ai sayyor: the king listens to a harp; seven planets go round over them.
   {
-    back: t => { lattice(t, -1, -0.5, -0.5, 1); lattice(t, 0.5, -0.5, 1, 1); curtain(t, -0.5, 0.5); for (const x of [-0.5, 0.5]) trim(t, x, 1, x, -0.5, MILKY, 0.014); for (let i = 0; i < 7; i++) { const a = 0.62 + i * 0.318; t.at(Math.cos(a) * 0.82, Math.sin(a) * 0.82, a, u => { for (let k = 0; k < 8; k++) u.at(0, 0, (k * Math.PI) / 4, v => v.piece(petal(0.062, 0.03), LIMY, 0.6, { to: 0.06, wide: 0.004 })); u.ball(0, 0, 0.022, NIGHTLY, 0.85); }); } },
+    back: t => { lattice(t, -1, -0.6, -0.5, 1); lattice(t, 0.5, -0.6, 1, 1); curtain(t, -0.5, 0.5); for (const x of [-0.5, 0.5]) trim(t, x, 1, x, -0.5, MILKY, 0.012); for (let i = 0; i < 7; i++) { const a = 0.62 + i * 0.318; t.at(Math.cos(a) * 0.84, Math.sin(a) * 0.84, a, u => { for (let k = 0; k < 8; k++) u.at(0, 0, (k * Math.PI) / 4, v => v.piece(petal(0.055, 0.026), LIMY, 0.6, { to: 0.055, rim: LINE, wide: 0.004 })); u.ball(0, 0, 0.018, NIGHTLY, 0.85); }); } },
     clay: c => {
-      bust(c, -0.5, 0.24, 0.17, WATER, { shirt: LIME });
-      arm(c, [-0.32, -0.12], [-0.2, -0.42], [-0.16, -0.02], 0.17, LIME, 1.75, -1, { bent: 0.55 });
-      arm(c, [-0.68, -0.12], [-0.8, -0.42], [-0.56, -0.56], 0.17, LIME, -0.15, 1, { bent: 0.2 });
-      c.head(-0.5, 0.24, 0.05, 0.19, { way: 0.34, stern: 0.35, smile: 0.35, age: 0.15, tone: FLESH });
-      whiskers(c, -0.5, 0.24, 0.17, 0.34, -0.35);
-      turban(c, -0.5, 0.25, 0.19, 0.34, MILK);
-      locks(c, 0.56, 0.2, 0.17, 3.6, 1);
-      bust(c, 0.54, 0.18, 0.15, MILK, { shirt: LIME, wide: 0.86 });
-      arm(c, [0.42, -0.14], [0.3, -0.36], [0.1, -0.08], 0.14, MILK, 2.6, 1, { bent: 0.3, sleeve: 0.9 });
-      arm(c, [0.68, -0.16], [0.6, -0.42], [0.2, -0.3], 0.14, MILK, 2.9, -1, { bent: 0.3, sleeve: 0.9 });
-      c.head(0.54, 0.2, 0.05, 0.17, { way: -0.42, smile: 0.4, age: 0, wide: 0.92, tone: FLESH });
-      c.strands(26, t => [0.52 + (t - 0.5) * 0.06, 0.36], t => [0.54 + (t - 0.5) * 0.3, 0.37 - Math.abs(t - 0.5) * 0.08], t => [0.54 + (t - 0.5) * 0.34, 0.24 - Math.abs(t - 0.5) * 0.1], 0.13, 0.014, { tone: NIGHT });
+      const at = robe(c, -0.5, 0.24, 0.165, WATER, { shirt: LIME, z: -0.14 });
+      arm(c, at(-1.72, -2.35), at(-2.05, -4.4), at(0.1, -5.15), 0.165, MILK, 0.1, 1, { bent: 0.15 });
+      arm(c, at(1.66, -2.4), at(2.1, -4.25), at(2.0, -2.35), 0.16, MILK, 1.7, -1, { bent: 0.6, z: 0.16 });
+      const on = face(c, -0.5, 0.24, 0.18, 0.45, { stern: 0.35, smile: 0.35, age: 0.15 });
+      for (const e of [-1, 1]) for (const d of [0, 0.03, 0.06]) ink(c, [on(e * 0.02, -0.31 - d * 0.6), on(e * 0.17, -0.35 - d), on(e * 0.34, -0.3 - d * 0.5), on(e * 0.42, -0.2)], 0.0034, NIGHT);
+      turban(c, -0.5, 0.24, 0.18, 0.45);
+      // The harp stands between them, its strings behind her hands.
+      c.limb([[0.3, -0.52, 0.02, 0.026], [0.33, -0.2, 0.02, 0.036], [0.32, 0.18, 0.02, 0.036], [0.24, 0.44, 0.02, 0.032], [0.08, 0.62, 0.02, 0.028], [-0.08, 0.62, 0.02, 0.024], [-0.14, 0.52, 0.02, 0.02]], { tone: LIME, blend: 0.004 });
+      c.limb([[0.02, -0.5, 0.02, 0.022], [0.32, -0.52, 0.02, 0.026]], { tone: LIME, blend: 0.004 });
+      for (let i = 0; i < 13; i++) { const q = i / 12; c.limb([[0.045 + q * 0.24, -0.48, -0.1, 0.002], [-0.06 + q * 0.34, 0.59 - q * q * 0.34, -0.1, 0.002]], { tone: SHADE, blend: 0 }); }
+      for (const [a, b] of [[0.315, -0.36], [0.33, -0.1], [0.33, 0.1], [0.29, 0.32], [0.17, 0.54], [0, 0.635]]) ink(c, [[a - 0.03, b - 0.012], [a, b + 0.008], [a + 0.03, b - 0.012]], 0.004);
+      const to = robe(c, 0.6, 0.18, 0.15, MILK, { shirt: LIME, wide: 0.84, z: -0.12 });
+      arm(c, to(1.35, -2.45), to(1.0, -4.5), to(-2.2, -3.6), 0.14, MILK, 2.85, -1, { bent: 0.25, z: 0.14, full: 0.9 });
+      arm(c, to(-1.3, -2.4), to(-1.75, -4.0), to(-3.0, -2.35), 0.14, MILK, 2.5, 1, { bent: 0.2, z: 0.18, full: 0.9 });
+      face(c, 0.58, 0.19, 0.165, -0.5, { lean: 0.08, smile: 0.4, age: 0, wide: 0.9 });
+      tresses(c, 0.58, 0.19, 0.165, -0.5, NIGHT, 0.08);
+      plait(c, [[0.71, 0.14, 0.02], [0.78, -0.1, 0.05], [0.84, -0.4, 0.06], [0.8, -0.66, 0.04]], 0.036, NIGHT);
     },
     front: t => {
-      plume(t, -0.46, 0.5, 0.2, 1.9);
-      t.piece(c => { c.moveTo(-0.25, 0.14); c.lineTo(-0.07, 0.14); c.bezierCurveTo(-0.07, 0.06, -0.11, 0.05, -0.13, 0.03); c.lineTo(-0.19, 0.03); c.bezierCurveTo(-0.21, 0.05, -0.25, 0.06, -0.25, 0.14); c.closePath(); }, LIMY, 0.95, { from: -0.25, to: -0.07, rim: LINE, wide: 0.008 });
-      // A diadem and a veil of the musician.
-      for (let i = -2; i <= 2; i++) t.at(0.5 + i * 0.05, 0.355 - Math.abs(i) * 0.014, Math.PI / 2, u => u.piece(petal(0.085, 0.055), LIMY, 0.95, { to: 0.085, rim: LINE, wide: 0.005 }));
-      // The harp: a bow that bends forward at its top, a bar at the foot, strings between.
-      const bow: [number, number, number][] = [[0.3, -0.46, 0.03], [0.34, -0.1, 0.036], [0.32, 0.28, 0.034], [0.2, 0.56, 0.03], [0.02, 0.66, 0.026], [-0.1, 0.58, 0.022], [-0.08, 0.5, 0.02]];
-      for (let i = 0; i < 12; i++) { const q = i / 11; scratch(t, [[0.04 + q * 0.25, -0.42], [0.0 + q * 0.33, 0.63 - q * q * 0.5]], 0.0055, NIGHTLY); }
-      t.stem(bow, LIMY, 0.9);
-      for (const [x, y] of bow) t.ball(x, y, 0.017, NIGHTLY, 1);
-      t.stem([[-0.02, -0.44, 0.024], [0.34, -0.46, 0.03]], LIMY, 0.9);
-      table(t, -0.58, 0.5);
+      plume(t, -0.42, 0.44, 0.24, 1.5);
+      beads(t, [[-0.62, 0.43], [-0.5, 0.38], [-0.36, 0.4]], 0.011, LIMY, NIGHTLY);
+      for (const e of [1, -1]) beads(t, [[-0.5 + e * 0.1, 0.0], [-0.5 + e * 0.07, -0.1], [-0.5, -0.25]], 0.01, LIMY);
+      for (const e of [1, -1]) beads(t, [[-0.5 + e * 0.17, -0.03], [-0.5 + e * 0.28, -0.1], [-0.5 + e * 0.34, -0.23]], 0.008, MILKY, LIMY);
+      woven(t, [[-0.66, -0.24], [-0.62, -0.42], [-0.38, -0.36], [-0.4, -0.52], [-0.7, -0.64]], 0.02);
+      bowl(t, -0.17, 0.02, 0.075);
+      crown(t, [0.46, 0.33], [0.68, 0.35], 0.1);
+      beads(t, [[0.5, -0.03], [0.55, -0.12], [0.62, -0.13], [0.68, -0.04]], 0.01, LIMY, NIGHTLY);
+      beads(t, [[0.48, -0.06], [0.54, -0.2], [0.63, -0.21], [0.71, -0.07]], 0.008, MILKY);
+      woven(t, [[0.6, -0.34], [0.7, -0.5], [0.58, -0.56], [0.72, -0.7]], 0.018, WATERY);
+      // A tassel on the head of the harp.
+      t.stem([[-0.14, 0.5, 0.008], [-0.14, 0.42, 0.006]], LIMY, 0.9).at(-0.14, 0.43, -Math.PI / 2, u => u.piece(petal(0.14, 0.05), MILKY, 0.9, { to: 0.14, rim: LINE, wide: 0.005 }));
+      table(t, -0.6, 0.5);
     },
   },
   // Farhod va Shirin: at a window behind which the mountain stands that he is to cut through.
   {
     back: t => {
-      for (const s of [1, -1]) { plain(t, Math.min(s * 0.36, s * 1), -0.5, Math.max(s * 0.36, s * 1), 1, pair(LIME), 0.4); for (let i = 0; i < 24; i++) t.ball(s * (0.5 + (i % 4) * 0.13 + (Math.floor(i / 4) % 2) * 0.06), -0.35 + Math.floor(i / 4) * 0.22, 0.017, WATERY, 0.5); trim(t, s * 0.4, 1, s * 0.4, -0.5, MILKY, 0.015); }
-      t.piece(c => { c.moveTo(-0.34, -0.6); c.lineTo(-0.34, 0.5); c.quadraticCurveTo(-0.3, 0.76, 0, 0.94); c.quadraticCurveTo(0.3, 0.76, 0.34, 0.5); c.lineTo(0.34, -0.6); c.closePath(); }, WATERY, 0.3, { from: -0.34, to: 0.34, rim: NIGHTLY, wide: 0.022 });
-      for (const [x, y, w, h] of [[0.14, -0.3, 0.17, 0.72], [-0.17, -0.3, 0.14, 0.52], [0, -0.3, 0.2, 0.98]]) { slab(t, [[x - w, y], [x - w * 0.7, y + h * 0.5], [x - w * 0.34, y + h * 0.62], [x - w * 0.12, y + h], [x + w * 0.1, y + h * 0.93], [x + w * 0.38, y + h * 0.58], [x + w * 0.72, y + h * 0.42], [x + w, y]], [css(WATER, 0.9), css(MILK, 0.98)], 0.42); for (const q of [-0.3, 0.02, 0.34]) scratch(t, [[x + w * q, y + h * (0.84 - Math.abs(q))], [x + w * (q * 1.4 + 0.06), y + h * 0.42], [x + w * (q * 1.7 - 0.04), y + h * 0.06]], 0.006); }
+      plain(t, -1.1, -1.1, 1.1, 1.1, [css(WATER, 1.04), css(WATER, 1.1)], 0.3);
+      for (const s of [1, -1]) { plain(t, Math.min(s * 0.4, s * 1.05), -0.5, Math.max(s * 0.4, s * 1.05), 1, [css(LIME, 0.96), css(LIME, 1.02)], 0.42); for (let i = 0; i < 28; i++) woven(t, [[s * (0.48 + (i % 4) * 0.13 + (Math.floor(i / 4) % 2) * 0.065), -0.35 + Math.floor(i / 4) * 0.19]], 0.02, WATERY); trim(t, s * 0.4, 1, s * 0.4, -0.5, MILKY, 0.012); scratch(t, [[s * 0.44, 1], [s * 0.44, -0.5]], 0.005); }
+      t.piece(c => { c.moveTo(-0.35, -0.6); c.lineTo(-0.35, 0.48); c.quadraticCurveTo(-0.31, 0.74, 0, 0.93); c.quadraticCurveTo(0.31, 0.74, 0.35, 0.48); c.lineTo(0.35, -0.6); c.closePath(); }, [css(MILK, 0.92), css(MILK, 1)], 0.34, { from: -0.34, to: 0.34, rim: LINE, wide: 0.008 });
+      t.piece(c => { c.moveTo(-0.29, -0.6); c.lineTo(-0.29, 0.46); c.quadraticCurveTo(-0.25, 0.68, 0, 0.84); c.quadraticCurveTo(0.25, 0.68, 0.29, 0.46); c.lineTo(0.29, -0.6); c.closePath(); }, WATERY, 0.24, { from: -0.3, to: 0.3, rim: LINE, wide: 0.008 });
+      for (const [x, y, w, h] of [[0.15, -0.3, 0.14, 0.66], [-0.17, -0.3, 0.12, 0.5], [-0.01, -0.3, 0.17, 0.92]]) { slab(t, [[x - w, y], [x - w * 0.7, y + h * 0.5], [x - w * 0.34, y + h * 0.62], [x - w * 0.12, y + h], [x + w * 0.1, y + h * 0.93], [x + w * 0.38, y + h * 0.58], [x + w * 0.72, y + h * 0.42], [x + w, y]], [css(WATER, 0.98), css(MILK, 1)], 0.4, 0.006); for (const q of [-0.36, -0.12, 0.1, 0.34]) scratch(t, [[x + w * q, y + h * (0.84 - Math.abs(q))], [x + w * (q * 1.4 + 0.06), y + h * 0.42], [x + w * (q * 1.7 - 0.04), y + h * 0.06]], 0.0042); }
       // The water that he led through the rock.
-      t.stem([[0.02, 0.4, 0.01], [-0.03, 0.2, 0.014], [0.05, 0.04, 0.018], [-0.04, -0.16, 0.026]], MILKY, 0.55);
+      t.stem([[0.0, 0.34, 0.006], [-0.04, 0.16, 0.01], [0.03, 0.0, 0.015], [-0.03, -0.2, 0.022]], [css(SHADE, 1.1), css(MILK)], 0.5);
     },
     clay: c => {
-      locks(c, -0.53, 0.24, 0.17, 3.8, -1);
-      bust(c, -0.52, 0.22, 0.155, MILK, { shirt: LIME, wide: 0.88 });
-      arm(c, [-0.38, -0.1], [-0.3, -0.38], [-0.14, -0.02], 0.145, MILK, 1.35, -1, { bent: 0.6, sleeve: 1.05 });
-      c.head(-0.52, 0.24, 0.05, 0.175, { way: 0.42, lean: -0.1, smile: 0.45, age: 0, wide: 0.92, tone: FLESH });
-      c.strands(26, t => [-0.5 + (t - 0.5) * 0.06, 0.4], t => [-0.52 + (t - 0.5) * 0.3, 0.41 - Math.abs(t - 0.5) * 0.08], t => [-0.52 + (t - 0.5) * 0.35, 0.27 - Math.abs(t - 0.5) * 0.1], 0.13, 0.015, { tone: NIGHT });
-      bust(c, 0.53, 0.26, 0.17, WATER, { shirt: MILK });
-      arm(c, [0.36, -0.1], [0.28, -0.4], [0.5, -0.22], 0.16, LIME, 0.65, 1, { bent: 0.3 });
-      c.head(0.53, 0.28, 0.05, 0.185, { way: -0.55, stern: 0.15, smile: 0.25, age: 0.05, tone: FLESH });
-      whiskers(c, 0.53, 0.28, 0.16, -0.55, -0.45);
-      turban(c, 0.53, 0.29, 0.185, -0.5, MILK);
+      const at = robe(c, -0.52, 0.22, 0.15, MILK, { shirt: LIME, wide: 0.86, z: -0.14 });
+      // A veil falls from her cap behind the shoulder.
+      cloth(c, [[-0.62, 0.48], [-0.76, 0.34], [-0.82, 0.0], [-0.92, -0.4], [-0.9, -0.66], [-0.74, -0.68], [-0.7, -0.36], [-0.7, 0.0], [-0.64, 0.3]], 0.0, 0.05, MILK, 0.05);
+      for (const d of [0, 0.03, 0.06]) ink(c, [[-0.69 - d * 0.3, 0.36], [-0.745 - d * 0.6, 0.0], [-0.79 - d, -0.36], [-0.79 - d, -0.64]]);
+      arm(c, at(-1.35, -2.45), at(-1.15, -4.55), at(1.2, -4.5), 0.14, MILK, 0.25, 1, { bent: 0.15, full: 1.05 });
+      arm(c, at(1.3, -2.4), at(1.75, -4.1), at(2.35, -2.2), 0.14, MILK, 1.35, -1, { bent: 0.55, z: 0.17, full: 1.05 });
+      face(c, -0.5, 0.23, 0.165, 0.5, { lean: -0.12, smile: 0.45, age: 0, wide: 0.9 });
+      tresses(c, -0.5, 0.23, 0.165, 0.5, NIGHT, -0.12);
+      plait(c, [[-0.64, 0.14, 0.05], [-0.68, -0.1, 0.1], [-0.65, -0.4, 0.1], [-0.68, -0.62, 0.08]], 0.03, NIGHT);
+      const to = robe(c, 0.53, 0.26, 0.165, WATER, { shirt: MILK, z: -0.14 });
       // His pick, over the shoulder.
-      c.limb([[0.84, -0.6, 0.02, 0.022], [0.74, 0.62, 0.02, 0.022]], { tone: SAND }).limb([[0.56, 0.56, 0.05, 0.016], [0.74, 0.64, 0.06, 0.036], [0.93, 0.5, 0.05, 0.012]], { tone: WATER });
+      c.limb([[0.9, -0.62, 0.05, 0.02], [0.8, 0.6, 0.05, 0.02]], { tone: SAND, blend: 0.003 });
+      cloth(c, [[0.58, 0.5], [0.72, 0.64], [0.84, 0.67], [0.95, 0.6], [1.02, 0.46], [0.92, 0.56], [0.82, 0.6], [0.72, 0.57]], 0.08, 0.03, SHADE, 0.03);
+      arm(c, to(1.7, -2.35), to(1.95, -4.3), to(2.05, -2.75), 0.16, LIME, 1.6, -1, { bent: 0.9, z: 0.16, cuff: MILK });
+      arm(c, to(-1.66, -2.35), to(-1.7, -4.4), to(0.35, -3.5), 0.16, LIME, 0.5, 1, { bent: 0.25, z: 0.14, cuff: MILK });
+      const on = face(c, 0.53, 0.26, 0.18, -0.55, { stern: 0.2, smile: 0.25, age: 0.05 });
+      for (const e of [-1, 1]) for (const d of [0, 0.03]) ink(c, [on(e * 0.02, -0.315 - d), on(e * 0.15, -0.34 - d), on(e * 0.3, -0.39 - d)], 0.0032, NIGHT);
+      turban(c, 0.53, 0.26, 0.18, -0.55);
     },
     front: t => {
-      slab(t, [[-0.69, 0.4], [-0.35, 0.44], [-0.33, 0.56], [-0.5, 0.6], [-0.7, 0.53]], LIMY, 0.95);
-      for (let i = 0; i < 5; i++) t.ball(-0.655 + i * 0.072, 0.47 + i * 0.008, 0.02, NIGHTLY, 1);
-      trim(t, -0.69, 0.41, -0.35, 0.45, MILKY, 0.01);
-      plume(t, -0.5, 0.6, 0.2, 2.3);
-      t.stem([[-0.7, 0.5, 0.03], [-0.8, 0.2, 0.05], [-0.86, -0.2, 0.075], [-0.84, -0.62, 0.09]], MILKY, 0.8);
-      plume(t, 0.56, 0.53, 0.15, 1.1);
-      t.piece(c => { c.moveTo(-0.23, 0.2); c.lineTo(-0.05, 0.2); c.bezierCurveTo(-0.05, 0.12, -0.09, 0.11, -0.11, 0.09); c.lineTo(-0.17, 0.09); c.bezierCurveTo(-0.19, 0.11, -0.23, 0.12, -0.23, 0.2); c.closePath(); }, LIMY, 0.95, { from: -0.23, to: -0.05, rim: LINE, wide: 0.008 });
-      for (let i = 0; i < 7; i++) t.ball(-0.6 + i * 0.027, -0.035 - Math.sin((i / 6) * Math.PI) * 0.06, 0.014, LIMY, 0.95);
-      table(t, -0.56, 0.48);
+      // Her cap, tall and set with stones.
+      t.at(-0.49, 0.37, -0.12, u => { u.piece(c => { c.moveTo(-0.16, -0.02); c.quadraticCurveTo(0, -0.06, 0.15, -0.01); c.lineTo(0.17, 0.13); c.quadraticCurveTo(0.02, 0.17, -0.17, 0.12); c.closePath(); }, LIMY, 0.95, { from: -0.16, to: 0.16, rim: LINE, wide: 0.007 }); for (let i = 0; i < 6; i++) u.ball(-0.13 + i * 0.053, 0.055 - Math.sin((i / 5) * Math.PI) * 0.012, 0.017, NIGHTLY, 1).ball(-0.13 + i * 0.053, 0.055 - Math.sin((i / 5) * Math.PI) * 0.012, 0.007, MILKY, 1); beads(u, [[-0.165, 0.005], [0, -0.032], [0.15, 0.01]], 0.0095, MILKY); beads(u, [[-0.165, 0.105], [0, 0.135], [0.16, 0.11]], 0.008, MILKY, NIGHTLY); });
+      plume(t, -0.46, 0.5, 0.2, 2.2);
+      for (const [r, glaze] of [[0.07, LIMY], [0.11, MILKY], [0.155, LIMY]] as [number, Glaze][]) beads(t, [[-0.52 - 0.075, 0.02], [-0.52 - r * 0.7, 0.02 - r * 1.1], [-0.52, -r * 1.5], [-0.52 + r * 0.7, 0.02 - r * 1.1], [-0.52 + 0.075, 0.02]], 0.0095, glaze, r > 0.1 ? glaze : NIGHTLY);
+      woven(t, [[-0.62, -0.3], [-0.45, -0.36], [-0.56, -0.44], [-0.6, -0.62], [-0.48, -0.6]], 0.02);
+      plume(t, 0.6, 0.5, 0.18, 1.3);
+      for (const e of [1, -1]) beads(t, [[0.53 + e * 0.09, 0.02], [0.53 + e * 0.065, -0.08], [0.53, -0.22]], 0.009, LIMY);
+      woven(t, [[0.67, -0.28], [0.68, -0.44], [0.54, -0.56], [0.72, -0.62]], 0.022);
+      bowl(t, -0.17, -0.06, 0.075);
+      table(t, -0.58, 0.48);
     },
   },
   // Layli va Majnun: in the desert under the stars, the gazelle that is his only friend between them.
   {
-    back: t => { const sky: Glaze = [css(WATER, 0.92), css(MILK, 0.96)]; t.piece(round(0, 0, 1.1), sky, 0.24, { from: -1.6, to: 1.4, wide: 0.002 }); for (const [x, y, r] of [[-0.3, 0.72, 0.06], [-0.06, 0.58, 0.075], [0.16, 0.76, 0.062], [0.02, 0.85, 0.045], [-0.5, 0.6, 0.045], [0.36, 0.64, 0.05], [0.17, 0.5, 0.05]]) t.at(x, y, 0.3, u => { for (let k = 0; k < 6; k++) u.at(0, 0, (k * Math.PI) / 3, v => v.piece(petal(r, r * 0.55), LIMY, 0.55, { to: r, rim: LINE, wide: 0.005 })); u.ball(0, 0, r * 0.26, LIMY, 0.8); }); for (const s of [1, -1]) for (const [x, h, w] of [[0.9, 1.05, 0.13], [0.78, 0.72, 0.1], [0.99, 0.66, 0.12]]) slab(t, [[s * (x - w), -0.5], [s * (x - w * 0.86), -0.5 + h * 0.7], [s * (x - w * 0.2), -0.5 + h], [s * (x + w * 0.5), -0.5 + h * 0.86], [s * (x + w), -0.5]], [css(WATER, 0.72), css(WATER, 0.98)], 0.4); },
+    back: t => { t.piece(round(0, 0, 1.2), [css(WATER, 0.98), css(MILK, 0.98)], 0.24, { from: -1.9, to: 1.5, wide: 0.002 }); for (const [x, y, r] of [[-0.3, 0.72, 0.055], [-0.06, 0.58, 0.07], [0.16, 0.76, 0.06], [0.02, 0.87, 0.04], [-0.5, 0.62, 0.042], [0.34, 0.62, 0.045], [0.15, 0.46, 0.05]]) t.at(x, y, 0.3, u => { for (let k = 0; k < 6; k++) u.at(0, 0, (k * Math.PI) / 3, v => v.piece(petal(r, r * 0.55), LIMY, 0.55, { to: r, rim: LINE, wide: 0.005 })); u.ball(0, 0, r * 0.26, LIMY, 0.8); }); for (const s of [1, -1]) for (const [x, h, w] of [[0.94, 1.05, 0.13], [0.82, 0.74, 0.1], [1.02, 0.66, 0.12]]) { slab(t, [[s * (x - w), -0.5], [s * (x - w * 0.86), -0.5 + h * 0.7], [s * (x - w * 0.2), -0.5 + h], [s * (x + w * 0.5), -0.5 + h * 0.86], [s * (x + w), -0.5]], [css(WATER, 0.84), css(WATER, 1.02)], 0.4, 0.006); for (const q of [-0.5, -0.1, 0.3]) scratch(t, [[s * (x + w * q), -0.5 + h * (0.8 - Math.abs(q + 0.2) * 0.4)], [s * (x + w * q * 1.3), -0.2 + h * 0.2], [s * (x + w * q * 1.2), -0.5]], 0.004); } },
     clay: c => {
-      // Hills like waves.
-      for (const [x, y, rx, ry, k] of [[-0.75, -0.95, 0.6, 0.42, 0.9], [0.8, -0.95, 0.62, 0.45, 0.94], [0, -1.02, 0.66, 0.44, 1], [-0.42, -1.1, 0.5, 0.36, 0.86], [0.44, -1.12, 0.52, 0.36, 0.84]] as const) c.ball(x, y, -0.34 + k * 0.1, rx, ry, 0.2, 0, { tone: [WATER[0] * k, WATER[1] * k, WATER[2] * k * 0.9], blend: 0 });
-      // She reaches out a hand, he sits with bare shoulders and his hair down.
-      bust(c, -0.5, 0.2, 0.155, MILK, { shirt: LIME, wide: 0.9 });
-      arm(c, [-0.38, -0.12], [-0.26, -0.34], [-0.06, 0.0], 0.14, MILK, 1.0, -1, { bent: 0.05, sleeve: 0.9 });
-      c.head(-0.5, 0.24, 0.05, 0.175, { way: 0.5, smile: 0.25, age: 0, wide: 0.92, tone: FLESH });
-      c.strands(28, t => [-0.48 + (t - 0.5) * 0.06, 0.41], t => [-0.5 + (t - 0.5) * 0.31, 0.41 - Math.abs(t - 0.5) * 0.08], t => [-0.5 + (t - 0.5) * 0.36, 0.25 - Math.abs(t - 0.5) * 0.12], 0.13, 0.015, { tone: NIGHT });
-      locks(c, 0.52, 0.24, 0.18, 2.5, 0, [88, 96, 150]);
-      bust(c, 0.52, 0.22, 0.165, FLESH, { shirt: FLESH, wide: 0.94 });
-      c.limb([[0.72, -0.16, 0.12, 0.13], [0.7, -0.5, 0.14, 0.17], [0.5, -0.76, 0.1, 0.16], [0.14, -0.72, 0.1, 0.1]], { tone: [126, 132, 160], folds: 6, deep: 0.14, blend: 0.01 });
-      arm(c, [0.37, -0.1], [0.22, -0.32], [0.32, 0.0], 0.15, FLESH, 1.9, -1, { bent: 0.5, sleeve: 0.9 });
-      c.head(0.52, 0.26, 0.05, 0.18, { way: -0.5, stern: 0.1, smile: 0, age: 0.35, tone: FLESH });
-      whiskers(c, 0.52, 0.26, 0.17, -0.5, 0.1, [88, 96, 150]);
-      c.strands(30, t => [0.5 + (t - 0.5) * 0.06, 0.44], t => [0.52 + (t - 0.5) * 0.34, 0.44 - Math.abs(t - 0.5) * 0.07], t => [0.52 + (t - 0.5) * 0.4, 0.2 - Math.abs(t - 0.5) * 0.16], 0.12, 0.017, { tone: [88, 96, 150] });
+      // Hills like waves, grass on them.
+      for (const [x, y, rx, ry, k] of [[-0.75, -0.95, 0.6, 0.42, 0.9], [0.8, -0.95, 0.62, 0.45, 0.94], [0, -1.02, 0.66, 0.44, 1], [-0.42, -1.1, 0.5, 0.36, 0.86], [0.44, -1.12, 0.52, 0.36, 0.84]] as const) { c.ball(x, y, -0.34 + k * 0.1, rx, ry, 0.2, 0, { tone: [WATER[0] * k, WATER[1] * k, WATER[2] * k * 0.92], blend: 0 }); for (const q of [-0.7, -0.45, -0.2, 0.05, 0.3, 0.55]) ink(c, [[x + rx * q, y + ry * Math.sqrt(1 - q * q) * 0.92], [x + rx * (q + 0.06), y + ry * 0.55], [x + rx * (q * 0.8), y + ry * 0.2]], 0.0036); }
+      // She reaches out a hand.
+      const at = robe(c, -0.5, 0.2, 0.15, MILK, { shirt: LIME, wide: 0.86, z: -0.14 });
+      cloth(c, [[-0.5, 0.45], [-0.66, 0.4], [-0.76, 0.14], [-0.84, -0.24], [-0.92, -0.62], [-0.78, -0.78], [-0.68, -0.5], [-0.7, -0.1], [-0.66, 0.16], [-0.6, 0.36]], 0.06, 0.05, MILK, 0.05);
+      for (const d of [0, 0.03, 0.065]) ink(c, [[-0.66 - d * 0.4, 0.34], [-0.725 - d * 0.5, 0.0], [-0.74 - d, -0.4], [-0.77 - d, -0.7]]);
+      arm(c, at(-1.3, -2.45), at(-1.05, -4.5), at(1.0, -5.0), 0.14, MILK, -0.1, 1, { bent: 0.1 });
+      arm(c, at(1.3, -2.4), at(1.85, -3.95), at(1.75, -1.75), 0.14, MILK, 1.25, -1, { bent: 0.1, z: 0.15 });
+      face(c, -0.48, 0.22, 0.165, 0.55, { smile: 0.25, age: 0, wide: 0.9, lean: -0.05 });
+      tresses(c, -0.48, 0.22, 0.165, 0.55, NIGHT, -0.05);
+      // He sits in a cloak of furs, his hair and beard have not been cut for years.
+      const DARK: Tone = [104, 110, 152];
+      for (const e of [1, -1]) cloth(c, [[0.5 + e * 0.06, 0.4], [0.5 + e * 0.19, 0.34], [0.5 + e * 0.25, 0.1], [0.5 + e * 0.3, -0.18], [0.5 + e * 0.17, -0.2], [0.5 + e * 0.14, 0.05]], -0.02, 0.05, DARK, 0.06);
+      const to = robe(c, 0.51, 0.24, 0.16, FLESH, { shirt: FLESH, wide: 0.92, z: -0.15 });
+      cloth(c, [[0.66, -0.06], [0.84, -0.14], [0.95, -0.42], [0.96, -0.8], [0.6, -0.86], [0.3, -0.84], [0.12, -0.78], [0.1, -0.66], [0.34, -0.66], [0.6, -0.6], [0.72, -0.42], [0.68, -0.22]], 0.06, 0.08, [126, 130, 158], 0.09);
+      for (let i = 0; i < 46; i++) { const q = i / 45, [x, y]: Spot = q < 0.5 ? [0.74 + Math.sin(q * 6) * 0.14, -0.14 - q * 1.1] : [0.9 - (q - 0.5) * 1.5, -0.7 - Math.sin(q * 5) * 0.03 - (i % 3) * 0.03]; ink(c, [[x, y], [x + 0.016 + (i % 2) * 0.016, y - 0.035], [x + 0.014, y - 0.075]], 0.0042); }
+      arm(c, to(-1.45, -2.4), to(-1.95, -4.1), to(-1.35, -2.5), 0.145, FLESH, 1.75, -1, { bent: 0.45, cuff: FLESH, full: 0.82 });
+      const on = face(c, 0.51, 0.25, 0.175, -0.55, { stern: 0.15, smile: 0, age: 0.45 });
+      beard(c, on, 0.175, 0.3, DARK);
+      tresses(c, 0.51, 0.25, 0.178, -0.55, DARK);
+      for (const e of [1, -1]) for (let k = 0; k < 4; k++) ink(c, [[0.51 + e * (0.14 + k * 0.016), 0.22 - k * 0.02], [0.51 + e * (0.17 + k * 0.022), 0.02], [0.51 + e * (0.19 + k * 0.03), -0.17]], 0.0036, [52, 54, 104]);
       // The gazelle lies between them and looks up at her.
-      const fur: Tone = [214, 206, 166];
-      c.ball(0.06, -0.52, 0.12, 0.24, 0.12, 0.1, 0.1, { tone: fur, blend: 0.02 }).limb([[-0.1, -0.46, 0.16, 0.07], [-0.17, -0.3, 0.18, 0.045], [-0.17, -0.2, 0.18, 0.045]], { tone: fur, blend: 0.02 }).limb([[-0.15, -0.16, 0.2, 0.05], [-0.25, -0.18, 0.2, 0.026]], { tone: fur, blend: 0.02 });
-      for (const a of [0, 0.05]) c.limb([[-0.13 + a, -0.12, 0.2, 0.012], [-0.08 + a, -0.02, 0.2, 0.01], [-0.1 + a * 1.6, 0.07, 0.2, 0.006]], { tone: NIGHT });
-      c.limb([[-0.02, -0.6, 0.2, 0.035], [-0.2, -0.63, 0.2, 0.022], [-0.05, -0.66, 0.2, 0.018]], { tone: fur }).ball(-0.17, -0.155, 0.25, 0.008, 0.008, 0.01, 0, { tone: INK, blend: 0 });
+      const fur: Tone = [216, 206, 168];
+      cloth(c, [[-0.12, -0.5], [0.0, -0.42], [0.16, -0.42], [0.3, -0.48], [0.34, -0.6], [0.24, -0.68], [0.0, -0.7], [-0.12, -0.66], [-0.16, -0.58]], 0.16, 0.07, fur, 0.1);
+      cloth(c, [[-0.14, -0.5], [-0.17, -0.36], [-0.16, -0.2], [-0.07, -0.2], [-0.05, -0.34], [0.04, -0.44], [-0.04, -0.56]], 0.24, 0.045, fur, 0.05);
+      cloth(c, [[-0.09, -0.15], [-0.15, -0.14], [-0.22, -0.19], [-0.28, -0.24], [-0.26, -0.27], [-0.18, -0.26], [-0.11, -0.28], [-0.07, -0.22]], 0.28, 0.035, fur, 0.04);
+      cloth(c, [[-0.07, -0.16], [0.0, -0.09], [0.05, -0.1], [0.0, -0.17], [-0.06, -0.2]], 0.29, 0.02, fur, 0.02);
+      for (const a of [0, 0.045]) c.limb([[-0.12 + a, -0.15, 0.28, 0.011], [-0.08 + a, -0.05, 0.28, 0.009], [-0.1 + a * 1.5, 0.06, 0.28, 0.005]], { tone: NIGHT, blend: 0.001 });
+      c.limb([[0.02, -0.66, 0.24, 0.03], [-0.2, -0.69, 0.24, 0.017], [-0.06, -0.72, 0.24, 0.013]], { tone: fur, blend: 0.002 }).limb([[0.27, -0.6, 0.22, 0.05], [0.14, -0.71, 0.24, 0.018], [0.0, -0.735, 0.24, 0.013]], { tone: fur, blend: 0.002 }).tint(-0.155, -0.19, 0.0115, 0.009, [30, 28, 50]);
+      ink(c, [[-0.27, -0.245], [-0.235, -0.235]], 0.003);
+      for (const [x, y] of [[0.06, -0.48], [0.13, -0.47], [0.2, -0.5], [0.1, -0.53], [0.24, -0.55]]) c.tint(x, y, 0.011, 0.009, [246, 244, 226]);
     },
     front: t => {
-      // Her veil with its border, a jewel on the brow.
-      t.stem([[-0.56, 0.42, 0.03], [-0.7, 0.26, 0.045], [-0.76, -0.1, 0.06], [-0.84, -0.5, 0.085], [-0.8, -0.72, 0.1]], MILKY, 0.82);
-      for (let i = 0; i < 17; i++) { const q = i / 16; t.ball(-0.6 - q * 0.2 + Math.sin(q * 3) * 0.02, 0.38 - q * 1.06, 0.013, i % 2 ? LIMY : NIGHTLY, 0.9); }
-      t.ball(-0.45, 0.4, 0.022, LIMY, 1).ball(-0.45, 0.355, 0.012, NIGHTLY, 1);
-      for (let i = 0; i < 7; i++) t.ball(-0.58 + i * 0.028, -0.05 - Math.sin((i / 6) * Math.PI) * 0.06, 0.013, LIMY, 0.95);
-      for (let k = 0; k < 9; k++) scratch(t, Array.from({ length: 9 }, (_, i): [number, number] => { const q = i / 8; return [-0.95 + k * 0.1 + q * 0.5, -0.94 + Math.sin(q * 3 + k) * 0.05 + (k % 3) * 0.05]; }), 0.006);
+      // Her veil has a border of beads, a jewel hangs on the brow.
+      beads(t, [[-0.52, 0.42], [-0.62, 0.28], [-0.68, 0.0], [-0.67, -0.4], [-0.73, -0.72]], 0.0095, LIMY, NIGHTLY);
+      beads(t, [[-0.58, 0.4], [-0.46, 0.35], [-0.37, 0.36]], 0.0095, LIMY);
+      t.ball(-0.415, 0.325, 0.014, NIGHTLY, 1).ball(-0.415, 0.3, 0.009, LIMY, 1);
+      for (const [r, glaze] of [[0.07, LIMY], [0.115, MILKY]] as [number, Glaze][]) beads(t, [[-0.5 - 0.075, 0.0], [-0.5 - r * 0.7, -r * 1.1], [-0.5, -0.02 - r * 1.5], [-0.5 + r * 0.7, -r * 1.1], [-0.5 + 0.075, 0.0]], 0.0095, glaze, r > 0.1 ? glaze : NIGHTLY);
+      woven(t, [[-0.6, -0.28], [-0.43, -0.34], [-0.55, -0.42], [-0.44, -0.52], [-0.56, -0.66]], 0.02);
+      for (let k = 0; k < 9; k++) t.at(-0.8 + k * 0.2, -0.8 - Math.sin(k * 1.9) * 0.05, 0, u => { for (const a of [1.2, 1.57, 1.95]) u.at(0, 0, a, v => v.piece(petal(0.06, 0.014), LIMY, 0.7, { to: 0.06, wide: 0.003 })); });
     },
   },
   // Hayrat ul-abror has no heroes: a ring of arches on columns about a flower, like a hall seen from below.
@@ -601,7 +726,7 @@ const SCENES: Scene[] = [
   },
 ];
 /** Points of one picture on the sheet, and how the pictures lie there. */
-export const MEDALS = { size: 560, columns: 3, rows: 2 };
+export const MEDALS = { size: 640, columns: 3, rows: 2 };
 /** One picture: its colours, or its heights. */
 function picture({ back, clay, front }: Scene, size: number, high: boolean) {
   const { canvas, c } = paper(size, size), t = new Tiles(c, high), ready = () => { c.save(); c.translate(size / 2, size / 2); c.scale(size / 2 / 1.02, -size / 2 / 1.02); };
@@ -622,7 +747,7 @@ function picture({ back, clay, front }: Scene, size: number, high: boolean) {
     if (v <= -0.99) { if (line > 0) for (let n = 0; n < 3; n++) d[k * 4 + n] += ((high ? 40 : INK[n]) - d[k * 4 + n]) * line; continue; }
     const sx = ((at(i + 1, j) <= -0.99 ? v : at(i + 1, j)) - (at(i - 1, j) <= -0.99 ? v : at(i - 1, j))) * size * 0.25, sy = ((at(i, j - 1) <= -0.99 ? v : at(i, j - 1)) - (at(i, j + 1) <= -0.99 ? v : at(i, j + 1))) * size * 0.25, lit = Math.max(0.62, Math.min(1.14, 0.98 + (-sx * 0.5 + sy * 0.55) * 0.3 / Math.hypot(1, sx, sy)));
     // Glaze runs: thin on what stands out, thick in the hollows, with clouds in it.
-    const cloud = 0.95 + 0.09 * noise(x * 9, y * 9) + 0.05 * noise(x * 60, y * 60);
+    const cloud = 0.86 + 0.17 * noise(x * 7, y * 7) + 0.1 * noise(x * 26, y * 26) + 0.05 * noise(x * 90, y * 90);
     for (let n = 0; n < 3; n++) { const tone = high ? Math.max(0, Math.min(255, 150 + v * 330)) : tones[k * 4 + n] * lit * cloud; d[k * 4 + n] = tone + ((high ? 70 : INK[n]) - tone) * line * (high ? 0.5 : 0.92); }
   }
   c.putImageData(sheet, 0, 0);

@@ -4,7 +4,7 @@ import { BED, tracks } from '../../engine/metro/fittings.ts';
 import { across, block, facing, lines, net, type StationKit, toward } from '../../engine/metro/kit.ts';
 import { float } from '../../engine/metro/skin.ts';
 import { art } from './art.ts';
-import { BALL as SHELL, SLICE } from './alisher-navoiy-art.ts';
+import { BALL as SHELL, MEDALS, PANEL, plateLine, SHEETS, SLICE } from './alisher-navoiy-art.ts';
 import { archway, height, type Pointed, type Sails, sails, sailStops, turned } from '../../engine/metro/vault.ts';
 
 // Alisher Navoiy, 1984. Architects V. Mahmudov and Ya. Mansurov, ceramics by A. Shaymuradov, panels by Chingiz Ahmarov, ornament by
@@ -24,6 +24,13 @@ const BALL = { r: SHELL.r, y: 5.74, rim: 2.58 };
 /** Foot of the stone wall behind the track, under the level of the platform. */
 const SILL = -0.55;
 const MARBLE = '#cbc4b3', BLUE = '#b0c6d3', WHITE = '#e4e4e6';
+/** Ceramic panels behind the tracks: x, which wall, which poem. Whoever stands before the wall with z < 0 has x growing to the right. */
+const PANELS: [x: number, side: 1 | -1, poem: number][] = [[-3, -1, 0], [3, -1, 1], [3, 1, 2], [-3, 1, 3], [39, 1, 4], [-39, 1, 4], [39, -1, 4], [-39, -1, 4]];
+/** How far they stand out from the wall: the frame, the stone within it, the ring and the picture of the medallion, the cartouche. */
+const OUT = { frame: 0.124, ground: 0.07, ring: 0.118, picture: 0.088, plate: 0.112 };
+/** Middles of the medallion and of the cartouche over the lower edge of a panel. */
+const [MEDAL, PLATE] = [3.22, 1.41];
+
 /** What marble is multiplied by: clouds, and dark streaks that run aslant through some of the slabs, `many` of them from 0 to 1. */
 const VEINS = `
 float streaks(vec2 at, float many) {
@@ -110,7 +117,10 @@ export default function navoiy(k: StationKit) {
     tint *= 1.0 - 0.45 * line * vec3(0.9, 1.0, 1.1);
     lean += (across * (dice(slab + 5.0) - 0.5) + up * (dice(slab + 6.0) - 0.5)) * 0.012;
     rough = mix(0.32, 0.44, grains(uv, 0.5).g);
-    gloss *= 1.0 - line;`,
+    gloss *= 1.0 - line;
+    // A panel stands close by: it takes light away from the stone beside it.
+    vec2 off = vec2(min(abs(abs(place.x) - 3.0), abs(abs(place.x) - 39.0)) - ${float(PANEL.half)}, place.y - ${float(+(SILL + PANEL.high).toFixed(3))});
+    shade *= 1.0 - 0.5 * (1.0 - flat_) * exp(-max(0.0, max(off.x, off.y)) / 0.05);`,
   });
   const granite = k.skin('Stone', {
     rough: 0.26, code: `
@@ -224,6 +234,76 @@ export default function navoiy(k: StationKit) {
   both('bay', granite, toward(net(8, 2, (i, j) => [-3 + i * 0.75, BED + ((SILL - BED) * j) / 2, FACE, -3 + i * 0.75, j * 0.5]), [0, 0, -1]), '#4b3523');
 
   tracks(k, hall, { z: TRACK, edge: EDGE, wall: FACE }, STEP);
+
+  // The panels. Their shadows are worked out here: the light of a bay is the same in all of them, whether a panel hangs there or not.
+  const glaze = k.skin('Relief', {
+    rough: 0.2, shine: 0.055, thin: true, pictures: { sheet: art('alisher-navoiy', 'panel', '#63a896'), slopes: art('alisher-navoiy', 'panelRelief') }, code: `
+    vec4 paint = textureGrad(sheet, uv, dx, dy), g = grains(place.xy, 0.41);
+    tint *= paint.rgb * (0.86 + 0.28 * g.g);
+    carve(slopes, uv, dx, dy, 1.0, n, shade);
+    // Glaze never lies quite even.
+    lean += (across * (g.g - 0.5) + up * (g.a - 0.5)) * 0.05;
+    rough = 0.17 + 0.12 * g.a;`,
+  }), scene = k.skin('Relief', {
+    rough: 0.16, shine: 0.055, thin: true, pictures: { book: art('alisher-navoiy', 'scenes', '#a5c2c6'), slopes: art('alisher-navoiy', 'sceneReliefs') }, code: `
+    vec4 g = grains(place.xy, 0.41);
+    tint *= textureGrad(book, uv, dx, dy).rgb * (0.9 + 0.2 * g.g);
+    carve(slopes, uv, dx, dy, 1.0, n, shade);
+    lean += (across * (g.g - 0.5) + up * (g.a - 0.5)) * 0.06;
+    rough = 0.14 + 0.1 * g.a;`,
+  }), ground = k.skin('Stone', {
+    rough: 0.4, shine: 0.03, thin: true, more: VEINS, code: `
+    // uv: metres from the middle of the panel and from its lower edge.
+    float side = sign(place.z), row = floor(uv.y / 0.3), y = uv.y - row * 0.3, x = place.x / 0.56 + dice(vec2(row, side + 5.0)) * 9.0, cell = floor(x), a = cell + (dice(vec2(cell, row)) - 0.5) * 0.6, b = cell + 1.0 + (dice(vec2(cell + 1.0, row)) - 0.5) * 0.6;
+    if (x < a) { b = a; cell -= 1.0; a = cell; } else if (x > b) { a = b; cell += 1.0; b = cell + 1.0; }
+    vec2 slab = vec2(cell, row + side * 30.0), at = vec2((x - cell) * 0.56, y);
+    tint *= mix(vec3(1.0, 0.96, 0.97), vec3(0.93, 0.98, 1.0), dice(slab + 1.0)) * (0.84 + 0.28 * dice(slab + 7.0)) * mix(1.0, streaks(quarry(at, slab), dice(slab + 3.0)), 0.6) * (0.88 + 0.24 * grains(vec2(place.x + side * 9.0, uv.y * 0.3), 0.3).g);
+    float line = seam(min(min(y, 0.3 - y), min(x - a, b - x) * 0.56), 0.004);
+    tint *= 1.0 - 0.5 * line;
+    gloss *= 1.0 - line;
+    // In the corners of the frame, and about what stands out from it.
+    vec2 in_ = vec2(${float(+(PANEL.half - PANEL.band).toFixed(3))} - abs(uv.x), min(uv.y - ${float(PANEL.band)}, ${float(+(PANEL.crest - PANEL.band).toFixed(3))} - uv.y)), on = abs(uv - vec2(0.0, ${float(PLATE)})) - vec2(0.9, 0.24);
+    float near = min(min(in_.x, in_.y), min(length(uv - vec2(0.0, ${float(MEDAL)})) - ${float(PANEL.ring[1])}, length(max(on, 0.0))));
+    shade *= 1.0 - 0.62 * exp(-max(near, 0.0) / 0.035);`,
+  });
+  const { half: PH, high: PT, crest: CREST, band: PB, ring: [R0, R1] } = PANEL, [SW, SH] = SHEETS.size, DOT = SHEETS.scale;
+  // Places on the sheet: of the frame and the cartouche it has the left halves, of the ring a quarter.
+  const onFrame = (a: number, b: number) => [((PH - Math.abs(a)) * DOT) / SW, 1 - (2 + (PT - b) * DOT) / SH], onRing = (a: number, b: number) => [(SHEETS.ring[0] + Math.abs(a) * DOT) / SW, 1 - (SHEETS.ring[1] + (1 - Math.abs(b)) * DOT) / SH], onPlate = (a: number, b: number) => [(SHEETS.plate[0] + (PANEL.plate[0] - Math.abs(a)) * DOT) / SW, 1 - (SHEETS.plate[1] + (PANEL.plate[1] - b) * DOT) / SH], BARE = [300 / SW, 1 - 1200 / SH];
+  for (const [x, side, poem] of PANELS) {
+    type Flat = [a: number, b: number, c: number];
+    const at = ([a, b, c]: Flat): [number, number, number] => [x - side * a, SILL + b, side * (WALL - c)], out: [number, number, number] = [0, 0, -side];
+    const face = (nu: number, nv: number, place: (i: number, j: number) => Flat, uv: (a: number, b: number) => number[], look = out) => toward(net(nu, nv, (i, j) => { const p = place(i, j); return [...at(p), ...uv(p[0], p[1])] as [number, number, number, number, number]; }), look);
+    const bare = () => BARE, mix = (a: number, b: number, t: number) => a + (b - a) * t, IN = PH - PB, TOP = CREST - PB;
+    const shapes = [1, -1].flatMap(e => [
+      ...face(1, 9, (i, j) => [e * mix(IN, PH, i), (CREST * j) / 9, OUT.frame], onFrame),
+      ...face(1, 5, (i, j) => [e * PH, (PT * j) / 5, OUT.frame * i], bare, [-side * e, 0, 0]),
+      ...face(1, 4, (i, j) => [e * IN, mix(PB, TOP, j / 4), mix(OUT.ground, OUT.frame, i)], bare, [side * e, 0, 0]),
+    ]);
+    for (const [low, high] of [[0, PB], [TOP, CREST]]) shapes.push(...face(4, 1, (i, j) => [mix(-IN, IN, i / 4), mix(low, high, j), OUT.frame], onFrame));
+    shapes.push(...face(2, 1, (i, j) => [mix(-IN, IN, i / 2), TOP, mix(OUT.ground, OUT.frame, j)], bare, [0, -1, 0]), ...face(2, 1, (i, j) => [mix(-IN, IN, i / 2), PB, mix(OUT.ground, OUT.frame, j)], bare, [0, 1, 0]));
+    // The crest leans out over the frame.
+    shapes.push(...face(6, 1, (i, j) => [mix(-PH, PH, i / 6), mix(CREST, PT, j), OUT.frame + 0.012 + j * 0.02], onFrame), ...face(2, 1, (i, j) => [mix(-PH, PH, i / 2), CREST, OUT.frame + j * 0.012], bare, [0, -1, 0]));
+    const N = 40, turn = (i: number, r: number): [number, number] => { const a = (i / N) * Math.PI * 2; return [Math.cos(a) * r, MEDAL + Math.sin(a) * r]; };
+    shapes.push(...face(N, 1, (i, j) => [...turn(i, j ? R1 : R0), OUT.ring], (a, b) => onRing(a, b - MEDAL)));
+    for (const [r, low, s] of [[R1, OUT.ground, 1], [R0, OUT.picture, -1]]) shapes.push(facing(net(N, 1, (i, j) => [...at([...turn(i, r), j ? OUT.ring : low]), ...BARE] as [number, number, number, number, number], i => { const a = (i / N) * Math.PI * 2; return [-side * s * Math.cos(a), s * Math.sin(a), 0]; })));
+    const line = plateLine();
+    for (const e of [1, -1]) {
+      const plate = new THREE.ShapeGeometry(new THREE.Shape(line.map(([a, b]) => new THREE.Vector2(a * e, b)))), [p, uv] = [plate.getAttribute('position'), plate.getAttribute('uv')];
+      for (let i = 0; i < p.count; i++) { const [a, b] = [p.getX(i), p.getY(i)]; uv.setXY(i, ...(onPlate(a, b) as [number, number])); p.setXYZ(i, ...at([a, PLATE + b, OUT.plate])); }
+      plate.computeVertexNormals();
+      shapes.push(...toward(plate, out));
+      // Its edge, seen from above as far as it looks up or aside.
+      for (let i = 1; i < line.length; i++) { const [[a0, b0], [a1, b1]] = [line[i - 1], line[i]]; if (Math.abs(b1 - b0) > 1e-3 || b0 > 0) shapes.push(...face(1, 1, (p_, q) => [e * mix(a0, a1, p_), PLATE + mix(b0, b1, p_), mix(OUT.ground, OUT.plate, q)], bare, [side * e * (b0 - b1), a0 - a1, 0])); }
+    }
+    const [tw, th, td] = SHEETS.title;
+    shapes.push(...face(1, 1, (i, j) => [(i - 0.5) * (tw - 0.03), PLATE + (j - 0.5) * (th - 0.03), OUT.plate + 0.003], (a, b) => [(SHEETS.titles[0] + (a + tw / 2) * td) / SW, 1 - (SHEETS.titles[1] + (poem + 0.5) * th * td - (b - PLATE) * td) / SH]));
+    k.add('hall', glaze, shapes);
+    const disc = new THREE.CircleGeometry(R0 + 0.004, N), [p, uv] = [disc.getAttribute('position'), disc.getAttribute('uv')], cell = 1.632, { columns, rows } = MEDALS;
+    for (let i = 0; i < p.count; i++) { const [a, b] = [p.getX(i), p.getY(i)]; uv.setXY(i, ((poem % columns) + 0.5 + a / cell) / columns, 1 - (Math.floor(poem / columns) + 0.5 - b / cell) / rows); p.setXYZ(i, ...at([a, MEDAL + b, OUT.picture])); }
+    disc.computeVertexNormals();
+    k.add('hall', scene, toward(disc, out));
+    k.add('hall', ground, face(4, 7, (i, j) => [mix(-IN, IN, i / 4), mix(PB, TOP, j / 7), OUT.ground], (a, b) => [a, b]), '#8b8489');
+  }
 
   // Three domes on folded sails.
   const at = (z: number) => (g: THREE.BufferGeometry) => (z ? g.clone().scale(1, 1, SIDE.squeeze).translate(0, 0, z) : g);
