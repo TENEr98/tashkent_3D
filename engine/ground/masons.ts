@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import type { Building, Cell, Mark } from '../types.ts';
 import { prepare } from './handOver.ts';
-import { lanes, type Look, type Part, quarter } from './quarter.ts';
+import { lanes, type Look, type Part, quarter, trims } from './quarter.ts';
 
 // Squares of the city are built beside the page: working out the walls, roads and bridges of one takes a phone a tenth of a second, in which the
 // picture would stand still. A few threads do it, and only the finished numbers come back, without being copied.
 
-/** What is asked for: a square and those of its houses that are to be built, or the lane lines of one. `bare`: looks that do not ask where on a picture a corner lies. */
-export interface Job { cell?: Cell; houses?: Building[]; marks?: Mark[]; bare: Look[] }
+/** What is asked for: a square and those of its houses that are to be built, or what hangs on houses, or the lane lines of a square. `bare`: looks that do not ask where on a picture a corner lies. */
+export interface Job { cell?: Cell; houses?: Building[]; feet?: Building[]; marks?: Mark[]; bare: Look[] }
+/** Does what is asked. */
+export const made = ({ cell, houses, feet, marks }: Job) => (marks ? lanes(marks) : cell ? quarter(cell, houses!) : trims(houses!, feet));
 /** A part on its way between two threads: nothing but numbers. */
 export interface Packed extends Omit<Part, 'geometry'> {
   numbers: { name: string; array: Float32Array; size: number; step: number; normalized: boolean }[];
@@ -54,6 +56,9 @@ export class Masons {
     // Trees, lamps and cars are not built: they need not travel.
     return this.give({ cell: { ...cell, buildings: [], trees: [], lamps: [], parked: [] }, houses, bare: this.bare });
   }
+  trims(houses: Building[], feet?: Building[]) {
+    return this.give({ houses, feet, bare: this.bare });
+  }
   lanes(marks: Mark[]) {
     return this.give({ marks, bare: this.bare });
   }
@@ -99,9 +104,9 @@ export class Masons {
   }
 }
 
-function here({ cell, houses, marks, bare }: Job, done: (parts: Part[]) => void, fail: (error: unknown) => void) {
+function here(job: Job, done: (parts: Part[]) => void, fail: (error: unknown) => void) {
   try {
-    done((marks ? lanes(marks) : quarter(cell!, houses!)).map(part => unpacked(packed(part, bare))));
+    done(made(job).map(part => unpacked(packed(part, job.bare))));
   } catch (error) {
     fail(error);
   }

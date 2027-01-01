@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Building, Cell, Mark } from '../types.ts';
 import { Kind } from '../types.ts';
-import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, deckGeometry, fenceGeometry, goreGeometry, holeGeometry, kerbGeometry, markingGeometry, middleGeometry, panelGeometry, pavementGeometry, pitGeometry, railGeometry, ribbonGeometry, roadGeometry, signGeometry, spanGeometry, stainGeometry, stopGeometry, trackGeometry, worksGeometry } from './geometry.ts';
+import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, deckGeometry, detailGeometry, fenceGeometry, footGeometry, frontLights, goreGeometry, holeGeometry, kerbGeometry, markingGeometry, middleGeometry, panelGeometry, pavementGeometry, pitGeometry, railGeometry, ribbonGeometry, roadGeometry, signGeometry, spanGeometry, stainGeometry, stopGeometry, trackGeometry, worksGeometry } from './geometry.ts';
 import { pitch } from './pitch.ts';
 
 // What a square of the city is made of, worked out from its map. It knows neither the scene nor the page, so it can run beside them in a thread of
@@ -11,7 +11,7 @@ import { pitch } from './pitch.ts';
 /** The names of the materials the scene paints with. */
 export type Look =
   | 'green' | 'pitch' | 'bank' | 'turf' | 'court' | 'chalk' | 'goal' | 'net' | 'water' | 'apron' | 'plaza' | 'runway' | 'ballast' | 'rail' | 'path' | 'street' | 'avenue' | 'paint' | 'dashes' | 'stains' | 'arrows'
-  | 'chevrons' | 'kerb' | 'railing' | 'guard' | 'concrete' | 'deck' | 'gravel' | 'deckPath' | 'pits' | 'pothole' | 'manhole' | 'signFaces' | 'boards' | 'pavement' | 'walls' | 'glass';
+  | 'chevrons' | 'kerb' | 'railing' | 'guard' | 'concrete' | 'deck' | 'gravel' | 'deckPath' | 'pits' | 'pothole' | 'manhole' | 'signFaces' | 'boards' | 'pavement' | 'walls' | 'glass' | 'trim' | 'foot';
 
 /** One shape with one look. `order`: what is painted on the ground is painted in this order, from below zero; solid things have 0. */
 export interface Part {
@@ -22,6 +22,8 @@ export interface Part {
   solid?: boolean;
   /** Walls: which of the houses given stand in this shape, the first point of each, and the first corner of every wall wide enough to hide what is behind it. */
   houses?: { which: number[]; starts: number[]; facades: number[] };
+  /** The feet of houses: where light falls on the ground out of their doors and shops, x, z and kind. */
+  lights?: number[];
 }
 
 /** `houses` are the buildings of the square that no famous place stands in for. */
@@ -149,6 +151,13 @@ function raised(cell: Cell, add: Add) {
     add('deck', 0, surface);
     add('chevrons', 1, hatching);
   }
+}
+
+/** What sticks out of walls: balconies, doors, shops; and, when `feet` are given, the dark ground along those houses. Only for squares one is close to. */
+export function trims(houses: Building[], feet: Building[] = []): Part[] {
+  const parts: Part[] = [{ look: 'trim', order: 0, solid: true, geometry: detailGeometry(houses) }];
+  if (feet.length) parts.push({ look: 'foot', order: 1, geometry: footGeometry(feet), lights: frontLights(feet) });
+  return parts;
 }
 
 /** Lane lines of the main roads of a square: on the ground, and above it on bridges. */

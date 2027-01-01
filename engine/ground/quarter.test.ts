@@ -5,7 +5,7 @@ import type * as THREE from 'three';
 import { BARE, type Cell } from '../types.ts';
 import { handOver } from './handOver.ts';
 import { Masons, packed, unpacked } from './masons.ts';
-import { lanes, quarter } from './quarter.ts';
+import { lanes, quarter, trims } from './quarter.ts';
 
 const cell: Cell = { ...BARE, ...JSON.parse(readFileSync(new URL('../../public/city/0_0.json', import.meta.url), 'utf8')) };
 const { marks } = JSON.parse(readFileSync(new URL('../../public/city/far/0_0.json', import.meta.url), 'utf8'));
@@ -38,4 +38,10 @@ test('looks without pictures travel without places on them, lane lines lie on th
   assert.ok(!packed(part, ['concrete']).numbers.some(n => n.name === 'uv'));
   const lines = (Object.values(marks) as Cell['boards'][]).flatMap(list => lanes(list as never));
   assert.ok(lines.length > 4 && lines.every(p => (p.look === 'paint' || p.look === 'dashes') && (p.order === -9 || p.order === 1)));
+});
+test('what hangs on houses comes with the ground at their feet and the light of their doors', async () => {
+  const [trim, foot] = await new Masons(0, []).trims(cell.buildings.slice(0, 80), cell.buildings);
+  assert.deepEqual([trim.look, trim.solid, foot.look], ['trim', true, 'foot']);
+  assert.ok(foot.lights!.length > 30 && foot.lights!.length % 3 === 0);
+  assert.equal(trims(cell.buildings).length, 1);
 });
