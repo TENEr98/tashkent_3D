@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { loadModel, type ModelName } from './models/assets.ts';
-import { type Car, carOf, colourOf, isLorry, sizeFor } from './traffic/cars.ts';
+import { type Car, carNamed, carOf, colourOf, isLorry, sizeFor } from './traffic/cars.ts';
 import type { Dropper, Parked } from './ground/droppings.ts';
 import { planeAt } from './traffic/flights.ts';
 import { bridgeGeometry, deckGeometry, ribbonGeometry, siteGeometry } from './ground/geometry.ts';
@@ -325,6 +325,8 @@ export class Actors {
   private dark = false;
   private beams = new THREE.MeshBasicMaterial({ fog: false, color: '#ffe9bd', map: textures.spot(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.5 });
   private cones = new THREE.MeshBasicMaterial({ fog: false, color: '#fff0cf', map: textures.fade(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: 0 });
+  /** What the visitor drives. */
+  own: Car = carNamed('nexia') ?? carOf(0);
   private ownColour = new THREE.Color('#f7f7f5');
   /** The visitor's car a frame ago, and which indicator its last turn of the wheel has left on, until when. */
   private drove = { speed: 0, heading: 0, side: 0, until: 0 };
@@ -794,7 +796,9 @@ export class Actors {
     return { x: at.x - at.dz * side, z: at.z + at.dx * side };
   }
 
-  setOwnColour(css: string) {
+  /** The next car of the visitor. */
+  setOwn(model: ModelName, css: string) {
+    this.own = carNamed(model) ?? this.own;
     this.ownColour.set(css);
   }
 
@@ -1123,10 +1127,11 @@ export class Actors {
         const turned = Math.sin(heading - drove.heading);
         if (Math.abs(turned) > 0.25 * dt) Object.assign(drove, { side: turned > 0 ? SHINE.right : SHINE.left, until: now + 1200 });
         if (dt) Object.assign(drove, { speed, heading });
-        const [nexia, pitch] = [this.model('nexia'), Math.atan(climb)];
+        const [mine, pitch] = [this.model(this.own.model), Math.atan(climb)];
+        this.blot(view, x, y, z, heading, this.own.size[0] + 0.9, this.own.size[2] + 0.95);
         const shines = lit + (brakes ? SHINE.brake : 0) + (speed < -0.1 ? SHINE.back : 0) + (now < drove.until && (now / 380) % 1 < 0.5 ? drove.side : 0);
-        if (nexia.put(x, y, z, heading, pitch, shines, this.ownColour)) this.beam(nexia, x, y, z, heading, pitch, shines);
-        else cars.put(this.ownColour, x, y, z, heading, pitch);
+        if (mine.put(x, y, z, heading, pitch, shines, this.ownColour)) this.beam(mine, x, y, z, heading, pitch, shines);
+        else cars.put(this.ownColour, x, y, z, heading, pitch, sizeOf(this.own));
       }
       const flash = Math.floor(now / 260) % 2 ? SHINE.blue : SHINE.red;
       this.cars.agents.forEach((a, i) => {

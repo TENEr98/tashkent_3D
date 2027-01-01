@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import { city } from '../city.ts';
 import { type Model, onModel } from '../models/assets.ts';
-import { carOf } from '../traffic/cars.ts';
+import { type Car, carNamed, carOf } from '../traffic/cars.ts';
 import { jitter, times } from './kit.ts';
 
 /** A mark: at which of the PLACES it is, metres across, how it is turned, and which of the four splashes. */
@@ -18,7 +17,7 @@ export interface Around {
   /** Phones have fewer kinds of cars. */
   light: boolean;
   /** The car of the visitor, while they drive it. */
-  own: { x: number; y?: number; z: number; heading: number; climb?: number } | null;
+  own: { car: Car; x: number; y?: number; z: number; heading: number; climb?: number } | null;
   birds: Dropper[];
   /** Millimetres of rain now. */
   rain: number;
@@ -34,8 +33,6 @@ const BIRD_REACH = 45;
 const CEILING = 40;
 const LIVE = 40;
 const FALL = 9.8;
-/** The visitor drives this one, see actors.ts. */
-const OWN: { model: string; size: [number, number, number] } = { model: 'nexia', size: [4.48, 1.39, 1.66] };
 
 /**
  * Where on a car birds hit: shares of its length and width from the middle, forward and to the right; bonnet, windscreen, roof, tail.
@@ -213,7 +210,7 @@ export class Droppings {
 
   /** A model has come: if it is a car, where marks lie on it is found out now. */
   learn(name: string, parts: Pick<Model[number], 'geometry' | 'material'>[]) {
-    const kind = city.cars?.find(c => c.model === name);
+    const kind = carNamed(name);
     if (kind) this.tops.set(name, topsOf(parts, kind.size));
   }
 
@@ -295,7 +292,7 @@ export class Droppings {
   /** Leaves in `matrix` the place of a mark on a parked car or on that of the visitor; false when it cannot lie there. */
   private onCar(view: Around, c: Parked | NonNullable<Around['own']>, { place, turn: aside }: Spot, camera: THREE.Camera) {
     const own = 'number' in c ? null : c;
-    const { model } = own ? OWN : carOf((c as Parked).number, view.light);
+    const { model } = own ? own.car : carOf((c as Parked).number, view.light);
     const hit = this.tops.get(model)?.[place];
     if (!hit) return false;
     car.compose(at.set(c.x, own?.y ?? 0, c.z), turn.setFromEuler(euler.set(0, -c.heading, Math.atan(own?.climb ?? 0))), one);
@@ -328,7 +325,7 @@ export class Droppings {
     };
     /** Where it falls on a car: the nearest place of it that can be hit. */
     const onto = (c: Parked | NonNullable<Around['own']>, x: number, z: number) => {
-      const { model, size: [length, , width] } = 'number' in c ? carOf(c.number, view.light) : OWN;
+      const { model, size: [length, , width] } = 'number' in c ? carOf(c.number, view.light) : c.car;
       const [dx, dz, cos, sin] = [x - c.x, z - c.z, Math.cos(c.heading), Math.sin(c.heading)];
       const [ahead, aside] = [dx * cos + dz * sin, dz * cos - dx * sin];
       const tops = this.tops.get(model);

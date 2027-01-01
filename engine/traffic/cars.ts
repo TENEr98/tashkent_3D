@@ -52,6 +52,8 @@ const carsOf = (year: number) => {
     .map(car => ({ ...car, often: Math.round(car.often + ((car.once ?? car.often) - car.often) * back) }))
     .sort((a, b) => b.often - a.often);
 };
+/** What is known of this kind of car, if it drives here. */
+export const carNamed = (model: string) => (city.cars ?? PLAIN).find(car => car.model === model);
 const tickets = (list: Car[]) => list.flatMap(car => Array<Car>(car.often).fill(car));
 /** A phone downloads only the commonest. */
 const draw = (list: Car[]) => ({ all: tickets(list), few: tickets(list.slice(0, 10)) });

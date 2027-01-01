@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Weather } from './sky/weather.ts';
 import { air, awake, HAZE, health, LAMPS, LampLight, relate, skyAt, TRADING } from './sky/air.ts';
 import { Actors, type Found } from './actors.ts';
-import { counted, loadModel, loadModels, type Model, photo, type Stand, standIn } from './models/assets.ts';
+import { counted, loadModel, loadModels, type Model, type ModelName, photo, type Stand, standIn } from './models/assets.ts';
 import { carOf, colourOf, driveIn } from './traffic/cars.ts';
 import { worn } from './ground/asphalt.ts';
 import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, fenceGeometry, footGeometry, frontLights, frontOf, goreGeometry, holeGeometry, kerbGeometry, markingGeometry, middleGeometry, panelGeometry, pavementGeometry, PAVEMENT, pitGeometry, railGeometry, ribbonGeometry, roadGeometry, signGeometry, spanGeometry, stainGeometry, stopGeometry, trackGeometry, worksGeometry, YEAR_ZERO } from './ground/geometry.ts';
@@ -1323,7 +1323,7 @@ export class CityScene {
       this.redraw();
     }
     if (this.followed && frame - this.followedAt > 400) this.follow(this.followed, frame);
-    if (this.droppings.update(now, { x: view.x, z: view.z, clock, cars: this.actors.parked, light: this.light, own: visitor?.driving ? visitor.body : null, birds: this.actors.droppers, rain: this.weather?.rain ?? 0, shaded: this.around.shaded }, this.camera)) this.dirty = true;
+    if (this.droppings.update(now, { x: view.x, z: view.z, clock, cars: this.actors.parked, light: this.light, own: visitor?.driving ? { ...visitor.body, car: this.actors.own } : null, birds: this.actors.droppers, rain: this.weather?.rain ?? 0, shaded: this.around.shaded }, this.camera)) this.dirty = true;
     if (this.fountains?.update(now, view, this.breeze.value)) this.dirty = true;
     if (this.parks?.update(now, view)) this.dirty = true;
     if (this.newYear.update(now, view)) this.dirty = true;
@@ -1558,14 +1558,14 @@ export class CityScene {
   }
 
   /** Steps down to the street at the middle of the view. */
-  enter(mode: 'walk' | 'drive', colour?: string) {
+  enter(mode: 'walk' | 'drive', car?: { model: ModelName; colour: string }) {
     const { x, z } = this.controls.target;
     const { body } = this.player;
     if (mode === 'drive') {
       const road = this.actors.nearestRoad(x, z);
       if (!road) return;
       Object.assign(body, road);
-      if (colour) this.actors.setOwnColour(colour);
+      if (car) this.actors.setOwn(car.model, car.colour);
       this.camera.position.set(body.x - Math.cos(body.heading) * 8.5, 3.4, body.z - Math.sin(body.heading) * 8.5);
     } else {
       const look = this.camera.getWorldDirection(new THREE.Vector3());
@@ -2166,8 +2166,8 @@ export class CityScene {
     return { before, after: plan ? sunMinutes(point, date, [...blocks, { ring: this.ring(plan), height: plan.floors * 3.1 }]) : before };
   }
 
-  startTaxi(colour: string) {
-    this.enter('drive', colour);
+  startTaxi(car: { model: ModelName; colour: string }) {
+    this.enter('drive', car);
     if (this.mode !== 'drive') return;
     const { x, z } = this.player.body;
     this.taxi = new Taxi(x, z, (...where) => this.actors.randomRoad(...where));

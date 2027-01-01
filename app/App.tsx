@@ -19,6 +19,8 @@ import { NewHouse } from './ui/NewHouse.tsx';
 import { OldStreetCard } from './ui/OldNames.tsx';
 import { cityNow } from '../engine/sky/sun.ts';
 import { Search } from './ui/Search.tsx';
+import { Garage } from './ui/Garage.tsx';
+import { KEY as CAR, keepRide, parseRide, type Ride } from './ui/garage.ts';
 import { KEY, parseGraphics } from './ui/graphics.ts';
 import { Trouble } from './ui/Trouble.tsx';
 import { WindowView } from './ui/WindowView.tsx';
@@ -54,7 +56,6 @@ const EmbedCode = lazy(() => import('./ui/Embed.tsx').then(m => ({ default: m.Em
 /** The developer's window, never offered to a visitor. */
 const developer = typeof location !== 'undefined' && new URLSearchParams(location.search).has('state');
 const TOOLS = [['tour', 'Экскурсии'], ['spots', 'Куда сходить'], ['lesson', 'Уроки'], ['history', 'Как рос город'], ['house', 'Новый дом и солнце'], ['access', 'Пешие маршруты'], ['people', 'Известные ташкентцы'], ['districts', 'Сравнить районы'], ['graphics', 'Графика'], ['offline', 'Без интернета'], ['riddle', 'Загадка дня'], ['fixes', 'Что исправили благодаря вам'], ['guess', 'Игра «Угадай место»'], ['poster', 'Плакат района'], ['fifteen', 'Город пятнадцати минут']] as const;
-const PAINTS: [name: string, css: string][] = [['Белая', '#f7f7f5'], ['Красная', '#d0241c'], ['Синяя', '#1d5fd0'], ['Жёлтая', '#f5b800'], ['Чёрная', '#1b1c1e']];
 const PAD: [Command, string, string][] = [['up', '▲', 'Вперёд'], ['left', '◀', 'Влево'], ['down', '▼', 'Назад'], ['right', '▶', 'Вправо']];
 
 export function App() {
@@ -84,7 +85,9 @@ export function App() {
   const [taxi, setTaxi] = useState<TaxiView | null>(null);
   const [asked, setAsked] = useState<Asked | null>(null);
   const [date, setDate] = useState('');
-  const lastColour = useRef(PAINTS[3][1]);
+  /** The car of the visitor. */
+  const ride = useRef<Ride>(null!);
+  ride.current ??= parseRide(localStorage.getItem(CAR));
   const [site, setSite] = useState<SiteCard | null>(null);
   /** The house whose window one looks out of. */
   const [peep, setPeep] = useState<{ p: number[]; floors: number; building?: boolean } | null>(null);
@@ -345,21 +348,22 @@ export function App() {
     };
   };
 
-  function enter(next: 'walk' | 'drive', colour?: string) {
+  function enter(next: 'walk' | 'drive', car?: Ride) {
     open(null);
     setGarage(false);
     toggleMetro(false);
-    scene.current?.enter(next, colour);
+    scene.current?.enter(next, car);
   }
-  function drive(colour: string) {
-    lastColour.current = colour;
-    enter('drive', colour);
+  function drive(car: Ride) {
+    ride.current = car;
+    localStorage.setItem(CAR, keepRide(car));
+    enter('drive', car);
   }
   function startTaxi() {
     open(null);
     setGarage(false);
     toggleMetro(false);
-    scene.current?.startTaxi(lastColour.current);
+    scene.current?.startTaxi(ride.current);
   }
   // What the station is made of comes while one is still on the way to the stairs.
   useEffect(() => { if (stop) void import('./ui/Station.tsx'); }, [stop]);
@@ -408,11 +412,7 @@ export function App() {
             <button aria-label="Стройки" aria-pressed={tool === 'sites'} onClick={() => toggle('sites')}><Icon name="site" /></button>
             <button aria-label="Ещё" aria-expanded={more} onClick={() => { setGarage(false); setMore(!more); }}><Icon name="menu" /></button>
           </div>
-          {garage && (
-            <div className="garage" role="group" aria-label="Цвет машины">
-              {PAINTS.map(([name, css]) => <button key={css} aria-label={name} title={name} style={{ background: css }} onClick={() => drive(css)} />)}
-            </div>
-          )}
+          {garage && <Garage ride={ride.current} onDrive={drive} />}
           {more && (
             <div className="more">
               {TOOLS.map(([name, label]) => <button key={name} aria-pressed={tool === name} onClick={() => { setMore(false); toggle(name); }}>{label}</button>)}

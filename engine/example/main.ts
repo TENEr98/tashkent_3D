@@ -7,7 +7,7 @@ const scene = new CityScene(document.getElementById('city')!, { onError: () => a
 
 const on = (id: string, act: () => void) => document.getElementById(id)!.addEventListener('click', act);
 on('walk', () => scene.enter('walk'));
-on('drive', () => scene.enter('drive', '#f4f4f2'));
+on('drive', () => scene.enter('drive', { model: 'nexia', colour: '#f4f4f2' }));
 on('fly', () => scene.leave());
 const hour = document.getElementById('hour') as HTMLInputElement;
 const show = () => scene.setMoment('2026-06-15', Number(hour.value), null);
