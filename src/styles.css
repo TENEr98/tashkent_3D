@@ -124,6 +124,7 @@ small { color: #4a5e64; font-size: 13px; }
 .photo input { width: 100%; box-sizing: border-box; accent-color: var(--accent); }
 .photo input[type='text'] { padding: 6px 8px; border: 1px solid #b9c7ca; border-radius: 6px; }
 .photo .row { display: flex; flex-wrap: wrap; gap: 6px; }
+.photo .row[role='group'] { display: grid; grid-template-columns: 1fr 1fr; }
 .photo button, .photo a { flex: 1; min-height: 36px; display: grid; place-items: center; padding: 4px 8px; border: 1px solid #b9c7ca; border-radius: 6px; background: #fff; color: var(--ink); text-decoration: none; }
 .photo button[aria-pressed='true'] { background: var(--accent); color: #fff; }
 .photo img { width: 100%; border-radius: 6px; }
