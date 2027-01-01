@@ -27,6 +27,7 @@ import { dress, marks } from './people/variety.ts';
 import { type Body, Crowd, nearestOn, Neighbours, seeded, Service, Signals, signalState } from './traffic/traffic.ts';
 import { Places, placesOf } from './traffic/trips.ts';
 import { CELL, type Cell, cellOrigin, type SiteCard, STOCK, type Stock, type Thing, type Transport } from './types.ts';
+import { handOver, PICKED } from './ground/handOver.ts';
 import { blocked, type Obstacles, obstacles } from './ground/walk.ts';
 import { busLines, kerbside, type Walker, Walkers } from './people/walkers.ts';
 
@@ -562,9 +563,10 @@ export class Actors {
     // Trains take turns: a passenger one, then a goods one.
     t.rails.forEach((r, i) => this.railways.push(new Service(makePath(r.p, [0, 0], 0, false, false, r.y), [], 15, 0, 540, i * 170)));
     this.levels = this.railways.map(({ path }) => Array.from({ length: t.levels.length / 2 }, (_, i) => t.levels.slice(i * 2, i * 2 + 2)).flatMap(([x, z]) => {
-      const near = nearestOn(path, x, z);
+      const near = nearestOn(path, x, z, 1);
+      if (near.distance === Infinity) return [];
       const at = along(path, near.s);
-      return near.distance < 1 ? [{ s: near.s, x, z, heading: Math.atan2(at.dz, at.dx) }] : [];
+      return [{ s: near.s, x, z, heading: Math.atan2(at.dz, at.dx) }];
     }));
     STOCK.forEach((kind, n) => {
       const list: number[] = [];
@@ -674,7 +676,7 @@ export class Actors {
       const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)].map(v => v / 10);
       const make = () => {
         const { geometry, starts } = siteGeometry(list);
-        const mesh = stationary(new THREE.Mesh(geometry, look));
+        const mesh = stationary(new THREE.Mesh(handOver(geometry, { look, keep: PICKED, seams: starts }), look));
         mesh.castShadow = mesh.receiveShadow = true;
         mesh.userData = { list, starts };
         return mesh;

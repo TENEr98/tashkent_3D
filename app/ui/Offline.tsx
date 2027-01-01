@@ -21,9 +21,9 @@ export default function Offline({ scene, onClose }: { scene: CityScene; onClose(
     setNote('Сохраняем…');
     try {
       const base = new URL(import.meta.env.BASE_URL, location.href).href;
-      const { cells } = (await (await fetch(`${base}city/index.json`)).json()) as CityIndex;
+      const index = (await (await fetch(`${base}city/index.json`)).json()) as CityIndex;
       const [x, z] = scene.view().split(',').map(Number);
-      const result = await ask({ type: 'keep', urls: toKeep(base, cells, x, z, loaded()) });
+      const result = await ask({ type: 'keep', urls: toKeep(base, index, x, z, loaded()) });
       setStored(result);
       setNote(result.failed ? 'Часть файлов не пришла: проверьте интернет и сохраните ещё раз.' : 'Район сохранён: километр вокруг середины экрана.');
     } catch (error) {

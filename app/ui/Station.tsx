@@ -226,13 +226,15 @@ export function Station({ name, line, colour, date, hour = 12, outside = null, w
         )}
       </div>
       <p className="hint">WASD или стрелки: идти, Shift: быстрее, щелчок и мышь: осмотреться, E: войти и выйти, Esc: наверх</p>
-      <p className="note">
-        {problem && <>{problem}<br /></>}
+      {problem && <p className="problem" role="alert">{problem}</p>}
+      {/* On a phone the lower corner belongs to the thumbs: there the story of the station waits behind its own name. */}
+      <details className="note" open={roomy}>
+        <summary>О станции</summary>
         {design.build
           ? <>{design.about} <a href={design.source} target="_blank" rel="noreferrer">Источник</a></>
           : <>{design.sure ? 'Пока здесь упрощённый зал: цвета и форма похожи, подробную станцию строим по фотографиям.' : 'Пока здесь условный вид, подробную станцию ещё построим.'}{design.source && <> <a href={design.source} target="_blank" rel="noreferrer">Источник</a></>}</>}
         {' '}Интервалы поездов примерные.
-      </p>
+      </details>
       <div className="pad">
         {PAD.map(([command, sign, label]) => (
           <button
@@ -246,6 +248,8 @@ export function Station({ name, line, colour, date, hour = 12, outside = null, w
     </section>
   );
 }
+
+const roomy = !matchMedia('(pointer: coarse), (max-width: 700px)').matches;
 
 /** Where the train is among the stations around: three behind and three ahead, on a narrow screen two. */
 function Route({ view: { stop, ride } }: { view: View }) {

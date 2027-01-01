@@ -141,6 +141,7 @@ export function strings(cells: Cells, overview: Record<string, Pick<Cell, 'roads
       if (Math.hypot(px, pz) > 800) continue;
       const near = main.some(({ p, reach }) => {
         for (let j = 2; j < p.length; j += 2) {
+          if (px < Math.min(p[j], p[j - 2]) - reach || px > Math.max(p[j], p[j - 2]) + reach || pz < Math.min(p[j + 1], p[j - 1]) - reach || pz > Math.max(p[j + 1], p[j - 1]) + reach) continue;
           const [dx, dz] = [p[j] - p[j - 2], p[j + 1] - p[j - 1]];
           const t = THREE.MathUtils.clamp(((px - p[j - 2]) * dx + (pz - p[j - 1]) * dz) / (dx * dx + dz * dz || 1), 0, 1);
           if (Math.hypot(px - p[j - 2] - dx * t, pz - p[j - 1] - dz * t) < reach) return true;
@@ -156,6 +157,7 @@ export function strings(cells: Cells, overview: Record<string, Pick<Cell, 'roads
     let next: [number, number] | null = null;
     let best = 45;
     for (const [u, v, b] of lamps) {
+      if (Math.abs(u - x) > 45 || Math.abs(v - z) > 45) continue;
       const d = Math.hypot(u - x, v - z);
       const along = (u - x) * -Math.sin(a) + (v - z) * Math.cos(a);
       if (d > 6 && d < best && along > d * 0.85 && Math.cos(a - b) > 0.9) [next, best] = [[u, v], d];

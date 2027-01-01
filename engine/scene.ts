@@ -10,7 +10,7 @@ import { counted, firstView, loadModel, loadModels, type Model, type ModelName, 
 import { carOf, colourOf, driveIn } from './traffic/cars.ts';
 import { CellWindow } from './ground/cellWindow.ts';
 import { worn } from './ground/asphalt.ts';
-import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, shutNear, fenceGeometry, footGeometry, frontLights, frontOf, goreGeometry, holeGeometry, kerbGeometry, markingGeometry, middleGeometry, panelGeometry, pavementGeometry, PAVEMENT, pitGeometry, railGeometry, ribbonGeometry, roadGeometry, signGeometry, spanGeometry, stainGeometry, stopGeometry, trackGeometry, worksGeometry, YEAR_ZERO } from './ground/geometry.ts';
+import { buildingGeometry, DECK, detailGeometry, shutNear, footGeometry, frontLights, frontOf, PAVEMENT, ribbonGeometry, YEAR_ZERO } from './ground/geometry.ts';
 import { city } from './city.ts';
 import { arena, card, clearThings, footprint, type Landmark, measured, openTrees, plain, seenFrom } from './ground/landmark.ts';
 import * as models from './models/models.ts';
@@ -59,9 +59,11 @@ import { beside, bowlAt, eyes, look, outside, type Table } from './tea/seat.ts';
 import { cityNow, moonVector, sunVector } from './sky/sun.ts';
 import * as textures from './models/textures.ts';
 import { storeys } from './ground/window.ts';
-import { handOver, PICKED, WALLS, write } from './ground/handOver.ts';
+import { handOver, PICKED, readsPlaces, release, WALLS, write } from './ground/handOver.ts';
+import { Masons } from './ground/masons.ts';
+import type { Look, Part } from './ground/quarter.ts';
 import { cut, type Region, regionAway, regionOf, regionsAbout } from './ground/regions.ts';
-import { BARE, type Board, type Building, CELL, type Cell, cellAway, cellKey, cellOrigin, type CityIndex, Kind, type Mark, NO_LINES, type Road, type SearchEntry, type Site, type SiteCard, type Transport } from './types.ts';
+import { BARE, type Board, type Building, type Cell, CELL, cellAway, cellKey, cellOrigin, type CityIndex, Kind, type Mark, NO_LINES, type Road, type SearchEntry, type Site, type SiteCard, type Transport } from './types.ts';
 import type { Walker } from './people/walkers.ts';
 import { freeSpot, type Obstacles, obstacles, openHeading } from './ground/walk.ts';
 
@@ -276,9 +278,6 @@ function precipitation() {
 
 /** What has to stand before one may look around, metres: the rest of the city grows out of the haze. */
 const FIRST = 2000;
-/** `seams`: see handOver. */
-type Add = (geometry: THREE.BufferGeometry, material: THREE.Material, order: number, seams?: number[]) => THREE.Mesh;
-
 type Heard = Pick<Cell, 'trees' | 'areas' | 'waterways'>;
 
 export class CityScene {
@@ -307,7 +306,7 @@ export class CityScene {
   private awaited = new Set<string>();
   /** null while a cell is being fetched. */
   private cells = new Map<string, THREE.Group | null>();
-  private ready: { key: string; cell: Cell }[] = [];
+  private ready: { key: string; cell: Cell; built: { houses: Building[]; parts: Part[] } }[] = [];
   /** Squares on their way, and how to stop waiting for each. */
   private coming = new Map<string, AbortController>();
   private pickable: THREE.Mesh[] = [];
@@ -500,6 +499,10 @@ export class CityScene {
     const [day, tower] = [textures.facade(false), textures.facade(true)];
     this.walls = withYears(new THREE.MeshStandardMaterial({ map: day.map(), emissiveMap: day.light(), emissive: '#fff', emissiveIntensity: 0, normalMap: day.relief(), vertexColors: true, roughness: 0.85 }), shared.lit);
     this.glass = withYears(new THREE.MeshStandardMaterial({ map: photo('glass.jpg'), emissiveMap: tower.light(), emissive: '#fff', emissiveIntensity: 0, normalMap: photo('glass-normal.jpg', false), metalnessMap: photo('glass-metal.jpg', false), roughnessMap: photo('glass-rough.jpg', false), vertexColors: true, roughness: 0.6, metalness: 0.9 }), this.offices);
+    const { green, pitch, bank, turf, court, chalk, goal, net, water, apron, plaza, runway, ballast, rail, path, street, avenue, paint, dashes, stains, arrows, chevrons, kerb, railing, guard, concrete, deck, gravel, deckPath, pothole, manhole, signFaces, pavement, walls, glass } = this;
+    // Every board has a look of its own, see build().
+    this.looks = { green, pitch, bank, turf, court, chalk, goal, net, water, apron, plaza, runway, ballast, rail, path, street, avenue, paint, dashes, stains, arrows, chevrons, kerb, railing, guard, concrete, deck, gravel, deckPath, pits: models.PIT, pothole, manhole, signFaces, boards: concrete, pavement, walls, glass };
+    this.masons = new Masons(this.light ? 2 : 4, (Object.keys(this.looks) as Look[]).filter(look => look !== 'boards' && !readsPlaces(this.looks[look])));
     this.ground.map!.repeat.set(120_000 / 16, 120_000 / 16);
     this.bank.map!.repeat.set(1 / 8, 1 / 8);
     this.plaza.map!.repeat.set(4, 4);
@@ -769,8 +772,11 @@ export class CityScene {
           this.outline.set(key, cell);
         }
         for (const [key, lanes] of Object.entries(marks)) this.lanes.set(key, { marks: lanes });
+        const orders = list.map(([key, cell]) => this.order(key, cell));
+        for (const order of orders) order.catch(() => {}); // told of below
         for (const [n, [key, cell]] of list.entries()) {
-          const group = this.build(key, cell);
+          const group = this.build(key, cell, await orders[n]);
+          if (signal.aborted) return;
           this.afar.set(key, group);
           this.scene.add(group);
           this.actors.addRoads(`o${key}`, key, cell);
@@ -817,7 +823,7 @@ export class CityScene {
     for (const [key, lane] of this.lanes) {
       const away = cellAway(key, x, z), near = away < (this.stays(lane.group) ? 3400 : 2500) && low;
       if (near === !!lane.group) continue;
-      if (near) due.push([away, () => this.scene.add((lane.group = this.paintLanes(key, lane.marks)))]);
+      if (near) due.push([away, () => void this.paintLanes(key, lane).catch(error => this.fail(error))]);
       else due.push([0, () => { this.erase(lane.group!); lane.group = undefined; }]);
     }
     this.letter(due);
@@ -898,88 +904,44 @@ export class CityScene {
 
   // ---------- building the city ----------
 
-  private build(key: string, cell: Cell) {
+  /** What the parts of a square look like. */
+  private readonly looks: Record<Look, THREE.Material>;
+  private readonly masons: Masons;
+
+  /** Gives the numbers of a square to the builders; what comes back is put up by build(). */
+  private order(key: string, cell: Cell) {
+    const houses = plain(key, cell);
+    return counted(this.masons.quarter(cell, houses)).then(parts => ({ houses, parts }));
+  }
+
+  /** Lays a part where it belongs. */
+  private lay({ look, order, geometry, solid, houses }: Part, group: THREE.Group, x: number, z: number, material = this.looks[look]) {
+    const mesh = cellBounds(stationary(new THREE.Mesh(release(geometry, houses && WALLS), material)), x, z);
+    mesh.renderOrder = order;
+    mesh.receiveShadow = true;
+    mesh.castShadow = !!solid;
+    group.add(mesh);
+    return mesh;
+  }
+
+  private build(key: string, cell: Cell, { houses: ordinary, parts }: { houses: Building[]; parts: Part[] }) {
     const group = new THREE.Group();
     const [x, z] = cellOrigin(key);
     group.position.set(x, 0, z);
     stationary(group);
-    const add: Add = (geometry, material, order, seams) => {
-      const mesh = cellBounds(stationary(new THREE.Mesh(handOver(geometry, { look: material, keep: seams && WALLS, seams }), material)), x, z);
-      mesh.renderOrder = order;
-      mesh.receiveShadow = true;
-      group.add(mesh);
-      if (order < 0 && !material.depthWrite && !material.stencilWrite && !material.transparent && material instanceof THREE.MeshStandardMaterial) this.cover.ground(mesh, x, z);
-      return mesh;
-    };
-    const areas = (kind: string, material: THREE.Material, order: number) => {
-      const list = cell.areas.filter(a => a.k === kind);
-      if (list.length) add(areaGeometry(list), material, order);
-    };
-    const roads = (c: number, material: THREE.Material, order: number) => {
-      const list = cell.roads.filter(r => r.c === c && !r.y);
-      if (!list.length) return;
-      add(c < 2 ? roadGeometry(list) : mergeGeometries([ribbonGeometry(list), capGeometry(list)]), material, order);
-    };
-    areas('green', this.green, -19);
-    // Fields of odd shape keep a plain patch of grass; the others are laid over it.
-    const odd = cell.areas.filter(a => a.k === 'pitch' && !pitch(a.p, 'other'));
-    if (odd.length) add(areaGeometry(odd), this.pitch, -18);
-    // Every shore has a strip of concrete or trodden earth.
-    const shores = cell.areas.filter(a => a.k === 'water').map(a => ({ p: [...a.p, a.p[0], a.p[1]], w: 34 }));
-    const banks = [...cell.waterways.map(({ p, w }) => ({ p, w: w + 32 })), ...shores];
-    if (banks.length) add(ribbonGeometry(banks), this.bank, -17.5);
-    const fields = cell.areas.filter(a => a.k === 'pitch').map(a => pitch(a.p, a.s ?? 'other')).filter(f => !!f);
-    if (fields.length) {
-      const [grown, laid] = [true, false].map(natural => fields.filter(f => f.natural === natural).map(f => f.surface));
-      if (grown.length) add(mergeGeometries(grown), this.turf, -17.9);
-      if (laid.length) add(mergeGeometries(laid), this.court, -17.9);
-      add(mergeGeometries(fields.map(f => f.lines)), this.chalk, -17.8);
-      const [frames, nets] = [fields.map(f => f.frames).filter(g => !!g), fields.map(f => f.nets).filter(g => !!g)];
-      if (frames.length) add(mergeGeometries(frames), this.goal, 0).castShadow = true;
-      if (nets.length) add(mergeGeometries(nets), this.net, 0);
-    }
-    areas('water', this.water, -17);
-    if (cell.waterways.length) add(ribbonGeometry(cell.waterways), this.water, -17);
-    areas('apron', this.apron, -16);
-    areas('plaza', this.plaza, -16);
-    roads(4, this.runway, -15);
-    const tracks = cell.roads.filter(t => t.c === 2);
-    if (tracks.length) {
-      const { bed, rails } = railGeometry(tracks);
-      add(bed, this.ballast, 0);
-      for (const g of rails) add(g, this.rail, 0);
-    }
-    roads(3, this.path, -13);
-    roads(0, this.street, -11);
-    roads(1, this.avenue, -10);
-    this.paintRoads(cell, add);
-    if (cell.fences.length) {
-      const { kerb, panels } = fenceGeometry(cell.fences);
-      add(kerb, this.kerb, 0);
-      add(panels, this.railing, 0).castShadow = true;
-    }
-    if (cell.kerbs) add(kerbGeometry(cell.kerbs), this.kerb, 0);
-    if (cell.guards) add(panelGeometry(cell.guards, 0, 0.8, 4), this.guard, 0);
-    this.raise(cell, add);
-    if (cell.holes.length) {
-      add(holeGeometry(cell.holes, false), this.pothole, -8);
-      add(holeGeometry(cell.holes, true), this.manhole, -8);
-    }
-    this.signs(cell, add);
-    if (cell.pavements.length) {
-      const { top, stone } = pavementGeometry(cell.pavements);
-      add(top, this.pavement, 0);
-      add(stone, this.kerb, 0);
-    }
-    const ordinary = plain(key, cell);
-    for (const tower of [false, true]) {
-      const list = ordinary.filter(b => (b.k === Kind.tower) === tower);
-      if (!list.length) continue;
-      const { geometry, starts, facades } = buildingGeometry(list);
-      const mesh = add(geometry, tower ? this.glass : this.walls, 0, starts);
-      mesh.castShadow = true;
+    for (const part of parts) {
+      if (part.look === 'boards') {
+        // What is written on them is painted when somebody comes near enough to read it, see letter().
+        const look = new THREE.MeshStandardMaterial({ roughness: 0.6 }), faces = this.lay(part, group, x, z, look);
+        Object.assign(faces, { visible: false }).userData = { own: look, boards: cell.boards, fine: 0 };
+        this.plates.add(faces);
+        continue;
+      }
+      const mesh = this.lay(part, group, x, z), { material } = mesh;
+      if (part.order < 0 && !material.depthWrite && !material.stencilWrite && !material.transparent && material instanceof THREE.MeshStandardMaterial) this.cover.ground(mesh, x, z);
+      if (!part.houses) continue;
       mesh.customDepthMaterial = this.wallDepth;
-      mesh.userData = { list, starts, facades };
+      mesh.userData = { ...part.houses, list: part.houses.which.map(i => ordinary[i]) };
       this.pickable.push(mesh);
     }
     if (cell.parked.length) {
@@ -1024,80 +986,16 @@ export class CityScene {
     cars.instanceMatrix.needsUpdate = cars.instanceColor!.needsUpdate = true;
   }
 
-  /** Everything painted on level roads, and the asphalt in their corners. */
-  private paintRoads(cell: Cell, add: Add) {
-    const tapers = cornerGeometry(cell.tapers ?? []);
-    const lines = [tapers.line, stopGeometry(cell.stops ?? []), crossingGeometry(cell.crossings)].filter(g => g.index!.count);
-    if (lines.length) add(mergeGeometries(lines), this.paint, -9);
-    if (cell.tapers) add(tapers.surface, this.avenue, -10);
-    if (cell.corners) add(cornerGeometry(cell.corners).surface, this.avenue, -11);
-    if (cell.middles) add(middleGeometry(cell.middles), this.avenue, -10.5);
-    const stains = stainGeometry(cell.stops ?? []);
-    if (stains.index!.count) add(stains, this.stains, -9.5);
-    if (cell.arrows) add(arrowGeometry(cell.arrows), this.arrows, -8);
-    const gores = cell.gores?.filter(g => !g.y);
-    if (!gores?.length) return;
-    const { surface, hatching } = goreGeometry(gores);
-    // Drawn in the order of the paint on the ground, not by height.
-    add(surface, this.avenue, -10);
-    add(hatching, this.chevrons, -9);
-  }
-
-  /** Bridges with their ramps, and underpasses. */
-  private raise(cell: Cell, add: Add) {
-    const up = cell.roads.filter(r => r.y);
-    const solids = [bridgeGeometry(up), spanGeometry(cell.spans ?? []), trackGeometry(cell.tracks ?? []), worksGeometry(cell.works ?? [])].filter(g => g.getAttribute('position').count);
-    if (solids.length) add(mergeGeometries(solids), this.concrete, 0).castShadow = true;
-    if (!up.length) return;
-    for (const [list, look] of [[up.filter(r => r.c < 2), this.deck], [up.filter(r => r.c === 2), this.gravel], [up.filter(r => r.c === 3), this.deckPath]] as const) {
-      if (!list.length) continue;
-      add(look === this.deck ? roadGeometry(list) : mergeGeometries([deckGeometry(list), capGeometry(list)]), look, 0).castShadow = true;
-    }
-    const pits = pitGeometry(up);
-    if (pits.index!.count) add(pits, models.PIT, -2);
-    const gores = cell.gores?.filter(g => g.y);
-    if (gores?.length) {
-      const { surface, hatching } = goreGeometry(gores);
-      add(surface, this.deck, 0);
-      add(hatching, this.chevrons, 1);
-    }
-  }
-
   /** Lane lines of the main roads. They come after the city: nobody sees them from above. */
-  private paintLanes(key: string, marks: Mark[]) {
-    const group = new THREE.Group();
-    const [x, z] = cellOrigin(key);
+  private async paintLanes(key: string, lane: { marks: Mark[]; group?: THREE.Group }) {
+    const group = lane.group = new THREE.Group(), [x, z] = cellOrigin(key);
     group.position.set(x, 0, z);
     stationary(group);
-    for (const [list, order] of [[marks.filter(m => !m.y), -9], [marks.filter(m => m.y), 1]] as const) {
-      const { solid, dashed } = markingGeometry(list);
-      for (const [geometry, look] of [[solid, this.paint], [dashed, this.dashes]] as const) {
-        if (!geometry.index!.count) continue;
-        const mesh = cellBounds(stationary(new THREE.Mesh(handOver(geometry, { look }), look)), x, z);
-        mesh.renderOrder = order;
-        mesh.receiveShadow = true;
-        group.add(mesh);
-      }
-    }
-    return group;
-  }
-
-  private signs(cell: Cell, add: Add) {
-    const posts: THREE.BufferGeometry[] = [];
-    if (cell.signs) {
-      const signs = signGeometry(cell.signs);
-      posts.push(signs.posts);
-      add(signs.faces, this.signFaces, 0);
-    }
-    if (cell.boards) {
-      const boards = boardGeometry(cell.boards);
-      posts.push(boards.posts);
-      // What is written on them is painted when somebody comes near enough to read it, see letter().
-      const look = Object.assign(new THREE.MeshStandardMaterial({ roughness: 0.6 }), { userData: { places: true } }), faces = add(boards.faces, look, 0);
-      Object.assign(faces, { visible: false }).userData = { own: look, boards: cell.boards, fine: 0 };
-      this.plates.add(faces);
-    }
-    if (posts.length) add(mergeGeometries(posts), this.concrete, 0).castShadow = true;
+    const parts = await counted(this.masons.lanes(lane.marks));
+    if (lane.group !== group) return; // one has gone away meanwhile
+    for (const part of parts) this.lay(part, group, x, z);
+    this.scene.add(group);
+    this.redraw();
   }
 
   /** The walls and things of a square stand now: cars have moved off the walls, people walk round what is new. */
@@ -1197,7 +1095,7 @@ export class CityScene {
       if (Math.min(distance(next.key), ahead(next.key)) >= radius * 1.35) { this.cells.delete(next.key); continue; }
       // Walls and fences go round the big houses, which only the overview knows.
       if (this.regionNames.includes(regionOf(next.key)) && !this.regions.get(regionOf(next.key))) { early.push(next); continue; }
-      const group = this.build(next.key, next.cell);
+      const group = this.build(next.key, next.cell, next.built);
       this.actors.addRoads(next.key, next.key, next.cell);
       this.around.arrive(next.key, next.cell);
       this.cells.set(next.key, group);
@@ -1222,7 +1120,12 @@ export class CityScene {
       this.coming.set(key, stop);
       this.cells.set(key, null);
       json<Cell>(`${key}.json`, stop.signal).then(
-        cell => { if (!stop.signal.aborted) this.ready.push({ key, cell: this.around.clear(key, { ...BARE, ...cell }) }); },
+        async came => {
+          if (stop.signal.aborted) return;
+          const cell = this.around.clear(key, { ...BARE, ...came }), built = await this.order(key, cell);
+          if (!stop.signal.aborted) this.ready.push({ key, cell, built });
+        },
+      ).catch(
         error => {
           if (stop.signal.aborted) return;
           this.coming.delete(key);
@@ -2809,6 +2712,7 @@ export class CityScene {
   dispose() {
     this.abort.abort();
     for (const stop of this.coming.values()) stop.abort();
+    this.masons.dispose();
     this.stars.dispose();
     this.trees.dispose();
     this.renderer.setAnimationLoop(null);

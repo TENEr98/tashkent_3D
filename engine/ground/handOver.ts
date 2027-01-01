@@ -6,13 +6,21 @@ import * as THREE from 'three';
  * `keep` are the numbers that somebody reads later, as a click looks for the wall it meets; what goes on changing stays too.
  * `seams`, see fit().
  */
-export function handOver<T extends THREE.BufferGeometry>(geometry: T, { look, keep = [], seams }: { look?: THREE.Material | THREE.Material[]; keep?: string[]; seams?: number[] } = {}): T {
-  if (look && ![look].flat().some(readsPlaces)) geometry.deleteAttribute('uv');
+export function handOver<T extends THREE.BufferGeometry>(geometry: T, { look, keep, seams }: { look?: THREE.Material | THREE.Material[]; keep?: string[]; seams?: number[] } = {}): T {
+  return release(prepare(geometry, { places: !look || [look].flat().some(readsPlaces), seams }), keep);
+}
+/** The first half: the numbers as they will lie on the card. May be done in another thread. `places`: does the look ask where on a picture a corner lies? */
+export function prepare<T extends THREE.BufferGeometry>(geometry: T, { places = true, seams }: { places?: boolean; seams?: number[] } = {}): T {
+  if (!places) geometry.deleteAttribute('uv');
   squeeze(geometry);
   fit(geometry, seams);
   // How large it is must be known before its places are gone.
   if (!geometry.boundingSphere) geometry.computeBoundingSphere();
   if (!geometry.boundingBox) geometry.computeBoundingBox();
+  return geometry;
+}
+/** The second half: once the card has them, the page lets go. */
+export function release<T extends THREE.BufferGeometry>(geometry: T, keep: string[] = []): T {
   for (const [name, numbers] of [...Object.entries(geometry.attributes), ['index', geometry.index] as const]) {
     if (!numbers || keep.includes(name) || !still(numbers)) continue;
     const store = numbers instanceof THREE.InterleavedBufferAttribute ? numbers.data : numbers as THREE.BufferAttribute;
@@ -35,7 +43,7 @@ const still = (a: Numbers): a is THREE.BufferAttribute | THREE.InterleavedBuffer
  * Does this look ask where on a picture a corner lies? One that has no picture does not, unless it is drawn in a way of its own: then it says so
  * itself by `userData.places`, as does one that gets its picture later.
  */
-const readsPlaces = (m: THREE.Material) => {
+export const readsPlaces = (m: THREE.Material) => {
   const ownWay = m instanceof THREE.ShaderMaterial || m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile;
   return ((m.userData.places as boolean | undefined) ?? ownWay) || Object.values(m).some(v => v instanceof THREE.Texture);
 };
