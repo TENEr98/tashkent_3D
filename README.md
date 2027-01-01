@@ -2,7 +2,7 @@
 
 # 3D Tashkent
 
-**A living 3D model of Tashkent: 53 landmarks, moving streets, one city you can fly through.**
+**A living 3D model of Tashkent: 80 landmarks, moving streets, one city you can fly through.**
 
 ![Flying over 3D Tashkent](docs/demo.gif)
 
@@ -20,7 +20,7 @@ It is a city, not a set of renders. Streets have traffic, crossings have lights,
 
 ## What's inside
 
-- **53 landmarks**, from Chorsu Bazaar to Magic City
+- **80 landmarks**, from Chorsu Bazaar to Magic City, with every museum and the big hotels
 - **Streets with life in them:** cars, buses, traffic lights, pedestrians, ambulances and fire engines
 - **The metro:** walk into any station; 37 are modelled after photographs
 - **A free camera**, from bird's-eye view down to the pavement, or on foot and behind the wheel
@@ -82,7 +82,7 @@ The code is under the [MIT License](LICENSE). It does not cover the models, phot
 
 ## По-русски
 
-**Живой 3D-Ташкент: 53 достопримечательности, улицы с движением и город, по которому можно летать.**
+**Живой 3D-Ташкент: 80 достопримечательностей, улицы с движением и город, по которому можно летать.**
 
 Голубые купола, советский модернизм и стеклянные башни стоят в Ташкенте в паре кварталов друг от друга. Проект собирает всё это в 3D прямо в браузере, и цель у него одна: житель города должен за две секунды понять, где он находится.
 
