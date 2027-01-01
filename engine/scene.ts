@@ -7,6 +7,7 @@ import { air, awake, HAZE, health, LAMPS, LampLight, relate, skyAt, TRADING } fr
 import { Actors, type Found } from './actors.ts';
 import { counted, loadModel, loadModels, type Model, type ModelName, photo, seenOutline, type Stand, standIn } from './models/assets.ts';
 import { carOf, colourOf, driveIn } from './traffic/cars.ts';
+import { CellWindow } from './ground/cellWindow.ts';
 import { worn } from './ground/asphalt.ts';
 import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, fenceGeometry, footGeometry, frontLights, frontOf, goreGeometry, holeGeometry, kerbGeometry, markingGeometry, middleGeometry, panelGeometry, pavementGeometry, PAVEMENT, pitGeometry, railGeometry, ribbonGeometry, roadGeometry, signGeometry, spanGeometry, stainGeometry, stopGeometry, trackGeometry, worksGeometry, YEAR_ZERO } from './ground/geometry.ts';
 import { city } from './city.ts';
@@ -279,7 +280,7 @@ export class CityScene {
   private dim: THREE.Mesh;
   private abort = new AbortController();
   private observer: ResizeObserver;
-  private index: CityIndex | null = null;
+  private index: CellWindow | null = null;
   /** Squares that have details. */
   private awaited = new Set<string>();
   /** null while a cell is being fetched. */
@@ -413,7 +414,7 @@ export class CityScene {
   /** Walls with gates, things of streets and yards, car washes. */
   private around = new Surroundings({
     light: this.light, trim: this.trim, leaves: this.trees.bushes, asphalt: this.street, outline: this.outline,
-    coming: key => this.awaited.has(key) && !this.cells.get(key) && this.awayFrom(key) < this.radius,
+    coming: key => this.awaited.has(key) && !this.cells.get(key) && this.index!.distance(key, this.controls.target) < this.radius,
     furnished: (key, what) => this.furnished(key, what),
     changed: afar => {
       this.lampVersion++;
@@ -617,7 +618,7 @@ export class CityScene {
       const index = await json<CityIndex>('index.json', signal);
       this.around.learnWashes((await washes) ?? []);
       this.awaited = new Set(index.cells);
-      this.index = index;
+      this.index = new CellWindow(index.cells);
       this.events.onProgress(0.15);
       // The city appears from the middle outwards instead of a blank screen until all of it is ready.
       const { x, z } = this.controls.target;
@@ -926,12 +927,6 @@ export class CityScene {
     this.actors.people.dress(key, what);
   }
 
-  /** From the middle of a square to the point of interest. */
-  private awayFrom(key: string) {
-    const [x, z] = cellOrigin(key);
-    return Math.hypot(x + CELL / 2 - this.controls.target.x, z + CELL / 2 - this.controls.target.z);
-  }
-
   /** Avenues have tall white lamps, side streets old yellow ones, and paths far from any road have lanterns. */
   private lamps(key: string, { lamps, bridgeLamps = [], roads }: Cell) {
     const [ox, oz] = cellOrigin(key);
@@ -984,9 +979,9 @@ export class CityScene {
 
   /** Loads the blocks around the point of interest and drops the ones left behind. */
   private stream(now: number) {
-    if (!this.index) return;
-    const { radius } = this;
-    const distance = (key: string) => this.awayFrom(key);
+    const { index, radius } = this;
+    if (!index) return;
+    const distance = (key: string) => index.distance(key, this.controls.target);
     for (const [key, group] of this.cells) {
       if (!group || distance(key) < radius * (this.frozen ? 1 : 1.35)) continue;
       this.scene.remove(group);
@@ -1027,8 +1022,9 @@ export class CityScene {
       this.redraw();
     }
     let pending = [...this.cells.values()].filter(g => !g).length;
+    const nearby = index.around(this.controls.target, Math.max(radius, 1100));
     if (now >= this.failedUntil && pending < 12) {
-      const missing = this.index.cells.filter(key => !this.cells.has(key) && distance(key) < radius).sort((a, b) => distance(a) - distance(b));
+      const missing = nearby.filter(key => !this.cells.has(key) && distance(key) < radius).sort((a, b) => distance(a) - distance(b));
       for (const key of missing.slice(0, 12 - pending)) {
         pending++;
         this.cells.set(key, null);
@@ -1043,7 +1039,7 @@ export class CityScene {
       }
     }
     // Once the blocks around the viewer stand, the rest arrives without a word.
-    const waiting = !this.standing || this.index.cells.some(key => distance(key) < 1100 && !this.cells.get(key));
+    const waiting = !this.standing || nearby.some(key => !this.cells.get(key) && distance(key) < 1100);
     if (!waiting) loadModels();
     if (!waiting && this.loading) this.events.onProgress(1);
     if (waiting !== this.loading) this.events.onLoading((this.loading = waiting));
