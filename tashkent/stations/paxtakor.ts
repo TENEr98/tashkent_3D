@@ -348,6 +348,9 @@ export default function paxtakor(k: StationKit) {
       put(stone, block([x0, level + 0.92, Math.min(s * stairs, s * (stairs + 0.16))], [last - 0.3, ceiling, Math.max(s * stairs, s * (stairs + 0.16))], { bare: 'x-y+', fine: 0.9 }));
       for (const x of [last + 2.2, last + 7.6, last + 13]) { put(stone, block([x - 0.25, level, s * 4.7 - 0.45], [x + 0.25, low, s * 4.7 + 0.45], { bare: 'y-y+', fine: 0.7 })); k.post(end * x, s * 4.7, 0.56, 0.96, level); }
     }
+    // The rails of finish() are open tubes: a ball closes either end.
+    const wood = k.skin('Stone', { rough: 0.3 }, room);
+    for (const s of [1, -1]) for (const [x, y] of [[0.8, 0.92], [5.55, 3.32], [6.95, 3.32], [11.7, 5.72]]) for (const [down, r, css] of [[0, 0.037, '#5a3820'], [0.3, 0.023, '#8f9294']] as const) put(wood, new THREE.SphereGeometry(r, 8, 6).translate(HALF + x, y - down, s * (stairs - 0.09)), css);
     // Five frames on each long wall, two kinds in turn.
     const slate = k.skin('Stone', { rough: 0.2, thin: true, code: slabs({ size: [0.92, 0.46], kind: 'marble', drawn: 0.8, seam: 0.002, vary: 0.08 }) }, room);
     const edging = k.skin('Stone', { rough: 0.16, shine: 0.05, thin: true, code: 'vec2 q = vec2(abs(fract(uv.x / 0.12) - 0.5) * 0.12, abs(uv.y)); float d = 0.042 - q.x - q.y, drawn = smoothstep(-0.002, 0.002, d) - smoothstep(-0.002, 0.002, d - 0.018), rim = smoothstep(0.038, 0.042, q.y); tint *= mix(1.0, 0.12, max(drawn, 0.0)) * mix(1.0, 1.5, rim) * (0.85 + 0.3 * grains(uv, 1.3).g);' }, room);
@@ -386,13 +389,14 @@ export default function paxtakor(k: StationKit) {
       shade *= mix(0.55, 1.0, g.a);` }, room), foot = 5.37;
     put(fire, toward(net(8, 4, (i, j) => [x0 + 0.05, foot + (j / 4) * PANEL.high, (i / 8 - 0.5) * PANEL.wide, 1 - i / 8, j / 4]), [1, 0, 0]));
     put(tray, block([x0, foot - 0.05, -stairs], [x0 + 0.07, foot, stairs], { bare: 'x-', fine: 1 }), '#8a8377');
-    // Over these stairs the ceiling is low: a beam along either wall, two across, a lamp in the hollows between them; the first hollow begins at the runner.
-    const [under, sill, over, end_] = [7.38, 7.2, 7.9, last - 0.3], white_ = '#d3d3cf';
+    // Over these stairs the ceiling is low: a beam along either wall, others across between them, a lamp in every hollow; a ledge over the runner.
+    const [under, sill, over, end_] = [7.48, 7.19, 8.05, last - 0.3], white_ = '#d3d3cf';
     put(paint, toward(sheetAt([x0, end_], [-stairs, stairs], 0, 0.6).map(g => g.rotateX(Math.PI / 2).translate(0, over, 0)), [0, -1, 0]), white_);
-    put(paint, block([x0, foot + PANEL.high, -stairs], [x0 + 0.05, over, stairs], { bare: 'x-y+', fine: 0.6 }), white_);
-    for (const s of [1, -1]) put(paint, block([x0, sill, Math.min(s * (stairs - 0.14), s * stairs)], [end_, over, Math.max(s * (stairs - 0.14), s * stairs)], { bare: 'x-y+', fine: 0.5 }), white_);
-    for (const x of [58.6, end_ - 0.6]) put(paint, block([x, under, -stairs], [x + 0.6, x < 60 ? over : low, stairs], { bare: 'y+', fine: 0.5 }), white_);
-    for (const x of [57.7, 60.4]) tube('hall', x, over - 0.17, 0, 1.2, '#f2f5ff', shine, tray);
+    put(paint, block([x0, foot + PANEL.high + 0.07, -stairs], [x0 + 0.05, over, stairs], { bare: 'x-y+', fine: 0.6 }), white_);
+    put(paint, block([x0, foot + PANEL.high, -stairs], [x0 + 0.15, foot + PANEL.high + 0.07, stairs], { bare: 'x-', fine: 0.5 }), '#8d8b85');
+    for (const s of [1, -1]) put(paint, block([x0, sill, Math.min(s * (stairs - 0.07), s * stairs)], [end_, over, Math.max(s * (stairs - 0.07), s * stairs)], { bare: 'x-y+', fine: 0.5 }), white_);
+    for (const [a, b, y] of [[57.96, 58.49, over], [59.75, 60.28, over], [end_ - 0.56, end_, low]]) put(paint, block([a, under, -stairs], [b, y, stairs], { bare: 'y+', fine: 0.5 }), white_);
+    for (const x of [57.35, 59.12, 61]) tube('hall', x, over - 0.17, 0, 1.2, '#f2f5ff', shine, tray);
   }
 
   for (const [x, z] of [[22.2, 2.1], [28.4, -2.1], [-20, -2.1], [-26, 2.1]]) bench(k, k.rooms[0], x, z);
