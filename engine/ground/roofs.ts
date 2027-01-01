@@ -142,6 +142,7 @@ export class Roofs {
   private shapes = new Map<RoofKind, THREE.BufferGeometry>();
   private material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
   private stale = false;
+  private waited = 0;
 
   /** `x` and `z`: where the square of these houses begins. */
   set(key: string, x: number, z: number, houses: Building[]) {
@@ -156,9 +157,11 @@ export class Roofs {
 
   /** To be called every frame before drawing. True when the things have been put anew. */
   update() {
-    const renewed = this.stale;
-    if (this.stale) {
+    // Squares come one a frame: all are put anew together, not once for each.
+    const renewed = this.stale && ++this.waited > 30;
+    if (renewed) {
       this.stale = false;
+      this.waited = 0;
       for (const old of [...this.group.children] as Many[]) {
         old.dispose();
         this.group.remove(old);
