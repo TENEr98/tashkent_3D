@@ -33,7 +33,7 @@ import { WalkerCard } from './ui/WalkerCard.tsx';
 import { Where } from './ui/Where.tsx';
 
 /** The one panel open on the right. */
-type Tool = 'sites' | 'history' | 'tour' | 'lesson' | 'house' | 'access' | 'people' | 'spots' | 'graphics' | 'districts' | 'offline' | 'riddle' | 'embed' | 'fixes' | 'guess';
+type Tool = 'sites' | 'history' | 'tour' | 'lesson' | 'house' | 'access' | 'people' | 'spots' | 'graphics' | 'districts' | 'offline' | 'riddle' | 'embed' | 'fixes' | 'guess' | 'poster';
 
 const Interior = lazy(() => import('./ui/Interior.tsx').then(m => ({ default: m.Interior })));
 const Station = lazy(() => import('./ui/Station.tsx').then(m => ({ default: m.Station })));
@@ -48,10 +48,11 @@ const Graphics = lazy(() => import('./ui/Graphics.tsx'));
 const Riddle = lazy(() => import('./ui/Riddle.tsx'));
 const Fixes = lazy(() => import('./ui/Fixes.tsx'));
 const Guess = lazy(() => import('./ui/Guess.tsx'));
+const Poster = lazy(() => import('./ui/Poster.tsx'));
 const EmbedCode = lazy(() => import('./ui/Embed.tsx').then(m => ({ default: m.EmbedCode })));
 /** The developer's window, never offered to a visitor. */
 const developer = typeof location !== 'undefined' && new URLSearchParams(location.search).has('state');
-const TOOLS = [['tour', 'Экскурсии'], ['spots', 'Куда сходить'], ['lesson', 'Уроки'], ['history', 'Как рос город'], ['house', 'Новый дом и солнце'], ['access', 'Пешие маршруты'], ['people', 'Известные ташкентцы'], ['districts', 'Сравнить районы'], ['graphics', 'Графика'], ['offline', 'Без интернета'], ['riddle', 'Загадка дня'], ['fixes', 'Что исправили благодаря вам'], ['guess', 'Игра «Угадай место»']] as const;
+const TOOLS = [['tour', 'Экскурсии'], ['spots', 'Куда сходить'], ['lesson', 'Уроки'], ['history', 'Как рос город'], ['house', 'Новый дом и солнце'], ['access', 'Пешие маршруты'], ['people', 'Известные ташкентцы'], ['districts', 'Сравнить районы'], ['graphics', 'Графика'], ['offline', 'Без интернета'], ['riddle', 'Загадка дня'], ['fixes', 'Что исправили благодаря вам'], ['guess', 'Игра «Угадай место»'], ['poster', 'Плакат района']] as const;
 const PAINTS: [name: string, css: string][] = [['Белая', '#f7f7f5'], ['Красная', '#d0241c'], ['Синяя', '#1d5fd0'], ['Жёлтая', '#f5b800'], ['Чёрная', '#1b1c1e']];
 const PAD: [Command, string, string][] = [['up', '▲', 'Вперёд'], ['left', '◀', 'Влево'], ['down', '▼', 'Назад'], ['right', '▶', 'Вправо']];
 
@@ -466,6 +467,7 @@ export function App() {
       {tool === 'spots' && <Suspense><Spots hidden={!!picked} onPins={(spots, onPick) => scene.current?.showPeople(spots, onPick)} onFly={s => scene.current?.visit(s.x, s.z)} onRoute={s => routeTo(s)()} onNear={s => nearTo(s)()} onClose={() => open(null)} /></Suspense>}
       {tool === 'offline' && scene.current && <Suspense><Offline scene={scene.current} onClose={() => open(null)} /></Suspense>}
       {tool === 'embed' && scene.current && <Suspense><EmbedCode view={scene.current.view()} onClose={() => open(null)} /></Suspense>}
+      {tool === 'poster' && scene.current && <Suspense><Poster scene={scene.current} onClose={() => open(null)} /></Suspense>}
       {tool === 'guess' && scene.current && <Suspense><Guess scene={scene.current} onClose={() => open(null)} /></Suspense>}
       {tool === 'fixes' && scene.current && <Suspense><Fixes scene={scene.current} onClose={() => open(null)} /></Suspense>}
       {tool === 'riddle' && scene.current && <Suspense><Riddle scene={scene.current} onClose={() => open(null)} /></Suspense>}

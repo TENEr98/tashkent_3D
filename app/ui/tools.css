@@ -48,3 +48,6 @@
 .guess-map { display: block; width: min(100%, 36vh); height: auto; aspect-ratio: 1; margin: 0 auto; background: #f4f8f8; border-radius: 6px; touch-action: manipulation; }
 .guess-map:focus-visible { outline: 3px solid var(--accent); }
 .guess { max-height: 52vh; overflow-y: auto; }
+.poster label { display: grid; grid-template-columns: 1fr; gap: 4px; margin: 8px 0; }
+.poster input, .poster select { width: 100%; box-sizing: border-box; font: inherit; padding: 6px; min-width: 0; }
+.poster-preview { display: block; width: min(100%, 40vh); height: auto; margin: 8px auto; box-shadow: 0 2px 8px #0003; }
