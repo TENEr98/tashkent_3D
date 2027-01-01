@@ -494,7 +494,8 @@ export function CityPage() {
           <button onClick={() => { localStorage.setItem('tip', '1'); setTip(false); }}>Понятно</button>
         </div>
       )}
-      {mode !== 'fly' && !seat && !station && !inside && scene.current && <Suspense><MiniMap scene={scene.current} walking={mode === 'walk'} /></Suspense>}
+      {/* In the game of places it would give the answer away. */}
+      {mode !== 'fly' && tool !== 'guess' && !seat && !station && !inside && scene.current && <Suspense><MiniMap scene={scene.current} walking={mode === 'walk'} /></Suspense>}
       {taxi && <TaxiHud state={taxi} onAgain={startTaxi} />}
       {tool === 'history' && <History onYear={year => scene.current?.showYear(year)} onStreet={showStreet} onClose={() => open(null)} />}
       {(tool === 'tour' || tool === 'lesson') && <Guide key={tool} kind={tool} onStop={showStop} onView={view => scene.current?.restore(view)} onClose={() => open(null)} />}
