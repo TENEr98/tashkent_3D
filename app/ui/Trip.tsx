@@ -83,7 +83,8 @@ export function Trip({ mode, scene, point, onClose }: { mode: TripMode; scene: C
     };
   }, [mode, from, goal]);
   useEffect(() => {
-    if (ready && !chosen) setChosen(ready.options[0] ?? null);
+    // What was chosen before another start or goal is not among the new ways.
+    if (ready && !(chosen && ready.results.has(chosen))) setChosen(ready.options[0] ?? null);
   }, [ready, chosen]);
 
   const shown = ready && chosen ? ready.results.get(chosen) ?? null : null;
