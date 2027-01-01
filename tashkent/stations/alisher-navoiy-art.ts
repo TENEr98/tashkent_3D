@@ -254,7 +254,7 @@ export const domeReliefs = () => relief(c => slices(c, true), SHEET, { depth: 0.
 
 // The panels: a frame of turquoise tiles with a crest of cobalt, the ring of a medallion, a cartouche, five titles. All on one sheet, of the
 // frame and the cartouche the left halves, of the ring a quarter. Metres from the middle of the panel, y up from its lower edge.
-const TILE: Glaze = ['#4a9481', '#8ed3bd'], WELL: Glaze = ['#3d7f6f', '#62a893'], SKY: Glaze = ['#5fadb9', '#a4dfe2'], BLUE: Glaze = ['#23278a', '#4b52c4'], VINE: Glaze = ['#6e6318', '#b9a63a'], CREAM: Glaze = ['#b9beb0', '#eceee2'], WHITE: Glaze = ['#cfcabb', '#f4f0e4'];
+const TILE: Glaze = ['#58a08d', '#97d8c3'], WELL: Glaze = ['#4b9080', '#74b8a4'], SKY: Glaze = ['#5fadb9', '#a4dfe2'], BLUE: Glaze = ['#23278a', '#4b52c4'], VINE: Glaze = ['#6e6318', '#b9a63a'], CREAM: Glaze = ['#b9beb0', '#eceee2'], WHITE: Glaze = ['#cfcabb', '#f4f0e4'];
 /** Half the width of a panel, its height with the crest and without, the width of the border; radii of the ring; half a cartouche. */
 export const PANEL = { half: 1.351, high: 4.889, crest: 4.542, band: 0.315, ring: [0.8, 1.0] as [number, number], plate: [0.931, 0.322] as [number, number] };
 /** Where the parts lie on the sheet, points: from its left and from its top; points to a metre. */
@@ -356,7 +356,7 @@ function plate(t: Tiles) {
   }, even, 0.3, { wide: 0.006 });
   for (const s of [1, -1]) {
     for (let x = -0.155; x > -0.66; x -= 0.056) bead(t, x, s * 0.192, 0.02);
-    for (const x of [-0.18, -0.4, -0.63]) t.line(c => { c.moveTo(x, 0); c.lineTo(x, s * 0.228); }, JOINT, 0.0025, 0.2);
+    for (const x of [-0.18, -0.4, -0.63]) t.line(c => { c.moveTo(x, s * 0.156); c.lineTo(x, s * 0.228); }, JOINT, 0.0025, 0.2);
     for (const [x, y] of [[0, 0.282], [-0.046, 0.246], [-0.095, 0.214], [-0.7, 0.262], [-0.748, 0.226], [-0.796, 0.19], [-0.83, 0.142], [-0.862, 0.09], [-0.882, 0.036]]) bead(t, x, s * y, 0.02);
   }
 }
@@ -866,29 +866,3 @@ export function girih() {
   return canvas;
 }
 export const girihRelief = () => relief(c => girihSheet(c, true), GIRIH.size, { depth: 0.045, span: (GIRIH.size[0] / GIRIH.scale) * GIRIH.unit, soft: 1 });
-
-const WHICH = [0, 1];
-/** All of one dome, to look at while drawing. */
-export function trial() {
-  const { canvas, c } = paper(2400, 1200);
-  c.fillStyle = '#c9cbd2';
-  c.fillRect(0, 0, 2400, 1200);
-  for (const [i, d] of [DOMES[WHICH[0]], DOMES[WHICH[1]]].entries()) {
-    for (let k = 0; k < 12; k++) for (const s of [1, -1]) {
-      c.save();
-      c.translate(600 + i * 1200, 600);
-      c.scale(600 / 2.9, 600 / 2.9);
-      c.rotate((k * Math.PI) / 6);
-      c.scale(1, s);
-      c.beginPath();
-      c.moveTo(0, 0);
-      c.lineTo(3.2, 0);
-      c.lineTo(3.2, 3.2 * Math.tan(Math.PI / 12) + 0.004);
-      c.closePath();
-      c.clip();
-      dome(new Tiles(c, false), d);
-      c.restore();
-    }
-  }
-  return canvas;
-}

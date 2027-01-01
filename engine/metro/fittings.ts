@@ -62,10 +62,10 @@ export function tube(x0: number, x1: number, y: number, z: number, r = 0.013) {
 }
 
 /** A wooden bench on bent tubes: its middle, and which way it lies, radians. */
-export function bench(kit: StationKit, room: Room, x: number, z: number, turn = 0, long = 1.5) {
+export function bench(kit: StationKit, room: Room, x: number, z: number, turn = 0, long = 1.5, css = '#8a5a33') {
   const wood = kit.once('bench wood', 'Stone', { rough: 0.35, code: 'vec4 g = grains(uv * vec2(0.25, 3.0), 1.7); tint *= 0.72 + g.g * 0.5; float gap = abs(fract(uv.y / 0.11) - 0.5) * 0.11; tint *= 1.0 - 0.7 * seam(0.055 - gap, 0.006);' }, room), iron = kit.once('bench iron', 'Metal', { rough: 0.4, metal: 1 }, room);
   const stand = (shapes: THREE.BufferGeometry[]) => shapes.map(g => g.rotateY(turn).translate(x, 0, z));
-  kit.add('hall', wood, stand(block([-long / 2, 0.41, -0.22], [long / 2, 0.47, 0.22], { fine: 0.25 })), '#8a5a33');
+  kit.add('hall', wood, stand(block([-long / 2, 0.41, -0.22], [long / 2, 0.47, 0.22], { fine: 0.25 })), css);
   for (const u of [-1, 1]) for (const v of [-0.14, 0.14]) {
     const bow = new THREE.CatmullRomCurve3([[-0.05, 0.41, 0], [-0.07, 0.2, 0], [0, 0.03, 0], [0.16, 0.02, 0], [0.27, 0.05, 0]].map(([a, b]) => new THREE.Vector3(u * (long / 2 - 0.3 + a * -1), b, v)));
     kit.add('hall', iron, stand([new THREE.TubeGeometry(bow, 8, 0.016, 5)]), '#17181a');

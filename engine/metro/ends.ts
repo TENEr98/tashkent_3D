@@ -50,16 +50,18 @@ export function finish(kit: StationKit, hall: Room, { end, half, stairs, top, wa
   const mid = floor / 2, turn = first + run;
   put(tread, [steps(first, turn, 0, mid, -stairs, stairs, risers / 2), steps(turn + landing, last, mid, floor, -stairs, stairs, risers / 2), ...toward(sheet([[stairs, 0], [-stairs, 0]], lines(half, first, 0.5)), [0, 1, 0]), ...(landing ? toward(sheet([[stairs, mid], [-stairs, mid]], lines(turn, turn + landing, 0.5)), [0, 1, 0]) : [])], '#8f8b84');
   const over = (x: number) => Math.max(door, door + (x - first - 0.5) * (mid / run) * 0.98), under = (x: number) => (x < first ? 0 : x < turn ? ((x - first) / run) * mid : x < turn + landing ? mid : Math.min(floor, mid + ((x - turn - landing) / run) * mid));
+  // Walls and ceiling both bend where it begins to rise. Halls with the usual opening were lit before that was seen to: their shapes stay.
+  const bend = door === 3.2 ? [] : [first + 0.5];
   for (const s of [1, -1]) {
     // Beside the stairs: up to the slope, and beyond the edge of the upper floor only to that floor.
-    const xs = lines(half, last, 0.6, [...new Set([x0, first, turn, turn + landing])]);
+    const xs = lines(half, last, 0.6, [...new Set([x0, first, turn, turn + landing, ...bend])]);
     put(stone, toward(net(xs.length - 1, 5, (i, j) => { const x = xs[i], y0 = under(x) - 0.1, y1 = x < x0 - 1e-6 ? over(x) : floor; return [x, y0 + ((y1 - y0) * j) / 5, s * stairs, x, y0 + ((y1 - y0) * j) / 5]; }), [0, 0, -s]), '#d6c9ad');
     for (const [lift, r] of [[0.92, 0.036], [0.62, 0.022]] as const) for (const [a, b] of [[first - 0.1, turn], [turn + landing, last + 0.1]]) {
       const [p, q] = [under(a) + lift, under(b) + lift], angle = Math.atan2(q - p, b - a), rod = column(ring(r, 8), [[0], [Math.hypot(b - a, q - p)]], { crease: 60, fine: 0.8 }).rotateZ(-Math.PI / 2 + angle).translate(a, p, s * (stairs - 0.09));
       put(lift > 0.8 ? wood : steel, rod, lift > 0.8 ? '#6d4326' : '#b9bcbe');
     }
   }
-  put(white, toward(sheet([[-stairs, 0], [stairs, 0]], lines(half, x0, 0.6)).map(g => { const p = g.getAttribute('position'); for (let i = 0; i < p.count; i++) p.setY(i, over(p.getX(i))); g.computeVertexNormals(); return g; }), [0, -1, 0]), '#dcdad4');
+  put(white, toward(sheet([[-stairs, 0], [stairs, 0]], lines(half, x0, 0.6, bend)).map(g => { const p = g.getAttribute('position'); for (let i = 0; i < p.count; i++) p.setY(i, over(p.getX(i))); g.computeVertexNormals(); return g; }), [0, -1, 0]), '#dcdad4');
 
   // The upper hall. Ways out: the first straight on, the next ones to the sides at the far end.
   const out = exits.map((number, i) => ({ number, side: i === 0 ? 0 : i % 2 ? 1 : -1 })), gate = { half: 2.1, high: 2.5 }, turned = { a: [x1 - 5.2, x1 - 1] as [number, number], b: [floor, floor + gate.high] as [number, number] };

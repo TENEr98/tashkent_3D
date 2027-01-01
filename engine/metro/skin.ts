@@ -337,6 +337,8 @@ export interface Slabs {
   vary?: number;
   lean?: number;
 }
+/** For `more`: star8(p, half_) says how deep a place lies within a star of two squares, `half_` of their side, metres; below zero outside of it. Floors of oriental halls are laid so. */
+export const STAR = 'float star8(vec2 p, float half_) { p = abs(p); return half_ - min(max(p.x, p.y), (p.x + p.y) * 0.70711); }\n';
 /** A number as GLSL wants it. */
 export const float = (v: number) => (Number.isInteger(v) ? `${v}.0` : String(v));
 /** Code for Skin: no two slabs near each other have the same drawing. */
