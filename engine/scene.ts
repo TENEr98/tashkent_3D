@@ -17,6 +17,7 @@ import { closer, lookFrom, Many } from './models/many.ts';
 import { type Door, ENTRANCES, entranceKind, gate, isShut, plate, walkIn } from './metro/stationEntrances.ts';
 import { pitch } from './ground/pitch.ts';
 import { porches } from './ground/porch.ts';
+import { stationary } from './ground/stationary.ts';
 import { Roofs } from './ground/roofs.ts';
 import { Leaves } from './ground/leaves.ts';
 import { BOW, dusty, rainbow, type Rgb, SECOND, underlight } from './sky/evening.ts';
@@ -262,7 +263,8 @@ type Heard = Pick<Cell, 'trees' | 'areas' | 'waterways'>;
 
 export class CityScene {
   private renderer: THREE.WebGLRenderer;
-  private scene = new THREE.Scene();
+  // Rebuilding the identity at the root would force every child to update its world matrix.
+  private scene = stationary(new THREE.Scene());
   private camera = new THREE.PerspectiveCamera(45, 1, 5, 40_000);
   private controls: MapControls;
   private sun = new THREE.DirectionalLight();
@@ -720,8 +722,9 @@ export class CityScene {
     const group = new THREE.Group();
     const [x, z] = cellOrigin(key);
     group.position.set(x, 0, z);
+    stationary(group);
     const add: Add = (geometry, material, order) => {
-      const mesh = new THREE.Mesh(geometry, material);
+      const mesh = stationary(new THREE.Mesh(geometry, material));
       mesh.renderOrder = order;
       mesh.receiveShadow = true;
       group.add(mesh);
@@ -884,11 +887,12 @@ export class CityScene {
     const group = new THREE.Group();
     const [x, z] = cellOrigin(key);
     group.position.set(x, 0, z);
+    stationary(group);
     for (const [list, order] of [[marks.filter(m => !m.y), -9], [marks.filter(m => m.y), 1]] as const) {
       const { solid, dashed } = markingGeometry(list);
       for (const [geometry, look] of [[solid, this.paint], [dashed, this.dashes]] as const) {
         if (!geometry.index!.count) continue;
-        const mesh = new THREE.Mesh(geometry, look);
+        const mesh = stationary(new THREE.Mesh(geometry, look));
         mesh.renderOrder = order;
         mesh.receiveShadow = true;
         group.add(mesh);
