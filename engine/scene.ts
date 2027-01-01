@@ -1329,8 +1329,8 @@ export class CityScene {
     const { target } = this.controls;
     this.stream(now);
     this.erect();
-    // A few milliseconds a frame, or an eighth of it where the picture moves slowly anyway. Run from outside nobody waits for the next one.
-    if (this.around.update(this.camera.position, target, now, this.frozen ? Infinity : Math.max(3.5, this.pace.ms / 8))) [this.dirty, this.shaded[0]] = [true, ''];
+    // A few milliseconds a frame: with its longest step no frame waits for more than eight. Run from outside nobody waits for the next one.
+    if (this.around.update(this.camera.position, target, now, this.frozen ? Infinity : 4)) [this.dirty, this.shaded[0]] = [true, ''];
   }
 
   /** The city lives for `dt` seconds more, till `now` in milliseconds. In no time nobody moves, but all are shown where they are. */
