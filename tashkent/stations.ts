@@ -86,11 +86,13 @@ export const DESIGNS: Record<string, Design> = {
   },
   Пахтакор: {
     latin: 'PAXTAKOR',
+    model: 'paxtakor', build: () => import('./stations/paxtakor.ts'),
     columns: { sides: 24, step: 6.25, rings: [[0, 0.56, '#2a2624'], [0.3, 0.55, '#d5b48c'], [3.6, 0.55, '#3b2f2a'], [3.68, 0.6, '#4b3a30'], [4.5, 1.05, '#8a6a48'], [4.6, 1.08, '#8a6a48']] },
     ceiling: { kind: 'beams', css: '#e8e8e4' },
     wall: { stone: PEACH, plinth: BLACK, letters: '#26262a', motif: 'cotton' },
     floor: { pattern: 'diamonds', colours: ['#aeaaa0', '#2b2c30', '#c0bcb0'] },
-    source: commons('Paxtakor'), sure: true,
+    light: 1.15, source: 'https://ru.wikipedia.org/wiki/Пахтакор_(станция_метро)', sure: true,
+    about: 'Открыта 6 ноября 1977 года. Архитекторы Ф. Турсунов, А. Садыков и Т. Садыков. Мозаика с хлопком братьев Жарских и бегун с огнём Владимира Бурмакина показаны по мотивам, рисунок свой. Верхние залы построены примерно, по снимкам перехода.',
   },
   'Мустакиллик майдони': {
     latin: 'MUSTAQILLIK MAYDONI',
