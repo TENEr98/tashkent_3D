@@ -1,0 +1,22 @@
+/* The city is a page that never scrolls; this one is a list. */
+.models { position: fixed; inset: 0; display: grid; grid-template: auto 1fr / minmax(240px, 340px) 1fr; grid-template-areas: 'head head' 'list one'; background: #eef3f4; color: var(--ink); }
+.models header { grid-area: head; display: flex; gap: 16px; align-items: baseline; padding: 8px 14px; background: #fff; }
+.models h1 { margin: 0; font-size: 20px; }
+.models a { color: var(--accent); }
+.models nav { grid-area: list; display: flex; flex-direction: column; gap: 8px; padding: 10px; min-height: 0; }
+.models input { padding: 9px 10px; border: 1px solid #b9c7ca; border-radius: 6px; }
+.models ul { margin: 0; padding: 0; list-style: none; overflow: auto; }
+.models li button { width: 100%; padding: 8px 10px; border: 0; border-bottom: 1px solid #dde7e9; background: #fff; text-align: left; }
+.models li button[aria-pressed='true'] { background: var(--accent); color: #fff; }
+.models li small { color: inherit; opacity: 0.7; }
+.models section { grid-area: one; display: flex; flex-direction: column; min-height: 0; overflow: auto; }
+.models .stage { flex: 1; min-height: 240px; touch-action: none; }
+.models .stage canvas { display: block; }
+.models dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; margin: 0; padding: 12px 14px; background: #fff; font-size: 14px; }
+.models dt { color: #4a5e64; }
+.models dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .models { grid-template: auto auto 1fr / 1fr; grid-template-areas: 'head' 'one' 'list'; }
+  .models section { max-height: 60dvh; }
+  .models .stage { flex: none; height: 30dvh; min-height: 180px; }
+}

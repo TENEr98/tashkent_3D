@@ -424,7 +424,8 @@ export function App() {
         <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>{' '}
         <a href="https://geoservice.dlr.de/web/maps/eoc:wsfevolution" target="_blank" rel="noreferrer">DLR WSF</a>{' '}
         <a href={`${import.meta.env.BASE_URL}places/`}>Места</a>{' '}
-        <a href={`${import.meta.env.BASE_URL}credits.html`} target="_blank">Авторы моделей</a>
+        <a href={`${import.meta.env.BASE_URL}credits.html`} target="_blank">Авторы моделей</a>{' '}
+        <a href={`${import.meta.env.BASE_URL}?models`}>Модели</a>
       </p>
     </>
   );

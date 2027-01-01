@@ -140,6 +140,8 @@ const SOURCES = {
   block6: { front: '+z' },
 } satisfies Record<string, Source>;
 export type ModelName = keyof typeof SOURCES;
+/** Which way a file faces and how long the thing really is, when the city knows. */
+export const sourceOf = (name: string): Source | undefined => (SOURCES as Record<string, Source>)[name];
 
 let coming = false;
 Object.assign(THREE.DefaultLoadingManager, { onStart: () => { coming = true; }, onLoad: () => { coming = false; } });
