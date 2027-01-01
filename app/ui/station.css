@@ -8,15 +8,15 @@
 .station header { position: absolute; top: 12px; left: 12px; max-width: calc(100% - 76px); padding: 10px 14px; border-left: 5px solid; border-radius: 8px; background: #0d2b33e6; }
 .station h2 { margin: 0; font-size: 19px; line-height: 1.2; }
 .station header p { margin: 2px 0 0; font-size: 14px; }
+.station .wip { display: inline-block; margin-top: 6px; padding: 2px 8px; border-radius: 4px; background: #f2c12e; color: #14181d; font-weight: 600; }
 .station output { font-variant-numeric: tabular-nums; }
 .station .close { top: 12px; right: 12px; width: 44px; height: 44px; background: #fff; color: var(--ink); }
 .station .note { position: absolute; left: 12px; bottom: 12px; max-width: min(460px, calc(100% - 24px)); margin: 0; padding: 6px 10px; border-radius: 6px; background: #0d2b33d9; font-size: 13px; }
 .station .note a { color: #bfe3ea; }
+.station .note summary { display: none; }
+.station .problem { position: absolute; left: 50%; top: 40%; z-index: 1; transform: translateX(-50%); width: min(420px, calc(100% - 24px)); margin: 0; padding: 12px 16px; border-radius: 8px; background: #0a1a20f0; text-align: center; }
 .station .hint { top: auto; bottom: 12px; left: auto; right: 12px; max-width: calc(100% - 496px); transform: none; font-size: 13px; }
 .station .pad button { color: var(--ink); }
-@media (max-width: 700px) {
-  .station .pad { bottom: 76px; }
-}
 .station .coming { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; padding: 24px; text-align: center; color: #fff; font-size: clamp(28px, 7vw, 64px); font-weight: 700; pointer-events: none; }
 
 .station .acts { position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); display: grid; gap: 10px; justify-items: center; width: min(760px, calc(100% - 24px)); pointer-events: none; }
@@ -39,7 +39,11 @@
 }
 /* The thumbs have the lower corner, and there is no key to press. */
 @media (pointer: coarse), (max-width: 700px) {
-  .station .acts { bottom: 196px; }
+  .station .pad { bottom: 12px; }
+  .station .acts { bottom: 134px; }
   .station .acts kbd { display: none; }
+  .station .note { z-index: 1; padding: 0 12px; }
+  .station .note[open] { padding-bottom: 10px; }
+  .station .note summary { display: flex; align-items: center; min-height: 44px; font-size: 15px; font-weight: 600; cursor: pointer; }
 }
 @media (prefers-reduced-motion: reduce) { .station .route b { transition: none; } }

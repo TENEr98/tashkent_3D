@@ -1,4 +1,5 @@
 // How the inside of a metro station is described, as data; station.ts builds it.
+import type { Bays, StationKit } from './kit.ts';
 
 export type Rings = [y: number, radius: number, css: string][];
 
@@ -24,8 +25,10 @@ export type Lamp = 'ring' | 'skylight' | 'crystal' | 'brass' | 'gold' | 'torch' 
 export interface Design {
   /** Name on the walls. */
   latin: string;
-  /** File in public/models/metro/stations, when the station has one of its own: everything below only describes it then. See model.ts. */
+  /** File in public/models/metro/stations, when the station has one of its own: everything below only describes it then. A model, see model.ts, or with `build` the light of a station that is built in code. */
   model?: string;
+  /** Builds it out of shapes, see kit.ts. */
+  build?: () => Promise<{ default: (kit: StationKit) => Bays }>;
   /** Tracks between two platforms instead of one platform between the tracks. */
   side?: true;
   columns?: { sides: number; step: number; rings: Rings; fluted?: true; strip?: string };
@@ -44,6 +47,8 @@ export interface Design {
   /** Brightness of the hall, 1 is usual. */
   light?: number;
   source: string;
+  /** When it was opened and who made it, in a sentence or two for the visitor; what is drawn after motifs and what is a guess. */
+  about?: string;
   /** Made after photographs of this very station; false: only the usual look of its line. */
   sure: boolean;
 }

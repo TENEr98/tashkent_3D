@@ -1,5 +1,7 @@
-// One heavy program at a time on this computer: a browser that draws the city, or Blender. First come, first served, whichever
-// agent or folder it was started from. It waits while the machine is busy or hot, and leaves nothing running behind.
+// One heavy program at a time on this computer: a browser that draws the city, Blender, all the tests, a film. First come, first
+// served, whichever agent or folder it was started from. The computer belongs to its owner: heavy work waits while it is busy, hot,
+// short of memory or on a low battery, runs on the economical cores while somebody sits at it, stops when it gets hot and goes on
+// when it has cooled, and leaves nothing running behind.
 //
 //   node tools/queue.mjs [--mb 900] [--minutes 20] -- <program> [arguments]
 import { spawn, execFileSync } from 'node:child_process';
@@ -16,12 +18,25 @@ const pause = ms => new Promise(done => setTimeout(done, ms));
 export const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
 const drop = file => { try { unlinkSync(file); } catch { /* somebody was faster */ } };
 
-/** macOS says how hot it is: 0 fine, 2 and more means it already slows down. Elsewhere it is never hot. */
-const heat = () => {
-  try { return Number(execFileSync('notifyutil', ['-g', 'com.apple.system.thermalpressurelevel'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim().split(' ').pop()); } catch { return 0; }
+/** What a program of macOS says, or `other` where there is none. */
+const told = (other, read, program, ...args) => {
+  try { return read(execFileSync(program, args, { stdio: ['ignore', 'pipe', 'ignore'] }).toString()) ?? other; } catch { return other; }
 };
+/** How the computer feels. */
+export const SENSES = {
+  load: () => loadavg()[0],
+  /** 0 fine, 2 and more: it already slows down. */
+  heat: () => told(0, text => Number(text.trim().split(' ').pop()), 'notifyutil', '-g', 'com.apple.system.thermalpressurelevel'),
+  /** Free memory and the charge of the battery, percent; on the mains it is always full. */
+  memory: () => told(100, Number, 'sysctl', '-n', 'kern.memorystatus_level'),
+  battery: () => told(100, text => (/AC Power/.test(text) ? 100 : Number(text.match(/(\d+)%/)?.[1] ?? 100)), 'pmset', '-g', 'batt'),
+  /** Seconds since somebody touched the keyboard or the mouse. */
+  idle: () => told(Infinity, text => Number(text.match(/"HIDIdleTime" = (\d+)/)?.[1] ?? NaN) / 1e9 || undefined, 'ioreg', '-c', 'IOHIDSystem', '-d', '4'),
+};
+/** Somebody who has not touched it for so long is not there, seconds. */
+const AWAY = 300;
 // A server of GitHub is rented for this work alone.
-const reason = () => process.env.CI ? '' : (loadavg()[0] > BUSY ? `загрузка ${loadavg()[0].toFixed(0)}` : heat() > 1 ? 'компьютер горячий' : '');
+export const reason = (feel = SENSES) => process.env.CI ? '' : feel.load() > BUSY ? `загрузка ${feel.load().toFixed(0)}` : feel.heat() > 1 ? 'компьютер горячий' : feel.memory() < 15 ? 'мало памяти' : feel.battery() < 50 ? 'батарея, а не сеть' : '';
 
 let [ticket, mine] = [null, false];
 export const release = () => {
@@ -48,15 +63,17 @@ const busy = () => {
 };
 
 /** Resolves when it is our turn and the machine is free. */
-export async function turn(say = console.error) {
+export async function turn(say = console.error, feel = SENSES) {
+  // What is started by a program whose turn it is belongs to that turn.
+  if (process.env.TASHKENT_TURN) return;
   mkdirSync(LINE, { recursive: true });
   ticket = `${Date.now()}-${process.pid}`;
   writeFileSync(join(LINE, ticket), '');
-  for (let told = ''; !mine; ) {
-    const why = first() !== ticket || busy() ? 'очередь' : reason();
+  for (let last = ''; !mine; ) {
+    const why = first() !== ticket || busy() ? 'очередь' : reason(feel);
     if (why) {
-      if (why.split(' ')[0] !== told) say(`жду: ${why}`);
-      told = why.split(' ')[0];
+      if (why.split(' ')[0] !== last) say(`жду: ${why}`);
+      last = why.split(' ')[0];
       await pause(why === 'очередь' ? 300 : 700);
       continue;
     }
@@ -79,21 +96,42 @@ export function family(pid) {
 export const stop = pid => { try { for (const id of family(pid).pids.reverse()) try { process.kill(id, 'SIGKILL'); } catch { /* gone */ } } catch { /* gone */ } };
 
 /** Runs a program in turn, gently, and stops it with all its children when it takes too much memory or time. */
-export async function run(program, args, { mb = 2000, minutes = 20 } = {}) {
-  await turn();
-  const child = spawn('nice', ['-n', '10', program, ...args], { stdio: 'inherit', env: { ...process.env, ...GENTLE } });
-  let [peak, why, started] = [0, '', Date.now()];
+export async function run(program, args, { mb = 2000, minutes = 20, feel = SENSES, every = 4000 } = {}) {
+  await turn(console.error, feel);
+  const child = spawn('nice', ['-n', '10', program, ...args], { stdio: 'inherit', env: { ...process.env, ...GENTLE, TASHKENT_TURN: '1' } });
+  let [peak, why, started, rested, resting, spared, looked] = [0, '', Date.now(), 0, 0, null, 0];
+  const all = signal => { for (const id of family(child.pid).pids) try { process.kill(id, signal); } catch { /* gone */ } };
+  const wake = () => {
+    all('SIGCONT');
+    rested += Date.now() - resting;
+    resting = 0;
+  };
   const watch = setInterval(() => {
-    const now = family(child.pid).mb;
+    const { pids, mb: now } = family(child.pid), at = Date.now();
     peak = Math.max(peak, now);
-    why = now > mb ? `остановлено: ${now.toFixed(0)} МБ памяти при пределе ${mb}` : Date.now() - started > minutes * 60_000 ? `остановлено: дольше ${minutes} минут` : '';
-    if (why) stop(child.pid);
+    why = now > mb ? `остановлено: ${now.toFixed(0)} МБ памяти при пределе ${mb}` : at - started - rested - (resting && at - resting) > minutes * 60_000 ? `остановлено: дольше ${minutes} минут` : '';
+    if (why) return stop(child.pid);
+    if (process.env.CI || at - looked < every) return;
+    looked = at;
+    const hot = feel.heat();
+    if (hot > 1 && !resting) {
+      resting = at;
+      all('SIGSTOP');
+      console.error('пауза: компьютер горячий');
+    } else if (resting && hot < 1) {
+      wake();
+      console.error('остыл, продолжаю');
+    }
+    // While the owner is there, the fast cores are theirs.
+    const spare = feel.idle() < AWAY;
+    if (spare !== spared) for (const id of pids) told(null, String, 'taskpolicy', spare ? '-b' : '-B', '-p', String(id));
+    spared = spare;
   }, 250);
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, () => { stop(child.pid); process.exit(143); });
   const code = await new Promise(done => { child.on('exit', done); child.on('error', error => { why = error.message; done(1); }); });
   clearInterval(watch);
   release();
-  console.error(`${why || `код ${code}`}, ${((Date.now() - started) / 1000).toFixed(0)} с, до ${peak.toFixed(0)} МБ`);
+  console.error(`${why || `код ${code}`}, ${((Date.now() - started) / 1000).toFixed(0)} с${rested > 1000 ? `, из них пауза ${(rested / 1000).toFixed(0)} с` : ''}, до ${peak.toFixed(0)} МБ`);
   return why ? 1 : code ?? 1;
 }
 

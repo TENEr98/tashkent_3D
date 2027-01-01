@@ -6,6 +6,7 @@ import { papersOf } from './papers.ts';
 import type { Station } from './station.ts';
 import { along } from '../traffic/net.ts';
 import { ON_RAILS } from '../ground/geometry.ts';
+import { every, type Hours, LineTimes, spanAt } from './service.ts';
 import { AWAY, TOP } from './timetable.ts';
 import { Trains } from './train.ts';
 import { Trip } from './trip.ts';
@@ -18,9 +19,9 @@ const SIGHT = 120;
 
 export interface Look { yaw: number; pitch: number }
 /** What is seen of a city out of the metro: from this eye, `fov` degrees from top to bottom. Not `drawn`, it only gets ready for the place. */
-export interface Glance { /** Milliseconds on the clock of the frames. */ now: number; eye: THREE.Matrix4; fov: number; drawn: boolean; /** The hall that is drawn here and not there. */ hall: { x: number; z: number } | null; /** Which way the train goes there, radians from the east to the south; null without one. */ heading: number | null }
+export interface Glance { /** Milliseconds on the clock of the frames. */ now: number; eye: THREE.Matrix4; fov: number; drawn: boolean; /** The hall that is drawn here and not there. */ hall: { x: number; z: number } | null; /** Which way the train goes there, radians from the east to the south; null without one. */ heading: number | null; /** Seconds by which the trains around the visitor are ahead of the city: what they have skipped. */ ahead: number }
 /** The city around the line, see CityScene.through(). Tells how far the night has come, 0 to 1, and where the sun is. */
-export interface Outside { through(glance: Glance): { night: number; sun: THREE.Vector3 } }
+export interface Outside { through(glance: Glance): { night: number; sun: THREE.Vector3 }; /** The clock of the city, seconds of its day. */ readonly seconds: number }
 /** This long before the train comes out into the open the city begins to get ready, metres. */
 const AHEAD = 600;
 /** So far from a hall on the viaduct it is not drawn here any more, metres. */
@@ -48,10 +49,19 @@ export class Underground {
   /** Pictures on their way to the video card: one a frame, so that nothing stumbles. */
   private pictures: THREE.Texture[] = [];
   private gone = false;
+  /** A phone does not draw the hall a second time for its floor. */
+  private strong = !matchMedia('(pointer: coarse)').matches;
   private fog = new THREE.Fog('#0a0a0b', 70, 190);
   private sway: [number, number] = [0, 0];
   private speed = 0;
   private outside: Outside | null;
+  /** The day and the hour in the city when one came down; the clocks of the stations go on from there. */
+  moment = { date: '2026-01-01', hour: 12 };
+  /** How often trains go on a line in the busiest hours, seconds, and when it works. */
+  service: (line: string) => { rush: number; hours: Hours } = () => ({ rush: 300, hours: () => [0, 24] });
+  private lines = new Map<Line, LineTimes>();
+  /** Seconds on the clock of the city. */
+  private clock = 0;
   /** Is there anything of the city in sight? Then this picture has holes for it. */
   open = false;
 
@@ -73,10 +83,11 @@ export class Underground {
     const hall = await this.ready(stop);
     if (this.gone) return;
     this.show(hall);
+    this.clock = this.outside?.seconds ?? this.moment.hour * 3600;
     this.trip = new Trip(stop, hall, walked, next => {
       // The doors have only just been walked through: the step goes before the work.
       setTimeout(() => this.ready(next).then(hall => this.trip?.bring(next, hall), error => this.trouble('hall', error)), 350);
-    }, next => this.show(next as Station));
+    }, next => this.show(next as Station), this.plan, this.clock);
     this.facing = { yaw: walked && hall.top ? Math.atan2(this.trip.at.x, this.trip.at.z) : -Math.PI / 2, pitch: 0.03 };
     if (this.dressed !== stop.line) {
       // Another line has another scheme over its windows.
@@ -89,6 +100,12 @@ export class Underground {
     }
   }
 
+  /** The timetable of a hall. */
+  private plan = (stop: Stop, ways: number[], clock: number) => {
+    const { rush, hours } = this.service(stop.line.name), times = this.lines.get(stop.line) ?? new LineTimes(stop.line);
+    this.lines.set(stop.line, times);
+    return times.times(stop, ways, every(rush, clock / 3600), spanAt(hours, this.moment.date, this.moment.hour));
+  };
   private ready(stop: Stop) {
     for (const [other, hall] of this.coming) if (other !== stop) {
       this.coming.delete(other);
@@ -115,6 +132,7 @@ export class Underground {
     stage.add(hall.group);
     this.renderer.compile(stage, this.camera);
     stage.remove(hall.group);
+    hall.reflect?.(this.renderer, this.strong);
   }
 
   private show(hall: Station) {
@@ -158,7 +176,8 @@ export class Underground {
     camera.position.set(at.x, at.y + EYE + (Math.sin(now / 67) * 0.0022 + Math.sin(now / 211) * 0.004) * share, at.z);
     camera.rotation.set(pitch, yaw, Math.sin(now / 517) * 0.0045 * share);
 
-    hall.update(now, at.x);
+    this.clock += dt;
+    hall.update(now, at.x, { y: at.y, hour: trip.clock / 3600, waits: trip.waits });
     trains?.begin(at.x);
     for (const track of [0, 1]) {
       const { x, y, z, way: to, open, side } = trip.train(track);
@@ -194,7 +213,7 @@ export class Underground {
     const on = hall!.tracks[trip!.track ?? (camera.position.z > 0 === hall!.tracks[0].at.z > 0 ? 0 : 1)], { stop } = trip!;
     const { place, turn } = placeIn(stop, camera.position, on.at);
     eye.makeRotationY(-turn).multiply(spin.makeRotationFromEuler(camera.rotation)).setPosition(place);
-    const { night, sun } = outside.through({ now, eye, fov: camera.fov, drawn: seen, hall: here ? stop : null, heading: trip!.track === null ? null : turn + (on.way > 0 ? 0 : Math.PI) });
+    const { night, sun } = outside.through({ now, eye, fov: camera.fov, drawn: seen, hall: here ? stop : null, heading: trip!.track === null ? null : turn + (on.way > 0 ? 0 : Math.PI), ahead: trip!.clock - this.clock });
     if (!seen) return;
     this.scene.environmentIntensity = 0.55 - 0.42 * night;
     hall!.sky(night, toSun.copy(sun).applyAxisAngle(camera.up, turn));

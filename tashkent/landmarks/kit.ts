@@ -22,15 +22,17 @@ const shape = (p: XZ[]) => new THREE.Shape(p.map(([x, y]) => new THREE.Vector2(x
 
 /** Texture coordinates in metres, projected along whichever axis the face looks. */
 function metric(g: THREE.BufferGeometry) {
-  const [p, n] = [g.getAttribute('position'), g.getAttribute('normal')];
-  const uv = new Float32Array(p.count * 2);
-  for (let i = 0; i < p.count; i++) {
-    const [x, y, z] = [Math.abs(n.getX(i)), Math.abs(n.getY(i)), Math.abs(n.getZ(i))];
-    if (y > x && y > z) uv.set([p.getX(i), p.getZ(i)], i * 2);
-    else uv.set([x > z ? p.getZ(i) : p.getX(i), p.getY(i)], i * 2);
+  const { array: p, count } = g.getAttribute('position'), { array: n } = g.getAttribute('normal');
+  const uv = new Float32Array(count * 2);
+  for (let i = 0, k = 0; i < uv.length; i += 2, k += 3) {
+    const x = Math.abs(n[k]), y = Math.abs(n[k + 1]), z = Math.abs(n[k + 2]), flat = y > x && y > z;
+    uv[i] = !flat && x > z ? p[k + 2] : p[k];
+    uv[i + 1] = flat ? p[k + 2] : p[k + 1];
   }
   return g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
 }
+/** Corners of a box one metre wide and the ways its faces look, in the order three.js gives them. Most of a famous place is boxes, thousands of them. */
+const [CORNERS, FACES] = (() => { const { position, normal } = new THREE.BoxGeometry().toNonIndexed().attributes; return [position.array, normal.array]; })();
 
 /** Normals and colours in bytes, as the houses of the city have them: two fifths less to keep in memory. */
 function slim(g: THREE.BufferGeometry) {
@@ -142,15 +144,17 @@ export class Model {
     const g = geometry.index ? geometry.toNonIndexed() : geometry;
     if (!own) metric(g);
     for (const key of Object.keys(g.attributes)) if (!/^(position|normal|uv)$/.test(key)) g.deleteAttribute(key);
+    this.put(look, g.applyMatrix4(this.at));
+  }
+  private put(look: Look, g: THREE.BufferGeometry) {
     const [kind, css] = look.split('#');
     if (css) {
-      const c = new THREE.Color(`#${css}`);
-      const n = g.getAttribute('position').count;
-      g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).map((_, i) => [c.r, c.g, c.b][i % 3]), 3));
+      const c = new THREE.Color(`#${css}`), colours = new Float32Array(g.getAttribute('position').count * 3);
+      for (let i = 0; i < colours.length; i += 3) [colours[i], colours[i + 1], colours[i + 2]] = [c.r, c.g, c.b];
+      g.setAttribute('color', new THREE.BufferAttribute(colours, 3));
     }
-    const name = (kind || 'paint') + this.small;
-    const list = this.parts.get(name);
-    list ? list.push(g.applyMatrix4(this.at)) : this.parts.set(name, [g.applyMatrix4(this.at)]);
+    const name = (kind || 'paint') + this.small, list = this.parts.get(name);
+    list ? list.push(g) : this.parts.set(name, [g]);
   }
 
   /** Glass facing +z, `x` its middle and `y` its foot, divided into columns and rows of panes. */
@@ -194,7 +198,18 @@ export class Model {
 
   /** `y` is the bottom. */
   box(look: Look, w: number, h: number, d: number, x = 0, y = 0, z = 0) {
-    this.add(look, new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z));
+    const position = new Float32Array(108), normal = new Float32Array(108), uv = new Float32Array(72), { elements: m } = this.at;
+    for (let i = 0, k = 0; i < 72; i += 2, k += 3) {
+      const nx = FACES[k], ny = FACES[k + 1], nz = FACES[k + 2], px = CORNERS[k] * w + x, py = CORNERS[k + 1] * h + y + h / 2, pz = CORNERS[k + 2] * d + z;
+      // As metric() does it, before the box is put in its place; the place is only turned and moved.
+      uv[i] = nx ? pz : px;
+      uv[i + 1] = ny ? pz : py;
+      for (let r = 0; r < 3; r++) {
+        position[k + r] = m[r] * px + m[r + 4] * py + m[r + 8] * pz + m[r + 12];
+        normal[k + r] = m[r] * nx + m[r + 4] * ny + m[r + 8] * nz;
+      }
+    }
+    this.put(look, new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(position, 3)).setAttribute('normal', new THREE.BufferAttribute(normal, 3)).setAttribute('uv', new THREE.BufferAttribute(uv, 2)));
   }
   cylinder(look: Look, top: number, bottom: number, h: number, x = 0, y = 0, z = 0, sides = 24) {
     let g: THREE.BufferGeometry = new THREE.CylinderGeometry(top, bottom, h, sides).translate(x, y + h / 2, z);

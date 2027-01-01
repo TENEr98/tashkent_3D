@@ -11,6 +11,11 @@ each, every place on at least two. Metres; x forward, y left, z up. clicks.json:
      "photos": {"g4": {"size": [1500, 1001], "eye": [-7, 4.5, 1.6], "side": "+",      about where the camera stood
         "near": {"hubR": [719, 717]}, "far": {"lampR": [1322, 379]}, "middle": {"badge": [1225, 400]}}}}
 
+In a hall everything is repeated: name its sizes and write places with them. A size is solved together with the cameras, one for all:
+
+     "sizes": {"step": 6, "aside": 3, "high": 4.2},             first ideas; "fixed": ["step"] are left as they are
+     "known": {"col3top": ["3*step", "-aside", "high"]},
+
 A car is the same on both sides, so a click on its other side counts too: side says which one faces the camera ("+" left, "-" right), far
 is the other one, middle lies on y = 0. For a room or a hall use side "+" and near only.
 A good result: under 2 pixels on the average. A place with a large error was clicked wrongly: look at the photograph, do not hide it.
@@ -106,6 +111,8 @@ def solve(data, say=print):
         known.setdefault('hubF', [front, None, data['tyre']])
         known.setdefault('hubR', [front - base, None, data['tyre']])
     guess = {**{k: tuple(c * base / 2.57 for c in v) for k, v in CAR.items()}, **data.get('guess', {})}
+    sizes_ = dict(data.get('sizes', {}))
+    said = {}  # (place, axis): a formula of the sizes
     P, free = np.zeros((len(names), 3)), np.ones((len(names), 3), bool)
     for name, i in index.items():
         near = [v for k, v in sorted(guess.items(), key=lambda q: -len(q[0])) if name.startswith(k)]
@@ -116,8 +123,24 @@ def solve(data, say=print):
         if any(name in p.get('middle', {}) for p in photos.values()):
             P[i, 1], free[i, 1] = 0, False
         for axis, value in enumerate(known.get(name, [None] * 3)):
-            if value is not None:
+            if isinstance(value, str):
+                said[i, axis] = compile(value, name, 'eval')
+                free[i, axis] = False
+            elif value is not None:
                 P[i, axis], free[i, axis] = value, False
+    loose = [k for k in sizes_ if k not in data.get('fixed', [])]
+    T = np.array([sizes_[k] for k in loose], float)
+
+    def built(P, T):
+        """The places with their formulas filled in."""
+        if not said:
+            return P
+        P, now = P.copy(), {**sizes_, **dict(zip(loose, T))}
+        for (i, axis), formula in said.items():
+            P[i, axis] = eval(formula, {'__builtins__': {}, 'sin': math.sin, 'cos': math.cos, 'sqrt': math.sqrt}, now)
+        return P
+
+    P = built(P, T)
     rows = [(v, index[k], sign, *pixel) for v, p in enumerate(photos.values()) for side in [1 if p.get('side', '+') == '+' else -1]
             for group, sign in (('near', side), ('far', -side), ('middle', 0)) for k, pixel in p.get(group, {}).items()]
     O = np.array(rows, float)
@@ -139,8 +162,9 @@ def solve(data, say=print):
             out += [(project(cams[v], q, sizes[v]) - pixel[m]) / sizes[v][0] * 1500, cams[v:v + 1, 7:] * 60]
         return np.concatenate(out)
 
-    def descend(cams, P, which, rounds, places, huber):
+    def descend(cams, P, T, which, rounds, places, huber):
         which = list(which)
+        grow = range(len(T)) if places else []
         moves = np.argwhere(free) if places else np.zeros((0, 2), int)
         cost = lambda r: (lambda a: np.where(a < huber, a * a / 2, huber * (a - huber / 2)).sum())(np.hypot(*r.T))
         r, damp = miss(cams, P, which), 1e-2
@@ -158,13 +182,19 @@ def solve(data, say=print):
                 d = P.copy()
                 d[k, j] += 1e-5
                 J.append(((miss(cams, d, which) - r) * s / 1e-5).ravel())
+            for j in grow:
+                d = T.copy()
+                d[j] += 1e-5
+                J.append(((miss(cams, built(P, d), which) - r) * s / 1e-5).ravel())
             J = np.array(J).T
             A, g = J.T @ J, J.T @ (r * s).ravel()
             for _ in range(12):
                 step = np.linalg.solve(A + damp * np.diag(np.diag(A) + 1e-6), -g)
-                c2, P2 = cams.copy(), P.copy()
-                c2[which] += step[:9 * len(which)].reshape(-1, 9)
-                P2[tuple(moves.T)] += step[9 * len(which):]
+                c2, P2, T2, own = cams.copy(), P.copy(), T.copy(), 9 * len(which)
+                c2[which] += step[:own].reshape(-1, 9)
+                P2[tuple(moves.T)] += step[own:own + len(moves)]
+                T2[list(grow)] += step[own + len(moves):]
+                P2 = built(P2, T2)
                 r2 = miss(c2, P2, which)
                 if cost(r2) < best:
                     break
@@ -172,15 +202,15 @@ def solve(data, say=print):
             else:
                 break
             done = best - cost(r2) < 1e-7 * best
-            cams, P, r, best, damp = c2, P2, r2, cost(r2), max(damp / 5, 1e-9)
+            cams, P, T, r, best, damp = c2, P2, T2, r2, cost(r2), max(damp / 5, 1e-9)
             if done:
                 break
-        return cams, P
+        return cams, P, T
 
     for v in range(len(photos)):  # one photograph at a time first, on the guessed places
-        cams, _ = descend(cams, P, [v], 80, False, 60.)
+        cams, _, _ = descend(cams, P, T, [v], 80, False, 60.)
     for huber in (60., 12., 3.):
-        cams, P = descend(cams, P, range(len(photos)), 80, True, huber)
+        cams, P, T = descend(cams, P, T, range(len(photos)), 80, True, huber)
     error = np.zeros(len(O))
     for v, (name, size) in enumerate(zip(photos, sizes)):
         m = of == v
@@ -190,8 +220,11 @@ def solve(data, say=print):
         say(f'{name}: камера {cams[v, :3].round(2)}, объектив {36 * math.exp(cams[v, 6]) / size[0]:.0f} мм, ошибка {error[m].mean():.2f} точки, хуже всех', ', '.join(f'{names[k]} {e:.1f}' for e, k in worst))
     for name, i in index.items():
         say(f'  {name:16s} {P[i].round(3)}  на {(what == i).sum()} фото, ошибка {error[what == i].mean():.2f}')
+    solved = {**sizes_, **dict(zip(loose, T.tolist()))}
+    if solved:
+        say('  размеры: ' + ', '.join(f'{k} {v:.3f}' for k, v in solved.items()))
     say(f'в среднем {error.mean():.2f} точки (при ширине 1500)')
-    return {'cams': {k: cams[v].tolist() for v, k in enumerate(photos)}, 'pts': {k: P[i].tolist() for k, i in index.items()}, 'size': dict(zip(photos, sizes))}
+    return {'sizes': solved, 'cams': {k: cams[v].tolist() for v, k in enumerate(photos)}, 'pts': {k: P[i].tolist() for k, i in index.items()}, 'size': dict(zip(photos, sizes))}
 
 
 if __name__ == '__main__':

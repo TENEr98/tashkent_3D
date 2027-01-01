@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { handOverPictures } from '../../engine/ground/handOver.ts';
 import { sleepers } from '../../engine/models/textures.ts';
 
 // Shared materials of the hand-made landmarks. Textures repeat every `size` metres; uv are metres everywhere.
@@ -12,7 +13,7 @@ const canvas = (w: number, h: number, draw: (c: CanvasRenderingContext2D) => voi
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(1 / size[0], 1 / size[1]);
   t.anisotropy = 8;
-  return t;
+  return handOverPictures(t);
 };
 /** The same numbers every time, so that the city looks the same on every visit. */
 const dice = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -341,6 +342,7 @@ type Params = THREE.MeshStandardMaterialParameters;
 const look = (name: '' | 'flood' | 'lit' | 'crown', p: Params) => {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.85, ...p });
   m.name = name;
+  m.userData.places = false; // what is added below asks for none, see readsPlaces()
   // Coloured vertices: their light has their colour too.
   if (p.vertexColors && name !== 'flood') m.onBeforeCompile = shader => { shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vColor.rgb;'); };
   if (name !== 'flood') return m;

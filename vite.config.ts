@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin, transformWithOxc } from 'vite';
+import { early } from './tools/site/early.ts';
 import { feeds } from './tools/site/feeds.ts';
 import { pages, sitemap } from './tools/site/pages.ts';
 
@@ -25,6 +26,22 @@ const siteFeeds: Plugin = {
   },
 };
 
+/** What the city needs first is asked for by the page itself, before any script has come. */
+const headStart: Plugin = {
+  name: 'head-start',
+  apply: 'build',
+  transformIndexHtml: {
+    order: 'post',
+    handler(html, { bundle }) {
+      const chunks = Object.values(bundle ?? {}).filter(c => c.type === 'chunk'), files = new Set<string>();
+      const take = (name?: string) => { const chunk = chunks.find(c => c.fileName === name); if (!chunk || files.has(chunk.fileName)) return; files.add(chunk.fileName); chunk.imports.forEach(take); };
+      take(chunks.find(c => c.facadeModuleId?.endsWith('/app/city.tsx'))?.fileName);
+      const { regions = [] } = JSON.parse(readFileSync(new URL('./public/city/index.json', import.meta.url), 'utf8')) as { regions?: string[] };
+      return html.replace('</title>', `</title>\n    <script>${early('/', [...files].filter(file => !html.includes(file)), regions)}</script>`);
+    },
+  },
+};
+
 /** sw.js: the rules and the worker as one plain script, with the files of this build in front. The development server has none. */
 const offline: Plugin = {
   name: 'offline',
@@ -43,7 +60,7 @@ export default defineConfig({
   root: 'app',
   // Whole paths: the town in engine/example is served with the same settings.
   publicDir: join(import.meta.dirname, 'public'),
-  plugins: [react(), landmarkPages, siteFeeds, offline],
+  plugins: [react(), landmarkPages, siteFeeds, headStart, offline],
   // Trial builds and the copies agents work in lie inside this folder: without this every one of them would reload the open page.
   server: { fs: { allow: [import.meta.dirname] }, watch: { ignored: ['**/.studio/**', '**/.claude/**', '**/data-cache/**'] } },
   // three.js alone is about 700 kB before gzip.

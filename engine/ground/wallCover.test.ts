@@ -44,7 +44,7 @@ test('ground must be fully behind a present, front-facing opaque facade', () => 
   update();
   assert.ok(road.intersectsFrustum(view));
   wall.material.transparent = false;
-  geometry.getAttribute('year').array.fill(255);
+  geometry.getAttribute('when').array.fill(255);
   update();
   assert.ok(road.intersectsFrustum(view));
 });

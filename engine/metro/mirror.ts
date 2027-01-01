@@ -1,25 +1,40 @@
 import * as THREE from 'three';
+import { SkinMaterial } from './skin.ts';
 
+// One mirror does not show what another one shows. `own` counts the pictures drawn for mirrors: what is left of all pictures are those for us.
+let busy = false, own = 0;
 /**
- * Makes a level floor shine like polished stone: it shows what stands on it, more at a low angle than underfoot, and blurred as stone does.
- * Everything else about the material stays: its picture, its light.
+ * Lets the level floors in all this show what stands on them, as polished stone does: the same is drawn once more, from an eye as deep
+ * under the floor as ours is over it. All pieces of one stone lie at one height, one picture is enough for them.
  */
-export function polish(floor: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>, strength = 1, size = 1024) {
+export function still(...things: THREE.Object3D[]) {
+  const stones = new Map<SkinMaterial, THREE.Mesh[]>();
+  for (const thing of things) thing.traverse(o => {
+    if (o instanceof THREE.Mesh && o.material instanceof SkinMaterial && o.material.skin.mirror) stones.set(o.material, [...(stones.get(o.material) ?? []), o]);
+  });
+  for (const [material, floors] of stones) polish(material, floors);
+}
+
+function polish(material: SkinMaterial, floors: THREE.Mesh[], size = 1024) {
   const target = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
-  const [eye, matrix, plane, clip, q] = [new THREE.PerspectiveCamera(), new THREE.Matrix4(), new THREE.Plane(), new THREE.Vector4(), new THREE.Vector4()];
-  const [at, from, up, look, view, aim, turn] = [...Array.from({ length: 6 }, () => new THREE.Vector3()), new THREE.Matrix4()] as [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Matrix4];
-  let busy = false;
-  floor.onBeforeRender = (renderer, scene, camera) => {
-    if (busy || !(camera instanceof THREE.PerspectiveCamera)) return;
-    at.setFromMatrixPosition(floor.matrixWorld);
+  const eye = new THREE.PerspectiveCamera(), matrix = material.uniforms.mirrorMatrix.value as THREE.Matrix4, [plane, clip, q, turn] = [new THREE.Plane(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Matrix4()];
+  const [from, up, look, view, aim] = Array.from({ length: 5 }, () => new THREE.Vector3()), at = new THREE.Vector3(0, floors[0].geometry.getAttribute('position').getY(0), 0);
+  let drawn = -1;
+  const show = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) => {
+    material.uniforms.mirrored.value = 0;
+    if (busy || !(camera instanceof THREE.PerspectiveCamera) || renderer.getRenderTarget()) return;
     from.setFromMatrixPosition(camera.matrixWorld);
     if (from.y <= at.y) return;
-    // The eye as it would be under the floor.
+    // How much of the height of the picture an angle of one radian takes.
+    material.uniforms.mirrored.value = camera.projectionMatrix.elements[5] / 2;
+    const now = renderer.info.render.frame - own;
+    if (now === drawn) return;
+    drawn = now;
     up.set(0, 1, 0);
-    view.subVectors(at, from).reflect(up).negate().add(at);
+    view.copy(from).setY(2 * at.y - from.y);
     turn.extractRotation(camera.matrixWorld);
     look.set(0, 0, -1).applyMatrix4(turn).add(from);
-    aim.subVectors(at, look).reflect(up).negate().add(at);
+    aim.copy(look).setY(2 * at.y - look.y);
     eye.position.copy(view);
     eye.up.set(0, 1, 0).applyMatrix4(turn).reflect(up);
     eye.lookAt(aim);
@@ -34,34 +49,20 @@ export function polish(floor: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandar
     clip.multiplyScalar(2 / clip.dot(q));
     [p[2], p[6], p[10], p[14]] = [clip.x, clip.y, clip.z + 1 - 0.003, clip.w];
     busy = true;
-    floor.visible = false;
-    const [was, shadows] = [renderer.getRenderTarget(), renderer.shadowMap.autoUpdate];
+    for (const f of floors) f.visible = false;
+    const shadows = renderer.shadowMap.autoUpdate;
     renderer.shadowMap.autoUpdate = false;
     renderer.setRenderTarget(target);
     renderer.clear();
     renderer.render(scene, eye);
-    renderer.setRenderTarget(was);
+    own++;
+    renderer.setRenderTarget(null);
     renderer.shadowMap.autoUpdate = shadows;
-    floor.visible = true;
+    for (const f of floors) f.visible = true;
     busy = false;
+    material.uniforms.mirror.value = target.texture;
   };
-  const { material } = floor;
-  material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, { mirror: { value: target.texture }, mirrorMatrix: { value: matrix }, shine: { value: strength } });
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform mat4 mirrorMatrix;\nvarying vec4 vMirror;').replace('#include <project_vertex>', '#include <project_vertex>\nvMirror = mirrorMatrix * modelMatrix * vec4(transformed, 1.0);');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D mirror;\nuniform float shine;\nvarying vec4 vMirror;').replace(
-      '#include <opaque_fragment>',
-      `{
-        // Further from what is mirrored the picture is more and more blurred.
-        float low = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);
-        vec2 spot = vMirror.xy / vMirror.w;
-        vec3 seen = textureLod(mirror, spot, 1.2).rgb * 0.5 + textureLod(mirror, spot, 3.2).rgb * 0.5;
-        outgoingLight += seen * shine * (0.07 + 0.55 * low * low * low);
-      }
-      #include <opaque_fragment>`,
-    );
-  };
+  for (const f of floors) f.onBeforeRender = show;
   // Leaves the memory together with the material.
   material.addEventListener('dispose', () => target.dispose());
-  return floor;
 }

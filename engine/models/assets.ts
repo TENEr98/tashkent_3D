@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { handOverPictures } from '../ground/handOver.ts';
 import type { Building } from '../types.ts';
 import { Kind } from '../types.ts';
 
@@ -221,14 +222,30 @@ export async function loadModel(name: ModelName): Promise<Model> {
     return { geometry: mergeGeometries(parts), material: m };
   });
   for (const tell of onModel) tell(name, model);
+  handOverPictures(...new Set(model.flatMap(({ material }) => Object.values(material).filter(v => v instanceof THREE.Texture))));
   return model;
 }
 
+/** Pictures that several looks share, and everybody who waits for one. */
+interface Shared { first: THREE.Texture; waiting: THREE.Texture[] | null }
+const photos = new Map<string, Shared>();
+/** A photographed surface. Grass lies under four looks and asphalt under six: each may repeat it in its own way, the video card holds it once. */
 export function photo(name: string, colour = true) {
-  const texture = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/${name}`);
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.anisotropy = 8;
-  if (colour) texture.colorSpace = THREE.SRGBColorSpace;
+  const key = `${name} ${colour}`;
+  let shared = photos.get(key);
+  if (!shared) {
+    const waiting: THREE.Texture[] = [];
+    const made: Shared = { waiting, first: new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/${name}`, () => {
+      for (const texture of waiting) texture.needsUpdate = true;
+      made.waiting = null;
+    }) };
+    made.first.wrapS = made.first.wrapT = THREE.RepeatWrapping;
+    made.first.anisotropy = 8;
+    if (colour) made.first.colorSpace = THREE.SRGBColorSpace;
+    photos.set(key, (shared = made));
+  }
+  const texture = shared.first.clone();
+  if (shared.waiting) shared.waiting.push(texture); else texture.needsUpdate = true;
   return texture;
 }
 

@@ -8,4 +8,4 @@ open(tashkent);
 
 const root = createRoot(document.getElementById('root')!);
 /** The same screen that the site opens, without the city around it. */
-Object.assign(window, { enter: (name: string, line: string, colour: string) => root.render(createElement(Station, { key: name, name, line, colour, date: '2026-06-15', onClose() {} })) });
+Object.assign(window, { enter: (name: string, line: string, colour: string, walked = false) => root.render(createElement(Station, { key: name, name, line, colour, walked, date: '2026-06-15', onClose() {} })) });

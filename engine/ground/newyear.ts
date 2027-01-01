@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { city } from '../city.ts';
-import { counted } from '../models/assets.ts';
+import { counted, firstView } from '../models/assets.ts';
 import { Salute } from './fireworks.ts';
-import { type Cell, cellOrigin } from '../types.ts';
+import { type Region, regionOf } from './regions.ts';
+import { type Cell, cellOrigin, type CityIndex } from '../types.ts';
 
 // New Year in the city: the main tree and strings of light over the avenues. The midnight fireworks are in fireworks.ts.
 
@@ -124,13 +125,13 @@ type Cells = [string, Pick<Cell, 'lamps' | 'roads'>][];
 
 /**
  * Bulbs of the strings that hang from lamp to lamp along the main streets within 800 m of the square: x, y, z in metres.
- * Lamps come from the detailed cells, main streets from overview.json, as for the lamps themselves.
+ * Lamps come from the detailed cells, main streets from the overview, as for the lamps themselves.
  */
 export function strings(cells: Cells, overview: Record<string, Pick<Cell, 'roads'>>) {
   const main = Object.entries(overview).flatMap(([key, cell]) => {
     const [ox, oz] = cellOrigin(key);
     if (Math.abs(ox + 500) > 2000 || Math.abs(oz + 500) > 2000) return [];
-    return cell.roads.filter(r => r.c < 2).map(r => ({ reach: r.w / 20 + 6, p: r.p.map((v, i) => v / 10 + (i % 2 ? oz : ox)) }));
+    return (cell.roads ?? []).filter(r => r.c < 2).map(r => ({ reach: r.w / 20 + 6, p: r.p.map((v, i) => v / 10 + (i % 2 ? oz : ox)) }));
   });
   const lamps: [number, number, number][] = [];
   for (const [key, cell] of cells) {
@@ -140,6 +141,7 @@ export function strings(cells: Cells, overview: Record<string, Pick<Cell, 'roads
       if (Math.hypot(px, pz) > 800) continue;
       const near = main.some(({ p, reach }) => {
         for (let j = 2; j < p.length; j += 2) {
+          if (px < Math.min(p[j], p[j - 2]) - reach || px > Math.max(p[j], p[j - 2]) + reach || pz < Math.min(p[j + 1], p[j - 1]) - reach || pz > Math.max(p[j + 1], p[j - 1]) + reach) continue;
           const [dx, dz] = [p[j] - p[j - 2], p[j + 1] - p[j - 1]];
           const t = THREE.MathUtils.clamp(((px - p[j - 2]) * dx + (pz - p[j - 1]) * dz) / (dx * dx + dz * dz || 1), 0, 1);
           if (Math.hypot(px - p[j - 2] - dx * t, pz - p[j - 1] - dz * t) < reach) return true;
@@ -155,6 +157,7 @@ export function strings(cells: Cells, overview: Record<string, Pick<Cell, 'roads
     let next: [number, number] | null = null;
     let best = 45;
     for (const [u, v, b] of lamps) {
+      if (Math.abs(u - x) > 45 || Math.abs(v - z) > 45) continue;
       const d = Math.hypot(u - x, v - z);
       const along = (u - x) * -Math.sin(a) + (v - z) * Math.cos(a);
       if (d > 6 && d < best && along > d * 0.85 && Math.cos(a - b) > 0.9) [next, best] = [[u, v], d];
@@ -199,6 +202,7 @@ export class NewYear {
   private night = 0;
   private drawn = 0;
   private fresh = false;
+  private hung = false;
 
   private light: boolean;
 
@@ -229,6 +233,11 @@ export class NewYear {
     const fresh = this.fresh;
     this.fresh = false;
     if (!this.built || !this.group.visible) return fresh;
+    // The strings are seen from the squares around, and wait until these stand.
+    if (!this.hung && view.distance < 3000 && Math.hypot(view.x, view.z) < 2500) {
+      this.hung = true;
+      void firstView.then(() => this.hang(this.built!.uniforms));
+    }
     const calm = this.still?.matches ? 1 : 0;
     const { uniforms, salute } = this.built;
     const time = (now / 1000) % 3600;
@@ -267,7 +276,6 @@ export class NewYear {
     tree.children[0].castShadow = true;
     const salute = new Salute(rockets, this.light);
     this.group.add(tree, salute.group);
-    void this.hang(uniforms);
     return { uniforms, green, glow, salute };
   }
 
@@ -276,8 +284,12 @@ export class NewYear {
     try {
       // The four squares round the middle of the city.
       const keys = ['-1_-1', '-1_0', '0_-1', '0_0'];
-      const [overview, ...cells] = await counted(Promise.all([city.load<Record<string, Cell>>('overview.json'), ...keys.map(key => city.load<Cell>(`${key}.json`))]));
-      at = strings(cells.map((c, i): [string, Cell] => [keys[i], c]), overview as Record<string, Cell>);
+      const { regions } = await counted(city.load<CityIndex>('index.json')), here = [...new Set(keys.map(regionOf))].filter(name => regions?.includes(name));
+      const [overview, cells] = await counted(Promise.all([
+        regions ? Promise.all(here.map(name => city.load<Region>(`far/${name}.json`))).then(list => Object.assign({}, ...list.map(r => r.cells)) as Record<string, Cell>) : city.load<Record<string, Cell>>('overview.json'),
+        Promise.all(keys.map(key => city.load<Cell>(`${key}.json`))),
+      ]));
+      at = strings(cells.map((c, i) => [keys[i], c]), overview);
     } catch {
       return; // no network: the tree and the fireworks do without the strings
     }

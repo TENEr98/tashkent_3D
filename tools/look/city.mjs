@@ -19,18 +19,20 @@ export async function settle(page, seconds = 15) {
   }
   await sleep(700);
 }
+/** A value as it may stand in code that is sent to the page: no sign in it can end the text it is in. */
+export const said = value => JSON.stringify(value).replace(/[<>/\u2028\u2029]/g, sign => `\\u${sign.charCodeAt(0).toString(16).padStart(4, '0')}`);
 /** Turns the clock and the calendar of the city. */
 export async function moment(page, date, hour) {
   await page.run(`(async () => {
     document.querySelector('.moment.brief')?.click();
     await new Promise(done => setTimeout(done, 80));
     const set = (input, value) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value); input.dispatchEvent(new Event('input', { bubbles: true })); };
-    set(document.querySelector('.moment input[type=date]'), ${JSON.stringify(date)});
+    set(document.querySelector('.moment input[type=date]'), ${said(String(date))});
     await new Promise(done => setTimeout(done, 80));
-    set(document.querySelector('.moment input[type=range]'), ${hour});
+    set(document.querySelector('.moment input[type=range]'), ${Number(hour)});
   })()`);
 }
-export const fly = (page, view) => page.run(`(() => { __s.restore(${JSON.stringify(String(view))}); __s.controls.update(); })()`);
+export const fly = (page, view) => page.run(`(() => { __s.restore(${said(String(view))}); __s.controls.update(); })()`);
 /** Stands on the pavement of the street nearest to this place and looks along it. */
 export const stand = (page, x, z) => page.run(`(() => {
   const s = __s; let best = null, near = Infinity;

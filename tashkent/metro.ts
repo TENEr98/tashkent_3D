@@ -13,8 +13,9 @@ const USUAL: Record<string, Entrance> = { Юнусабадская: 'canopy', К
 const SOUTH = new Set(['Чинара', 'Сергели', 'Узгариш', 'Чаштепа']);
 export const entrance = (station: string, line: string): Entrance => SEEN[station] ?? (SOUTH.has(station) ? 'lift' : USUAL[line] ?? 'stairs');
 
-/** https://daryo.uz/2026/05/01/tashkent-nadzemnoe-metro-grafik-raboty/, read on 1 January 2027: the ring above ground stops an hour earlier. */
-export const hours = (line: string): [number, number] => [5, line === 'Кольцевая' ? 23 : 24];
+/** https://daryo.uz/2026/05/01/tashkent-nadzemnoe-metro-grafik-raboty/, read on 1 January 2027: the ring above ground stops an hour earlier.
+ * In the night of the New Year all lines run till one: https://ru.wikipedia.org/wiki/Ташкентский_метрополитен */
+export const hours = (line: string, date = ''): [number, number] => [5, date.endsWith('-12-31') ? 25 : line === 'Кольцевая' ? 23 : 24];
 
 /** Seconds between trains in rush hours, from the operator's announcement of 28 December 2026. */
 export const INTERVALS: Record<string, number> = { Чиланзарская: 180, Узбекистанская: 240, Юнусабадская: 420, Кольцевая: 540 };

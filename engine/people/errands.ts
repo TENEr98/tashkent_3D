@@ -289,11 +289,15 @@ const NAMES: [Place, RegExp][] = [
   ['work', /\bbank|posolstvo|embassy|ministerstvo|vazirlig|hokimiyat|komitet|upravlenie|boshkarma|notari|otdelenie|\bofis|office|biznes|business/],
   ['plant', /\bzavod|fabrika|sklad\b|\bbaza\b|avtoservis|avtomoyk|prohodnaya|servis|vulkanizasiya/],
 ];
-/** What the name of a place on the map says it is. */
+const known = new Map<string, Place | null>();
+/** What the name of a place on the map says it is. People, pharmacies and schools all ask about the same twelve thousand names. */
 export function placeOf(name: string): Place | null {
+  let place = known.get(name);
+  if (place !== undefined) return place;
   const text = normalize(name);
-  if (NOT.test(text)) return null;
-  return NAMES.find(([, words]) => words.test(text))?.[0] ?? null;
+  place = NOT.test(text) ? null : NAMES.find(([, words]) => words.test(text))?.[0] ?? null;
+  known.set(name, place);
+  return place;
 }
 /** Square metres on all floors. */
 export const roomIn = (b: Building, area: number) => area * Math.max(1, b.l ?? Math.round(b.h / 31));

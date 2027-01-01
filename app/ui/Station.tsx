@@ -8,6 +8,7 @@ import { type Outside, Underground } from '../../engine/metro/underground.ts';
 import { once } from '../../engine/once.ts';
 import { type Command, commandFor } from '../../engine/traffic/player.ts';
 import type { Transport } from '../../engine/types.ts';
+import { placeOf } from '../../tashkent/station-names.ts';
 import { designOf } from '../../tashkent/stations.ts';
 import './station.css';
 
@@ -20,7 +21,7 @@ const loadLines = once((): Promise<Line[]> => fetch(`${import.meta.env.BASE_URL}
 const told = ({ stop, waits, ride, boards, said }: View) => [stop.name, stop.line.name, ride ? '' : waits.join(), ride && [ride.next?.name, ride.running, ride.open, Math.round(ride.done * 50)].join(), boards.join(), said && said.what + said.stop.name].join('|');
 
 /** The metro over the whole screen: a walk through a station, and rides to the others. Names come from transport.json. */
-export function Station({ name, line, colour, date, outside = null, walked = false, onClose }: { /** The city to look out on where the train runs above the streets. */ outside?: Outside | null; /** The day on the clock of the city: people are dressed for it. */ date: string; name: string; line: string; colour: string; /** Came down the stairs from the street. */ walked?: boolean; /** `out`: up the stairs to the street at this station, which may be another one now. */ onClose(at: { name: string; line: string; x: number; z: number } | null, out: boolean): void }) {
+export function Station({ name, line, colour, date, hour = 12, outside = null, walked = false, onClose }: { /** The city to look out on where the train runs above the streets. */ outside?: Outside | null; /** The day on the clock of the city: people are dressed for it. And the hour, which the clocks show. */ date: string; hour?: number; name: string; line: string; colour: string; /** Came down the stairs from the street. */ walked?: boolean; /** `out`: up the stairs to the street at this station, which may be another one now. */ onClose(at: { name: string; line: string; x: number; z: number } | null, out: boolean): void }) {
   const screen = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const door = useRef<HTMLButtonElement>(null);
@@ -54,7 +55,7 @@ export function Station({ name, line, colour, date, outside = null, walked = fal
     const month = Number(date.slice(5, 7)) || undefined;
     const metro = new Underground(renderer, async stop => {
       const design = designOf(stop.name), css = stop.line.colour;
-      const own = design.model ? await loadStation(design, css, month).catch((error: unknown) => {
+      const own = design.model ? await loadStation(design, css, month, placeOf(stop)).catch((error: unknown) => {
         console.error(error);
         setProblem('Модель станции не загрузилась, показан условный зал.');
         return null;
@@ -65,6 +66,8 @@ export function Station({ name, line, colour, date, outside = null, walked = fal
       setProblem(what === 'trains' ? 'Поезда не загрузились, но по станции можно пройти.' : 'Следующая станция не загрузилась: поезд ждёт в тоннеле.');
     }, outside);
     under.current = metro;
+    metro.moment = { date, hour };
+    metro.service = line => ({ rush: city.metro?.intervals?.[line] ?? 300, hours: day => city.metro?.hours?.(line, day) ?? [0, 24] });
     let { yaw, pitch } = metro.facing;
     const arrive = (stop: Stop, down: boolean) => metro.enter(stop, down).then(() => {
       ({ yaw, pitch } = metro.facing);
@@ -190,7 +193,7 @@ export function Station({ name, line, colour, date, outside = null, walked = fal
   const change = useRef<(stop: Stop) => void>(() => {});
 
   const ride = view?.ride, here = view?.stop, design = designOf(here?.name ?? name);
-  const wait = view && !ride ? Math.min(...view.waits.filter((_, i) => view.ends[i])) : 0;
+  const wait = view && !ride ? Math.min(...view.waits.filter((w, i): w is number => w !== null && !!view.ends[i])) : 0;
   return (
     <section ref={screen} className="station" role="dialog" aria-modal="true" aria-label={`Метро, станция ${here?.name ?? name}`}>
       <div ref={stage} style={{ position: 'absolute', inset: 0 }} />
@@ -203,8 +206,9 @@ export function Station({ name, line, colour, date, outside = null, walked = fal
           </>
         ) : <h2>{here?.name ?? name}</h2>}
         <p>{here?.line.name ?? line} линия</p>
+        {!design.build && !ride?.running && <p className="wip">Станция в разработке</p>}
         {view && !ride && view.waits.map((seconds, i) => view.ends[i] && (
-          <p key={i}>До «{view.ends[i].name}»: <output aria-live="off">{seconds ? `${seconds} с` : 'поезд стоит'}</output></p>
+          <p key={i}>До «{view.ends[i].name}»: <output aria-live="off">{seconds === null ? 'поездов сегодня больше нет' : !seconds ? 'поезд стоит' : seconds < 60 ? `${seconds} с` : `${Math.floor(seconds / 60)} мин ${seconds % 60} с`}</output></p>
         ))}
       </header>
       {view && ride && <Route view={view} />}
@@ -216,19 +220,21 @@ export function Station({ name, line, colour, date, outside = null, walked = fal
             {view.boards.map(track => <button key={track} onClick={() => under.current?.trip?.through(track)}>Войти в поезд до «{view.ends[track]!.name}»{track === view.boards[0] && <kbd>E</kbd>}</button>)}
             {ride?.open && <button onClick={() => act.current()}>Выйти из вагона<kbd>E</kbd></button>}
             {ride?.running && <button onClick={() => under.current?.trip?.skip()}>Пропустить перегон<kbd>N</kbd></button>}
-            {!ride && !view.boards.length && wait > 8 && <button onClick={() => under.current?.trip?.skip()}>Дождаться поезда<kbd>N</kbd></button>}
+            {!ride && !view.boards.length && wait > 8 && wait < Infinity && <button onClick={() => under.current?.trip?.skip()}>Дождаться поезда<kbd>N</kbd></button>}
             {!ride && here!.change.map(other => <button key={other.name} style={{ borderLeft: `5px solid ${other.line.colour}` }} onClick={() => change.current(other)}>Перейти на «{other.name}»</button>)}
           </div>
         )}
       </div>
       <p className="hint">WASD или стрелки: идти, Shift: быстрее, щелчок и мышь: осмотреться, E: войти и выйти, Esc: наверх</p>
-      <p className="note">
-        {problem && <>{problem}<br /></>}
-        {design.sure
-          ? <>Станция смоделирована по фотографиям, размеры приблизительные. <a href={design.source} target="_blank" rel="noreferrer">Источник</a></>
-          : 'Условный вид: эту станцию мы ещё не моделировали' + (design.source ? ', показан обычный павильон её линии.' : '.')}
+      {problem && <p className="problem" role="alert">{problem}</p>}
+      {/* On a phone the lower corner belongs to the thumbs: there the story of the station waits behind its own name. */}
+      <details className="note" open={roomy}>
+        <summary>О станции</summary>
+        {design.build
+          ? <>{design.about} <a href={design.source} target="_blank" rel="noreferrer">Источник</a></>
+          : <>{design.sure ? 'Пока здесь упрощённый зал: цвета и форма похожи, подробную станцию строим по фотографиям.' : 'Пока здесь условный вид, подробную станцию ещё построим.'}{design.source && <> <a href={design.source} target="_blank" rel="noreferrer">Источник</a></>}</>}
         {' '}Интервалы поездов примерные.
-      </p>
+      </details>
       <div className="pad">
         {PAD.map(([command, sign, label]) => (
           <button
@@ -242,6 +248,8 @@ export function Station({ name, line, colour, date, outside = null, walked = fal
     </section>
   );
 }
+
+const roomy = !matchMedia('(pointer: coarse), (max-width: 700px)').matches;
 
 /** Where the train is among the stations around: three behind and three ahead, on a narrow screen two. */
 function Route({ view: { stop, ride } }: { view: View }) {

@@ -5,9 +5,14 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { dressed, People } from '../people/people.ts';
 import { domeArt, floorArt, lettering, marble, PANELS, panelArt, ribArt, signArt, vaultArt, wallArt } from './stationArt.ts';
 import type { Ceiling, Design, Rings } from './design.ts';
+import { StationKit } from './kit.ts';
+import { fetchLight, lit, shine } from './light.ts';
+import { still } from './mirror.ts';
 import { readStation, type StationModel } from './model.ts';
+import type { Room } from './skin.ts';
 import { type Finish, Kit, LAMPS } from './stationParts.ts';
 import { AWAY, TRACKS } from './timetable.ts';
+import type { Place, Signs } from './signs.ts';
 import { PIECE, Tunnel } from './tunnel.ts';
 
 // x runs along the platform, its floor is at y = 0; metres.
@@ -516,6 +521,7 @@ export function buildStation(design: Design, colour: string, month = Number(city
   const { hemisphere, spots, sky } = lights(above, design.light ?? 1, design.side ? 6.4 : 0);
   group.add(hemisphere, ...spots);
 
+  const moves = lively(group, TRACKS.map(({ sign }) => ({ at: new THREE.Vector3(0, RAIL, sign * track), way: sign })), crowd, passengers.map(p => ({ ...p, y: 0 })), Object.values(materials), bored ? HALF : 0);
   return {
     group,
     above,
@@ -531,15 +537,18 @@ export function buildStation(design: Design, colour: string, month = Number(city
     top: above ? null : { x: -(HALF + STAIRS.length + 0.3), z: stairs[0] },
     /** Has the visitor gone up the stairs and out? */
     leaves: (x: number, _y = 0, _z = 0) => !above && Math.abs(x) > HALF + STAIRS.length + 0.9,
-    ...lively(group, TRACKS.map(({ sign }) => ({ at: new THREE.Vector3(0, RAIL, sign * track), way: sign })), crowd, passengers.map(p => ({ ...p, y: 0 })), Object.values(materials), bored ? HALF : 0),
+    ...moves,
+    update: (now: number, eye: number, around?: Around) => moves.update(now, eye, peopled(around)),
   };
 }
 
-/** A station that comes as a file of its own, see model.ts. */
-export function furnished(model: StationModel, design: Design, colour: string, month = Number(cityNow().date.slice(5, 7))): Station {
+/** A station that comes as a file of its own, see model.ts, or is built in code: then it has `rooms` that are mirrored in its stone. */
+export function furnished(model: StationModel, design: Design, colour: string, month = Number(cityNow().date.slice(5, 7)), rooms: Room[] = [], signs: Signs | null = null): Station {
   const group = new THREE.Group();
-  const { hall, bay, floor, exits, trains, boards, lamps } = model;
+  const { hall, ups, bay, floor, exits, trains, boards, lamps } = model;
+  // Parts that lie far apart are left out one by one when they are not in sight.
   if (hall) group.add(hall);
+  for (const up of ups) if (up) group.add(up);
   bay?.object.traverse(o => {
     if (!(o instanceof THREE.Mesh)) return;
     // All the pieces with one command.
@@ -566,20 +575,39 @@ export function furnished(model: StationModel, design: Design, colour: string, m
     }
     return [];
   }));
-  const crowd = new People(dressed(month), 8);
+  // All that stands still, without people and trains.
+  const shell = [...group.children], crowd = new People(dressed(month), 8);
   group.add(crowd.group);
-  const [{ at: door }] = exits;
+  const half = bay ? bay.half : Math.max(...trains.map(({ at }) => Math.max(floor.box.max.x - at.x, at.x - floor.box.min.x)));
+  const [{ at: door }] = exits, moves = lively(group, trains, crowd, people, [], half);
   return {
     group,
     above: false,
     sky,
     ground: (x: number, z: number, y = 0) => (people.some(p => Math.abs(p.y - y) < 1 && Math.hypot(x - p.x, z - p.z) < 0.5) ? null : floor.stand(x, z, y)),
-    start: { x: trains[0].at.x - 40, z: trains[0].at.z > 0 ? trains[0].at.z - 3.4 : 0 },
+    start: { x: trains[0].at.x - 40, z: [1.7, 0.9, 0, trains[0].at.z - 2.4, trains[0].at.z - 3.4].find(z => clear(floor, trains[0].at.x - 40, z)) ?? 0 },
     top: { x: door.x, y: door.y, z: door.z },
     leaves: (x: number, y = 0, z = 0) => exits.some(({ at }) => Math.abs(at.y - y) < 1 && Math.hypot(at.x - x, at.z - z) < 0.6),
-    ...lively(group, trains, crowd, people, [], Math.max(...trains.map(({ at }) => Math.max(floor.box.max.x - at.x, at.x - floor.box.min.x)))),
+    reflect(renderer: THREE.WebGLRenderer, strong: boolean) {
+      if (!rooms.length) return;
+      for (const up of ups) if (up) up.visible = true;
+      const hall = new THREE.Group().add(...shell);
+      for (const room of rooms) room.reflect(renderer, hall, strong ? 512 : 256);
+      group.add(...hall.children);
+      if (strong) still(...shell);
+    },
+    ...moves,
+    update(now: number, eye: number, { y, hour, waits }: Around = { y: 0, hour: 0, waits: [] }) {
+      moves.update(now, eye, peopled({ y, hour, waits }));
+      signs?.tick(hour, waits);
+      // From the platform one sees up the stairs only when they are not far; from upstairs never across to the other end.
+      ups.forEach((up, i) => { if (up) up.visible = (i ? -eye : eye) > (y > 2 ? 0 : half - NEAR); });
+    },
   };
 }
+
+/** Can one walk twenty metres along the platform from here without bumping into anything? */
+const clear = (floor: StationModel['floor'], x: number, z: number) => Array.from({ length: 40 }, (_, i) => floor.stand(x + i / 2, z, 0)).every(y => y !== null && Math.abs(y) < 0.1);
 
 /** What moves on a station, and how all of it leaves the memory. `tunnel`: where its tunnels begin, metres from the middle; 0 when it has none of its own. */
 function lively(group: THREE.Group, tracks: { at: THREE.Vector3; way: number }[], crowd: People, passengers: { id: number; x: number; y: number; z: number; heading: number }[], materials: THREE.Material[], tunnel: number) {
@@ -589,9 +617,10 @@ function lively(group: THREE.Group, tracks: { at: THREE.Vector3; way: number }[]
   return {
     tracks,
     /** `now` in milliseconds; `eye`: where along the platform somebody looks from. */
-    update(now: number, eye: number) {
+    update(now: number, eye: number, share = 1) {
       crowd.begin(now);
-      for (const { id, x, y, z, heading } of passengers) crowd.put(id, x, y, z, heading);
+      // By the same order every time: nobody changes places when it gets empty.
+      for (const { id, x, y, z, heading } of passengers) if (((id * 7) % passengers.length) < share * passengers.length) crowd.put(id, x, y, z, heading);
       crowd.end();
       if (!walls || Math.abs(eye - seen) < 5) return;
       seen = eye;
@@ -618,13 +647,36 @@ function lively(group: THREE.Group, tracks: { at: THREE.Vector3; way: number }[]
   };
 }
 
-export interface Station extends Omit<ReturnType<typeof buildStation>, 'top'> {
+/** How high the visitor stands, the hour of the city and the seconds until a train stands at either platform. */
+export interface Around { y: number; hour: number; waits: (number | null)[] }
+/** How full a platform is at an hour, 0 to 1; our guess. After the last train nobody is left there. */
+function peopled(around?: Around) {
+  if (!around?.waits.length) return 1;
+  const h = around.hour % 24;
+  return around.waits.every(w => w === null) ? 0 : h < 6 || h >= 23 ? 0.2 : (h >= 7 && h < 10) || (h >= 17 && h < 20) ? 1 : h < 7 || h >= 21 ? 0.4 : 0.65;
+}
+/** So far along the platform the hall at the top of the stairs is drawn, metres. */
+const NEAR = 42;
+
+export interface Station extends Omit<ReturnType<typeof buildStation>, 'top' | 'update'> {
   top: { x: number; y?: number; z: number } | null;
+  /** `now` in milliseconds; `eye` where along the platform somebody looks from. */
+  update(now: number, eye: number, around?: Around): void;
+  /** Once, before it is seen: lets its polished stone see the hall. `strong`: this computer can draw floors like still water. */
+  reflect?(renderer: THREE.WebGLRenderer, strong: boolean): void;
 }
 
 /** The station from its own file, or null when that is missing or has faults: then it is built of the usual hall. */
-export async function loadStation(design: Design, colour: string, month?: number): Promise<Station | null> {
+export async function loadStation(design: Design, colour: string, month?: number, place: Place | null = null): Promise<Station | null> {
   if (!design.model) return null;
+  if (design.build) {
+    const [{ default: build }, light] = await Promise.all([design.build(), fetchLight(`${import.meta.env.BASE_URL}models/metro/stations/${design.model}.light`).catch((error: unknown) => void console.error(`${design.model}: no light`, error))]);
+    const kit = Object.assign(new StationKit(), { place }), scene = kit.done(build(kit)), fault = light && shine(scene, light);
+    if (fault) console.error(`${design.model}: ${fault}`);
+    kit.bright.value *= design.light ?? 1;
+    for (const mesh of lit(scene)) mesh.material.ready();
+    return furnished(readStation(scene), { ...design, light: 1 }, colour, month, kit.rooms, kit.signs);
+  }
   const response = await fetch(`${import.meta.env.BASE_URL}models/metro/stations/${design.model}.glb`);
   if (!response.ok) throw new Error(`${design.model}: HTTP ${response.status}`);
   const file = await response.arrayBuffer();

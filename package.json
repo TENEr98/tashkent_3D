@@ -8,7 +8,7 @@
     "dev": "vite",
     "example": "vite engine/example",
     "build": "tsc && vite build",
-    "ready": "node tools/ready.mjs",
+    "ready": "node tools/queue.mjs --mb 6000 -- node tools/ready.mjs",
     "preview": "vite preview",
     "test": "node --test 'engine/**/*.test.ts' 'tashkent/**/*.test.ts' 'app/**/*.test.ts' 'tools/**/*.test.ts' 'tools/**/*.test.mjs'",
     "shoot": "node tools/studio/shoot.mjs",

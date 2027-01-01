@@ -120,7 +120,7 @@ export function pitch(p: Points, sport: Sport): Pitch | null {
   const bar = (a: [number, number, number], b: [number, number, number], thickness: number) => {
     const [from, to] = [new THREE.Vector3(...a), new THREE.Vector3(...b)];
     const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize());
-    bars.push(new THREE.CylinderGeometry(thickness, thickness, from.distanceTo(to), 6).applyQuaternion(turn).translate(...from.add(to).multiplyScalar(0.5).toArray()));
+    bars.push(new THREE.CylinderGeometry(thickness, thickness, from.distanceTo(to), 6, 1, true).applyQuaternion(turn).translate(...from.add(to).multiplyScalar(0.5).toArray()));
   };
   /** A flat net through four corners, textured by the metre. */
   const net = (a: [number, number, number], b: [number, number, number], d: [number, number, number], e: [number, number, number]) => {

@@ -26,6 +26,8 @@ export interface Landmark {
   fronts?: Ring[];
   /** Where the front looks: one arrives from that side. */
   face: [x: number, z: number];
+  /** Metres, for what is taller than forty: from so much further it is seen and has to be built. */
+  high?: number;
   /** First year it can be seen in the history of the city; without it, always. */
   since?: number;
   /** No page for search engines: too small for one, or its picture is still to be taken. */
@@ -44,6 +46,9 @@ export interface Landmark {
   /** Called once, when somebody comes near: adds what is too heavy to fetch for everybody. */
   near?(group: THREE.Group): Promise<unknown>;
 }
+
+/** From how far a famous place is drawn, metres: the taller, the further. */
+export const seenFrom = (metres: number) => 2500 + metres * 80;
 
 /** Stadiums come from the map, so their place is known only when it has loaded. */
 export function arena(s: Stadium): Landmark {
@@ -85,8 +90,13 @@ export function plain(key: string, cell: Cell): Building[] {
 /** Trees of a cell that do not grow through a landmark. */
 export function openTrees(key: string, { trees }: Cell) {
   const [ox, oz] = cellOrigin(key);
-  const near = reaching(ox, oz).flatMap(rings);
-  return near.length ? trees.filter((_, i) => !within(ox + trees[i - (i % 2)] / 10, oz + trees[i - (i % 2) + 1] / 10, near)) : trees;
+  const near = reaching(ox, oz).flatMap(rings).map(([x, z, r]) => [(x - ox) * 10, (z - oz) * 10, (r * 10) ** 2]), open: number[] = [];
+  if (!near.length) return trees;
+  for (let i = 0; i < trees.length; i += 2) {
+    const [x, z] = [trees[i], trees[i + 1]];
+    if (!near.some(([cx, cz, rr]) => (x - cx) ** 2 + (z - cz) ** 2 < rr)) open.push(x, z);
+  }
+  return open;
 }
 
 /** Takes the generic monuments out of the places where a landmark has its own, and benches off the stairs of the metro. */
