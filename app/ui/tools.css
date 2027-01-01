@@ -54,3 +54,4 @@
 .fifteen-legend { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 4px; }
 .fifteen-legend i { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-right: 8px; vertical-align: middle; }
 .fifteen-list { padding-left: 18px; }
+.trip .row button[aria-pressed='true'] { background: var(--accent); color: #fff; }
