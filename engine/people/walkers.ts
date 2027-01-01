@@ -1,4 +1,5 @@
 import { chance, type Errand, errand, flow, formation, guestsAt, homeward, isOpen, LOOKS, PACE, phrase, type Place, RIDE, type Role, stay, TEA_LOOKS, type When } from './errands.ts';
+import { hoursOf, mayStay } from '../hours.ts';
 import { KERB } from '../ground/geometry.ts';
 import { along, makePath } from '../traffic/net.ts';
 import type { Motion } from './motions.ts';
@@ -280,7 +281,7 @@ export class Walkers {
     const { event } = where;
     const e = trip.errand ?? (event ? { who: event.who[Math.floor(chance(seed, 6) * event.who.length)], from: 'home' as const, to: 'event' as const, out: false, far: [...RIDE, 'home' as const], party: trip.party ?? 1, words: event.words } : errand(where.place, when(trip.at, eye), seed));
     if (!e || this.free.length < e.party) return;
-    const other = trip.end ?? area.pick(e.far, where.x, where.z, where.spots[0].node, seed);
+    const other = trip.end ?? area.pick(e.far, where.x, where.z, where.spots[0].node, seed, now);
     if (!other) return;
     const [from, end] = e.out ? [where, other] : [other, where];
     const pace = PACE[e.who] * (0.92 + chance(seed, 8) * 0.16);
@@ -352,7 +353,9 @@ export class Walkers {
     const post = (ahead: number, aside: number, turn: number) => ({ x: at.x + c * ahead - s * aside, z: at.z + s * ahead + c * aside, turn: spot.turn + turn });
     const others = this.agents.filter(a => a !== w && a.doing !== 'walk' && a.end.id === end.id);
     const waits = end.place === 'stop';
-    Object.assign(w, { doing: waits ? 'wait' : 'stay', until: waits ? eye.clock : end.event ? end.event.to * 3600 : eye.clock + (stay(end.place, w.trip) ?? 60), waited: 0 });
+    // The last guest is gone before the place shuts.
+    const hour = (eye.clock / 3600) % 24;
+    Object.assign(w, { doing: waits ? 'wait' : 'stay', until: waits ? eye.clock : end.event ? end.event.to * 3600 : eye.clock + Math.min(stay(end.place, w.trip) ?? 60, mayStay(hoursOf(end.place, { weekday: eye.rest ? 6 : 0, rest: eye.rest, month: eye.month }, end.hours).spans, hour)), waited: 0 });
     // Half of those who wait for a bus prefer to stand.
     const seat = waits && chance(w.seed, 21) < 0.5 ? undefined : spot.seats?.find(({ x, z }) => !others.some(o => Math.hypot(o.post.x - x, o.post.z - z) < 0.3));
     const idle = chance(w.seed, 22);

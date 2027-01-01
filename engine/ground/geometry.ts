@@ -1,5 +1,7 @@
 import { BufferAttribute, BufferGeometry, Color, ShapeUtils, Vector2 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { hoursOf } from '../hours.ts';
+import { placeOf } from '../people/errands.ts';
 import { closing } from '../sky/air.ts';
 import { doorway } from './doorways.ts';
 import { laneCount, laneLines } from '../traffic/lanes.ts';
@@ -156,11 +158,45 @@ export function buildingGeometry(buildings: Building[]) {
   return { geometry: dated(mesh, buildings, starts), starts };
 }
 
+/** Schools and offices empty in the evening and stand dark, told by their names; clinics may be on duty, so they are left alone. */
+export function shutsAt(b: Building) {
+  const place = b.u ? 'university' : b.n && b.k !== Kind.house ? placeOf(b.n) : null;
+  return place === 'school' || place === 'kindergarten' || place === 'university' || place === 'work' ? hoursOf(place, { weekday: 0, rest: false, month: 10 }).spans[0][1] : 0;
+}
+
+/**
+ * Most schools and kindergartens are points of the map and not names of houses: the public houses with a wall within 40 m of one go dark with it.
+ * `points`: x, z, hour of closing, metres; `ox`, `oz`: where the square of these houses begins. True when a house has changed.
+ */
+export function shutNear(geometry: BufferGeometry, starts: number[], buildings: Building[], ox: number, oz: number, points: [x: number, z: number, at: number][]) {
+  const shut = geometry.getAttribute('shut') as BufferAttribute | undefined;
+  if (!shut) return false;
+  let changed = false;
+  const near = points.filter(([x, z]) => x > ox - 200 && x < ox + 1200 && z > oz - 200 && z < oz + 1200);
+  buildings.forEach((b, i) => {
+    if (b.k !== Kind.public || b.about || !near.length) return;
+    // By the corners and the middles of the walls: a long school is far from its own middle.
+    const school = near.find(([px, pz]) => b.p.some((_, k) => {
+      if (k % 2) return false;
+      const j = (k + 2) % b.p.length;
+      return Math.min(Math.hypot(ox + b.p[k] / 10 - px, oz + b.p[k + 1] / 10 - pz), Math.hypot(ox + (b.p[k] + b.p[j]) / 20 - px, oz + (b.p[k + 1] + b.p[j + 1]) / 20 - pz)) < 40;
+    }));
+    if (!school) return;
+    (shut.array as Uint8Array).fill(Math.round(school[2] * 8), starts[i], starts[i + 1] ?? shut.count);
+    shut.needsUpdate = changed = true;
+  });
+  return changed;
+}
+
 function dated(mesh: Mesher, buildings: Building[], starts: number[]) {
   const geometry = mesh.build();
   const year = new Uint8Array(mesh.position.length / 3);
   buildings.forEach((b, i) => b.y && year.fill(b.y - YEAR_ZERO, starts[i], starts[i + 1]));
   geometry.setAttribute('year', new BufferAttribute(year, 1));
+  // When the windows of a house go dark for the night, in eighths of an hour; 0 for a house that somebody lives in.
+  const shut = new Uint8Array(mesh.position.length / 3);
+  buildings.forEach((b, i) => { const at = shutsAt(b); if (at) shut.fill(Math.round(at * 8), starts[i], starts[i + 1]); });
+  geometry.setAttribute('shut', new BufferAttribute(shut, 1));
   return geometry;
 }
 

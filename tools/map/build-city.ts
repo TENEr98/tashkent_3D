@@ -1219,7 +1219,7 @@ for (const e of extra) {
   else if (t.route === 'bus') {
     const line = route(e);
     const stops = e.members!.filter(m => m.type === 'node' && /^(stop|platform)/.test(m.role)).map(at);
-    if (line.length > 20) transport.buses.push({ ref: t.ref ?? '', p: flat(line), stops: stops.flatMap(p => p.map(Math.round)), ...heights(line) });
+    if (line.length > 20) transport.buses.push({ ref: t.ref ?? '', ...(t.to && { to: t.to }), p: flat(line), stops: stops.flatMap(p => p.map(Math.round)), ...heights(line) });
   } else if (t.aeroway === 'runway' || t.aeroway === 'taxiway') {
     const line = points(e.geometry!);
     surfaces.push({ p: line, w: metres(t.width) ?? (t.aeroway === 'runway' ? 45 : 20) });
@@ -1705,6 +1705,8 @@ for (const e of elements.values()) {
 
 // ---------- search ----------
 const named: SearchEntry[] = [];
+/** Opening hours as the map writes them: x, z, text. See engine/hours.ts. */
+const hours: [number, number, string][] = [];
 const seen = new Set<string>();
 for (const e of [...UNMAPPED, ...elements.values(), ...places]) {
   const t = e.tags ?? {};
@@ -1722,6 +1724,7 @@ for (const e of [...UNMAPPED, ...elements.values(), ...places]) {
   const key = `${title}|${t.highway ? '' : cellKey(...p)}`;
   if (seen.has(key)) continue;
   seen.add(key);
+  if (t.opening_hours) hours.push([Math.round(p[0]), Math.round(p[1]), t.opening_hours]);
   const alt = [...new Set([t.name, t['name:uz'], t['name:en']])].filter(n => n && n !== title).join(' ');
   named.push([title, Math.round(p[0]), Math.round(p[1]), ...(alt ? [alt] : [])] as SearchEntry);
 }
@@ -1746,6 +1749,7 @@ write('marks.json', Object.fromEntries([...cells.overview].filter(([, c]) => c.m
 for (const c of cells.overview.values()) c.marks = [];
 write('overview.json', Object.fromEntries(cells.overview));
 write('search.json', named);
+write('hours.json', hours);
 write('transport.json', transport);
 write('sites.json', cards);
 write('sites-meta.json', siteMeta);
