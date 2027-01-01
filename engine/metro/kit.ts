@@ -234,7 +234,7 @@ export function column(section: [number, number][], levels: [y: number, scale?: 
 const outward = (g: THREE.BufferGeometry) => turnedOver(g);
 
 /** A flat piece of ceiling or wall with a round hole, its net running from the hole to the edges. The place of uv is made by `put`. */
-export function pierced([a0, a1]: [number, number], [b0, b1]: [number, number], { a, b, r, sides }: { a: number; b: number; r: number; /** A hole with so many corners, the first of them where `b` grows. */ sides?: number }, put: (a: number, b: number) => [number, number, number], { fine = 0.45, round = 10 }: { fine?: number; round?: number } = {}) {
+export function pierced([a0, a1]: [number, number], [b0, b1]: [number, number], { a, b, r, sides }: { a: number; b: number; r: number; /** A hole with so many corners, the first of them where `b` grows. */ sides?: number }, put: (a: number, b: number) => [number, number, number], { fine = 0.45, round = 10, few = false }: { fine?: number; round?: number; /** One ring of triangles is enough: for small plates, and many of them. */ few?: boolean } = {}) {
   const corners = [[a1, b1], [a0, b1], [a0, b0], [a1, b0]].map(([p, q]) => Math.atan2(q - b, p - a));
   const full = Math.PI * 2, part = full / (sides ?? 1);
   // Every corner of the plate and of the hole is a point of both outlines.
@@ -249,7 +249,7 @@ export function pierced([a0, a1]: [number, number], [b0, b1]: [number, number], 
     const [c, s] = [Math.cos(t), Math.sin(t)];
     return Math.min(c > 1e-9 ? (a1 - a) / c : c < -1e-9 ? (a0 - a) / c : Infinity, s > 1e-9 ? (b1 - b) / s : s < -1e-9 ? (b0 - b) / s : Infinity);
   };
-  const far = Math.max(a1 - a, a - a0, b1 - b, b - b0), rings = Math.max(2, Math.ceil((far - r) / fine));
+  const far = Math.max(a1 - a, a - a0, b1 - b, b - b0), rings = Math.max(few ? 1 : 2, Math.ceil((far - r) / fine));
   return net(rings, turns.length - 1, (i, j) => {
     // Closer together by the hole, where shadows begin.
     const from = hole(turns[j]), away = from + (edge(turns[j]) - from) * (i / rings) ** 1.35, [p, q] = [a + Math.cos(turns[j]) * away, b + Math.sin(turns[j]) * away];
