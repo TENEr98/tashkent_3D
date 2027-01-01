@@ -92,7 +92,7 @@ test('from every yard one walks out into the street through an open wicket, and 
       return seen;
     };
     const [onFoot, byCar] = [flood(k => taken[k]), flood(k => taken[k] || shut[k])];
-    const locked: string[] = [];
+    const locked: string[] = [], open: string[] = [];
     let yards = 0;
     for (const lot of made.lots) {
       if (!lot.gate.width) continue;
@@ -101,11 +101,14 @@ test('from every yard one walks out into the street through an open wicket, and 
       const [u, v] = [lot.ax + dx * at - dz * 0.8 - x0, lot.az + dz * at + dx * 0.8 - z0].map(w => Math.round(w / STEP));
       if (u < 20 || v < 20 || u >= n - 20 || v >= n - 20) continue;
       yards++;
+      const [m, w] = [lot.ax + dx * at - x0, lot.az + dz * at - z0].map(q => Math.round(q / STEP));
+      if (!shut[w * n + m] || taken[w * n + m]) open.push(`${(ox + x0 + m * STEP).toFixed(0)} ${(oz + z0 + w * STEP).toFixed(0)}`);
       if (!onFoot[v * n + u]) locked.push(`${(ox + x0 + u * STEP).toFixed(0)} ${(oz + z0 + v * STEP).toFixed(0)}`);
     }
     let [free, lost] = [0, 0];
     for (let k = 0; k < n * n; k++) if (!taken[k]) { free++; if (!onFoot[k]) lost++; }
     console.log(`${key}: ${yards} yards, ${locked.length} locked; ${((lost / free) * 100).toFixed(2)}% of the ground cannot be reached on foot, ${((1 - byCar.reduce((a, b) => a + b, 0) / free) * 100).toFixed(1)}% by car`);
     assert.deepEqual(locked, [], key);
+    assert.deepEqual(open, [], `${key}: the wicket is not shut for cars, or not open for people`);
   }
 });
