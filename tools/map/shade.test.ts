@@ -9,6 +9,7 @@ import { open } from '../../engine/city.ts';
 import { sunVector } from '../../engine/sky/sun.ts';
 import { tashkent } from '../../tashkent/index.ts';
 import { cellsAround, thingsOf } from '../../app/ui/around.ts';
+import { pace } from '../pace.ts';
 
 const read = (file: string) => JSON.parse(readFileSync(new URL(`../../public/city/${file}.json`, import.meta.url), 'utf8'));
 let ways: Walkways;
@@ -23,13 +24,14 @@ const around = (x: number, z: number, reach: number) => cellsAround(index.cells,
 const HOMES = [{ x: -3600, z: -1650 }, { x: 300, z: -5500 }, { x: -7950, z: 3540 }];
 
 test('two kilometres in the shade: no less of it than on the ordinary way, not much longer, found in two seconds', () => {
+  const slower = pace();
   for (const from of HOMES) {
     const to = { x: from.x + 1400, z: from.z + 1200 };
     const cells = around(from.x + 700, from.z + 600, 1300);
     const start = process.cpuUsage();
     const found = shadedWay(ways, new Shade(cells, sunVector('2026-07-15', 16)), from, to)!;
     const { user, system } = process.cpuUsage(start);
-    assert.ok((user + system) / 1e6 < 2, `${(user + system) / 1e6} s`);
+    assert.ok((user + system) / 1e6 < 2 * slower, `${(user + system) / 1e6} s, the core is ${slower.toFixed(1)} times slower than usual`);
     assert.ok(found.cool.shade >= found.short.shade, `${found.cool.shade} < ${found.short.shade}`);
     assert.ok(found.cool.length <= found.short.length * 1.3, `${found.cool.length} for ${found.short.length}`);
   }
