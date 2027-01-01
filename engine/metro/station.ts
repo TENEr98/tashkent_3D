@@ -519,7 +519,11 @@ export function buildStation(design: Design, colour: string, month = Number(city
   return {
     group,
     above,
-    sky,
+    sky(night: number, sun: THREE.Vector3) {
+      sky(night, sun);
+      // At night panes are only seen where a lamp is mirrored in them.
+      (materials.glass as THREE.MeshStandardMaterial).color.setScalar(1 - 0.82 * night);
+    },
     /** Height of the floor under somebody, or null where one cannot stand. */
     ground: (x: number, z: number, _y = 0) => groundAt(design, posts, x, z),
     start: { x: -44, z: design.side ? 6.6 : 1.7 },
