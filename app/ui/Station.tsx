@@ -113,7 +113,7 @@ export function Station({ name, line, colour, date, outside = null, walked = fal
     change.current = stop => {
       setComing(stop.name);
       // The name is on the screen before the hall is being built.
-      requestAnimationFrame(() => setTimeout(() => void arrive(stop, true).catch((error: unknown) => {
+      requestAnimationFrame(() => setTimeout(() => void arrive(stop, false).catch((error: unknown) => {
         console.error(error);
         setProblem('Станция не загрузилась. Попробуйте ещё раз позже.');
         setComing(null);
