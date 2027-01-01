@@ -4,7 +4,7 @@ import test from 'node:test';
 import { insideOf, toSegment } from '../engine/ground/kit.ts';
 import { type Cell, cellKey, cellOrigin } from '../engine/types.ts';
 import { blocked, obstacles } from '../engine/ground/walk.ts';
-import { clearWashes, footprint, LOOKS, onWash, WASH, type Wash, washLooks, washParts, washWalls } from '../engine/ground/wash.ts';
+import { clearWashes, footprint, groundOf, LOOKS, onWash, WASH, type Wash, washLooks, washParts, washWalls } from '../engine/ground/wash.ts';
 
 const city = new URL('../public/city/', import.meta.url);
 const json = (file: string) => JSON.parse(readFileSync(new URL(file, city), 'utf8'));
@@ -74,6 +74,23 @@ test('every car wash of the map stands clear of roads, pavements, houses and oth
       if (what) return void wrong.push(`${i} at ${washes[i][0]} ${washes[i][1]}: ${what}`);
     }
   });
+  assert.deepEqual(wrong, []);
+});
+
+test('cars drive in past no house, and nobody walks right before the bays', () => {
+  const wrong: string[] = [];
+  for (const wash of washes) {
+    const [x, z, angle, bays, kind, , drive] = wash;
+    if (!bays) continue;
+    const [c, s] = [Math.cos((angle * Math.PI) / 180), Math.sin((angle * Math.PI) / 180)];
+    const [, x1, z0, z1] = footprint(bays, kind), covered = around(x, z);
+    const seen = new Set<string>();
+    for (const [from, to, left, right] of groundOf(wash)) for (let u = Math.max(from, x1 + 0.1); u < to - 0.5; u += 0.4) for (let v = left; v <= right; v += 0.4) {
+      const what = covered(x + u * c - v * s, z + u * s + v * c);
+      if (what === 'house' || (what && u < x1 + Math.min(drive - 0.8, 5) && v > z0 && v < z1)) seen.add(`${what} ${(u - x1).toFixed(0)} m before the bays`);
+    }
+    if (seen.size) wrong.push(`${x} ${z}: ${[...seen].join(', ')}`);
+  }
   assert.deepEqual(wrong, []);
 });
 

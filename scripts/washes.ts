@@ -5,13 +5,15 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { insideOf, toBox, toSegment } from '../engine/ground/kit.ts';
 import { type Cell, cellOrigin } from '../engine/types.ts';
 import { rect } from '../engine/ground/walk.ts';
-import { footprint, type Wash as Row } from '../engine/ground/wash.ts';
+import { footprint, groundOf, type Wash as Row } from '../engine/ground/wash.ts';
 import { centroid, inside, joinRings, project, type Pt } from './geo.ts';
 
-/** How far from its place on the map a wash may move, metres. */
-const REACH = 25;
+/** How far from its place on the map a wash may move, metres: first a little, and further only when nothing good is near. */
+const REACH = [25, 45];
 /** Free room kept around a wash. */
 const MARGIN = 0.3;
+/** Before the bays a car waits its turn: nobody walks there. */
+const WAITING = 5;
 /** Signs must not carry people's names. shortcut: a list of the names seen so far, look through the new ones after a fresh fetch. */
 const PERSON = /Дим[аы]|Дилшод|Рустам|Максуд|Замира|Пулат|Абдурах|Ахбор|Татарин|Канструстор/i;
 
@@ -52,7 +54,7 @@ for (const [key, cell] of [...overview, ...json('index.json').cells.map((key: st
   const [ox, oz] = cellOrigin(key);
   const world = (p: number[]) => p.map((v, i) => v + (i % 2 ? oz : ox) * 10);
   for (const b of cell.buildings) addShape([b.p, ...(b.o ?? [])].map(world));
-  for (const a of cell.areas) if (a.k === 'water') addShape([a.p, ...(a.o ?? [])].map(world));
+  for (const a of cell.areas) if (a.k !== 'green') addShape([a.p, ...(a.o ?? [])].map(world));
   // A road on a bridge or in an underpass does not say where the entry looks.
   for (const r of cell.roads) addLine(world(r.p), r.w / 20, r.c < 2 && !r.y);
   for (const w of cell.waterways) addLine(world(w.p), w.w / 20, false);
@@ -107,15 +109,15 @@ function driveOf({ x, z, angle }: Spot, bays: number, kind: 0 | 1) {
 
 interface Spot { x: number; z: number; angle: number; score: number }
 
-/** Whether the ground of a wash standing so is free of roads, pavements, houses, water and other washes. */
-function free({ x, z, angle }: Spot, [x0, x1, z0, z1]: ReturnType<typeof footprint>) {
+/** Whether some ground before or under a wash standing so is free of houses, water and other washes, and of whatever one walks or drives on unless that may be `crossed`. */
+function free({ x, z, angle }: Spot, [x0, x1, z0, z1]: number[], crossed = false) {
   const [fx, fz] = [Math.cos((angle * Math.PI) / 180), Math.sin((angle * Math.PI) / 180)];
   const [a, b] = [(x1 - x0) / 2 + MARGIN, (z1 - z0) / 2 + MARGIN];
   const [cx, cz] = [x + fx * (x0 + x1) / 2 - fz * (z0 + z1) / 2, z + fz * (x0 + x1) / 2 + fx * (z0 + z1) / 2];
   const r = Math.hypot(a, b);
   const to = (ax: number, az: number, bx: number, bz: number) =>
     toBox((ax - cx) * fx + (az - cz) * fz, (az - cz) * fx - (ax - cx) * fz, (bx - cx) * fx + (bz - cz) * fz, (bz - cz) * fx - (bx - cx) * fz, a, b);
-  for (const s of around(segments, cx, cz, r)) if (to(s.ax, s.az, s.bx, s.bz) <= s.half) return false;
+  if (!crossed) for (const s of around(segments, cx, cz, r)) if (to(s.ax, s.az, s.bx, s.bz) <= s.half) return false;
   for (const rings of around(shapes, cx, cz, r)) {
     if (insideOf(rings, cx, cz)) return false;
     for (const p of rings) for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if (!to(p[j] / 10, p[j + 1] / 10, p[i] / 10, p[i + 1] / 10)) return false;
@@ -127,7 +129,7 @@ const round = (v: number) => Math.round(v * 10) / 10;
 const degrees = (dx: number, dz: number) => Math.round((Math.atan2(dz, dx) * 180) / Math.PI);
 
 /** Places along the walls of the house that stands on the point, the wash backed against them. */
-function byWalls([px, pz]: Pt, back: number, anySide: boolean) {
+function byWalls([px, pz]: Pt, back: number, anySide: boolean, reach: number) {
   const spots: Spot[] = [];
   const road = nearestRoad(px, pz);
   for (const rings of around(shapes, px, pz, 1)) {
@@ -145,7 +147,7 @@ function byWalls([px, pz]: Pt, back: number, anySide: boolean) {
           const x = round(ax + ((bx - ax) * t) / length + nx * (back + MARGIN + 0.15));
           const z = round(az + ((bz - az) * t) / length + nz * (back + MARGIN + 0.15));
           const d = Math.hypot(x - px, z - pz);
-          if (d <= REACH + back) spots.push({ x, z, angle: degrees(nx, nz), score: d - 6 * toRoad });
+          if (d <= reach + back) spots.push({ x, z, angle: degrees(nx, nz), score: d - 6 * toRoad });
         }
       }
     }
@@ -154,46 +156,46 @@ function byWalls([px, pz]: Pt, back: number, anySide: boolean) {
 }
 
 /** Free places around the point, the entry to the nearest road. */
-function inTheOpen([px, pz]: Pt) {
+function inTheOpen([px, pz]: Pt, reach: number) {
   const spots: Spot[] = [];
-  for (let dx = -REACH; dx <= REACH; dx++) {
-    for (let dz = -REACH; dz <= REACH; dz++) {
+  for (let dx = -reach; dx <= reach; dx++) {
+    for (let dz = -reach; dz <= reach; dz++) {
       const score = Math.hypot(dx, dz);
-      if (score <= REACH) spots.push({ x: round(px + dx), z: round(pz + dz), angle: 0, score });
+      if (score <= reach) spots.push({ x: round(px + dx), z: round(pz + dz), angle: 0, score });
     }
   }
   return spots;
 }
 
-/** The best free place; with a clear way to the road if there is one. */
-function find(at: Pt, bays: number, kind: 0 | 1) {
+/** How good a free place is: 2 when cars drive in past no house and wait on ground where nobody walks, 1 when only the first is true. */
+function worth(spot: Spot, bays: number, kind: 0 | 1) {
+  if (!bays) return 2;
+  const drive = driveOf(spot, bays, kind), [x0, x1, z0, z1] = footprint(bays, kind);
+  const [, ...lane] = groundOf([spot.x, spot.z, spot.angle, bays, kind, '', drive]);
+  if (!drive || !free(spot, [x1 + MARGIN, x1 + Math.min(drive, 7), z0, z1], true) || !lane.every(area => free(spot, area, true))) return 0;
+  // Less its own margin, or the drive would be taken for occupied by the very road it leads to.
+  return free(spot, [x0, x1 + Math.min(drive - 2 * MARGIN - 0.1, WAITING), z0, z1]) ? 2 : 1;
+}
+
+/** The best free place, the nearer to the map the better. */
+function find(at: Pt, bays: number, kind: 0 | 1, reach: number) {
   const area = footprint(bays, kind);
-  const walls = byWalls(at, -area[0], !bays).sort((a, b) => a.score - b.score);
-  const open = inTheOpen(at).sort((a, b) => a.score - b.score);
-  for (const clear of [true, false]) {
-    // Against the wall of its own house first.
-    for (const spots of [walls, open]) {
-      for (const spot of spots) {
-        if (spots === open) {
-          const road = nearestRoad(spot.x, spot.z);
-          if (!road) continue;
-          spot.angle = degrees(road[0] - spot.x, road[1] - spot.z);
-        }
-        if (!free(spot, area)) continue;
-        if (bays && spots === walls) {
-          // The wall must not turn the entry away from the road.
-          const road = nearestRoad(spot.x, spot.z);
-          if (road && (road[0] - spot.x) * Math.cos((spot.angle * Math.PI) / 180) + (road[1] - spot.z) * Math.sin((spot.angle * Math.PI) / 180) <= 0) continue;
-        }
-        if (clear) {
-          const road = nearestRoad(spot.x, spot.z);
-          const [fx, fz] = [Math.cos((spot.angle * Math.PI) / 180), Math.sin((spot.angle * Math.PI) / 180)];
-          if (road && walled([spot.x + fx * (area[1] + 0.2), spot.z + fz * (area[1] + 0.2)], road)) continue;
-        }
-        return { ...spot, bays, clear };
-      }
+  // Against the wall of its own house first.
+  const walls = byWalls(at, -area[0], !bays, reach).sort((a, b) => a.score - b.score);
+  const open = inTheOpen(at, reach).sort((a, b) => a.score - b.score);
+  let best: (Spot & { bays: number; worth: number }) | undefined;
+  for (const spots of [walls, open]) for (const spot of spots) {
+    if (spots === open) {
+      const road = nearestRoad(spot.x, spot.z);
+      if (!road) continue;
+      spot.angle = degrees(road[0] - spot.x, road[1] - spot.z);
     }
+    if (!free(spot, area)) continue;
+    const good = worth(spot, bays, kind);
+    if (!best || good > best.worth) best = { ...spot, bays, worth: good };
+    if (good === 2) return best;
   }
+  return best;
 }
 
 // ---------- the places of the map ----------
@@ -216,30 +218,33 @@ const all = [...places.values()].filter(w => w.ring || !contours.some(c => insid
   .sort((a, b) => Number(!a.ring) - Number(!b.ring) || a.id - b.id);
 
 const rows: Row[] = [];
-let lost = 0, bare = 0, blind = 0;
+let lost = 0, bare = 0, walked = 0;
 for (const { at, ring, tags } of all) {
   const kind = (tags.automated === 'yes' && tags.self_service !== 'yes') || /автомат мойка/i.test(tags.name ?? '') ? 1 : 0;
-  let found;
-  if (kind === 1) found = find(at, 1, 1);
-  else {
-    // An outline says how many bays by its longest wall, a point takes as many as there is room for.
-    const most = ring ? Math.max(2, Math.min(4, Math.floor(Math.max(...ring.map((p, i) => Math.hypot(p[0] - ring[(i + 1) % ring.length][0], p[1] - ring[(i + 1) % ring.length][1]))) / 4))) : 4;
-    for (let bays = 2; bays <= most; bays++) {
-      const next = find(at, bays, 0);
-      // A bigger one is not worth moving further or losing the way to the road.
-      if (!next || (found && (Math.hypot(next.x - at[0], next.z - at[1]) > Math.hypot(found.x - at[0], found.z - at[1]) + 5 || (found.clear && !next.clear)))) break;
-      found = next;
+  // An outline says how many bays by its longest wall, a point takes as many as there is room for.
+  const most = ring ? Math.max(2, Math.min(4, Math.floor(Math.max(...ring.map((p, i) => Math.hypot(p[0] - ring[(i + 1) % ring.length][0], p[1] - ring[(i + 1) % ring.length][1]))) / 4))) : 4;
+  let found: ReturnType<typeof find>;
+  for (const reach of REACH) {
+    if (found?.worth === 2) break;
+    let here = find(at, kind || 2, kind, reach);
+    if (!kind) for (let bays = 3; here && bays <= most; bays++) {
+      const next = find(at, bays, 0, reach);
+      // A bigger one is not worth moving further or a worse way in.
+      if (!next || Math.hypot(next.x - at[0], next.z - at[1]) > Math.hypot(here.x - at[0], here.z - at[1]) + 5 || here.worth > next.worth) break;
+      here = next;
     }
+    if (here && (!found || here.worth > found.worth)) found = here;
   }
-  if (!found) {
+  // Nobody builds bays where no car gets to them.
+  if (!found?.worth) {
     bare++;
-    found = find(at, 0, 0);
+    found = find(at, 0, 0, REACH[0]);
   }
   if (!found) {
     lost++;
     continue;
   }
-  if (!found.clear) blind++;
+  if (found.worth === 1) walked++;
   const name: string = tags['name:ru'] ?? tags.name ?? '';
   const sign = PERSON.test(`${name} ${tags.name ?? ''}`) ? 'Автомойка' : name;
   rows.push([found.x, found.z, found.angle, found.bays, found.bays ? kind : 0, sign, found.bays ? driveOf(found, found.bays, kind) : 0]);
@@ -252,4 +257,4 @@ writeFileSync(new URL('washes.json', city), JSON.stringify(rows));
 const count = (test: (r: (typeof rows)[number]) => boolean) => rows.filter(test).length;
 console.log(`${places.size} on the map (${contours.length} outlines), ${places.size - all.length} drawn twice, ${rows.length} placed: ` +
   `${[2, 3, 4].map(n => `${count(r => r[3] === n && !r[4])} with ${n} bays`).join(', ')}, ${count(r => r[4] === 1)} automatic; ` +
-  `${bare} without room for bays (only a sign), ${lost} nowhere at all, ${blind} with a house before the entry`);
+  `${bare} without room for bays (only a sign), ${lost} nowhere at all, ${walked} with a path right before the bays`);
