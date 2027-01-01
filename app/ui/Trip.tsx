@@ -98,7 +98,8 @@ export function Trip({ mode, scene, point, onClose }: { mode: TripMode; scene: C
   // The route is drawn while the panel is open; crossings are marked: green with a light, red without.
   useEffect(() => {
     if (!shown) return;
-    scene.showRoute('trip', shown.points, mode === 'school' ? '#1fbf62' : '#2166ac', 30);
+    // The longer the way, the higher one looks from, and the wider the line.
+    scene.showRoute('trip', shown.points, mode === 'school' ? '#1fbf62' : '#ff7a1a', Math.max(30, shown.length / 14));
     shown.crossings.forEach((c, i) => scene.mark(`cross${i}`, c, c.light ? GREEN : RED, 60));
     return () => {
       scene.showRoute('trip', null);
