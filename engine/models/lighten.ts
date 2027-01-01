@@ -8,8 +8,8 @@ export interface Shape { points: number; place: Numbers; normal?: Numbers; uv?: 
 /** Triangles of the shape as it is and of its lighter copies, one copy after another; `starts` says where each begins and, at last, where they end. */
 export interface Lighter { index: Uint16Array | Uint32Array; starts: number[] }
 
-/** What a turn of the surface and a shift of its picture weigh next to an error in metres: with these the copies of cars, buses and street things look most like the full ones. */
-const [TURN, SHIFT] = [2, 20];
+/** What a turn of the surface weighs next to an error in metres, and a shift of its picture on a model one metre long. Found by trial: with these, copies of cars, people and monuments look most like the full ones. */
+const [TURN, SHIFT] = [2, 30];
 
 /**
  * Makes lighter copies of a shape: other triangles on the same points, so that colours, pictures, bones and shaders go on working.
@@ -34,7 +34,7 @@ export async function lighten({ points, place, normal, uv, others, index, stretc
   const full = index ? Uint32Array.from(index) : weld();
   const places = pick(read(place).map((column, k) => i => column(i) * stretch[k]));
   const looks = pick([...turns, ...shifts, () => 0]);
-  const weights = [...turns.map(() => TURN), ...shifts.map(() => SHIFT), 0];
+  const weights = [...turns.map(() => TURN), ...shifts.map(() => SHIFT * meshopt.getScale(places, 3)), 0];
   const copies = errors.map(error => (error ? meshopt.simplifyWithAttributes(full, places, 3, looks, weights.length, weights, null, 0, error, ['ErrorAbsolute', 'Prune', 'Permissive'])[0] : full));
   const starts = copies.reduce((list, copy) => [...list, list.at(-1)! + copy.length], [0]);
   const all = new (points > 65_535 ? Uint32Array : Uint16Array)(starts.at(-1)!);

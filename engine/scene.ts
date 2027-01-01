@@ -11,7 +11,7 @@ import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeo
 import { city } from './city.ts';
 import { arena, card, clearThings, footprint, type Landmark, measured, openTrees, plain } from './ground/landmark.ts';
 import * as models from './models/models.ts';
-import { lookFrom, Many } from './models/many.ts';
+import { closer, lookFrom, Many } from './models/many.ts';
 import { type Door, entranceKind, walkIn } from './metro/stationEntrances.ts';
 import { pitch } from './ground/pitch.ts';
 import { type Command, commandFor, type Mode, Player } from './traffic/player.ts';
@@ -1137,7 +1137,7 @@ export class CityScene {
   /** Balconies, cornices and entrances for the blocks close to the viewer. */
   private refine(distance: (key: string) => number) {
     this.exchange(distance);
-    lookFrom(this.camera, this.renderer.domElement.height);
+    lookFrom(this.scene, this.camera, this.renderer.domElement.height, this.frozen);
     let dressed = 0;
     for (const [key, group] of this.cells) {
       const trees = group?.userData.trees as THREE.InstancedMesh | undefined;
@@ -1155,8 +1155,8 @@ export class CityScene {
       if (group?.userData.lamps) (group.userData.lamps as THREE.Group).visible = distance(key) < (this.night > 0.3 ? 3000 : 1600);
       if (parked) {
         parked.visible = this.camera.position.y < 900 && distance(key) < 2400;
-        // The full model only where one can stand next to it.
-        parked.parts = this.camera.position.y < 60 && distance(key) < 720 ? this.shapes.parkedNear : this.shapes.parked;
+        // The full model only where one can stand next to it, or where a long lens brings it as near.
+        parked.parts = this.camera.position.y < 60 * closer() && distance(key) < 720 * closer() ? this.shapes.parkedNear : this.shapes.parked;
         if (parked.visible) parked.settle();
       }
       if (trees) {
