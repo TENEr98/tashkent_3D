@@ -30,7 +30,7 @@ const either = <T>(words: string[], ask: (words: string[]) => T[]) => {
 const spaced = (query: string) => normalize(query).replace(/[.,]/g, ' ').replace(/(^| )(d|dom|uy)(?=\d)/g, '$1$2 ');
 const typedWords = (query: string) => spaced(query).split(/\s+/).filter(Boolean);
 /** The Uzbek and the everyday word for a market, where the map has "базар". */
-const inRussian = (word: string) => word.replace(/^(bozor|bozori|rinok)$/, 'bazar');
+const inRussian = (word: string) => word.replace(/^(bozor|bozori|rinok)$/, 'bazar').replace(/^r-n$/, 'rayon');
 
 /** One place is often mapped several times under one name: only the first of those near each other stays. */
 export function once(entries: SearchEntry[]) {
@@ -51,6 +51,7 @@ export function find(places: Prepared, query: string, limit = 8, loose = true) {
   // Not `loose` when several lists are asked in turn: a guess in one must not outrank the very name in the next.
   if (loose && !found.length && named.length && named.length < words.length) found = ask(named);
   if (!found.length && words.some(w => inRussian(w) !== w)) found = ask(words.map(inRussian));
+  if (!found.length && words.includes('bazar')) found = ask(words.map(w => (w === 'bazar' ? 'rinok' : w)));
   const whole = plain(query);
   // "Yunusobod" is the very name of "Юнусабад", in another language.
   const very = (p: { plain: string; words: string[] }) => (p.plain === whole ? 2 : p.words.includes(whole) && apart(p.plain, whole) <= forgiven(whole) ? 1 : 0);
