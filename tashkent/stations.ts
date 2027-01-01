@@ -86,11 +86,13 @@ export const DESIGNS: Record<string, Design> = {
   },
   Пахтакор: {
     latin: 'PAXTAKOR',
+    model: 'paxtakor', build: () => import('./stations/paxtakor.ts'),
     columns: { sides: 24, step: 6.25, rings: [[0, 0.56, '#2a2624'], [0.3, 0.55, '#d5b48c'], [3.6, 0.55, '#3b2f2a'], [3.68, 0.6, '#4b3a30'], [4.5, 1.05, '#8a6a48'], [4.6, 1.08, '#8a6a48']] },
     ceiling: { kind: 'beams', css: '#e8e8e4' },
     wall: { stone: PEACH, plinth: BLACK, letters: '#26262a', motif: 'cotton' },
     floor: { pattern: 'diamonds', colours: ['#aeaaa0', '#2b2c30', '#c0bcb0'] },
-    source: commons('Paxtakor'), sure: true,
+    light: 1.15, source: 'https://ru.wikipedia.org/wiki/Пахтакор_(станция_метро)', sure: true,
+    about: 'Открыта 6 ноября 1977 года. Архитекторы Ф. Турсунов, А. Садыков, Т. Садыков. Хлопковая мозаика братьев Жарских и бегун с огнём Владимира Бурмакина показаны по мотивам, рисунок свой. Верхние залы примерные.',
   },
   'Мустакиллик майдони': {
     latin: 'MUSTAQILLIK MAYDONI',
@@ -136,18 +138,22 @@ export const DESIGNS: Record<string, Design> = {
   // Узбекистанская
   Беруни: {
     latin: 'BERUNIY',
+    model: 'beruniy', build: () => import('./stations/beruniy.ts'),
     ceiling: { kind: 'vault', css: '#e2e3e3', skin: 'pyramids' },
     wall: { stone: WHITE, plinth: BLACK, letters: '#8a6a2c' },
     floor: { pattern: 'diamonds', colours: ['#c0beb6', '#4c4e52', '#b07c64'] },
-    lamps: 'gold', source: commons('Beruni (Tashkent Metro station)'), sure: true,
+    lamps: 'gold', light: 1.9, source: 'https://ru.wikipedia.org/wiki/Беруни_(станция_метро)', sure: true,
+    about: 'Открыта в 1991 году. Архитекторы Ф. Музаффарова и А. Табибов, люстры Ш. Жалиловой, надпись в верхнем зале А. Хатамова. Афиши на щитах придуманы, верхние залы построены примерно.',
   },
   Тинчлик: {
     latin: 'TINCHLIK',
+    model: 'tinchlik', build: () => import('./stations/tinchlik.ts'),
     columns: { sides: 4, step: 6.25, strip: '#c08a74', rings: [[0, 0.52, '#8a5a4a'], [0.25, 0.5, '#8f959a'], [4.3, 0.5, '#a4a9ac']] },
     ceiling: { kind: 'nave', css: '#e9eaea' },
     wall: { stone: SAND, plinth: '#6a4a40', letters: '#6a5030', motif: 'relief' },
     floor: { pattern: 'diamonds', colours: ['#b3b2ac', '#5a5d62', '#c2c1ba'] },
-    lamps: 'candles', source: commons('Tinchlik'), sure: true,
+    lamps: 'candles', light: 1.3, source: 'https://ru.wikipedia.org/wiki/Тинчлик_(станция_метро)', sure: true,
+    about: 'Открыта в 1991 году. Архитекторы Я. Мансуров и С. Козимов, керамика Р. Мухамаджонова и А. Каюмова, люстры А. Флита. Рельеф на стенах сложен по мотивам, рисунок и порядок свои. Верхние залы построены примерно.',
   },
   Чорсу: {
     latin: 'CHORSU',
@@ -225,10 +231,12 @@ export const DESIGNS: Record<string, Design> = {
   },
   Дустлик: {
     latin: "DO'STLIK",
-    ceiling: { kind: 'vault', css: '#e6e8ee', ribs: { step: 6.25, width: 1.2, art: 'lattice', css: '#5a554e' } },
-    wall: { stone: ['#5a5550', '#6a635c', '#4c4844', '#77706a'], plinth: '#1f1e20', letters: '#d9d5c8' },
+    model: 'dostlik', build: () => import('./stations/dostlik.ts'),
+    ceiling: { kind: 'vault', css: '#d9dfe6', ribs: { step: 12, width: 4.7, art: 'lattice', css: '#8f887c' } },
+    wall: { stone: ['#857d76', '#77726f', '#94897e', '#6a6664'], plinth: '#1f1e20', letters: '#d9d5c8' },
     floor: { pattern: 'diamonds', colours: ['#b0afaa', '#5a5c60', '#9c9b96'] },
-    source: commons('Doʻstlik'), sure: true,
+    light: 1.2, source: 'https://ru.wikipedia.org/wiki/Дустлик_(станция_метро)', sure: true,
+    about: 'Открыта в 1987 году. Архитекторы О. Айдинова, А. Дашкевич и Б. Курбанходжаев. Восемь поясов из гнутого металла, в ячейках горят лампы. Афиши придуманы, верхние залы построены примерно.',
   },
 
   // Юнусабадская
