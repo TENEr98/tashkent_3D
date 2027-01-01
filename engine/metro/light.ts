@@ -8,7 +8,7 @@ const MARK = 0x54455653;
 /** Everything that is lit so, always in the same order. */
 export function lit(scene: THREE.Object3D) {
   const found: THREE.Mesh<THREE.BufferGeometry, SkinMaterial>[] = [];
-  for (const name of ['hall', 'bay']) scene.getObjectByName(name)?.traverse(o => { if (o instanceof THREE.Mesh && o.material instanceof SkinMaterial) found.push(o as THREE.Mesh<THREE.BufferGeometry, SkinMaterial>); });
+  for (const name of ['hall', 'bay', 'up_1', 'up_2']) scene.getObjectByName(name)?.traverse(o => { if (o instanceof THREE.Mesh && o.material instanceof SkinMaterial) found.push(o as THREE.Mesh<THREE.BufferGeometry, SkinMaterial>); });
   return found;
 }
 

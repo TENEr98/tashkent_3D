@@ -219,11 +219,13 @@ export class Trip {
     return true;
   }
 
+  /** Seconds until a train stands at either platform, 0 while one does. */
+  get waits() { return [0, 1].map(n => Math.ceil(trainAt(this.phase(n)).wait)); }
   view(): View {
     const { run, track, stop } = this, phases = [0, 1].map(this.phase);
     return {
       stop,
-      waits: phases.map(p => Math.ceil(trainAt(p).wait)),
+      waits: this.waits,
       ends: [0, 1].map(n => (this.ahead(n) ? (this.hall.tracks[n].way > 0 ? stop.line.stops.at(-1)! : stop.line.stops[0]) : null)),
       ride: track === null ? null : { next: run ? run.to : this.ahead(track), way: this.hall.tracks[track].way, done: run ? runAt(run.length, run.time).s / run.length : 0, running: !!run, open: !run && doorsAt(phases[track]) > 0.8 },
       boards: run || track !== null ? [] : [0, 1].filter(n => doorsAt(phases[n]) > 0.8 && this.ahead(n)),

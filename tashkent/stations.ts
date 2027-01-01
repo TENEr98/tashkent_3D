@@ -94,11 +94,13 @@ export const DESIGNS: Record<string, Design> = {
   },
   'Мустакиллик майдони': {
     latin: 'MUSTAQILLIK MAYDONI',
+    model: 'mustaqillik-maydoni', build: () => import('./stations/mustaqillik-maydoni.ts'),
     columns: { sides: 8, step: 6.25, rings: [[0, 0.5, '#bfc1be'], [3.7, 0.46, '#e4e4e0'], [4.3, 0.75, '#f0f0ec'], [4.7, 0.75, '#f0f0ec'], [5.2, 1.5, '#f4f4f0']] },
     ceiling: { kind: 'domes', css: '#d3d3cd', dome: 'plain', domeCss: '#f2f1ea', spring: 5, rise: 0.25 },
     wall: { stone: PEACH, plinth: '#5a3a34', letters: '#6a5030' },
     floor: { pattern: 'stars', colours: ['#a9a8a4', '#5a4a46', '#8a5a4c'] },
-    lamps: 'crystal', light: 1.1, source: commons('Mustaqillik maydoni (Tashkent Metro)'), sure: true,
+    lamps: 'crystal', light: 1.9, source: commons('Mustaqillik maydoni (Tashkent Metro)'), sure: true,
+    about: 'Открыта в 1977 году. Архитекторы Л. Адамов, А. Адылова, С. Адылов и Л. Попов, люстры Ирены Липене. Верхние залы построены примерно.',
   },
   'Сквер Амира Тимура': {
     latin: 'AMIR TEMUR XIYOBONI',

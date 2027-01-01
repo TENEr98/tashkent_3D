@@ -528,7 +528,7 @@ export function App() {
       {inside && <Suspense><Interior building={inside} onClose={() => { setInside(null); scene.current?.pause(false); }} /></Suspense>}
       {shut && !station && <p className="to-station" role="status">Станция «{shut.name}» закрыта. Откроют в {shut.opens}:00</p>}
       {stop && !station && !inside && <button className="to-station" style={{ borderColor: stop.colour }} onClick={goDown}>Войти на станцию «{stop.name}»{mode === 'walk' && <kbd>E</kbd>}</button>}
-      {station && <Suspense><Station date={date} name={station.name} line={station.line} colour={station.colour} walked={station.walked} outside={scene.current} onClose={comeUp} /></Suspense>}
+      {station && <Suspense><Station date={date} hour={hour} name={station.name} line={station.line} colour={station.colour} walked={station.walked} outside={scene.current} onClose={comeUp} /></Suspense>}
       <Moment asked={asked} paused={paused} onPause={setPaused} onChange={(day, hour, weather) => { setDate(day); setHour(hour); scene.current?.setMoment(day, hour, weather); }} onHaze={on => scene.current?.setHaze(on)} onConstellations={on => scene.current?.showConstellations(on)} />
       {!served && !problem && !trouble && <Tea share={built} onServed={() => setServed(true)} />}
       <div className={served ? 'status' : 'status unseen'} role="status">{loading && !problem && !trouble && 'Строим город…'}</div>

@@ -54,6 +54,8 @@ export class Underground {
   private sway: [number, number] = [0, 0];
   private speed = 0;
   private outside: Outside | null;
+  /** O'clock in the city, goes on by itself: the clocks of the stations show it. */
+  hour = 0;
   /** Is there anything of the city in sight? Then this picture has holes for it. */
   open = false;
 
@@ -161,7 +163,8 @@ export class Underground {
     camera.position.set(at.x, at.y + EYE + (Math.sin(now / 67) * 0.0022 + Math.sin(now / 211) * 0.004) * share, at.z);
     camera.rotation.set(pitch, yaw, Math.sin(now / 517) * 0.0045 * share);
 
-    hall.update(now, at.x);
+    this.hour += dt / 3600;
+    hall.update(now, at.x, { y: at.y, hour: this.hour, waits: trip.waits });
     trains?.begin(at.x);
     for (const track of [0, 1]) {
       const { x, y, z, way: to, open, side } = trip.train(track);

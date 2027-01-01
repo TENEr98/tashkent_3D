@@ -34,6 +34,11 @@ test('boxes, columns, stairs and pierced plates are seen from outside', () => {
   for (const end of [1, -1]) check('stairs', steps(end * 5, end * 10, 0, 2.5, -2, 2, 10), (_, out) => out.y > 0.9 || out.x * end < -0.9);
   check('plate', pierced([-3, 3], [1, 5], { a: 0, b: 3, r: 0.9 }, (x, z) => [x, 4, z]), (_, out) => out.y < -0.9);
 });
+test('a hole with corners has them where it should', () => {
+  const g = pierced([-1, 1], [-0.85, 0.85], { a: 0, b: 0, r: 0.67, sides: 6 }, (x, z) => [x, 0, z], { round: 6 }), p = g.getAttribute('position'), near = (x: number, z: number) => { for (let i = 0; i < p.count; i++) if (Math.hypot(p.getX(i) - x, p.getZ(i) - z) < 1e-4) return true; return false; };
+  for (let i = 0; i < 6; i++) assert.ok(near(Math.cos(Math.PI / 2 + (i * Math.PI) / 3) * 0.67, Math.sin(Math.PI / 2 + (i * Math.PI) / 3) * 0.67), `corner ${i}`);
+  for (const [x, z] of [[1, 0.85], [-1, 0.85], [-1, -0.85], [1, -0.85]]) assert.ok(near(x, z), 'corner of the plate');
+});
 test('a pierced plate fills its square but for the hole', () => {
   const g = pierced([-3, 3], [1.4, 5.1], { a: 0, b: 3, r: 0.88 }, (x, z) => [x, 4, z], { round: 16 }), p = g.getAttribute('position');
   let area = 0;
