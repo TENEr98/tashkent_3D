@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { BufferGeometry } from 'three';
-import { areaGeometry, arrowGeometry, bridgeGeometry, buildingGeometry, detailGeometry, footGeometry, frontLights, frontOf, KERB, markingGeometry, pavementGeometry, pieces, pitGeometry, ribbonGeometry, stopGeometry } from './geometry.ts';
+import { areaGeometry, arrowGeometry, bridgeGeometry, buildingGeometry, detailGeometry, footGeometry, frontLights, frontOf, KERB, shutNear, markingGeometry, pavementGeometry, pieces, pitGeometry, ribbonGeometry, stopGeometry } from './geometry.ts';
 import { type Building, Kind } from '../types.ts';
 
 /** Volume enclosed by outward-facing triangles; the open bottom lies at y = 0 and adds nothing. */
@@ -124,4 +124,13 @@ test('light from doors and shops falls outside the house, and its foot lies on t
   const p = footGeometry([house]).getAttribute('position');
   assert.equal(p.count, 24);
   for (let i = 0; i < p.count; i++) assert.ok(p.getY(i) < 0.05 && p.getX(i) <= 40 + 1.8);
+});
+
+test('public houses by a school of the map go dark with it, homes do not', () => {
+  const school: Building = { p: square, h: 100, k: Kind.public };
+  const { geometry, starts } = buildingGeometry([school, { ...school, k: Kind.block }]);
+  assert.ok(shutNear(geometry, starts, [school, { ...school, k: Kind.block }], 0, 0, [[30, 5, 18.5]]));
+  const shut = geometry.getAttribute('shut');
+  assert.deepEqual([shut.getX(0), shut.getX(starts[1])], [148, 0]);
+  assert.ok(!shutNear(geometry, starts, [school], 0, 0, [[500, 5, 18.5]]));
 });

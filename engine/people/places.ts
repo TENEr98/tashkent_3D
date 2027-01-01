@@ -1,4 +1,5 @@
-import { chance, type Occasion, type Place, placeOf, roomIn, useOf, usual, WHOLE } from './errands.ts';
+import { chance, type Occasion, type Place, placeOf, roomIn, useOf, usual, type When, WHOLE } from './errands.ts';
+import { hoursOf, openAt } from '../hours.ts';
 import { entrancesOf } from '../ground/geometry.ts';
 import { type Park, type ParksData, type Prop, reach } from '../ground/parks-layout.ts';
 import type { Motion } from './motions.ts';
@@ -18,6 +19,8 @@ export interface Where {
   x: number;
   z: number;
   name?: string;
+  /** What the map says of its opening hours. */
+  hours?: string;
   spots: Spot[];
   /** The topchans of a teahouse. */
   tables?: Spot[];
@@ -44,6 +47,8 @@ export interface Atlas {
   /** Models of famous places, whose walls are not quite those of the map: where they stand, and the squares they take, found out when first needed. */
   models: { x: number; z: number; shape: () => number[]; points?: number[] }[];
   names: SearchEntry[];
+  /** Opening hours of the map, by "x,z" of a name. */
+  hours?: Map<string, string>;
   sights: { name: string; clear: [x: number, z: number, radius: number][]; face: readonly [number, number] }[];
   occasions: Occasion[];
   /** Every place of the city that has a name or a sign, for those who go further than the plan reaches. */
@@ -132,7 +137,7 @@ export class Neighbourhood {
 
   private add(place: Place, size: number, x: number, z: number, spots: Spot[], name?: string) {
     if (!spots.length) return null;
-    const where: Where = { id: Math.round(x * 10) * 7919 + Math.round(z * 10) * 31 + place.charCodeAt(0) * 3 + place.charCodeAt(1), place, size, x, z, name, spots };
+    const where: Where = { id: Math.round(x * 10) * 7919 + Math.round(z * 10) * 31 + place.charCodeAt(0) * 3 + place.charCodeAt(1), place, size, x, z, name, spots, hours: this.atlas.hours?.get(`${x},${z}`) };
     this.places.push(where);
     const kind = this.kinds.get(place);
     if (kind) kind.push(where);
@@ -416,12 +421,14 @@ export class Neighbourhood {
   }
 
   /** The other end of an errand: something of the first wanted kind there is, the nearer and the bigger the likelier. */
-  pick(kinds: Place[], x: number, z: number, node: number, seed: number): Where | null {
+  pick(kinds: Place[], x: number, z: number, node: number, seed: number, now?: When): Where | null {
     for (const kind of kinds) {
       let [best, least] = [null as Where | null, Infinity];
       for (const k of kind === 'park' ? (['park', 'bench'] as const) : [kind === 'visit' ? 'home' : kind]) for (const p of this.kinds.get(k) ?? []) {
         const d = Math.hypot(p.x - x, p.z - z);
         if (d < 25 || d > FAR) continue;
+        // Nobody sets out for a door that the map says will be shut.
+        if (now && p.hours && !openAt(hoursOf(p.place, { weekday: now.rest ? 6 : 0, ...now }, p.hours).spans, now.hour + 0.3)) continue;
         const score = -Math.log(chance(seed ^ p.id, 30) + 1e-9) / (Math.sqrt(p.size) * Math.exp(-d / 150));
         if (score < least && this.ways.connected(p.spots[0].node, node)) [best, least] = [p, score];
       }

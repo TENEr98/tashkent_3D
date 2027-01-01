@@ -499,7 +499,7 @@ export function App() {
       {platform && !tool && !station && <StationCard stop={platform} on={{ fly: flyTo(platform, 300), enter: () => { scene.current?.pause(true); setStation(platform); setPlatform(null); }, route: routeTo(platform), near: nearTo(platform) }} onClose={() => setPlatform(null)} />}
       {picked && !site && (!tool || tool === 'sites' || tool === 'spots') && (
         <BuildingCard
-          building={picked} at={scene.current!.wherePicked()} heard={houseNoise} onClose={() => scene.current?.select(null)}
+          building={picked} at={scene.current!.wherePicked()} when={{ date, hour }} heard={houseNoise} onClose={() => scene.current?.select(null)}
           on={{
             fly: () => scene.current?.flyToPicked(),
             enter: () => { scene.current?.pause(true); setInside(picked); },

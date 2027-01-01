@@ -8,7 +8,7 @@ import { Actors, type Found } from './actors.ts';
 import { counted, loadModel, loadModels, type Model, type ModelName, photo, seenOutline, type Stand, standIn } from './models/assets.ts';
 import { carOf, colourOf, driveIn } from './traffic/cars.ts';
 import { worn } from './ground/asphalt.ts';
-import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, fenceGeometry, footGeometry, frontLights, frontOf, goreGeometry, holeGeometry, kerbGeometry, markingGeometry, middleGeometry, panelGeometry, pavementGeometry, PAVEMENT, pitGeometry, railGeometry, ribbonGeometry, roadGeometry, signGeometry, spanGeometry, stainGeometry, stopGeometry, trackGeometry, worksGeometry, YEAR_ZERO } from './ground/geometry.ts';
+import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, shutNear, fenceGeometry, footGeometry, frontLights, frontOf, goreGeometry, holeGeometry, kerbGeometry, markingGeometry, middleGeometry, panelGeometry, pavementGeometry, PAVEMENT, pitGeometry, railGeometry, ribbonGeometry, roadGeometry, signGeometry, spanGeometry, stainGeometry, stopGeometry, trackGeometry, worksGeometry, YEAR_ZERO } from './ground/geometry.ts';
 import { city } from './city.ts';
 import { arena, card, clearThings, footprint, type Landmark, measured, openTrees, plain } from './ground/landmark.ts';
 import * as models from './models/models.ts';
@@ -18,6 +18,9 @@ import { pitch } from './ground/pitch.ts';
 import { porches } from './ground/porch.ts';
 import { Roofs } from './ground/roofs.ts';
 import { Leaves } from './ground/leaves.ts';
+import { pharmaciesOf, PharmacySigns } from './ground/duty.ts';
+import { hoursOf } from './hours.ts';
+import { placeOf } from './people/errands.ts';
 import { StopBoards, stopsOf } from './ground/boards.ts';
 import { BOW, dusty, rainbow, type Rgb, SECOND, underlight } from './sky/evening.ts';
 import { type Command, commandFor, type Mode, Player } from './traffic/player.ts';
@@ -170,7 +173,7 @@ function withYears<T extends THREE.Material>(material: T, windows?: { value: num
     Object.assign(shader.uniforms, shared, windows && { lit: windows, homes: { value: windows === shared.lit ? 1 : 0 } });
     if (windows) {
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float lit, homes, now;\nfloat luck(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }' + ROOM_FUNCTIONS)
+        .replace('#include <common>', '#include <common>\nuniform float lit, homes, now, clock; varying float vShut;\nfloat luck(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }' + ROOM_FUNCTIONS)
         // The picture has all windows lit; the hour decides who is awake, always the same people first. Two or three windows
         // are one flat, some of its rooms are dark, and one end of a house may be livelier than the other.
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -179,8 +182,11 @@ function withYears<T extends THREE.Material>(material: T, windows?: { value: num
           // Somebody watches television.
           vec3 screen = homes > 0.5 && luck(pane + 9.0) < 0.07 ? vec3(0.45, 0.7, 1.25) * (0.55 + 0.6 * luck(vec2(floor(now * 3.0 + luck(pane) * 9.0), pane.x))) : vec3(1.0);
           totalEmissiveRadiance *= paneOn * screen;
+          // A school or an office that has shut for the night is dark, its staircase too.
+          float dark = step(0.5, vShut) * max(step(vShut / 8.0, clock), step(clock, 7.0));
+          totalEmissiveRadiance *= 1.0 - dark;
           // Staircases burn all night, one over the other.
-          if (homes > 0.5 && mod(pane.x, 7.0) == 3.0 && pane.y > 0.0) totalEmissiveRadiance = emissive * vec3(0.62, 0.55, 0.36) * dot(emissiveColor.rgb, vec3(0.5)) * step(0.12, luck(pane.xx));
+          if (homes > 0.5 && dark < 0.5 && mod(pane.x, 7.0) == 3.0 && pane.y > 0.0) totalEmissiveRadiance = emissive * vec3(0.62, 0.55, 0.36) * dot(emissiveColor.rgb, vec3(0.5)) * step(0.12, luck(pane.xx));
           ${ROOM_PIXEL}`)
         // Panes mirror the sky, the more the flatter one looks at them.
         .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
@@ -194,10 +200,11 @@ function withYears<T extends THREE.Material>(material: T, windows?: { value: num
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += shops * trading(vShop.y, clock) * (vShop.x > 0.75 ? vec3(0.95, 0.78, 0.5) * 0.7 : vShop.x > 0.4 ? vColor.rgb * 1.6 : vec3(0.0)) + (vShop.x > 0.2 && vShop.x < 0.4 ? vec3(2.2, 1.7, 1.0) * dusk : vec3(0.0));');
     }
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float year;\nuniform float upTo, history, snow;')
+      .replace('#include <common>', `#include <common>\nattribute float year;\nuniform float upTo, history, snow;${windows ? '\nattribute float shut; varying float vShut;' : ''}`)
       .replace(
         '#include <color_vertex>',
         `#include <color_vertex>
+${windows ? 'vShut = shut;' : ''}
         if (history > 0.5 && year > 0.0 && year > upTo - 2.5) vColor.rgb = vec3(1.0, 0.32, 0.04);
         if (normal.y > 0.5) vColor.rgb = mix(vColor.rgb, vec3(0.9, 0.93, 0.97), snow);`,
       )
@@ -335,6 +342,10 @@ export class CityScene {
   private events: SceneEvents;
   private actors = new Actors(this.light);
   private roofs = new Roofs();
+  private pharmacies = new PharmacySigns();
+  /** Where schools and kindergartens are, and when they close; the walls already told. */
+  private schools: [number, number, number][] = [];
+  private schooled = new WeakSet<THREE.Mesh>();
   private boards = new StopBoards();
   private player = new Player();
   private mode: Mode = 'fly';
@@ -551,7 +562,7 @@ export class CityScene {
     this.dim.frustumCulled = false;
     this.dim.renderOrder = 50;
     this.dim.visible = false;
-    this.scene.add(plane, this.dome, this.sun, this.sun.target, this.wide, this.wide.target, this.sky, this.actors.group, this.roofs.group, this.boards.group, this.falling, this.dim, this.stars.group, this.around.group, this.trees.group, this.leaves.group, this.droppings.group, this.company.group, this.newYear.group);
+    this.scene.add(plane, this.dome, this.sun, this.sun.target, this.wide, this.wide.target, this.sky, this.actors.group, this.roofs.group, this.pharmacies.group, this.boards.group, this.falling, this.dim, this.stars.group, this.around.group, this.trees.group, this.leaves.group, this.droppings.group, this.company.group, this.newYear.group);
     this.actors.absent = this.company.has;
     this.company.clink = () => this.events.onClink();
 
@@ -682,7 +693,19 @@ export class CityScene {
         if (!signal.aborted) console.error('No rides in the parks', error);
       });
       // Where the shops, schools and teahouses are that people go to.
-      json<SearchEntry[]>('search.json', signal).then(names => this.actors.people.learn({ names })).catch(error => signal.aborted || console.error('People do not know the shops', error));
+      Promise.all([
+        json<SearchEntry[]>('search.json', signal),
+        // Without them the usual hours of each kind of place are assumed.
+        json<[x: number, z: number, text: string][]>('hours.json', signal).catch(error => (signal.aborted || console.error('No opening hours', error), [])),
+      ]).then(([names, told]) => {
+        const hours = new Map(told.map(([x, z, text]) => [`${x},${z}`, text]));
+        this.actors.people.learn({ names, hours });
+        this.pharmacies.learn(pharmaciesOf(names, hours));
+        this.schools = names.flatMap(([name, x, z, more]): [number, number, number][] => {
+          const place = placeOf(`${name} ${more ?? ''}`);
+          return place === 'school' || place === 'kindergarten' ? [[x, z, hoursOf(place, { weekday: 0, rest: false, month: 10 }, hours.get(`${x},${z}`)).spans.at(-1)?.[1] ?? 19]] : [];
+        });
+      }).catch(error => signal.aborted || console.error('People do not know the shops', error));
       this.fence(transport);
       this.unbuilt.push(...transport.stadiums.map(arena));
       this.scene.add(this.landmarks);
@@ -1174,6 +1197,12 @@ export class CityScene {
     }
     let budget = 1;
     const { x, z } = this.controls.target;
+    if (this.schools.length) for (const wall of this.pickable) {
+      if (this.schooled.has(wall)) continue;
+      this.schooled.add(wall);
+      const { list, starts } = wall.userData as { list: Building[]; starts: number[] };
+      if (starts && shutNear(wall.geometry, starts, list, wall.parent!.position.x, wall.parent!.position.z, this.schools)) this.dirty = true;
+    }
     // In the history of the city a house that is not built yet has nothing on its roof; the things know no years, so all are put away.
     this.roofs.group.visible = shared.upTo.value >= 254;
     if (this.roofs.update()) this.redraw();
@@ -1369,6 +1398,8 @@ export class CityScene {
     if (this.fountains?.update(now, view, this.breeze.value)) this.dirty = true;
     if (this.leaves.update(this.camera, target, now / 1000, this.breeze.value)) this.dirty = true;
     if (this.boards.update(this.camera.position, clock, this.hour)) this.dirty = true;
+    const day = { weekday: (new Date(`${this.date}T00:00:00Z`).getUTCDay() + 6) % 7, rest: view.rest, month: view.month };
+    if (this.pharmacies.update(this.camera.position, this.hour, day, () => this.pickable.flatMap(wall => (wall.userData.list as Building[]).filter(b => !b.about && !b.m).map(b => ({ p: b.p, ox: wall.parent!.position.x, oz: wall.parent!.position.z }))))) this.dirty = true;
     if (this.parks?.update(now, view)) this.dirty = true;
     if (this.newYear.update(now, view)) this.dirty = true;
     // Moving shadows at a third of the frame rate look just as good.

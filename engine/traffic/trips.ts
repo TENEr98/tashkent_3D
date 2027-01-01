@@ -1,3 +1,4 @@
+import { hoursOf, openAt } from '../hours.ts';
 import type { Cell } from '../types.ts';
 import { Kind } from '../types.ts';
 
@@ -29,8 +30,15 @@ export function placesOf(cell: Cell, [ox, oz]: readonly [number, number]): Place
 
 const WHY: Record<Purpose, Why> = { home: 'домой', work: 'на работу', shop: 'в магазин', market: 'на рынок', school: 'в школу', hospital: 'в больницу' };
 type Shares = Partial<Record<Purpose, number>>;
+/** As which kind of hours.ts a purpose closes; a home and a hospital never do. */
+const SHUTS: Partial<Record<Purpose, string>> = { market: 'bazaar' };
 /** Out of a hundred trips that begin at this hour: what they lead to, and what they start from. An estimate: there is no open survey of trips in Tashkent. */
 function shares(hour: number): [to: Shares, from: Shares] {
+  const [to, from] = habits(hour);
+  // Nobody drives to what is shut at this hour.
+  return [Object.fromEntries(Object.entries(to).filter(([kind]) => openAt(hoursOf(SHUTS[kind as Purpose] ?? kind, { weekday: 0, rest: false, month: 4 }).spans, hour))), from];
+}
+function habits(hour: number): [to: Shares, from: Shares] {
   if (hour >= 6 && hour < 10) return [{ work: 55, school: 20, home: 8, shop: 5, market: 7, hospital: 5 }, { home: 90, work: 5, shop: 5 }];
   if (hour >= 10 && hour < 16) return [{ home: 30, work: 25, shop: 18, market: 12, school: 7, hospital: 8 }, { home: 45, work: 25, shop: 12, market: 8, school: 6, hospital: 4 }];
   if (hour >= 16 && hour < 21) return [{ home: 68, shop: 17, market: 6, work: 5, hospital: 4 }, { work: 62, school: 10, shop: 12, market: 8, home: 8 }];
