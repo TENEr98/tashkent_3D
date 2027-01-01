@@ -1350,7 +1350,7 @@ export class CityScene {
 
     const clock = this.hour * 3600 + (now - this.clockAt) / 1000;
     const view = { x: target.x, z: target.z, distance, hour: this.hour, clock, month: Number(this.date.slice(5, 7)), rest: dayOff(this.date), wind: this.weather?.windFrom ?? 90, night: this.night };
-    const visitor = this.mode === 'fly' ? null : { body: this.player.body, driving: this.mode === 'drive' };
+    const visitor = this.mode === 'fly' ? null : { body: this.player.body, driving: this.mode === 'drive', brakes: this.player.foot > 0.5 };
     if (!given || frame - this.valetAt > 400) {
       this.valetAt = frame;
       this.valet(target.x, target.z, distance < 260);
@@ -1465,7 +1465,7 @@ export class CityScene {
     const { x, z } = body;
     // Houses do not reach down into an underpass.
     const walls = this.nearby(x, z).filter(o => this.mode === 'drive' || !(this.fenced.has(o) || this.around.doors.has(o)));
-    player.step(this.mode as 'walk' | 'drive', dt, (body.y ?? 0) < -2.5 ? [] : walls, this.actors.cars.agents.filter(c => c.path)); // the others are not on the road now
+    player.step(this.mode as 'walk' | 'drive', dt, (body.y ?? 0) < -2.5 ? [] : walls, this.actors.cars.agents.filter(c => c.path), this.actors.own); // the others are not on the road now
     const stairs = this.mode === 'walk' ? this.descend({ x, z }) : null;
     // With the eyes at the level of the street it would be cut by the screen and leave a gap.
     this.lid.visible = !stairs;

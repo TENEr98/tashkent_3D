@@ -329,7 +329,7 @@ export class Actors {
   own: Car = carNamed('nexia') ?? carOf(0);
   private ownColour = new THREE.Color('#f7f7f5');
   /** The visitor's car a frame ago, and which indicator its last turn of the wheel has left on, until when. */
-  private drove = { speed: 0, heading: 0, side: 0, until: 0 };
+  private drove = { speed: 0, heading: 0, side: 0, until: 0, dip: 0 };
   /** As in Transport.things. */
   private benches: number[] = [];
   private signals: Signals | null = null;
@@ -1057,7 +1057,7 @@ export class Actors {
   }
 
   /** Returns whether anything visible may have moved. With no time gone by (`dt` 0) all are only shown where they are. */
-  update(dt: number, now: number, view: View, visitor: { body: Body; driving: boolean } | null) {
+  update(dt: number, now: number, view: View, visitor: { body: Body; driving: boolean; brakes?: boolean } | null) {
     [this.hour, this.clock] = [view.hour, view.clock];
     this.solid.time.value = 0;
     const { cars, beams, cones, glare, blots, feet, buses, planes, trains } = this.fleet;
@@ -1122,12 +1122,13 @@ export class Actors {
       if (visitor?.driving) {
         const { x, y = 0, z, heading, climb = 0, speed } = visitor.body;
         const { drove } = this;
-        // Letting go of the pedal slows a car down by less than this.
-        const brakes = Math.abs(speed) < 0.1 || Math.abs(speed) < Math.abs(drove.speed) - 4 * dt;
+        const brakes = Math.abs(speed) < 0.1 || visitor.brakes;
+        // It bows a little when it brakes and sits down when it pulls away.
+        if (dt) drove.dip += (THREE.MathUtils.clamp(((speed - drove.speed) / dt) * 0.0022, -0.018, 0.012) - drove.dip) * Math.min(1, dt * 7);
         const turned = Math.sin(heading - drove.heading);
         if (Math.abs(turned) > 0.25 * dt) Object.assign(drove, { side: turned > 0 ? SHINE.right : SHINE.left, until: now + 1200 });
         if (dt) Object.assign(drove, { speed, heading });
-        const [mine, pitch] = [this.model(this.own.model), Math.atan(climb)];
+        const [mine, pitch] = [this.model(this.own.model), Math.atan(climb) + drove.dip];
         this.blot(view, x, y, z, heading, this.own.size[0] + 0.9, this.own.size[2] + 0.95);
         const shines = lit + (brakes ? SHINE.brake : 0) + (speed < -0.1 ? SHINE.back : 0) + (now < drove.until && (now / 380) % 1 < 0.5 ? drove.side : 0);
         if (mine.put(x, y, z, heading, pitch, shines, this.ownColour)) this.beam(mine, x, y, z, heading, pitch, shines);

@@ -60,7 +60,7 @@ const EmbedCode = lazy(() => import('./ui/Embed.tsx').then(m => ({ default: m.Em
 /** The developer's window, never offered to a visitor. */
 const developer = typeof location !== 'undefined' && new URLSearchParams(location.search).has('state');
 const TOOLS = [['tour', 'Экскурсии'], ['spots', 'Куда сходить'], ['lesson', 'Уроки'], ['history', 'Как рос город'], ['house', 'Новый дом и солнце'], ['access', 'Пешие маршруты'], ['people', 'Известные ташкентцы'], ['districts', 'Сравнить районы'], ['graphics', 'Графика'], ['offline', 'Без интернета'], ['riddle', 'Загадка дня'], ['fixes', 'Что исправили благодаря вам'], ['guess', 'Игра «Угадай место»'], ['poster', 'Плакат района'], ['fifteen', 'Город пятнадцати минут'], ['school', 'Дорога в школу'], ['bike', 'На велосипеде'], ['noise', 'Шум у дома']] as const;
-const PAD: [Command, string, string][] = [['up', '▲', 'Вперёд'], ['left', '◀', 'Влево'], ['down', '▼', 'Назад'], ['right', '▶', 'Вправо']];
+const PAD: [Command, string, string][] = [['brake', 'Тормоз', 'Тормоз'], ['up', '▲', 'Вперёд'], ['left', '◀', 'Влево'], ['down', '▼', 'Назад'], ['right', '▶', 'Вправо']];
 
 export function App() {
   const container = useRef<HTMLDivElement>(null);
@@ -450,9 +450,9 @@ export function App() {
             <button onClick={() => scene.current?.leave()}>Вернуться наверх</button>
             {mode === 'drive' && <output className="speed">{speed} км/ч</output>}
           </div>
-          <p className="hint">{mode === 'walk' ? 'WASD или стрелки: идти, Shift: бежать. Щёлкните, чтобы осматриваться мышью. Esc: выход' : 'W или ↑: газ, S или ↓: тормоз и назад, A и D: руль, Esc: выход'}</p>
+          <p className="hint">{mode === 'walk' ? 'WASD или стрелки: идти, Shift: бежать. Щёлкните, чтобы осматриваться мышью. Esc: выход' : 'W или ↑: газ, пробел: тормоз, S или ↓: назад, A и D: руль, Esc: выход'}</p>
           <div className="pad">
-            {PAD.map(([command, sign, name]) => (
+            {PAD.filter(([command]) => mode === 'drive' || command !== 'brake').map(([command, sign, name]) => (
               <button
                 key={command} className={command} aria-label={name}
                 onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); scene.current?.hold(command, true); }}
