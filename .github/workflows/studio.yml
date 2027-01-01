@@ -12,14 +12,15 @@ on:
         required: true
 permissions:
   contents: read
+# One batch at a time: the servers are free, and it should stay so.
+concurrency:
+  group: studio
+  cancel-in-progress: true
 jobs:
   shoot:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # It has a video card of a kind. Six pictures take two minutes with everything; on ubuntu-latest, without one, five did not.
+    runs-on: macos-latest
+    timeout-minutes: 15
     steps:
       # actions/checkout@v4 cannot fetch this repository: its hashes are SHA-256.
       - run: |
@@ -40,7 +41,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pictures-${{ matrix.os }}
+          name: pictures
           path: .studio/shots/studio
           include-hidden-files: true
-          retention-days: 5
+          retention-days: 1
