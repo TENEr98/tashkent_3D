@@ -9,7 +9,7 @@ const COLOUR = { building: '#ff8a1f', stopped: '#e0352b', frozen: '#4aa3ff', fin
 const day = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateString('ru', { day: 'numeric', month: 'long', year: 'numeric' });
 
 /** The story of one site, from the state register. */
-export function SiteStory({ site: s, onClose }: { site: SiteCard; onClose(): void }) {
+export function SiteStory({ site: s, onClose, onWindow }: { site: SiteCard; onClose(): void; onWindow?(): void }) {
   const [shown, setShown] = useState(s.photos.length - 1);
   useEffect(() => setShown(s.photos.length - 1), [s]);
   const photo = s.photos[Math.min(shown, s.photos.length - 1)];
@@ -19,6 +19,7 @@ export function SiteStory({ site: s, onClose }: { site: SiteCard; onClose(): voi
       <button className="close" onClick={onClose} aria-label="Закрыть">×</button>
       <p className="state" style={{ borderColor: COLOUR[s.status] }}>{STATUS_WORDS[s.status]}{late && ', срок по документам прошёл'}</p>
       <h2>{s.name.length > 130 ? `${s.name.slice(0, 130)}…` : s.name}</h2>
+      {onWindow && <div className="row"><button onClick={onWindow}>Вид с будущего этажа</button></div>}
       {s.changes?.map(c => <p key={c.date} className="news"><b>{day(c.date)}.</b> {c.what.join('. ')}</p>)}
       {photo && (
         <figure>

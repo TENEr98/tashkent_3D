@@ -146,6 +146,8 @@ export class Crowd {
   active = Infinity;
   /** A developer's own share of them out on the streets, whatever the hour. */
   forced?: number;
+  /** The visitor's settings: so many of those the hour would bring. */
+  many = 1;
   private near: { path: Path; s: number; far: boolean }[] = [];
   private edge: typeof this.near = [];
   private nearAt = [Infinity, Infinity, 0];

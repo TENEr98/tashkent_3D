@@ -5,6 +5,7 @@ import { arena } from '../engine/ground/landmark.ts';
 import { contains, parkAt } from '../engine/ground/parks-layout.ts';
 import { sloped } from '../engine/ground/sight.ts';
 import { cellKey, cellOrigin } from '../engine/types.ts';
+import { storeys } from '../engine/ground/window.ts';
 import { normalize } from '../engine/words.ts';
 import { PLACES } from '../src/content/places.ts';
 import { find, findAddress, prepare, prepareStreets, similar, STREET } from '../src/ui/find.ts';
@@ -17,7 +18,6 @@ const read = file => JSON.parse(readFileSync(new URL(`../public/city/${file}.jso
 const files = new Map();
 const city = file => files.get(file) ?? files.set(file, read(file)).get(file);
 
-const FLOOR = 3.1;
 const degrees = (x, z) => (Math.atan2(x, -z) * 180) / Math.PI;
 /** Points of an outline or a line, one after another, in metres of the city. */
 const points = (p, [ox, oz] = [0, 0]) => Array.from({ length: p.length / 2 }, (_, i) => [ox + p[i * 2] / 10, oz + p[i * 2 + 1] / 10]);
@@ -70,7 +70,7 @@ function house(x, z, reach) {
   // A dome, a minaret or a chimney may stand high over the walls.
   const { geometry } = buildingGeometry(parts.map(({ b }) => b));
   geometry.computeBoundingBox();
-  return { p: ring.flat(), h: geometry.boundingBox.max.y, walls, sloped: sloped(b) || undefined, floors: Math.max(1, Math.round((walls - 0.6) / FLOOR)), since: b.y };
+  return { p: ring.flat(), h: geometry.boundingBox.max.y, walls, sloped: sloped(b) || undefined, floors: storeys(walls), since: b.y };
 }
 
 /** Where people walk around a place: the pavements, footpaths and the edges of small streets, x and z by turns. One point is enough for every ten degrees at every distance. */

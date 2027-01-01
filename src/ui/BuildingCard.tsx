@@ -4,7 +4,7 @@ import { Sources } from './Sources.tsx';
 
 const KIND = { [Kind.house]: 'Дом', [Kind.block]: 'Многоэтажное здание', [Kind.public]: 'Общественное здание', [Kind.tower]: 'Высотное здание' };
 
-export function BuildingCard({ building: b, at, onClose, onFly, onWalk, onNear, onInside }: { building: Building; at: { x: number; z: number }; onClose(): void; onFly(): void; onWalk(): void; onNear(name: string): void; onInside(): void }) {
+export function BuildingCard({ building: b, at, onClose, onFly, onWalk, onNear, onInside, onWindow }: { building: Building; at: { x: number; z: number }; onClose(): void; onFly(): void; onWalk(): void; onNear(name: string): void; onInside(): void; onWindow?(): void }) {
   return (
     <aside className="card" aria-label="Выбранное здание">
       <button className="close" onClick={onClose} aria-label="Закрыть">×</button>
@@ -24,6 +24,7 @@ export function BuildingCard({ building: b, at, onClose, onFly, onWalk, onNear, 
         <button onClick={onWalk}>Встать здесь</button>
         {!b.about && <button onClick={onInside}>Заглянуть внутрь</button>}
       </div>
+      {onWindow && <div className="row"><button onClick={onWindow}>Вид из окна</button></div>}
       <div className="row">
         <button onClick={() => onNear(b.a ?? b.n ?? 'Выбранный дом')}>Что строится рядом</button>
       </div>

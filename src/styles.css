@@ -109,6 +109,15 @@ small { color: #4a5e64; font-size: 13px; }
 .state dd { margin: 0; }
 .state label { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; }
 .state input, .state select { width: 110px; }
+.peep { position: fixed; left: 50%; top: 12px; transform: translateX(-50%); z-index: 8; width: min(340px, calc(100% - 24px)); box-sizing: border-box; display: grid; gap: 8px; padding: 10px; background: #fff; border-radius: 10px; box-shadow: 0 6px 20px #0004; }
+.peep .row { display: flex; gap: 6px; align-items: center; justify-content: space-between; }
+.peep button { flex: 1; min-height: 40px; padding: 4px; border: 1px solid #b9c7ca; border-radius: 6px; background: #fff; }
+.peep button[aria-pressed='true'] { background: var(--accent); color: #fff; }
+.peep button:disabled { opacity: 0.4; }
+.peep output { flex: 2; text-align: center; font-weight: 600; }
+.peep p { margin: 0; font-size: 13px; color: #4a5e64; }
+/* At a window nothing else is in the way but the clock and the sources. */
+.city.peeping ~ :not(.peep, .moment, .credit, .problem) { display: none; }
 .credit { position: fixed; right: 12px; bottom: 12px; margin: 0; padding: 3px 8px; font-size: 12px; background: #ffffffd0; border-radius: 6px; }
 .credit a { color: #11272d; }
 

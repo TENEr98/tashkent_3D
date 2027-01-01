@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { Command, Mode } from '../engine/traffic/player.ts';
 import { CityScene, type MetroStop, type Spot, type TaxiView, type WalkerView } from '../engine/scene.ts';
 import { Sound } from '../engine/sound.ts';
@@ -19,6 +19,7 @@ import { OldStreetCard } from './ui/OldNames.tsx';
 import { cityNow } from '../engine/sky/sun.ts';
 import { Search } from './ui/Search.tsx';
 import { Trouble } from './ui/Trouble.tsx';
+import { WindowView } from './ui/WindowView.tsx';
 import { troubleOf, type Trouble as Kind } from './ui/trouble.ts';
 import { type Near, SitesPanel, SiteStory } from './ui/Sites.tsx';
 import { TaxiHud } from './ui/TaxiHud.tsx';
@@ -69,6 +70,8 @@ export function App() {
   const [date, setDate] = useState('');
   const lastColour = useRef(PAINTS[3][1]);
   const [site, setSite] = useState<SiteCard | null>(null);
+  /** The house whose window one looks out of. */
+  const [peep, setPeep] = useState<{ p: number[]; floors: number; building?: boolean } | null>(null);
   const [garage, setGarage] = useState(false);
   const [copied, setCopied] = useState(false);
   /** The topchan beside the visitor, and the one they sit on. */
@@ -139,6 +142,11 @@ export function App() {
     if (date && (date !== now.date || Math.abs(hour - now.hour) > 0.05)) sessionStorage.setItem('again', JSON.stringify({ date, hour }));
   }
 
+  const closeWindow = useCallback(() => {
+    scene.current?.unpeep();
+    setPeep(null);
+  }, []);
+
   function play() {
     sound.current ??= new Sound();
     sound.current.volume = inside || station ? 0 : volume;
@@ -191,7 +199,7 @@ export function App() {
       setProblem('Стройка по ссылке не загрузилась, обновите страницу.');
     }
   }
-  const covered = mode === 'fly' && !!(tool || picked || park || site || street);
+  const covered = mode === 'fly' && !peep && !!(tool || picked || park || site || street);
   useEffect(() => scene.current?.lift(covered && innerWidth <= 700), [covered]);
 
   /** A link that brings a friend to this very table and minute. */
@@ -298,7 +306,7 @@ export function App() {
 
   return (
     <>
-      <div ref={container} className="city" />
+      <div ref={container} className={peep ? 'city peeping' : 'city'} />
       {!seat && <header className="top">
         <h1>Живой Ташкент</h1>
         {mode === 'fly' && (
@@ -376,11 +384,12 @@ export function App() {
       {tool === 'people' && <Suspense><People onPins={(spots, onPick) => scene.current?.showPeople(spots, onPick)} onFly={p => scene.current?.flyTo(p.x, p.z, 220)} onClose={() => open(null)} /></Suspense>}
       {tool === 'spots' && <Suspense><Spots hidden={!!picked} onPins={(spots, onPick) => scene.current?.showPeople(spots, onPick)} onFly={s => scene.current?.visit(s.x, s.z)} onClose={() => open(null)} /></Suspense>}
       {tool === 'sites' && !site && <SitesPanel near={near} onAll={() => lookAround(null)} onClose={() => open(null)} onFly={showSite} />}
-      {site && (!tool || tool === 'sites') && <SiteStory site={site} onClose={() => setSite(null)} />}
+      {site && (!tool || tool === 'sites') && <SiteStory site={site} onClose={() => setSite(null)} onWindow={scene.current?.houseOf(site) ? () => { open(null); setPeep({ ...scene.current!.houseOf(site)!, building: site.status !== 'finished' }); } : undefined} />}
       {street && !tool && mode === 'fly' && <OldStreetCard street={street} onClose={() => setStreet(null)} />}
       {walker && !tool && mode === 'fly' && <WalkerCard walker={walker} onClose={() => scene.current?.follow(null)} />}
       {park && !tool && <ParkCard park={park} at={scene.current!.wherePicked()} onClose={() => setPark(null)} />}
-      {picked && !site && (!tool || tool === 'sites' || tool === 'spots') && <BuildingCard building={picked} at={scene.current!.wherePicked()} onClose={() => scene.current?.select(null)} onFly={() => scene.current?.flyToPicked()} onWalk={() => { toggleMetro(false); open(null); scene.current?.walkToPicked(); }} onNear={name => { const at = scene.current!.wherePicked(); scene.current?.select(null); lookAround({ name, ...at }); }} onInside={() => { scene.current?.pause(true); setInside(picked); }} />}
+      {picked && !site && (!tool || tool === 'sites' || tool === 'spots') && <BuildingCard building={picked} at={scene.current!.wherePicked()} onClose={() => scene.current?.select(null)} onFly={() => scene.current?.flyToPicked()} onWalk={() => { toggleMetro(false); open(null); scene.current?.walkToPicked(); }} onNear={name => { const at = scene.current!.wherePicked(); scene.current?.select(null); lookAround({ name, ...at }); }} onInside={() => { scene.current?.pause(true); setInside(picked); }} onWindow={scene.current!.houseOf() ? () => { open(null); setPeep(scene.current!.houseOf()); } : undefined} />}
+      {peep && <WindowView house={peep} building={peep.building} onLook={view => scene.current?.peep(view)} onClose={closeWindow} />}
       {inside && <Suspense><Interior building={inside} onClose={() => { setInside(null); scene.current?.pause(false); }} /></Suspense>}
       {shut && !station && <p className="to-station" role="status">Станция «{shut.name}» закрыта. Откроют в {shut.opens}:00</p>}
       {stop && !station && !inside && <button className="to-station" style={{ borderColor: stop.colour }} onClick={goDown}>Войти на станцию «{stop.name}»{mode === 'walk' && <kbd>E</kbd>}</button>}
