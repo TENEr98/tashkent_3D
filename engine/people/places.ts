@@ -41,8 +41,8 @@ export interface Atlas {
   parks?: ParksData;
   /** Kiosks and bins, swings and garages, walls with their gates, by square. */
   things: Map<string, Dressed>;
-  /** Models of famous places, whose walls are not quite those of the map: where they stand, and the squares they take, found out when first needed. */
-  models: { x: number; z: number; shape: () => number[]; points?: number[] }[];
+  /** Models of famous places, whose walls are not quite those of the map: where they stand, their topchans, and the squares they take, found out when first needed. */
+  models: { x: number; z: number; topchans: Table[]; shape: () => number[]; points?: number[] }[];
   names: SearchEntry[];
   sights: { name: string; clear: [x: number, z: number, radius: number][]; face: readonly [number, number] }[];
   occasions: Occasion[];
@@ -227,6 +227,11 @@ export class Neighbourhood {
         for (const { x, z, angle } of tables) ground.stand(x, z, angle, [-1.3, 1.3, -1.5, 1.5]);
         this.tables.push(...tables);
       }
+      for (const m of atlas.models) if (m.topchans.length && near(m.x, m.z)) {
+        seats.set(m, m.topchans);
+        for (const { x, z, angle } of m.topchans) ground.stand(x, z, angle, [-1.3, 1.3, -1.5, 1.5]);
+        this.tables.push(...m.topchans);
+      }
     }, t?.entrances ?? []);
 
     const laid = (of: object, where: Where | null, x: number, z: number, name?: string) => {
@@ -260,15 +265,20 @@ export class Neighbourhood {
       let wall = 0;
       for (let d = 0; d < r + 70 && !(d > r && d - wall > 3); d += 0.5) if (ways.ground.at(x + fx * d, z + fz * d) === WALL) wall = d;
       const kind = placeOf(name);
+      const event = atlas.occasions.find(o => o.inside && Math.hypot(o.x - x, o.z - z) < 5);
       const door: Spot[] = [];
-      for (let d = wall + 1.1; wall && kind && kind !== 'sight' && !door.length && d < wall + 8; d += 0.8) door.push(...this.spot(x + fx * d, z + fz * d, { door: true, tail: [x + fx * (wall - 0.6), z + fz * (wall - 0.6), 0] }, 60));
+      for (let d = wall + 1.1; wall && ((kind && kind !== 'sight') || event) && !door.length && d < wall + 8; d += 0.8) door.push(...this.spot(x + fx * d, z + fz * d, { door: true, tail: [x + fx * (wall - 0.6), z + fz * (wall - 0.6), 0] }, 60));
       if (kind) this.add(kind, usual(kind) * 2, x, z, door, name);
+      const feast = event && this.add('event', event.guests, x, z, door, name);
+      if (feast) feast.event = event;
+      const model = atlas.models.find(m => m.x === x && m.z === z);
+      if (model) laid(model, null, x, z, name);
       const angle = Math.atan2(fz, fx);
       const away = Math.max(wall, r * 0.5) + 7;
-      if (kind === 'bazaar' && !wall) this.add(kind, usual(kind) * 2, x, z, this.stalls(atlas.models.find(m => m.x === x && m.z === z)?.points ?? []), name);
+      if (kind === 'bazaar' && !wall) this.add(kind, usual(kind) * 2, x, z, this.stalls(model?.points ?? []), name);
       this.add('sight', 60, x, z, [-0.5, -0.2, 0.1, 0.4].flatMap(a => this.spot(x + Math.cos(angle + a) * away, z + Math.sin(angle + a) * away, { turn: angle + a + Math.PI }, 60)), name);
     }
-    for (const event of atlas.occasions) {
+    for (const event of atlas.occasions.filter(o => !o.inside)) {
       const where = this.add('event', event.guests, event.x, event.z, this.spot(event.x, event.z, {}, 60));
       if (where) where.event = event;
     }

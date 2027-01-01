@@ -1,4 +1,5 @@
 import type { Landmark } from './ground/landmark.ts';
+import type { Occasion } from './people/errands.ts';
 import type { Fencing } from './ground/lots.ts';
 import type { Greenery } from './ground/planting.ts';
 import type { YardThing } from './ground/yard.ts';
@@ -43,6 +44,8 @@ export interface City {
     /** What the plate on a shut gate says, and under it when it opens. */
     shut?: [text: string, opens: string];
   };
+  /** Feasts of that day in the places of the city, which call people together; asked once the city stands, and again when the date changes. */
+  occasions?(date: string): Promise<Occasion[]>;
   /** Public holidays that keep their date, month and day: 03-21. */
   holidays?: string[];
   newYear?: {

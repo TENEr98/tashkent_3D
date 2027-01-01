@@ -20,7 +20,7 @@ It is a city, not a set of renders. Streets have traffic, crossings have lights,
 
 ## What's inside
 
-- **80 landmarks**, from Chorsu Bazaar to Magic City, with every museum and the big hotels
+- **80 landmarks**, from Chorsu Bazaar to Magic City, with every museum and the big hotels, and over a hundred restaurants and wedding halls with guests at the tables
 - **Streets with life in them:** cars, buses, traffic lights, pedestrians, ambulances and fire engines
 - **The metro:** walk into any station; 37 are modelled after photographs
 - **A free camera**, from bird's-eye view down to the pavement, or on foot and behind the wheel

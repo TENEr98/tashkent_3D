@@ -3,7 +3,7 @@ import { KERB } from '../ground/geometry.ts';
 import { along, makePath } from '../traffic/net.ts';
 import type { Motion } from './motions.ts';
 import type { Name } from './people.ts';
-import { type Atlas, FAR, know, Neighbourhood, type Seat, type Spot, type Where } from './places.ts';
+import { type Atlas, FAR, know, Neighbourhood, type Seat, type Spot, type Table, type Where } from './places.ts';
 import type { Dressed } from '../ground/furnish.ts';
 import { type Body, nearestOn, Neighbours, Service, type Signals } from '../traffic/traffic.ts';
 import type { Transport } from '../types.ts';
@@ -171,8 +171,8 @@ export class Walkers {
   }
 
   /** A model that stands in the way; what exactly it takes is found out when somebody comes near. */
-  block([x, z]: readonly number[], shape: () => number[]) {
-    this.atlas.models.push({ x, z, shape });
+  block([x, z]: readonly number[], shape: () => number[], topchans: Table[] = []) {
+    this.atlas.models.push({ x, z, topchans, shape });
     if (this.from(x, z) < 900) this.stale ||= 20;
   }
 
@@ -246,11 +246,15 @@ export class Walkers {
         const seed = Math.imul(p.id, 31) + s;
         const trip = { where: p, seed: Math.imul(seed, 101) };
         const list = first < slot - 1 ? this.late : this.due;
-        const groups = p.event ? Math.max(0, guestsAt(p.event, when((s + 1) * SLOT, eye).hour) - guestsAt(p.event, when(s * SLOT, eye).hour)) : (at(p.place, s).groups * p.size * share * SLOT) / 3600;
+        const more = p.event ? guestsAt(p.event, when((s + 1) * SLOT, eye).hour) - guestsAt(p.event, when(s * SLOT, eye).hour) : 0;
+        // Who went in at a door comes out of it again; the others are still there and go by themselves.
+        const leave = more < 0 && !!p.event?.inside;
+        const groups = p.event ? Math.max(0, leave ? -more : more) : (at(p.place, s).groups * p.size * share * SLOT) / 3600;
         // Guests are counted by heads: they come one by one, a few at a time or all behind one another.
         for (let k = 0, party = 1; k < Math.floor(p.event ? groups : groups + chance(seed, 7)); k += party) {
           if (p.event) party = Math.min(groups - k, { alone: 1, party: 1 + Math.floor(chance(seed, 40 + k) * 4), procession: 8 }[p.event.walk]);
-          list.push({ ...trip, at: (s + chance(seed, 20 + k)) * SLOT, seed: trip.seed + k, ...(p.event && { party }) });
+          const errand = leave ? { who: p.event!.who[Math.floor(chance(seed, 60 + k) * p.event!.who.length)], from: 'event' as const, to: 'home' as const, out: true, far: [...RIDE, 'home' as const], party, words: p.event!.words } : undefined;
+          list.push({ ...trip, at: (s + chance(seed, 20 + k)) * SLOT, seed: trip.seed + k, ...(p.event && { party, errand }) });
         }
       }
     }

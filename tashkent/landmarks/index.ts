@@ -5,6 +5,8 @@ import * as gates from './gates.ts';
 import { HOTELS } from './hotels.ts';
 import { MUSEUMS } from './museums.ts';
 import * as old from './oldCity.ts';
+import { RESTAURANTS } from './restaurants.ts';
+import { WEDDING_HALLS } from './weddingHalls.ts';
 import * as soviet from './soviet.ts';
 
 /** The day all the pages in `sources` of these places were last read. */
@@ -116,7 +118,8 @@ export const LANDMARKS: Landmark[] = [
   { name: 'MDIS Tashkent', face: [-0.5, -0.86], about: 'Ташкентский филиал сингапурского института MDIS.', clear: [[-6433, 4640, 8]], since: 2008, build: mdis },
   ...all('museum', MUSEUMS),
   ...all('hotel', HOTELS),
-  // weddingHalls.ts (#269) and restaurants.ts (#270) are drafts and join here once every place of theirs has been checked.
+  ...all('restaurant', RESTAURANTS),
+  ...all('hall', WEDDING_HALLS),
 ];
 
 /** Stadiums of the map, by name. */

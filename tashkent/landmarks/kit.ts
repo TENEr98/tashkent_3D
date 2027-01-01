@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { Hosting, Laid } from '../../engine/people/dining.ts';
+import type { Motion } from '../../engine/people/motions.ts';
 import { letters, type Look, looks, type Sign } from './looks.ts';
 
 export type XZ = [x: number, z: number];
@@ -55,7 +57,14 @@ export class Model {
   /** Panes so far: every one gets a number of its own, which decides whether it is lit. */
   private count = 0;
   private at = new THREE.Matrix4();
+  private hosting: Hosting = { tables: [], topchans: [], posts: [], bays: [], lamps: [] };
+  /** Where waiters come out, in the axes of the tables that are laid after it. */
+  door: XZ | null = null;
+  /** Set while tables under a roof are laid. */
+  private roofed = false;
+  private degrees: number;
   constructor(x: number, z: number, degrees = 0) {
+    this.degrees = degrees;
     this.origin = new THREE.Matrix4().makeRotationY((-degrees * Math.PI) / 180).setPosition(x, 0, z);
   }
 
@@ -71,6 +80,50 @@ export class Model {
     this.at.multiply(new THREE.Matrix4().makeRotationY((-degrees * Math.PI) / 180).setPosition(x, y, z));
     draw();
     this.at.copy(before);
+  }
+
+  /** A place in the city and the way something turned by `degrees` looks there, radians. */
+  private placed(x: number, y: number, z: number, degrees = 0) {
+    const m = this.origin.clone().multiply(this.at);
+    const p = new THREE.Vector3(x, y, z).applyMatrix4(m);
+    const a = (degrees * Math.PI) / 180;
+    const d = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)).transformDirection(m);
+    return { x: p.x, y: p.y, z: p.z, heading: Math.atan2(d.z, d.x) };
+  }
+  /** Tables that `draw` lays stand under a roof. */
+  under(draw: () => void) {
+    this.roofed = true;
+    draw();
+    this.roofed = false;
+  }
+  /** A table for the guests. The waiter keeps to the wall until abreast of the next aisle. */
+  lay(x: number, z: number, y: number, table: Omit<Laid, 'x' | 'y' | 'z' | 'heading' | 'way'>, turn = 0) {
+    const way = this.door && ([this.door, [x + 1.3, this.door[1]], [x + 1.3, z]] as XZ[]).flatMap(([a, b]) => { const p = this.placed(a, y, b); return [p.x, p.z]; });
+    this.hosting.tables.push({ ...this.placed(x, y, z, turn), ...table, roofed: this.roofed || undefined, way: way ?? undefined });
+  }
+  /** A topchan of a teahouse: the city has the model, seats people on it, and the visitor may sit down too. Its open side looks along +z. */
+  topchan(x: number, z: number, turn = 0) {
+    const { x: cx, z: cz, heading } = this.placed(x, 0, z, turn + 90);
+    this.hosting.topchans.push({ x: cx, z: cz, angle: heading });
+  }
+  /** Somebody who stands there and looks along +z, turned clockwise by `turn`: while the place is open or, for a feast, while that is on. */
+  post(x: number, z: number, motion: Motion, turn = 0, feast?: true, y = 0) {
+    this.hosting.posts.push({ ...this.placed(x, y, z, turn + 90), motion, feast });
+  }
+  /** Runs `draw` with axes that lie in the city at x, z and look along `face`, whatever the landmark is turned to. */
+  city([x, z]: XZ, [fx, fz]: XZ, draw: () => void) {
+    const [lx, lz] = this.local([x, z]);
+    this.within(lx, lz, facing(fx, fz) - this.degrees, draw);
+  }
+  /** A place for a guest's car, which stands along +z. */
+  bay(x: number, z: number, turn = 0) {
+    const p = this.placed(x, 0, z, turn + 90);
+    this.hosting.bays.push(p.x, p.z, (p.heading * 180) / Math.PI);
+  }
+  /** Light falls on the ground here. */
+  shine(x: number, z: number) {
+    const p = this.placed(x, 0, z);
+    this.hosting.lamps.push(p.x, p.z);
   }
 
   /** Whatever `draw` adds is seen only from close by. */
@@ -101,6 +154,15 @@ export class Model {
     const uv = g.getAttribute('uv');
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * columns + this.count, uv.getY(i) * rows);
     this.count = (this.count + columns) % 997;
+    this.add(look, g, true);
+  }
+  /** Glass of any outline in the plane of x and y, one window: it is lit, or not, as a whole. */
+  glazed(look: Look, outline: XZ[], z: number) {
+    const g = new THREE.ShapeGeometry(shape(outline), 4).translate(0, 0, z);
+    g.computeBoundingBox();
+    const { min, max } = g.boundingBox!, uv = g.getAttribute('uv');
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) - min.x) / (max.x - min.x) * 0.999 + this.count, (uv.getY(i) - min.y) / (max.y - min.y) * 0.999);
+    this.count = (this.count + 1) % 997;
     this.add(look, g, true);
   }
   /**
@@ -180,9 +242,9 @@ export class Model {
     this.add(look, new THREE.CylinderGeometry(end, thick, p.distanceTo(q), sides).applyQuaternion(turn).translate(...p.add(q).multiplyScalar(0.5).toArray()));
   }
 
-  /** Letters on a wall that looks at +z. */
-  sign(text: string, w: number, h: number, x: number, y: number, z: number, color = '#ffffff', plain = false) {
-    this.signs.push({ text, w, h, color, plain, geometry: new THREE.PlaneGeometry(w, h).translate(x, y, z).applyMatrix4(this.at) });
+  /** Letters on a wall that looks at +z; `tilt` turns them anticlockwise, radians. */
+  sign(text: string, w: number, h: number, x: number, y: number, z: number, color = '#ffffff', plain: Sign['plain'] = false, tilt = 0) {
+    this.signs.push({ text, w, h, color, plain, geometry: new THREE.PlaneGeometry(w, h).rotateZ(tilt).translate(x, y, z).applyMatrix4(this.at) });
   }
 
   /** The city around needs one group, a mesh for each material. */
@@ -206,6 +268,7 @@ export class Model {
       if (this.signs.every(s => s.h < 4)) names.name = 'fine';
       group.add(names);
     }
+    if (Object.values(this.hosting).some(list => list.length)) group.userData.hosting = this.hosting;
     return group;
   }
 }

@@ -255,6 +255,8 @@ export interface Occasion {
   to: number;
   guests: number;
   who: Role[];
+  /** They go in at the door of the landmark that stands there; without it all stay under the open sky. */
+  inside?: true;
   stand: Stand;
   /** How they come: one by one, in groups, or all together behind one another. */
   walk: 'alone' | 'party' | 'procession';

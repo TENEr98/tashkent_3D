@@ -5,14 +5,25 @@ import { standsOn } from '../metro/stationEntrances.ts';
 import { firstView } from '../models/assets.ts';
 import { type Building, CELL, type Cell, cellOrigin, Kind, type Stadium, type Transport } from '../types.ts';
 import { projection } from './geo.ts';
+import { toSegment } from './kit.ts';
 import { stadium } from './stadium.ts';
 
+type Ring = [x: number, z: number, radius: number];
 export interface Landmark {
   name: string;
   /** Checked facts for the card. */
   about: string;
   /** Circles, x z radius, inside which the plain buildings of the map give way. */
-  clear: [x: number, z: number, radius: number][];
+  clear: Ring[];
+  /** Circles in which only trees, benches and monuments give way: a terrace, a place for cars. */
+  open?: Ring[];
+  /**
+   * One of the many small places of a city: it is drawn only from this near, metres.
+   * From further off the house of the map stands for it, as high, decimetres, and in the same colours.
+   */
+  close?: { within: number; c: string; rc: string; h?: number };
+  /** Where a front leans on the ground floor of a house which stays as it is, x z and half its width: behind it that house has no doors, shops and balconies of its own. */
+  fronts?: Ring[];
   /** Where the front looks: one arrives from that side. */
   face: [x: number, z: number];
   /** First year it can be seen in the history of the city; without it, always. */
@@ -26,6 +37,9 @@ export interface Landmark {
   checked?: string;
   /** Said when nobody is let in now: closed for repairs since when. */
   closed?: string;
+  /** Open and close, o'clock, for a place with guests; without them as most cafes are. */
+  hours?: [open: number, close: number];
+  /** Tables, bays and lamps of a place with guests go into userData.hosting of the group, see people/dining.ts. */
   build(): THREE.Group;
   /** Called once, when somebody comes near: adds what is too heavy to fetch for everybody. */
   near?(group: THREE.Group): Promise<unknown>;
@@ -45,35 +59,47 @@ const middle = (p: number[]): [x: number, z: number] => {
   }
   return [(x * 2) / p.length, (z * 2) / p.length];
 };
-const circles = () => (city.landmarks ?? []).flatMap(l => l.clear);
-const covered = (x: number, z: number, among = circles()) => among.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r);
-/** Only the circles that reach a cell, for it has thousands of trees; the middle of a large building may lie in the next cell. */
-const reaching = (ox: number, oz: number, edge = 300) => circles().filter(([x, z, r]) => Math.abs(x - ox - CELL / 2) < CELL / 2 + edge + r && Math.abs(z - oz - CELL / 2) < CELL / 2 + edge + r);
+const within = (x: number, z: number, rings: Ring[]) => rings.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r);
+/** Everything a landmark keeps free of trees and small things. */
+const rings = ({ clear, open = [] }: Landmark) => [...clear, ...open];
+/** Only the landmarks that reach a cell, for it has thousands of trees; the middle of a large building may lie in the next cell. */
+const reaching = (ox: number, oz: number, edge = 300) => (city.landmarks ?? []).filter(l => rings(l).some(([x, z, r]) => Math.abs(x - ox - CELL / 2) < CELL / 2 + edge + r && Math.abs(z - oz - CELL / 2) < CELL / 2 + edge + r));
 
-/** Buildings of a cell without those a landmark stands in for. */
-export function plain(key: string, cell: Cell) {
+/** Buildings of a cell without those a landmark stands in for. Where a small one does so only from close by, its house stays and takes over its name and looks. */
+export function plain(key: string, cell: Cell): Building[] {
   const [ox, oz] = cellOrigin(key);
   const near = reaching(ox, oz);
-  return cell.buildings.filter(b => {
+  const fronts = near.flatMap(l => l.fronts ?? []).map(([x, z, half]): Ring => [(x - ox) * 10, (z - oz) * 10, half * 10]);
+  return cell.buildings.flatMap(b => {
+    const leaning = fronts.filter(([x, z]) => b.p.some((_, i) => i % 2 === 0 && toSegment(x, z, b.p[i], b.p[i + 1], b.p[(i + 2) % b.p.length], b.p[(i + 3) % b.p.length]) < 20));
+    // Also for those who look for its doors in the cell itself.
+    if (leaning.length) b.fronts = leaning;
     const [x, z] = middle(b.p);
-    return !covered(ox + x / 10, oz + z / 10, near);
+    const l = near.find(({ clear }) => within(ox + x / 10, oz + z / 10, clear));
+    if (!l?.close) return l ? [] : [b];
+    const { name, about, sources, checked, closed, close: { within: _, ...looks } } = l;
+    return [{ ...b, ...looks, n: name, by: name, about, sources, checked, closed }];
   });
 }
 
 /** Trees of a cell that do not grow through a landmark. */
 export function openTrees(key: string, { trees }: Cell) {
   const [ox, oz] = cellOrigin(key);
-  const near = reaching(ox, oz);
-  return near.length ? trees.filter((_, i) => !covered(ox + trees[i - (i % 2)] / 10, oz + trees[i - (i % 2) + 1] / 10, near)) : trees;
+  const near = reaching(ox, oz).flatMap(rings);
+  return near.length ? trees.filter((_, i) => !within(ox + trees[i - (i % 2)] / 10, oz + trees[i - (i % 2) + 1] / 10, near)) : trees;
 }
 
 /** Takes the generic monuments out of the places where a landmark has its own, and benches off the stairs of the metro. */
 export function clearThings({ things, entrances = [] }: Transport) {
   const doors = Array.from({ length: entrances.length / 3 }, (_, i) => ({ x: entrances[i * 3], z: entrances[i * 3 + 1], turn: entrances[i * 3 + 2] }));
   things.bench = things.bench?.filter((_, i, list) => !doors.some(d => standsOn(d, list[i - (i % 4)], list[i - (i % 4) + 1])));
+  const [full, open] = [(l: Landmark) => l.clear, (l: Landmark) => l.open ?? []].map(of => (city.landmarks ?? []).flatMap(of));
   for (const [kind, list] of Object.entries(things) as [keyof Transport['things'], number[]][]) {
-    if (!/statue|sculpture|bust|obelisk|stele|flame|locomotive|plane|tank/.test(kind)) continue;
-    things[kind] = list.filter((_, i) => !covered(list[i - (i % 4)], list[i - (i % 4) + 1]));
+    const monument = /statue|sculpture|bust|obelisk|stele|flame|locomotive|plane|tank/.test(kind);
+    things[kind] = list.filter((_, i) => {
+      const [x, z] = [list[i - (i % 4)], list[i - (i % 4) + 1]];
+      return !within(x, z, open) && !(monument && within(x, z, full));
+    });
   }
 }
 

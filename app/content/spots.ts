@@ -16,6 +16,8 @@ export interface Spot {
 export const KINDS = [
   { id: 'museum', title: 'Музеи', words: ['музей', 'музеи', 'museum', 'muzey', 'галерея'] },
   { id: 'hotel', title: 'Гостиницы', words: ['гостиница', 'гостиницы', 'отель', 'отели', 'hotel', 'mehmonxona'] },
+  { id: 'restaurant', title: 'Рестораны', words: ['ресторан', 'рестораны', 'кафе', 'restoran', 'restaurant', 'чайхана', 'choyxona'] },
+  { id: 'hall', title: 'Тойхоны', words: ['тойхона', 'тойхоны', 'toʻyxona', 'toyxona', 'банкетный зал', 'свадьба'] },
 ];
 
 const osm = (path: string) => `https://www.openstreetmap.org/${path}`;

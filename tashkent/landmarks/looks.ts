@@ -41,6 +41,29 @@ const brickwork = (base: [number, number, number], glazed = false) => canvas(256
   }
 }, [2, 2]);
 
+/** Rough blocks of split stone, each lit from above, in courses of a quarter of a metre. */
+const rubble = () => canvas(512, 512, c => {
+  const random = dice(53);
+  c.fillStyle = '#5d5a58';
+  c.fillRect(0, 0, 512, 512);
+  for (let y = 0; y < 8; y++) for (let x = -(y % 2) * 50; x < 512;) {
+    const w = 74 + random() * 62, v = 186 + random() * 62;
+    c.fillStyle = `rgb(${v},${v - 4},${v - 7})`;
+    c.fillRect(x + 2, y * 64 + 2, w - 4, 60);
+    for (let i = 0; i < 9; i++) {
+      c.fillStyle = `rgba(${random() > 0.5 ? '255,255,255' : '50,42,38'},${0.06 + random() * 0.14})`;
+      c.beginPath();
+      c.ellipse(x + 8 + random() * (w - 16), y * 64 + 8 + random() * 48, 5 + random() * 16, 3 + random() * 8, random() * 3, 0, 7);
+      c.fill();
+    }
+    c.fillStyle = 'rgba(255,255,255,.3)';
+    c.fillRect(x + 2, y * 64 + 2, w - 4, 5);
+    c.fillStyle = 'rgba(24,18,16,.45)';
+    c.fillRect(x + 2, y * 64 + 55, w - 4, 7);
+    x += w;
+  }
+}, [2, 2]);
+
 /** Majolica: eight-pointed stars on deep blue. */
 const majolica = (ground = '#1d3f7c', main = '#2f9fae', dot = '#d8b25a') => canvas(256, 256, c => {
   c.fillStyle = ground;
@@ -186,7 +209,7 @@ const windows = (wall: string, glass: string, w: number, h: number, seed: number
   return { map: draw(false), emissiveMap: draw(true) };
 };
 
-export interface Sign { text: string; w: number; h: number; color: string; /** Modern places write without serifs. */ plain?: boolean }
+export interface Sign { text: string; w: number; h: number; color: string; /** Modern places write without serifs, some as if by hand. */ plain?: boolean | 'hand' }
 /** All names of a landmark on one page, a line for each; the material shows them on nothing. */
 export function letters(signs: Sign[]) {
   const map = canvas(1024, 128 * signs.length, c => signs.forEach(({ text, w, h, color, plain }, i) => {
@@ -195,7 +218,7 @@ export function letters(signs: Sign[]) {
     c.fillStyle = color;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.font = plain ? '700 100px Arial, sans-serif' : '700 104px Georgia, serif';
+    c.font = plain === 'hand' ? 'italic 700 104px Georgia, serif' : plain ? '700 100px Arial, sans-serif' : '700 104px Georgia, serif';
     c.fillText(text, 64 * ratio, 68, 124 * ratio);
   }), [1, 1]);
   const material = new THREE.MeshStandardMaterial({ map, emissive: '#fff', emissiveMap: map, emissiveIntensity: 0, transparent: true, roughness: 0.6 });
@@ -209,8 +232,8 @@ const grain = () => canvas(256, 256, c => {
   c.fillStyle = '#f4f4f4';
   c.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 2600; i++) {
-    c.fillStyle = `rgba(${random() > 0.5 ? '255,255,255' : '120,112,100'},${0.05 + random() * 0.1})`;
-    c.fillRect(random() * 256, random() * 256, 1 + random() * 5, 1 + random() * 9);
+    c.fillStyle = `rgba(${random() > 0.5 ? '255,255,255' : '120,112,100'},${0.03 + random() * 0.05})`;
+    c.fillRect(random() * 256, random() * 256, 1 + random() * 4, 1 + random() * 6);
   }
 }, [5, 5]);
 
@@ -261,6 +284,22 @@ const pane = (frame: string, glass: [string, string], bars: ['x' | 'y', number, 
   c.fillStyle = light ? '#000' : part === 'gloss' ? '#008000' : frame;
   for (const [x, y, w, h] of [[0, 0, 128, edge], [0, 128 - edge, 128, edge], [0, 0, edge, 128], [128 - edge, 0, edge, 128]]) c.fillRect(x, y, w, h);
   for (const [axis, at, thick] of bars) axis === 'x' ? c.fillRect(at * 128 - thick / 2, 0, thick, 128) : c.fillRect(0, at * 128 - thick / 2, 128, thick);
+};
+
+/** Glass with pale drapes behind it in soft folds. */
+const drapes = (c: CanvasRenderingContext2D, part: 'day' | 'light' | 'gloss') => {
+  const fill = c.createLinearGradient(0, 0, 0, 128);
+  const [top, foot] = part === 'light' ? ['#ffe9c4', '#c9a06a'] : part === 'gloss' ? ['#003c40', '#003c40'] : ['#b9bab4', '#94968f'];
+  fill.addColorStop(0, top);
+  fill.addColorStop(1, foot);
+  c.fillStyle = fill;
+  c.fillRect(0, 0, 128, 128);
+  if (part !== 'gloss') for (let x = 0; x < 128; x++) {
+    c.fillStyle = `rgba(52,44,36,${(0.16 + 0.16 * Math.sin(x * 0.42 + Math.sin(x * 0.11) * 2)).toFixed(3)})`;
+    c.fillRect(x, 0, 1, 128);
+  }
+  c.fillStyle = part === 'light' ? '#000' : part === 'gloss' ? '#008000' : '#2b2f33';
+  for (const [x, y, w, h] of [[0, 0, 128, 4], [0, 124, 128, 4], [0, 0, 4, 128], [124, 0, 4, 128]]) c.fillRect(x, y, w, h);
 };
 
 /** White concrete rings linked over turquoise, in the shape of open cotton bolls. */
@@ -331,6 +370,7 @@ const make = () => {
     glazed: look('flood', { map: brickwork([214, 186, 144], true), roughness: 0.6 }),
     tile: look('flood', { map: majolica(), roughness: 0.4 }),
     whiteTile: look('flood', { map: majolica('#d5d9d6', '#5b86b8', '#7fa9c9'), roughness: 0.4 }),
+    skyTile: look('flood', { map: majolica('#4f9fb8', '#d3e6e8', '#e6f0ee'), roughness: 0.4 }),
     frieze: look('flood', { map: frieze(), roughness: 0.4 }),
     turquoise: look('flood', glaze('#5a9f9c')),
     azure: look('flood', glaze('#3b7c9e')),
@@ -376,16 +416,24 @@ const make = () => {
     glazing: panes(pane('#2b2f33', ['#3f5e72', '#2a3f4c'], [], 4), 0.42),
     blueGlazing: panes(pane('#20303f', ['#6f9dbb', '#46708d'], [], 4), 0.42),
     tealGlazing: panes(pane('#14282f', ['#5e9aa6', '#2f6470'], [], 4), 0.2),
+    drapes: panes(drapes, 1),
+    bronzeGlazing: panes(pane('#33261d', ['#9a6a44', '#5c3a26'], [], 4), 0.5),
+    bronzeHall: panes(pane('#33261d', ['#9a6a44', '#5c3a26'], [], 2), 1),
     mirror: panes(pane('#20303f', ['#6f9dbb', '#46708d'], [], 4), 0.05),
     lobby: panes(pane('#23262a', ['#3a4a50', '#1e2628'], [['y', 0.22, 4]], 4), 1),
     // Each takes a colour of its own: 'stone#c4a677'. All colours of one kind are drawn in one go.
     paint: look('flood', { map: grain(), vertexColors: true, roughness: 0.88 }),
     stone: look('flood', { map: panels(), vertexColors: true, roughness: 0.7 }),
+    bricks: look('flood', { map: brickwork([246, 244, 240]), vertexColors: true }),
+    rock: look('flood', { map: rubble(), vertexColors: true, roughness: 0.95 }),
+    // Plants and cloth: no lamp washes them from below.
+    leaf: look('', { vertexColors: true, roughness: 1 }),
     shine: look('', { vertexColors: true, roughness: 0.38, metalness: 0.35 }),
     glow: look('crown', { vertexColors: true, emissive: '#fff', emissiveIntensity: 0.15 }),
   };
 };
 type Made = ReturnType<typeof make>;
-export type Look = Exclude<keyof Made, 'paint' | 'stone' | 'shine' | 'glow'> | `${'' | 'stone' | 'shine' | 'glow'}#${string}`;
+type Coloured = 'stone' | 'bricks' | 'rock' | 'leaf' | 'shine' | 'glow';
+export type Look = Exclude<keyof Made, 'paint' | Coloured> | `${'' | Coloured}#${string}`;
 let made: Made | undefined;
 export const looks = () => (made ??= make());

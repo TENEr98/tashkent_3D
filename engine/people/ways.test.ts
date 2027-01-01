@@ -116,3 +116,25 @@ test('guests of an occasion come, stand around and are told of in its words', ()
   assert.equal(people.about(guests[0]).text, 'На свадьбе');
   guests.forEach((a, i) => guests.slice(i + 1).forEach(b => assert.ok(Math.hypot(a.post.x - b.post.x, a.post.z - b.post.z) > 0.4)));
 });
+
+test('guests of a feast indoors go in at the door of its hall, and come out when it is over', () => {
+  const people = new Walkers(60);
+  // The hall stands north of the avenue and looks at it.
+  const hall = { name: 'Зал', clear: [[275, 166, 8]] as [number, number, number][], face: [0, 1] as const };
+  people.atlas.sights = [hall];
+  people.set('0_0', { ...quarter, cell: { ...cell, buildings: [...cell.buildings.slice(0, 3), block(2600, 1600, { k: Kind.public })] } });
+  people.learn({ occasions: [{ x: 275, z: 166, from: 18, to: 18.5, guests: 20, who: ['clerk', 'parent'], stand: 'crowd', walk: 'party', inside: true, words: ['на свадьбу', 'на свадьбе', 'со свадьбы'] }] });
+  const eye: Eye = { x: 200, z: 200, clock: 17.45 * 3600, month: 10, rest: false };
+  const seen = { to: new Set<number>(), from: new Set<number>(), early: 0, standing: 0 };
+  for (let t = 0; t < 4500; t += 0.1) {
+    eye.clock += 0.1;
+    people.update(0.1, eye, 160, { signals: null, cars: [], buses: [] }, 20);
+    for (const w of people.agents) {
+      if (w.errand.to === 'event') seen.to.add(w.id);
+      if (w.errand.from === 'event') { seen.from.add(w.id); if (eye.clock < 18.2 * 3600) seen.early++; }
+      if (w.end.event && w.doing === 'stay') seen.standing++;
+    }
+  }
+  assert.ok(seen.to.size >= 8 && seen.from.size >= 4, `${seen.to.size} came, ${seen.from.size} left`);
+  assert.equal(seen.early + seen.standing, 0, 'nobody leaves before the end or waits outside');
+});

@@ -14,6 +14,8 @@ export const TOWNSFOLK = [
 const SUMMERY: readonly string[] = ['m08', 'm11', 'm14', 'm15', 'b06', 'f01', 'f02', 'f08', 'f11', 'g01'];
 export const dressed = (month: number) => (month > 3 && month < 11 ? TOWNSFOLK : TOWNSFOLK.filter(name => !SUMMERY.includes(name)));
 export const BUILDERS = ['w06', 'w07', 'w08'] as const;
+/** In a light shirt and dark trousers. */
+export const WAITERS: readonly Name[] = ['m08', 'm02'];
 export type Name = (typeof TOWNSFOLK)[number] | (typeof BUILDERS)[number];
 
 /** Pale, because they are multiplied by the colours of the clothes in the photograph. */
@@ -231,7 +233,7 @@ export class People {
     const i = mesh.count++;
     const tall = height(id);
     mesh.setMatrixAt(i, matrix.compose(position.set(x, y, z), turn.setFromAxisAngle(up, -heading), size.setScalar(tall)));
-    mesh.setColorAt(i, names === BUILDERS ? PLAIN : tint(id));
+    mesh.setColorAt(i, names === BUILDERS || names === WAITERS ? PLAIN : tint(id));
     const round = (part: number) => (part % 1) * frames * 0.9999;
     const n = motion === 'stand' ? -1 : MOTIONS.indexOf(motion);
     if (n >= 0) look.learn();

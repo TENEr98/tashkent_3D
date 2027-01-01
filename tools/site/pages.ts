@@ -12,10 +12,12 @@ const FRAMES: Record<string, [away: number, up: number]> = {
   'Городище Минг Урик': [58, 24], 'Ташкентский политехнический музей': [74, 20], 'Музей истории Ташкента': [92, 42], 'Мавзолеи Шейхантаура': [60, 62], 'Успенский кафедральный собор': [95, 80],
   'Hilton Tashkent City': [250, 84], 'Hyatt Regency Tashkent': [140, 40], 'Lotte City Hotel Tashkent Palace': [92, 24], 'AZIMUT Grand Hotel Tashkent': [165, 52], 'Wyndham Tashkent': [92, 26], 'Swissotel Tashkent': [84, 20], 'Radisson Blu Tashkent': [66, 20],
   'Courtyard by Marriott Tashkent': [80, 24], 'Hampton by Hilton Tashkent': [84, 34], 'Ramada by Wyndham Tashkent': [104, 32], 'DoubleTree by Hilton Tashkent': [150, 44], 'Anor and Saffron Tashkent': [92, 26],
-  'Ресторан Bahor': [62, 20], 'Тойхона Yakkasaroy': [44, 12],
+  'Ресторан Bahor': [62, 20], 'Тойхона Yakkasaroy': [44, 12], 'Тойхона Versal': [70, 14], 'Тойхона Behruz': [58, 14], 'Ресторан Obi Hayot': [74, 18], 'Ресторан Nurafshon': [56, 14], 'Ресторан Sultan Suleyman': [40, 12],
+  'Кафе «Голубые купола»': [46, 16], 'Музей плова': [44, 12], 'Центр плова Besh Qozon': [96, 34], 'Ресторан Caravan': [42, 20], 'Кафе «Уголок»': [44, 12], 'Ресторан «Зарафшан»': [110, 34], 'Ресторан «Сыроварня»': [48, 9], 'Ресторан «Грузинский дворик»': [34, 9],
+  'Ресторан Afsona': [30, 8], 'Ресторан Tandiriy': [24, 6], 'Ресторан «Огни Ташкента»': [24, 6], 'Ресторан Sette': [58, 50], 'Ресторан Jumanji': [24, 7], 'The Irish Pub': [34, 8], 'Ресторан Gōsht': [24, 6],
 };
 
-const LETTERS: Record<string, string> = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'kh', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya' };
+const LETTERS: Record<string, string> = { ō: 'o', а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'kh', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya' };
 export const slug = (name: string) => [...name.toLowerCase()].map(c => LETTERS[c] ?? c).join('').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 /** The view in the address of the 3D city: what one looks at, then where from. */
