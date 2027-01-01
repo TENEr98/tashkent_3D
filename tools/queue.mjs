@@ -20,7 +20,8 @@ const drop = file => { try { unlinkSync(file); } catch { /* somebody was faster 
 const heat = () => {
   try { return Number(execFileSync('notifyutil', ['-g', 'com.apple.system.thermalpressurelevel'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim().split(' ').pop()); } catch { return 0; }
 };
-const reason = () => (loadavg()[0] > BUSY ? `загрузка ${loadavg()[0].toFixed(0)}` : heat() > 1 ? 'компьютер горячий' : '');
+// A server of GitHub is rented for this work alone.
+const reason = () => process.env.CI ? '' : (loadavg()[0] > BUSY ? `загрузка ${loadavg()[0].toFixed(0)}` : heat() > 1 ? 'компьютер горячий' : '');
 
 let [ticket, mine] = [null, false];
 export const release = () => {

@@ -1,0 +1,46 @@
+# The studio on the servers of GitHub: pictures of the city and runs of the traffic without heating anybody's laptop.
+# A branch that holds studio/orders.txt is photographed after every change of that file, one order a line: Чорсу --view улица --time 21:30
+name: studio
+on:
+  push:
+    branches: ['agent/**']
+    paths: ['studio/orders.txt']
+  workflow_dispatch:
+    inputs:
+      orders:
+        description: 'Заказы студии, каждый с новой строки'
+        required: true
+permissions:
+  contents: read
+jobs:
+  shoot:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      # actions/checkout@v4 cannot fetch this repository: its hashes are SHA-256.
+      - run: |
+          git clone --depth 1 https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} .
+          git fetch --depth 1 origin "$GITHUB_REF" && git checkout -q FETCH_HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Pictures
+        env:
+          ORDERS: ${{ inputs.orders }}
+        run: |
+          if [ -n "$ORDERS" ]; then printf '%s\n' "$ORDERS" > studio/orders.txt; fi
+          grep -v '^ *\(#\|$\)' studio/orders.txt | xargs -L 1 sh -c 'echo "== $*"; npm run -s shoot -- "$@" || true' shoot
+          cat ~/.cache/tashkent3d/studio.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-${{ matrix.os }}
+          path: .studio/shots/studio
+          include-hidden-files: true
+          retention-days: 5

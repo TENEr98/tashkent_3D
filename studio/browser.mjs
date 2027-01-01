@@ -34,7 +34,7 @@ export async function launch({ size: [width, height] = [1400, 900], nice = 0, fl
   if (!chrome) throw new Error('Не нашёл Chrome. Укажи путь: CHROME=/путь/к/chrome');
   const profile = join(HOME, `chrome-${process.pid}`);
   const port = 20000 + (process.pid % 20000);
-  const child = spawn('nice', ['-n', String(nice), chrome, '--headless=new', `--user-data-dir=${profile}`, '--no-first-run', '--mute-audio', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : []), `--remote-debugging-port=${port}`, `--window-size=${width},${height}`, ...flags, 'about:blank'], { stdio: 'ignore' });
+  const child = spawn('nice', ['-n', String(nice), chrome, '--headless=new', `--user-data-dir=${profile}`, '--no-first-run', '--mute-audio', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : process.env.CI ? ['--enable-unsafe-swiftshader'] : []), `--remote-debugging-port=${port}`, `--window-size=${width},${height}`, ...flags, 'about:blank'], { stdio: 'ignore' });
   let count = 0;
   const waiting = new Map();
   const page = {

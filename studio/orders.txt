@@ -1,0 +1,6 @@
+0,0,260,190,420 --out server-square
+330,-760,372,2.2,-742 --out server-street
+330,-760,372,2.2,-742 --time 21:30 --out server-night
+Чорсу --view улица --out server-chorsu
+"Амира Темура 15" --view крупно --out server-house
+-7200,3500 --view улица --out server-chilanzar
