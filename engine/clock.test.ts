@@ -10,6 +10,7 @@ const ALLOWED: [file: string, line: RegExp, why: string][] = [
   ['engine/scene.ts', /halted|lost|private ticks/, 'ticks() and halt(): the clock of the city itself'],
   ['engine/scene.ts', /until|failedUntil/, 'how long a frame may work, and when to ask for a file again'],
   ['engine/scene.ts', /start: |since|followNearest|this\.follow\(|this\.rest\(|this\.render\(/, 'flights of the camera and of the guest, which a pause does not stop'],
+  ['engine/scene.ts', /touched/, 'when somebody last touched the page: one left alone is drawn less often, see rest.ts'],
   ['engine/ground/surroundings.ts', /until/, 'how long a frame may work'],
   ['engine/people/walkers.ts', /until/, 'how long a frame may work'],
   ['app/ui/Station.tsx', /last/, 'steps of the frames inside a station'],
