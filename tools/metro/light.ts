@@ -20,7 +20,7 @@ const [USED, GLANCE] = [0.3, 1.6];
 /** The directions of a half-sphere, more of them where light counts for more. The same for every place: errors do not jump from corner to corner. */
 const fan = (n: number) => Array.from({ length: n }, (_, i) => { const r = Math.sqrt((i + 0.5) / n), a = i * 2.399963; return [Math.cos(a) * r, Math.sin(a) * r, Math.sqrt(1 - r * r)]; });
 
-export async function work(scene: THREE.Object3D, { rays: many = 224, lamps: looks = 64, say = (_: string) => {} } = {}) {
+export async function work(scene: THREE.Object3D, { rays: many = 448, lamps: looks = 160, say = (_: string) => {} } = {}) {
   const meshes = lit(scene), bay = scene.getObjectByName('bay'), { step = 0, count = 1 } = (bay?.userData ?? {}) as { step?: number; count?: number }, mine = Math.floor((count - 1) / 2);
   const counts = meshes.map(m => m.geometry.getAttribute('position').count), all = counts.reduce((a, b) => a + b, 0);
   // Every corner once, those of a repeated piece in the middle of the hall.

@@ -42,6 +42,7 @@ export class StationKit {
 
   /** Height of the floor upstairs: what stands on it goes into nodes of its own, up_1 where x grows and up_2, drawn only when somebody is near. */
   upstairs: number | null = null;
+  /** A shape that brings colours of its own keeps them. */
   add(to: string, look: THREE.Material, shape: THREE.BufferGeometry | THREE.BufferGeometry[], paint: Paint = '#ffffff') {
     for (const g of [shape].flat()) {
       let node = to;
@@ -51,10 +52,13 @@ export class StationKit {
         if (min.y > this.upstairs - 0.95) node = min.x + max.x > 0 ? 'up_1' : 'up_2';
       }
       if (!g.index) g.setIndex(Array.from({ length: g.getAttribute('position').count }, (_, i) => i));
-      for (const key of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(key)) g.deleteAttribute(key);
-      const p = g.getAttribute('position'), colours = new Float32Array(p.count * 3), flat = typeof paint === 'string' ? new THREE.Color(paint) : null;
-      for (let i = 0; i < p.count; i++) (flat ?? (paint as Exclude<Paint, string>)(p.getX(i), p.getY(i), p.getZ(i))).toArray(colours, i * 3);
-      g.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+      for (const key of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(key)) g.deleteAttribute(key);
+      const p = g.getAttribute('position');
+      if (!g.getAttribute('color')) {
+        const colours = new Float32Array(p.count * 3), flat = typeof paint === 'string' ? new THREE.Color(paint) : null;
+        for (let i = 0; i < p.count; i++) (flat ?? (paint as Exclude<Paint, string>)(p.getX(i), p.getY(i), p.getZ(i))).toArray(colours, i * 3);
+        g.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+      }
       if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(p.count * 2), 2));
       const looks = this.nodes.get(node) ?? this.nodes.set(node, new Map()).get(node)!;
       looks.set(look, [...(looks.get(look) ?? []), g]);

@@ -151,10 +151,12 @@ export const DESIGNS: Record<string, Design> = {
   },
   Чорсу: {
     latin: 'CHORSU',
+    model: 'chorsu', build: () => import('./stations/chorsu.ts'),
     ceiling: { kind: 'vault', css: '#eceae4', ribs: { step: 6.25, width: 1.3, art: 'plain', css: '#dcb98c' } },
     wall: { stone: ['#e0ddd2', '#d3cfc2'], plinth: '#3a3c42', letters: '#27346e', motif: 'waves' },
     floor: { pattern: 'cross', colours: ['#bcb9ac', '#3a3c42', '#a5a296'] },
-    source: 'https://www.alamy.com/interior-of-tashkent-metro-station-chorsu-tashkent-uzbekistan-image714635680.html', sure: true,
+    light: 1.35, source: 'https://ru.wikipedia.org/wiki/Чорсу_(станция_метро)', sure: true,
+    about: 'Открыта в 1989 году. Архитекторы А. Лошкарёв, А. Хуршудов и С. Козимов, керамика Ю. Кима. Рельефы в торцах и водопад на лестнице показаны по мотивам, рисунок свой. Верхние залы построены примерно.',
   },
   'Гафур Гулям': {
     latin: "G'AFUR G'ULOM",
@@ -192,7 +194,7 @@ export const DESIGNS: Record<string, Design> = {
     ceiling: { kind: 'coffers', css: '#a3a29b', sides: 28, r: 0.95, count: [2, 1], back: '#fff3d6', glow: true, middle: 'milkyway' },
     wall: { stone: ['#0c1030'], plinth: '#15161a', letters: '#1b1d22', motif: 'cosmos', panels: 'cosmos' },
     floor: { pattern: 'frames', colours: ['#c4c1b4', '#2b3036', '#9b9a90'] },
-    light: 1.7, source: 'https://ru.wikipedia.org/wiki/Космонавтлар', sure: true,
+    light: 1, source: 'https://ru.wikipedia.org/wiki/Космонавтлар', sure: true,
     about: 'Открыта в 1984 году. Архитекторы С. Сутягин и С. Соколов, оформление Н. Ситнековой. Медальоны Арнольда Гана показаны по мотивам, рисунок свой. Верхние залы построены примерно.',
   },
   Айбек: {

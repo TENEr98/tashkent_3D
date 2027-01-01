@@ -126,7 +126,7 @@ export default function kosmonavtlar(k: StationKit) {
   const folds = k.skin('Plaster', { rough: 0.45, code: `float f = uv.x / 0.055 + uv.y * 3.5 + grains(uv, 0.4).g * 2.0, w = sin(f * 6.2832), small = smoothstep(0.02, 0.06, point); n += across * w * 0.5 * (1.0 - small); tint *= 0.93 + 0.07 * cos(f * 6.2832);` });
   both('bay', folds, sheet([[0.52, 4.95], [0.586, 4.44], [0.834, 4.09]], lines(-3, 3, 0.5), { fine: 0.2 }), '#eceae0');
   k.add('bay', white, sheet([[-0.52, 4.95], [0.52, 4.95]], lines(-3, 3, 1)), '#f2f0e6');
-  const lamp = k.skin('Glow', { rough: 1, glow: 150 });
+  const lamp = k.skin('Glow', { rough: 1, glow: 100 });
   for (const z of [0.3, -0.3]) k.add('bay', lamp, [-2.25, -0.75, 0.75, 2.25].flatMap(x => tube(x - 0.6, x + 0.6, 4.86, z)), '#6f6d66');
   both('bay', lamp, [...tube(0.92, 2.1, 3.79, ROW, 0.014), ...tube(-2.1, -0.92, 3.79, ROW, 0.014), ...tube(-0.6, 0.6, 4.3, ROW - 0.95), ...tube(-0.6, 0.6, 4.3, ROW + 0.95)], '#eef3ff');
   // Over the track, one in every bay.
