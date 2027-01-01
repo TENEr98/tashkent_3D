@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LIMITS } from './model.ts';
+import type { Place, Signs } from './signs.ts';
 import { Room, type Skin, SkinMaterial, type SkinName } from './skin.ts';
 
 export type Point = [z: number, y: number];
@@ -16,6 +17,11 @@ export class StationKit {
   readonly rooms: Room[] = [];
   /** How bright the light is that was worked out beforehand. */
   readonly bright = { value: 1 };
+  /** Numbers of the ways out beyond each end, see finish(). */
+  readonly exits: Record<1 | -1, number[]> = { [1]: [], [-1]: [] };
+  /** Which line it stands on; unknown while only its light is worked out. */
+  place: Place | null = null;
+  signs: Signs | null = null;
   private nodes = new Map<string, Map<THREE.Material, THREE.BufferGeometry[]>>();
   private posts = 0;
 

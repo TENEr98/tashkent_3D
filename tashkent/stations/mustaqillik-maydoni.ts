@@ -3,6 +3,7 @@ import { finish, rounds } from '../../engine/metro/ends.ts';
 import { bench, BED, cups, tracks } from '../../engine/metro/fittings.ts';
 import { across, column, facing, lines, net, pierced, type Point, ring, sheet, type StationKit, toward } from '../../engine/metro/kit.ts';
 import { words } from '../../engine/metro/letters.ts';
+import { hang } from '../../engine/metro/signs.ts';
 import { slabs } from '../../engine/metro/skin.ts';
 import { art } from './art.ts';
 import { SPAN } from './mustaqillik-maydoni-art.ts';
@@ -32,7 +33,7 @@ const BLOCKS = `
   lean += (across * (dice(id + 3.0) - 0.5) + up * (b - 0.5)) * 0.02;
   float line = max(seam(from.x, 0.003), seam(from.y, 0.003));
   tint *= 1.0 - 0.5 * line;
-  rough = mix(rough, 1.0, line);`;
+  gloss *= 1.0 - line;`;
 
 export default function mustaqillikMaydoni(k: StationKit) {
   k.room([-HALF, BED, -WALL], [HALF, TOP, WALL], { step: STEP, heart: [0, 1.8, 0] });
@@ -64,7 +65,8 @@ export default function mustaqillikMaydoni(k: StationKit) {
     tint *= 1.0 - 0.45 * line;
     float yellow = smoothstep(4.45 - point, 4.45 + point, z) * (1.0 - smoothstep(4.54 - point, 4.54 + point, z));
     tint = mix(tint, vec3(0.83, 0.56, 0.02) * (0.82 + 0.3 * grains(place.xz, 1.3).a), yellow);
-    rough = mix(mix(rough, 0.5, yellow), 1.0, line);`,
+    rough = mix(rough, 0.5, yellow);
+    gloss *= 1.0 - line;`,
   });
   const iron = k.skin('Metal', { rough: 0.55, metal: 0.7, code: 'vec2 q = (uv - 0.5) * 0.7; float r = length(q), ring = max(seam(abs(r - 0.27), 0.012), seam(abs(r - 0.335), 0.01)), cell = max(seam(abs(fract(q.x * 14.0) - 0.5) / 14.0, 0.012), seam(abs(fract(q.y * 14.0) - 0.5) / 14.0, 0.012)) * step(r, 0.25); tint *= (1.0 - 0.55 * max(ring, cell)) * (0.75 + 0.5 * grains(uv, 3.0).a);' });
   for (const x of [-43.1, -38.5, -7, 22.9, 41]) k.add('hall', iron, new THREE.CircleGeometry(0.35, 28).rotateX(-Math.PI / 2).translate(x, 0.004, 1.12), '#57534d');
@@ -161,13 +163,13 @@ export default function mustaqillikMaydoni(k: StationKit) {
     k.add('bay', brass, column([[0.053, 0.053], [-0.053, 0.053], [-0.053, -0.053], [0.053, -0.053], [0.053, 0.053]], [[y - 0.035], [y + 0.035]]).translate(x, 0, z), '#b28a3e');
   };
   // It hangs in the middle of a dome, so at the end of the bay; the last bay leaves one over, the first has none.
-  const cx = 3, under = TOP + RISE - 0.1, hang = [0, 1, 2, 3, 4, 5].map(i => ({ x: cx + Math.cos(i * 1.047 + 0.3) * 0.37, z: Math.sin(i * 1.047 + 0.3) * 0.37, low: under - [1.75, 1.3, 2.0, 1.45, 1.9, 1.2][i] }));
-  k.add('bay', brass, [column(ring(0.47, 28), [[under - 0.05], [under + 0.04], [under + 0.05, 0.9], [under + 0.12, 0.9]], { crease: 60 }).translate(cx, 0, 0), net(28, 1, (i, j) => { const [c, q] = ring(1, 28)[i], r = j ? 0.47 : 0.33; return [cx + c * r, under - 0.05, q * r, i * 0.08, j]; }, () => [0, -1, 0]), ...hang.map(h => rod(h.x, h.low, under, h.z, 0.016)), rod(cx, under - 2.3, under - 1.1, 0, 0.018)].map(facing), '#b28a3e');
+  const cx = 3, under = TOP + RISE - 0.1, rods = [0, 1, 2, 3, 4, 5].map(i => ({ x: cx + Math.cos(i * 1.047 + 0.3) * 0.37, z: Math.sin(i * 1.047 + 0.3) * 0.37, low: under - [1.75, 1.3, 2.0, 1.45, 1.9, 1.2][i] }));
+  k.add('bay', brass, [column(ring(0.47, 28), [[under - 0.05], [under + 0.04], [under + 0.05, 0.9], [under + 0.12, 0.9]], { crease: 60 }).translate(cx, 0, 0), net(28, 1, (i, j) => { const [c, q] = ring(1, 28)[i], r = j ? 0.47 : 0.33; return [cx + c * r, under - 0.05, q * r, i * 0.08, j]; }, () => [0, -1, 0]), ...rods.map(h => rod(h.x, h.low, under, h.z, 0.016)), rod(cx, under - 2.3, under - 1.1, 0, 0.018)].map(facing), '#b28a3e');
   const many = [4, 7, 7, 7, 7, 5, 4, 2], far = [0.42, 0.62, 0.56, 0.62, 0.55, 0.5, 0.34, 0.14];
   many.forEach((n, t) => {
     const y = under - 0.55 - t * 0.235;
     for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2 + t * 0.7, r = far[t] * (i % 2 ? 1 : 0.6), [x, z] = [cx + Math.cos(a) * r, Math.sin(a) * r], h = y - (i % 3) * 0.05, near = hang.filter(q => q.low < h + 0.02).sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z))[0] ?? { x: cx, z: 0 };
+      const a = (i / n) * Math.PI * 2 + t * 0.7, r = far[t] * (i % 2 ? 1 : 0.6), [x, z] = [cx + Math.cos(a) * r, Math.sin(a) * r], h = y - (i % 3) * 0.05, near = rods.filter(q => q.low < h + 0.02).sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z))[0] ?? { x: cx, z: 0 };
       pair(x, h, z, (i * 5 + t * 3) % 4 === 1 ? 0 : t < 2 ? -1 : (i + t) % 2 ? 1 : -1);
       k.add('bay', brass, arm(near.x, near.z, x, z, h), '#9a7634');
     }
@@ -205,6 +207,7 @@ export default function mustaqillikMaydoni(k: StationKit) {
     rounds(k, upper, end, { glow: 36, section: eight(0.34), looks: { ceiling: k.skin('Plaster', { rough: 0.6, code: 'tint *= 0.95 + 0.1 * grains(uv, 0.35).g;' }, upper.room), pillar: k.skin('Stone', { rough: 0.16, shine: 0.045, code: slabs({ size: [0.2602, 0.585], kind: 'marble', drawn: 0.5, seam: 0.003, dark: 0.5, vary: 0.05, lean: 0.004 }) }, upper.room), foot: k.skin('Stone', { rough: 0.2 }, upper.room), rim: k.skin('Metal', { rough: 0.35, metal: 0.9 }, upper.room) }, css: { pillar: '#c9c8c1', foot: '#3a2420', rim: '#b28a3e', lamp: '#fffaf2', ceiling: '#e2e1dc' } });
   }
   for (const [x, z] of [[-33, 1.9], [-9, -1.9], [15, 1.9], [39, -1.9]]) bench(k, k.rooms[0], x, z);
+  for (const x of [-30, 30]) hang(k, x, { y: 3.05, top: TOP });
   k.walk(-HALF, HALF, -EDGE, EDGE);
   for (let i = 0; i < COUNT; i++) for (const s of [1, -1]) k.post((i - (COUNT - 1) / 2) * STEP, s * ROW, 0.8);
   k.mark('train_1', 0, -1.1, TRACK).mark('train_2', 0, -1.1, -TRACK, Math.PI);

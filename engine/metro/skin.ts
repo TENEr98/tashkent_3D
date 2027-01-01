@@ -25,7 +25,7 @@ export interface Skin {
   mirror?: true;
   /**
    * GLSL that knows its place by `uv`, metres along the surface, and may change `tint`, `n` (which way it looks), `rough`, `shine`, `metal`,
-   * `shade` (own shadow), `glow` and `clear`; `lean` is added to `n` at the end: how one slab or tile lies a little askew. At hand: `across` and `up`, the axes of uv; `point`, metres in one point of the screen;
+   * `shade` (own shadow), `glow`, `clear` and `gloss` (0 takes all reflections away, as from mortar between polished slabs); `lean` is added to `n` at the end: how one slab or tile lies a little askew. At hand: `across` and `up`, the axes of uv; `point`, metres in one point of the screen;
    * `place` in the hall; grains(uv), four kinds of spots, a metre to a picture.
    */
   code?: string;
@@ -237,6 +237,7 @@ void main() {
   vec3 tint = vTint, own = normalize(gl_FrontFacing ? vOut : -vOut), n = own;
   float rough = skinRough, shine = skinShine, metal = skinMetal, glow = skinGlow, clear = skinClear, shade = 1.0;
   vec3 lean = vec3(0.0);
+  float gloss = 1.0;
   {
     vec3 ex = dFdx(vPlace), ey = dFdy(vPlace);
     float way = dx.x * dy.y - dx.y * dy.x < 0.0 ? -1.0 : 1.0;
@@ -245,7 +246,10 @@ void main() {
     across /= max(1e-9, length(across));
     up /= max(1e-9, length(up));
   }
+  // In a room of its own: what a station calls its numbers does not meet the names out here.
+  {
   CODE
+  }
   n = normalize(n);
   // Where the surface turns within one point of the screen, the point shows a wider piece of the hall: else it would sparkle.
   vec3 nx = dFdx(n), ny = dFdy(n);
@@ -256,7 +260,7 @@ void main() {
   vec3 lit = vLight * shade * clamp(turned / flatly, 0.0, 3.0);
   vec3 look = normalize(vPlace - cameraPosition);
   float facing = clamp(-dot(look, n), 0.0, 1.0);
-  vec3 straight = mix(vec3(shine), tint, metal), back = straight + (max(vec3(1.0 - rough), straight) - straight) * pow(1.0 - facing, 5.0);
+  vec3 straight = mix(vec3(shine), tint, metal), back = (straight + (max(vec3(1.0 - rough), straight) - straight) * pow(1.0 - facing, 5.0)) * gloss;
   vec3 seen;
   if (aroundSize > 0.0) seen = hall(vPlace, reflect(look, n), rough); else seen = lit * 0.6;
   #ifdef MIRROR
@@ -348,6 +352,6 @@ export function slabs({ size: [w, h], shift = 0, seam = 0.003, dark = 0.45, kind
     lean += (across * (a - 0.5) + up * (b - 0.5)) * 2.0 * ${float(lean)};
     float line = max(seam(from.x, ${float(seam)}), seam(from.y, ${float(seam)}));
     tint *= mix(1.0, ${float(dark)}, line);
-    rough = mix(rough, 1.0, line);
+    gloss *= 1.0 - line;
   }`;
 }

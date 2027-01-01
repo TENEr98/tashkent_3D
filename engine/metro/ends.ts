@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { BED } from './fittings.ts';
 import { beyond, block, column, framed, lines, net, type Point, ring, sheet, type StationKit, steps, toward } from './kit.ts';
+import { clock, strip, upstairs } from './signs.ts';
 import { float, type Room, type SkinMaterial, slabs } from './skin.ts';
 
 // What lies beyond the ends of a hall: the wall with the mouths of the tunnels, stairs up, a hall with turnstiles, stairs to the street.
@@ -24,8 +25,9 @@ export interface End {
 export const pale = (kit: StationKit, room: Room, css: [number, number] = [0.6, 0.3]) => kit.skin('Stone', { rough: 0.3, code: slabs({ size: css, shift: 0.5, kind: 'limestone', seam: 0.003, dark: 0.7, vary: 0.05 }) }, room);
 
 /** `own`: looks and things that need the upper room to be there. */
-export function finish(kit: StationKit, hall: Room, { end, half, stairs, top, wall, track, floor = 4.8, long = 30, wide = 8.6, high = 3.3, exits, looks }: End, own: { floor?: (room: Room) => SkinMaterial; stone?: (room: Room) => SkinMaterial; more?: End['more'] } = {}) {
+export function finish(kit: StationKit, hall: Room, { end, half, stairs, top, wall, track, floor = 4.8, long = 30, wide = 8.6, high = 3.3, exits, looks }: End, own: { floor?: (room: Room) => SkinMaterial; stone?: (room: Room) => SkinMaterial; more?: End['more']; /** false: something of its own hangs over the stairs. */ line?: false } = {}) {
   const { more } = own;
+  kit.exits[end] = exits;
   const first = half + 0.9, risers = Math.round(floor / 0.16), run = (risers / 2) * 0.31, landing = 1.4, x0 = half + 5.6, last = first + run * 2 + landing, x1 = x0 + long, ceiling = floor + high;
   const room = kit.room(end > 0 ? [x0, floor, -wide] : [-x1, floor, -wide], end > 0 ? [x1, ceiling, wide] : [-x0, ceiling, wide]);
   const put = (look: THREE.Material, shapes: THREE.BufferGeometry | THREE.BufferGeometry[], css = '#ffffff') => void kit.add('hall', look, end > 0 ? shapes : beyond(shapes), css);
@@ -106,6 +108,12 @@ export function finish(kit: StationKit, hall: Room, { end, half, stairs, top, wa
     if (i < gates) for (const s of [0, 1]) put(glass, net(1, 1, (a, b) => [line + 0.05, floor + 0.3 + b * 0.62, z + 0.12 + s * 0.38 + a * 0.33, a, b], () => [-1, 0, 0]), '#a9d4e6');
     kit.post(end * line, z, 1.5, 0.22, floor, 1);
   }
+
+  // Signs: the clock where the train leaves, the line over the stairs down, and before the turnstiles the ways out.
+  clock(kit, end, { x: half, z: track });
+  const long_ = Math.min(wide * 2 - 1.2, 12);
+  if (own.line !== false) strip(kit, { x: end * (x0 + 0.002), y: floor + 1.55, z: 0, turn: (end * Math.PI) / 2 }, { wide: long_, high: long_ * 0.06 });
+  upstairs(kit, end, out.map(({ number, side }) => ({ number, turn: !side ? 3 : side === end ? 0 : 2 })), { x: end * (line - 2.6), y: floor + 2.3, top: ceiling });
 
   // Where one walks.
   kit.walk(end * half, end * first, -stairs, stairs).walk(end * first, end * turn, -stairs, stairs, 0, mid).walk(end * turn, end * (turn + landing), -stairs, stairs, mid).walk(end * (turn + landing), end * last, -stairs, stairs, mid, floor);

@@ -3,6 +3,7 @@ import { beams, finish } from '../../engine/metro/ends.ts';
 import { bench, BED, plinth, tracks, tube } from '../../engine/metro/fittings.ts';
 import { across, block, column, lines, net, pierced, type Point, ring, sheet, type StationKit, toward } from '../../engine/metro/kit.ts';
 import { words } from '../../engine/metro/letters.ts';
+import { hang } from '../../engine/metro/signs.ts';
 import { float, slabs } from '../../engine/metro/skin.ts';
 import { art } from './art.ts';
 
@@ -92,7 +93,8 @@ export default function kosmonavtlar(k: StationKit) {
     tint *= 1.0 - 0.5 * line;
     float yellow = smoothstep(4.505 - point, 4.505 + point, z) * (1.0 - smoothstep(4.595 - point, 4.595 + point, z));
     tint = mix(tint, vec3(0.83, 0.56, 0.02) * (0.82 + 0.3 * grains(place.xz, 1.3).a), yellow);
-    rough = mix(rough, 0.55, max(line, yellow));`,
+    rough = mix(rough, 0.55, yellow);
+    gloss *= 1.0 - line;`,
   });
   const zs = lines(EDGE, -EDGE, 0.5, [3.5, 3.3, 3.02, 2.74, 2.54, -2.54, -2.74, -3.02, -3.3, -3.5, 4.55, -4.55]);
   k.add('bay', floor, net(lines(-3, 3, 0.5, [-0.5, -0.28, 0, 0.28, 0.5]).length - 1, zs.length - 1, (i, j) => { const x = lines(-3, 3, 0.5, [-0.5, -0.28, 0, 0.28, 0.5])[i]; return [x, 0, zs[j], x, zs[j]]; }, () => [0, 1, 0]));
@@ -265,6 +267,8 @@ export default function kosmonavtlar(k: StationKit) {
       end, half: HALF, stairs: 2.9, top: TOP, wall: WALL, track: TRACK, exits, looks: {},
       floor: 4.8, long: 31.2, wide: 8.6, high: 3.25,
     }, {
+      // A globe of the sky hangs there.
+      line: false,
       stone: room => k.skin('Stone', { rough: 0.34, code: slabs({ size: [0.62, 0.3], shift: 0.5, kind: 'limestone', drawn: 0.55, seam: 0.0025, dark: 0.75, vary: 0.035 }) + 'tint *= vec3(1.16, 1.15, 1.12);' }, room),
       // Black granite, and in every bay a field of pale stone.
       floor: room => k.skin('Stone', {
@@ -279,7 +283,8 @@ export default function kosmonavtlar(k: StationKit) {
         n += vec3(dice(id + 1.0) - 0.5, 0.0, dice(id + 2.0) - 0.5) * 0.004;
         float line = max(seam(from.x, 0.003), seam(from.y, 0.003));
         tint *= 1.0 - 0.45 * line;
-        rough = mix(0.14, 0.2, grains(place.xz, 0.23).g) + line * 0.3;`,
+        rough = mix(0.14, 0.2, grains(place.xz, 0.23).g);
+        gloss *= 1.0 - line;`,
       }, room),
       more: (put_, room, { x0, y }) => {
         const wood = k.skin('Stone', { rough: 0.35 }, room);
@@ -329,6 +334,7 @@ export default function kosmonavtlar(k: StationKit) {
     });
   }
   for (const [x, z] of [[-34.4, -2.45], [-16.4, 2.45], [13.6, -2.45], [31.6, 2.45]]) bench(k, k.rooms[0], x, z);
+  for (const x of [-30, 30]) hang(k, x, { y: 2.75, top: 4, high: 0.48 });
   k.walk(-HALF, HALF, -EDGE, EDGE);
   for (let i = 0; i < COUNT; i++) for (const s of [1, -1]) k.post((i - (COUNT - 1) / 2) * STEP, s * ROW, 0.5);
   k.mark('train_1', 0, -1.1, TRACK).mark('train_2', 0, -1.1, -TRACK, Math.PI);

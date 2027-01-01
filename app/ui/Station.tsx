@@ -8,6 +8,7 @@ import { type Outside, Underground } from '../../engine/metro/underground.ts';
 import { once } from '../../engine/once.ts';
 import { type Command, commandFor } from '../../engine/traffic/player.ts';
 import type { Transport } from '../../engine/types.ts';
+import { placeOf } from '../../tashkent/station-names.ts';
 import { designOf } from '../../tashkent/stations.ts';
 import './station.css';
 
@@ -20,7 +21,7 @@ const loadLines = once((): Promise<Line[]> => fetch(`${import.meta.env.BASE_URL}
 const told = ({ stop, waits, ride, boards, said }: View) => [stop.name, stop.line.name, ride ? '' : waits.join(), ride && [ride.next?.name, ride.running, ride.open, Math.round(ride.done * 50)].join(), boards.join(), said && said.what + said.stop.name].join('|');
 
 /** The metro over the whole screen: a walk through a station, and rides to the others. Names come from transport.json. */
-export function Station({ name, line, colour, date, outside = null, walked = false, onClose }: { /** The city to look out on where the train runs above the streets. */ outside?: Outside | null; /** The day on the clock of the city: people are dressed for it. */ date: string; name: string; line: string; colour: string; /** Came down the stairs from the street. */ walked?: boolean; /** `out`: up the stairs to the street at this station, which may be another one now. */ onClose(at: { name: string; line: string; x: number; z: number } | null, out: boolean): void }) {
+export function Station({ name, line, colour, date, hour = 12, outside = null, walked = false, onClose }: { /** The city to look out on where the train runs above the streets. */ outside?: Outside | null; /** The day on the clock of the city: people are dressed for it. And the hour, which the clocks show. */ date: string; hour?: number; name: string; line: string; colour: string; /** Came down the stairs from the street. */ walked?: boolean; /** `out`: up the stairs to the street at this station, which may be another one now. */ onClose(at: { name: string; line: string; x: number; z: number } | null, out: boolean): void }) {
   const screen = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const door = useRef<HTMLButtonElement>(null);
@@ -54,7 +55,7 @@ export function Station({ name, line, colour, date, outside = null, walked = fal
     const month = Number(date.slice(5, 7)) || undefined;
     const metro = new Underground(renderer, async stop => {
       const design = designOf(stop.name), css = stop.line.colour;
-      const own = design.model ? await loadStation(design, css, month).catch((error: unknown) => {
+      const own = design.model ? await loadStation(design, css, month, placeOf(stop)).catch((error: unknown) => {
         console.error(error);
         setProblem('Модель станции не загрузилась, показан условный зал.');
         return null;
@@ -65,6 +66,7 @@ export function Station({ name, line, colour, date, outside = null, walked = fal
       setProblem(what === 'trains' ? 'Поезда не загрузились, но по станции можно пройти.' : 'Следующая станция не загрузилась: поезд ждёт в тоннеле.');
     }, outside);
     under.current = metro;
+    metro.hour = hour;
     let { yaw, pitch } = metro.facing;
     const arrive = (stop: Stop, down: boolean) => metro.enter(stop, down).then(() => {
       ({ yaw, pitch } = metro.facing);
