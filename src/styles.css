@@ -98,6 +98,17 @@ small { color: #4a5e64; font-size: 13px; }
 
 .status { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); color: #fff; text-shadow: 0 1px 4px #000; pointer-events: none; }
 .problem { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(420px, calc(100% - 24px)); padding: 16px; background: #fff; border-radius: 10px; box-shadow: 0 6px 24px #0006; }
+.trouble { z-index: 20; max-height: calc(100% - 24px); overflow: auto; box-sizing: border-box; }
+.trouble p { margin: 0 0 12px; }
+.trouble p:last-of-type:not(:first-child) { margin: 12px 0 0; }
+.trouble button { min-height: 40px; margin: 0 8px 8px 0; }
+.trouble textarea { width: 100%; box-sizing: border-box; font-size: 12px; }
+.state { position: fixed; left: 8px; top: 160px; z-index: 6; width: min(300px, calc(100% - 16px)); max-height: 45%; overflow: auto; box-sizing: border-box; padding: 8px 10px; font-size: 12px; background: #fffffff0; border-radius: 10px; box-shadow: 0 2px 12px #0004; }
+.state summary { font-weight: 600; cursor: pointer; }
+.state dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; margin: 6px 0; }
+.state dd { margin: 0; }
+.state label { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; }
+.state input, .state select { width: 110px; }
 .credit { position: fixed; right: 12px; bottom: 12px; margin: 0; padding: 3px 8px; font-size: 12px; background: #ffffffd0; border-radius: 6px; }
 .credit a { color: #11272d; }
 

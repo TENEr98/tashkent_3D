@@ -27,8 +27,8 @@ test('what is called so itself comes before what only has it among its other nam
 });
 
 test('of the same names the one in the middle of the city comes first', () => {
-  const squares = prepare([['Сквер', 5000, 5000], ['Сквер', 15, 20], ['Сквер', -87, 129]]);
-  assert.deepEqual(find(squares, 'сквер').map(e => e[1]), [15, -87, 5000]);
+  const squares = prepare([['Сквер', 5000, 5000], ['Сквер', 15, 20], ['Сквер', -2000, 129], ['Сквер', 16, 20]]);
+  assert.deepEqual(find(squares, 'сквер').map(e => e[1]), [15, -2000, 5000], 'and one place mapped twice is said once');
 });
 
 test('an empty query or no match gives nothing', () => {

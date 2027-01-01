@@ -1035,7 +1035,7 @@ export class Actors {
 
       const reach = THREE.MathUtils.clamp(view.distance * 1.6, 500, 2600);
       // Streets nearby are the fullest: from afar nobody counts the cars.
-      this.cars.active = this.cars.agents.length * day * Math.min(1, (reach / 2000) ** 0.85);
+      this.cars.active = this.cars.agents.length * (this.cars.forced ?? day * Math.min(1, (reach / 2000) ** 0.85));
       this.cars.agents.forEach((a, i) => a.path && i < this.cars.active && neighbours.add(a));
       if (view.distance < 900) for (const w of this.people.onRoad()) neighbours.add(w);
       if (dt) this.cars.update(dt, view.x, view.z, reach, neighbours, a => this.signals?.ahead(a, view.clock) ?? Infinity);

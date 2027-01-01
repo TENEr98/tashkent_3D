@@ -16,7 +16,10 @@ import { History } from './ui/History.tsx';
 import { type Asked, Moment } from './ui/Moment.tsx';
 import { NewHouse } from './ui/NewHouse.tsx';
 import { OldStreetCard } from './ui/OldNames.tsx';
+import { cityNow } from '../engine/sky/sun.ts';
 import { Search } from './ui/Search.tsx';
+import { Trouble } from './ui/Trouble.tsx';
+import { troubleOf, type Trouble as Kind } from './ui/trouble.ts';
 import { type Near, SitesPanel, SiteStory } from './ui/Sites.tsx';
 import { TaxiHud } from './ui/TaxiHud.tsx';
 import { siteOfHash } from './ui/tools.ts';
@@ -33,6 +36,9 @@ const Interior = lazy(() => import('./ui/Interior.tsx').then(m => ({ default: m.
 const Station = lazy(() => import('./ui/Station.tsx').then(m => ({ default: m.Station })));
 const People = lazy(() => import('./ui/People.tsx'));
 const Spots = lazy(() => import('./ui/Spots.tsx'));
+const State = lazy(() => import('./ui/State.tsx'));
+/** The developer's window, never offered to a visitor. */
+const developer = typeof location !== 'undefined' && new URLSearchParams(location.search).has('state');
 const TOOLS = [['tour', 'Экскурсии'], ['spots', 'Куда сходить'], ['lesson', 'Уроки'], ['history', 'Как рос город'], ['house', 'Новый дом и солнце'], ['access', 'Маршрут без ступенек'], ['people', 'Известные ташкентцы']] as const;
 const PAINTS: [name: string, css: string][] = [['Белая', '#f7f7f5'], ['Красная', '#d0241c'], ['Синяя', '#1d5fd0'], ['Жёлтая', '#f5b800'], ['Чёрная', '#1b1c1e']];
 const PAD: [Command, string, string][] = [['up', '▲', 'Вперёд'], ['left', '◀', 'Влево'], ['down', '▼', 'Назад'], ['right', '▶', 'Вправо']];
@@ -47,6 +53,7 @@ export function App() {
   const [inside, setInside] = useState<Building | null>(null);
   const [loading, setLoading] = useState(true);
   const [problem, setProblem] = useState<string | null>(null);
+  const [trouble, setTrouble] = useState<{ kind: Kind; error: unknown } | null>(null);
   const [mode, setMode] = useState<Mode>('fly');
   const [speed, setSpeed] = useState(0);
   const [metro, setMetro] = useState(false);
@@ -97,7 +104,8 @@ export function App() {
         onSeat: setSeat,
         onClink: () => sound.current?.clink(),
         onNoTea: () => { setProblem('Здесь не нашлось свободного топчана. Попробуйте другую чайхану.'); setInvited(false); },
-        onError: () => setProblem('Часть города не загрузилась. Проверьте интернет и обновите страницу.'),
+        // The first failure is the one to tell of: the rest follow from it.
+        onError: error => setTrouble(first => first ?? { kind: troubleOf(error), error }),
       });
       const linked = siteOfHash(location.hash);
       const tea = invitationOf(location.hash);
@@ -111,13 +119,25 @@ export function App() {
     } catch (error) {
       console.error(error);
       setLoading(false);
-      setProblem('Браузер не смог включить 3D. Включите аппаратное ускорение или откройте сайт в другом браузере.');
+      setTrouble({ kind: 'webgl', error });
     }
+    // The hour that was being looked at when «Повторить» was pressed.
+    const moment = sessionStorage.getItem('again');
+    sessionStorage.removeItem('again');
+    if (moment) setAsked(JSON.parse(moment));
     return () => {
       scene.current?.dispose();
       scene.current = null;
     };
   }, []);
+
+  /** The view goes into the address, as for a shared link; a chosen hour goes with it, a running clock stays running. */
+  function keep() {
+    const view = scene.current?.view();
+    if (view) window.history.replaceState(null, '', `#${view}`);
+    const now = cityNow();
+    if (date && (date !== now.date || Math.abs(hour - now.hour) > 0.05)) sessionStorage.setItem('again', JSON.stringify({ date, hour }));
+  }
 
   function play() {
     sound.current ??= new Sound();
@@ -366,13 +386,15 @@ export function App() {
       {stop && !station && !inside && <button className="to-station" style={{ borderColor: stop.colour }} onClick={goDown}>Войти на станцию «{stop.name}»{mode === 'walk' && <kbd>E</kbd>}</button>}
       {station && <Suspense><Station name={station.name} line={station.line} colour={station.colour} walked={station.walked} onClose={() => { setStation(null); scene.current?.comeUp(); scene.current?.pause(false); }} /></Suspense>}
       <Moment asked={asked} onChange={(day, hour, weather) => { setDate(day); setHour(hour); scene.current?.setMoment(day, hour, weather); }} onHaze={on => scene.current?.setHaze(on)} onConstellations={on => scene.current?.showConstellations(on)} />
-      {!served && !problem && <Tea share={built} onServed={() => setServed(true)} />}
-      <div className={served ? 'status' : 'status unseen'} role="status">{loading && !problem && 'Строим город…'}</div>
+      {!served && !problem && !trouble && <Tea share={built} onServed={() => setServed(true)} />}
+      <div className={served ? 'status' : 'status unseen'} role="status">{loading && !problem && !trouble && 'Строим город…'}</div>
       {problem && (
         <div className="problem" role="alert">
           {problem} <button onClick={() => setProblem(null)}>Закрыть</button>
         </div>
       )}
+      {developer && scene.current && <Suspense><State scene={scene.current} onHour={hour => setAsked(a => ({ ...a, hour }))} /></Suspense>}
+      {trouble && <Trouble {...trouble} keep={keep} onClose={() => setTrouble(null)} />}
       <p className="credit">
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a>{' '}
         <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>{' '}
