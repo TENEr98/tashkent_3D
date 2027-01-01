@@ -20,6 +20,7 @@ import { type Block, sunMinutes } from './ground/shade.ts';
 import { mainsAround, plant } from './ground/planting.ts';
 import { between, rising, type Square } from './ground/sight.ts';
 import { Taxi, type TaxiState } from './traffic/taxi.ts';
+import { grass } from './ground/treeLooks.ts';
 import { Trees } from './ground/trees.ts';
 import { Fountains, season } from './ground/fountains.ts';
 import { NewYear } from './ground/newyear.ts';
@@ -431,6 +432,8 @@ export class CityScene {
     this.pavement.map!.repeat.set(1, 1 / PAVEMENT);
 
     this.scene.fog = this.fog;
+    // Leaves and snow lie here, see air.ts.
+    for (const m of [this.ground, this.green, this.turf, this.pitch, this.court, this.plaza, this.path, this.pavement, this.kerb, this.street, this.apron, this.bank]) m.defines = { ...m.defines, UNDER_SKY: '' };
     const plane = new THREE.Mesh(new THREE.PlaneGeometry(120_000, 120_000).rotateX(-Math.PI / 2), this.ground);
     plane.renderOrder = -20;
     // The ground writes no depth, so once all that is painted on it is there, an unseen plane hides what lies below, except in the pits.
@@ -1826,16 +1829,14 @@ export class CityScene {
     this.fountains?.setMoment(month, night);
     this.parks?.setMoment(month, night);
     this.newYear.setMoment(this.date, this.hour, night);
-    const grass = month >= 4 && month <= 10 ? '#a9c987' : '#b5a67c';
     const cover = Math.min(1, snowDepth / 0.05);
-    const white = css('#eef2f6');
-    this.ground.color.copy(css('#b4bda0').lerp(white, cover * 0.85));
-    this.green.color.copy(css(grass).lerp(white, cover * 0.92));
-    this.turf.color.copy(css('#ffffff').lerp(white, cover * 0.8));
+    const [lawn, wild] = grass(this.date);
+    this.ground.color.copy(wild);
+    this.green.color.copy(lawn);
     this.court.color.setScalar(1.9);
-    this.pitch.color.copy(css('#93a86b').lerp(white, cover * 0.9));
     this.trees.setMoment(this.date, cover);
     shared.snow.value = cover * 0.92;
+    air.airSnow.value.x = cover;
     // Wet asphalt shines.
     for (const m of [this.street, this.avenue, this.pavement]) m.roughness = rain > 0 ? 0.35 : 0.95;
 

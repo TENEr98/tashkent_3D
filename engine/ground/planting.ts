@@ -37,6 +37,8 @@ export interface Greenery {
   year: Partial<Record<TreeKind, [number, number, number, number, number, number]>>;
   /** Blossom before there are leaves: it opens, all is open, it begins to fall, all has fallen. */
   blossom?: Partial<Record<TreeKind, [number, number, number, number]>>;
+  /** Colours of lawns and of ground that nobody waters at some moments of the year, in order; from one to the next they change little by little. */
+  grass?: [month: number, lawn: string, wild: string][];
 }
 /** In a city that says nothing everything grows everywhere. */
 const ANY = Object.fromEntries(KINDS.map(kind => [kind, 1 / KINDS.length])) as Mix;

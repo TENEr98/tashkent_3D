@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { counted, firstView } from '../models/assets.ts';
 import { mayBeSeen, unseenFrom } from '../models/many.ts';
+import { air } from '../sky/air.ts';
 import type { Grove } from './planting.ts';
-import { ACROSS, cardLooks, dryLeaves, filmLook, modelLooks, season, SHARP, type Shared, SIDES, SLOPES } from './treeLooks.ts';
+import { ACROSS, cardLooks, dryLeaves, fallen, filmLook, heapLook, modelLooks, season, SHARP, type Shared, SIDES, SLOPES } from './treeLooks.ts';
 import { type Model, treeGeometry, unpack } from './treeModels.ts';
 
 const spot = new THREE.Vector3();
@@ -71,6 +72,10 @@ export class Trees {
   private simple: THREE.BufferGeometry[] = [];
   private pictures = { value: null as THREE.Texture | null };
   private views: THREE.WebGLRenderTarget | null = null;
+  /** Fallen leaves: a heap under every crown, drawn into the map that the ground looks at. */
+  private heaps: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
+  private yard = new THREE.WebGLRenderTarget(512, 512, { type: THREE.HalfFloatType, depthBuffer: false });
+  private raked = '';
   private replant = false;
   private repaint = false;
   /** How the viewer stood when the trees were last chosen. */
@@ -90,6 +95,10 @@ export class Trees {
     };
     const { material, depth } = modelLooks(this.shared, this.pictures, 'bush');
     this.bushes = Object.assign(material, { userData: { depth } });
+    this.heaps = new THREE.Mesh(new THREE.InstancedBufferGeometry(), heapLook(this.shared));
+    this.heaps.geometry.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)).setIndex([0, 2, 1, 0, 3, 2]);
+    this.heaps.frustumCulled = false;
+    air.leafMap.value[0] = this.yard.texture;
   }
 
   add(key: string, x: number, z: number, grove: Grove) {
@@ -102,6 +111,10 @@ export class Trees {
 
   /** `date` as 2026-12-31, `snow` that lies, 0 to 1. */
   setMoment(date: string, snow: number) {
+    const thick = fallen(date).map(v => v * (1 - snow));
+    this.heaps.material.uniforms.thick.value = thick;
+    air.airLeaves.value.w = Math.max(...thick) > 0.02 ? 1 : 0;
+    this.raked = '';
     const now = season(date);
     if (this.shared.snow.value === snow && now.every((v, i) => v.equals(this.shared.season.value[i]))) return;
     this.shared.season.value = now;
@@ -110,16 +123,16 @@ export class Trees {
   }
 
   /** The simple models first: from them all that is far away is drawn. The full ones wait for the first view. */
-  load() {
-    return counted(this.fetch());
+  load(folder = `${import.meta.env.BASE_URL}models/`) {
+    return counted(this.fetch(folder));
   }
-  private async fetch() {
+  private async fetch(folder: string) {
     const file = async (name: string) => {
-      const response = await fetch(`${import.meta.env.BASE_URL}models/trees-${name}.bin`);
+      const response = await fetch(`${folder}trees-${name}.bin`);
       if (!response.ok) throw new Error(`trees-${name}: HTTP ${response.status}`);
       return unpack(await response.arrayBuffer());
     };
-    const sheet = (name: string, size: number) => pictures(`${import.meta.env.BASE_URL}models/trees-${name}.webp`, size);
+    const sheet = (name: string, size: number) => pictures(`${folder}trees-${name}.webp`, size);
     const [models, map] = await Promise.all([file('far'), sheet('far', 128)]);
     this.simple = await this.build(models, true);
     this.shared.shapes.value = this.simple.map((g, i) => {
@@ -192,6 +205,7 @@ export class Trees {
     if (this.replant) this.lay();
     if (this.repaint) this.photograph(renderer);
     this.replant = this.repaint = false;
+    if (air.airLeaves.value.w) this.rake(renderer, camera);
     const { shared, picked, wanted } = this;
     const [at, ahead, scale] = [shared.eye.value.copy(camera.position), camera.getWorldDirection(new THREE.Vector3()), unseenFrom(1)];
     let changed = fresh;
@@ -242,6 +256,27 @@ export class Trees {
       a.needsUpdate = true;
     }
     card.instanceCount = at;
+    for (const [name, a] of [['spot', spot], ['look', look]] as const) this.heaps.geometry.setAttribute(name, a);
+    this.heaps.geometry.instanceCount = at;
+    this.raked = '';
+  }
+
+  /** Draws the map of fallen leaves round the place looked at, in steps, so that it is not drawn on every move. */
+  private rake(renderer: THREE.WebGLRenderer, camera: THREE.Camera) {
+    const size = 250 * 2 ** Math.max(0, Math.ceil(Math.log2((camera.position.y * 8) / 250)));
+    const ahead = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize().multiplyScalar(size * 0.3).add(camera.position);
+    const [x, z] = [ahead.x, ahead.z].map(v => Math.round(v / (size / 8)) * (size / 8));
+    const key = `${size}_${x}_${z}`;
+    if (key === this.raked) return;
+    this.raked = key;
+    Object.assign(air.airLeaves.value, { x, y: z, z: size });
+    this.heaps.material.uniforms.map.value.set(x, z, size);
+    const [colour, alpha] = [renderer.getClearColor(new THREE.Color()), renderer.getClearAlpha()];
+    renderer.setClearColor('#000', 0);
+    renderer.setRenderTarget(this.yard);
+    renderer.render(this.heaps, new THREE.Camera());
+    renderer.setRenderTarget(null);
+    renderer.setClearColor(colour, alpha);
   }
 
   /** Hands the models out to the trees round the viewer. */
@@ -271,7 +306,7 @@ export class Trees {
     };
     stands.sort((a, b) => a.away - b.away);
     wanted.near = this.near ? unseenFrom(loss.simple) : 0.01;
-    limit('near', stands[most.full]?.away - STEP);
+    limit('near', (stands[most.full]?.away ?? Infinity) - STEP);
     const edge = Math.max(wanted.near, near.value) + STEP;
     // Those behind the viewer count as well: their shadows fall before him.
     this.hand(this.near, stands.filter(s => s.away < edge).slice(0, most.full));
@@ -290,7 +325,7 @@ export class Trees {
       if (!s) continue;
       mesh.setGeometryIdAt(i, s.model);
       mesh.setMatrixAt(i, matrix.makeRotationY((s.turn / 255) * 2 * Math.PI).scale(scale.set(s.wide, s.high, s.wide)).setPosition(s.x, 0, s.z));
-      mesh.setColorAt(i, own.set(s.seed / 255, s.tall, 0, 0));
+      mesh.setColorAt(i, own.set(s.seed / 255, s.tall, this.shared.shapes.value[s.model].x * s.wide, 0));
     }
   }
 
@@ -344,5 +379,6 @@ export class Trees {
     for (const mesh of [this.near, this.middle]) mesh?.dispose();
     this.far?.geometry.dispose();
     this.views?.dispose();
+    this.yard.dispose();
   }
 }

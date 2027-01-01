@@ -2,37 +2,55 @@ import * as THREE from 'three';
 import { city } from '../city.ts';
 import { KINDS, type TreeKind } from './planting.ts';
 
-/** Of each kind: the share of leaves it keeps all winter, two colours of dry ones, and how light its green ones are in the pictures. */
-const LEAVES: Record<TreeKind, { keeps: number; dry: [string, string]; light: number }> = {
-  plane: { keeps: 0.03, dry: ['#a98d45', '#80552f'], light: 0.169 },
-  poplar: { keeps: 0, dry: ['#cfae3a', '#a8923c'], light: 0.125 },
-  elm: { keeps: 0, dry: ['#b3a047', '#85783c'], light: 0.118 },
-  apricot: { keeps: 0, dry: ['#cf9038', '#b65a34'], light: 0.158 },
-  spruce: { keeps: 1, dry: ['#ffffff', '#ffffff'], light: 0.087 },
-  maple: { keeps: 0, dry: ['#d29a35', '#b34f2b'], light: 0.156 },
+/** Of each kind: two colours of dry leaves, and how light the green ones are in the pictures. Who has no dry ones is green all year. */
+const LEAVES: Record<TreeKind, { dry?: [string, string]; light: number }> = {
+  plane: { dry: ['#a98d45', '#80552f'], light: 0.169 },
+  poplar: { dry: ['#cfae3a', '#a8923c'], light: 0.125 },
+  elm: { dry: ['#b3a047', '#85783c'], light: 0.118 },
+  apricot: { dry: ['#cf9038', '#b65a34'], light: 0.158 },
+  spruce: { light: 0.087 },
+  maple: { dry: ['#d29a35', '#b34f2b'], light: 0.156 },
 };
 /** The year of a tree of which the city says nothing, see Greenery. */
 const YEAR = [3.5, 4.4, 9.9, 11, 10.5, 11.7];
 const { smoothstep } = THREE.MathUtils;
 
 /** Colours of dry leaves for the shader, two of each kind, brighter by as much as green leaves are dark. */
-export const dryLeaves = () => KINDS.flatMap(k => LEAVES[k].dry.map(c => new THREE.Color(c).multiplyScalar(1 / LEAVES[k].light)));
+export const dryLeaves = () => KINDS.flatMap(k => (LEAVES[k].dry ?? ['#fff', '#fff']).map(c => new THREE.Color(c).multiplyScalar(1 / LEAVES[k].light)));
+
+/** Counted from 1, with its days as a share. */
+const monthOf = (date: string) => Number(date.slice(5, 7)) + (Number(date.slice(8, 10)) - 1) / 31;
 
 /** For every kind: share of twigs with leaves, share of those that have turned (up to 2: all are old and brown), how young the leaves are, share in blossom. `date` as 2026-12-31. */
 export function season(date: string): THREE.Vector4[] {
-  const month = Number(date.slice(5, 7)) + (Number(date.slice(8, 10)) - 1) / 31;
+  const month = monthOf(date);
   return KINDS.map(kind => {
-    const { keeps } = LEAVES[kind];
-    if (keeps === 1) return new THREE.Vector4(1, 0, 0, 0);
+    if (!LEAVES[kind].dry) return new THREE.Vector4(1, 0, 0, 0);
     const [bud, out, turn, turned, fall, fallen] = city.trees?.year[kind] ?? YEAR;
     const [opens, open, sheds, shed] = city.trees?.blossom?.[kind] ?? [99, 99, 99, 99];
     return new THREE.Vector4(
-      Math.max(keeps, smoothstep(month, bud, out) * (1 - smoothstep(month, fall, fallen))),
+      smoothstep(month, bud, out) * (1 - smoothstep(month, fall, fallen)),
       month < bud ? 2 : smoothstep(month, turn, turned) + smoothstep(month, turned, turned + 0.8),
       1 - smoothstep(month, out, out + 1.3),
       smoothstep(month, opens, open) * (1 - smoothstep(month, sheds, shed)),
     );
   });
+}
+
+/** How thick the leaves of every kind lie on the ground, 0 to 1. They begin to fall as soon as they turn, and by the middle of winter they are gone. */
+export const fallen = (date: string) => KINDS.map(kind => {
+  const at = monthOf(date), [, , turn, , , bare] = city.trees?.year[kind] ?? YEAR;
+  const month = at < 6 ? at + 12 : at;
+  return LEAVES[kind].dry ? (1 - Math.exp(-2.4 * smoothstep(month, turn, bare))) * (1 - smoothstep(month, bare, bare + 1.3)) : 0;
+});
+/** What covers a lawn and ground that nobody waters. */
+export function grass(date: string): [lawn: THREE.Color, wild: THREE.Color] {
+  const rows = city.trees?.grass ?? [[3.5, '#b5a67c', '#b4bda0'], [4.5, '#a9c987', '#b4bda0'], [10.5, '#a9c987', '#b4bda0'], [11.5, '#b5a67c', '#b4bda0']];
+  // The year goes round: after the last comes the first.
+  const month = monthOf(date), next = Math.max(0, rows.findIndex(([m]) => m > month));
+  const [a, b] = [rows.at(next - 1)!, rows[next]];
+  const [length, gone] = [b[0] - a[0], month - a[0]].map(v => (v + 12) % 12);
+  return [1, 2].map(i => new THREE.Color(a[i]).lerp(new THREE.Color(b[i]), gone / length)) as [THREE.Color, THREE.Color];
 }
 
 // ---------- shaders ----------
@@ -55,6 +73,9 @@ const COMMON = `
     return luck < now.x ? leaf.x : fract(luck * 3.77) < share ? leaf.x + 6.0 : -1.0;
   }`;
 const PAINT = `
+  /** Bare twigs, and the same with needles: finer than a point of the screen from a little way off. */
+  bool isBare(float layer) { return layer > 11.5 && layer != 16.0; }
+  bool isThin(float layer) { return isBare(layer) || layer == ${6 + KINDS.indexOf('spruce')}.0; }
   uniform mediump sampler2DArray pictures;
   uniform vec4 season[6];
   uniform vec3 dry[12];
@@ -73,7 +94,7 @@ const PAINT = `
       vec3 gone = mix(dry[kind * 2], dry[kind * 2 + 1], max(fract(luck * 31.1), old)) * light * (1.0 - 0.35 * old);
       colour *= mix(vec3(1.0), vec3(1.5, 1.35, 0.75), now.z);
       colour = mix(colour, gone, smoothstep(0.0, 0.35, now.y * 1.35 - mine));
-    }
+    } else if (layer != 16.0) colour *= 0.72;
     float lies = layer < 5.5 ? smoothstep(0.25, 0.7, up) : smoothstep(0.25, 0.8, up * 0.5 + sky * 0.5) * (layer > 11.5 ? 0.45 : 0.85);
     return mix(colour, vec3(0.82, 0.86, 0.92), snow * lies);
   }`;
@@ -92,6 +113,11 @@ const WIND = `
     return push + tremble * (0.015 + force * 0.7) * vec3(sin(time * 7.0 + luck * 50.0), sin(time * 6.1 + luck * 90.0), sin(time * 8.3 + luck * 70.0));
   }`;
 const DITHER = 'float ditherAt(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }';
+/** How much lighter the leaves of each kind, and bare twigs, have to be in the simple models and in the pictures to look as they do close by, where a crown throws shadows on itself: measured side by side, with the sun before and behind the viewer. */
+const TONES = `
+  const float SIMPLE[6] = float[6](0.65, 0.55, 0.72, 0.89, 0.82, 0.73);
+  const float CARD[6] = float[6](1.0, 0.95, 1.2, 1.12, 1.75, 1.05);
+  const float BARE_SIMPLE = 0.81, BARE_CARD = 1.5;`;
 /** Depth is written by vertices, not by every pixel: triangles are small, and hidden leaves need not be drawn. */
 const DEPTH = `#ifdef USE_LOGARITHMIC_DEPTH_BUFFER
   if (vIsPerspective > 0.5) gl_Position.z = (log2(max(1e-6, vFragDepth)) * logDepthBufFC - 1.0) * gl_Position.w;
@@ -101,7 +127,7 @@ const DEPTH = `#ifdef USE_LOGARITHMIC_DEPTH_BUFFER
 const MODEL_PARS = `
   ${COMMON}
   ${WIND}
-  uniform vec3 eye;
+  uniform vec3 eye, sunWay;
   uniform float near, reach;
   attribute vec4 leaf;
   varying vec4 vTwig;
@@ -112,14 +138,14 @@ const modelPlace = (step: Step) => `
   ${step === 'bush' ? `
   #ifdef USE_INSTANCING
     vec4 placed = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
-    vec2 mine = vec2(fract(instanceMatrix[3].x * 0.37 + instanceMatrix[3].z * 0.61), 3.0);
+    vec3 mine = vec3(fract(instanceMatrix[3].x * 0.37 + instanceMatrix[3].z * 0.61), 3.0, 0.0);
   #else
     vec4 placed = modelMatrix * vec4(transformed, 1.0);
-    vec2 mine = vec2(0.5, 3.0);
+    vec3 mine = vec3(0.5, 3.0, 0.0);
   #endif
   vec3 foot = vec3(placed.x, 0.0, placed.z);` : `
   vec4 placed = batchingMatrix * vec4(transformed, 1.0);
-  vec2 mine = getBatchingColor(getIndirectIndex(gl_DrawID)).xy;
+  vec3 mine = getBatchingColor(getIndirectIndex(gl_DrawID)).xyz;
   vec3 foot = batchingMatrix[3].xyz;`}
   placed.xyz += windAt(placed.xyz, foot, mine.y, leaf.x > 5.5 ? leaf.w / 255.0 : 0.0, leaf.z / 255.0);
   vTwig = vec4(layerOf(leaf, ${step === 'full' ? '0.6' : '1.0'}), leaf.y / 255.0, leaf.z / 255.0, mine.x);
@@ -128,9 +154,11 @@ const modelPlace = (step: Step) => `
   vShow = vec2(smoothstep(0.82, 1.0, away / near), smoothstep(0.85, 1.0, away / (reach * (mine.y * 0.6 + 7.0))));
   vec4 mvPosition = viewMatrix * placed;
   gl_Position = projectionMatrix * mvPosition;`;
+/** From the full model to the simple one twig after twig goes over, from 0 to 1, each with its own luck: a whole crown in dots would look like a grid. */
+const GOING = 'clamp((vShow.x * 1.3 - vTwig.z) / 0.3, 0.0, 1.0)';
 /** Whom the vertices leave out as a whole, and the dots that are left out where one step fades into the next. */
-const HIDDEN = { full: 'vShow.x >= 1.0', simple: 'vShow.x <= 0.0 || vShow.y >= 1.0', bush: 'false' };
-const FADED = { full: 'dither <= vShow.x', simple: 'dither > vShow.x || dither <= vShow.y', bush: 'false' };
+const HIDDEN = { full: `${GOING} >= 1.0`, simple: `${GOING} <= 0.0 || vShow.y >= 1.0`, bush: 'false' };
+const FADED = { full: `dither <= ${GOING}`, simple: `dither > ${GOING} || dither <= vShow.y`, bush: 'false' };
 const CLIPPED = 'gl_Position = vec4(2.0, 2.0, 2.0, 1.0);';
 /** A map of shadows that reaches further than this from its middle, metres, is too coarse for single twigs. */
 export const SHARP = 100;
@@ -237,10 +265,19 @@ export function modelLooks(shared: Shared, pictures: { value: THREE.Texture | nu
       ['#include <common>', `#include <common>\n${MODEL_PARS}\nuniform float logDepthBufFC;`],
       ['#include <project_vertex>', `${modelPlace(step)}\nif (vTwig.x < 0.0 || ${HIDDEN[step]}) { ${CLIPPED} }`],
       ['#include <logdepthbuf_vertex>', `#include <logdepthbuf_vertex>\n${DEPTH}`],
-      ['#include <worldpos_vertex>', 'vec4 worldPosition = placed;'],
+      // The shadows are those of pictures, which would cut a crown in two: it asks for its shadow from the side of the sun, as the pictures do.
+      // Only a full model in the sharp map throws a shadow of its own, twig by twig, also on itself.
+      ['#include <worldpos_vertex>', `vec4 worldPosition = placed;
+        #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+          ${step === 'full' ? `
+          mat4 map = directionalShadowMatrix[0];
+          vec2 inMap = abs((map * vec4(foot, 1.0)).xy - 0.5);
+          if (max(inMap.x, inMap.y) > 0.4 || length(vec3(map[0][0], map[1][0], map[2][0])) < ${(0.5 / SHARP).toFixed(6)} || vShow.x > 0.5)` : ''}
+          worldPosition.xyz += sunWay * mine.z * 1.3;
+        #endif`],
     ]);
     shader.fragmentShader = swap(shader.fragmentShader, [
-      ['#include <common>', `#include <common>\nfloat leafy;\n${PAINT}\n${DITHER}\nvarying vec4 vTwig;\nvarying vec2 vPicture, vShow;`],
+      ['#include <common>', `#include <common>\nfloat leafy;\n${TONES}\n${PAINT}\n${DITHER}\nvarying vec4 vTwig;\nvarying vec2 vPicture, vShow;`],
       ['#include <lights_lambert_pars_fragment>', leafLight(MODEL_SUN)],
       ['#include <logdepthbuf_fragment>', ''],
       ['#include <map_fragment>', `
@@ -248,18 +285,18 @@ export function modelLooks(shared: Shared, pictures: { value: THREE.Texture | nu
         if (${FADED[step]}) discard;
         float layer = floor(vTwig.x + 0.5);
         vec4 texel = texture(pictures, vec3(vPicture, layer));
-        bool thin = layer > 11.5 && layer != 16.0;
-        leafy = layer < 5.5 || thin ? 0.0 : 1.0;
+        bool thin = isThin(layer);
+        leafy = layer < 5.5 || isBare(layer) ? 0.0 : 1.0;
         if (layer > 5.5) {
           // Small pictures lose thin things: what is far away is made up for.
           vec2 size = vPicture * float(textureSize(pictures, 0).x);
           float coarse = max(0.0, 0.5 * log2(max(dot(dFdx(size), dFdx(size)), dot(dFdy(size), dFdy(size)))));
-          float covers = texel.a * (1.0 + coarse * (thin ? 0.5 : 0.3)), crisp = smoothstep(alphaTest, alphaTest + max(0.001, fwidth(covers)), covers);
+          float covers = texel.a * (1.0 + coarse * (isBare(layer) ? 0.5 : thin ? 0.8 : 0.3)), crisp = smoothstep(alphaTest, alphaTest + max(0.001, fwidth(covers)), covers);
           // Bare twigs far off are finer than a pixel: they cover a part of it.
           diffuseColor.a = thin ? mix(crisp, min(1.0, covers + (ditherAt(gl_FragCoord.yx + vTwig.z * 97.0) - 0.5) * 0.25), min(1.0, coarse)) : crisp;
           if (diffuseColor.a < 0.03) discard;
         }
-        diffuseColor.rgb = paint(texel.rgb, layer, vTwig.y, vTwig.z, dot(normalize(vNormal), viewMatrix[1].xyz)) * (0.84 + 0.32 * vTwig.w) * vec3(0.94 + 0.12 * fract(vTwig.w * 7.0), 1.0, 1.0);`],
+        diffuseColor.rgb = paint(texel.rgb, layer, vTwig.y, vTwig.z, dot(normalize(vNormal), viewMatrix[1].xyz)) * ${step === 'simple' ? 'mix(BARE_SIMPLE, SIMPLE[int(mod(layer, 6.0) + 0.5)], leafy) * ' : ''}(0.84 + 0.32 * vTwig.w) * vec3(0.94 + 0.12 * fract(vTwig.w * 7.0), 1.0, 1.0);`],
       ['#include <color_fragment>', ''],
       ['#include <alphatest_fragment>', ''],
       ['#include <normal_fragment_begin>', BOTH_SIDES],
@@ -301,7 +338,7 @@ export function cardLooks(shared: Shared) {
       ['#include <worldpos_vertex>', 'vec4 worldPosition = vec4(stands + sunWay * shape.x * 1.3, 1.0);'],
     ]);
     shader.fragmentShader = swap(shader.fragmentShader, [
-      ['#include <common>', `#include <common>\nfloat leafy;\n${CARD_LOOK}\n${DITHER}`],
+      ['#include <common>', `#include <common>\nfloat leafy;\n${TONES}\n${CARD_LOOK}\n${DITHER}`],
       ['#include <lights_lambert_pars_fragment>', leafLight(CARD_SUN)],
       ['#include <logdepthbuf_fragment>', ''],
       ['#include <map_fragment>', `
@@ -309,8 +346,10 @@ export function cardLooks(shared: Shared) {
         if (dither > vShow.y) discard;
         vec4 seen = viewOf(ditherAt(gl_FragCoord.xy + 31.7), ditherAt(gl_FragCoord.yx + 11.3));
         if (seen.a < 0.06) discard;
-        leafy = season[int(vShape.z / 3.0 + 0.1)].x;
-        diffuseColor = vec4(seen.rgb / seen.a * (0.84 + 0.32 * vSeed) * vec3(0.94 + 0.12 * fract(vSeed * 7.0), 1.0, 0.92), mix(min(1.0, seen.a * 1.25), smoothstep(0.3, 0.75, seen.a), blown));
+        int kind = int(vShape.z / 3.0 + 0.1);
+        leafy = season[kind].x;
+        float dense = kind == ${KINDS.indexOf('spruce')} ? 0.0 : leafy; // thin twigs cover a part of a point, leaves the whole of it or nothing
+        diffuseColor = vec4(seen.rgb / seen.a * mix(BARE_CARD, CARD[kind], leafy) * (0.84 + 0.32 * vSeed) * vec3(0.94 + 0.12 * fract(vSeed * 7.0), 1.0, 0.92), mix(min(1.0, seen.a * 1.25), smoothstep(0.3, 0.75, seen.a), blown * dense));
         if (diffuseColor.a < 0.03) discard;`],
       ['#include <normal_fragment_begin>', `
         // As round as a crown.
@@ -359,14 +398,38 @@ export const filmLook = (shared: Shared, map: THREE.Texture) => new THREE.Shader
       gl_Position = vec4(place * 2.0 - 1.0, -dot(position, to) / 80.0, 1.0);
     }`,
   fragmentShader: `${PAINT}
+    ${DITHER}
     varying vec4 vTwig; varying vec3 vUp; varying vec2 vPicture;
     void main() {
       float layer = floor(vTwig.x + 0.5);
       vec4 texel = texture(pictures, vec3(vPicture, layer));
-      if (layer > 5.5 && texel.a * (layer > 11.5 && layer != 16.0 ? 1.9 : 1.25) < 0.5) discard;
+      if (isThin(layer) ? texel.a * 1.7 < ditherAt(gl_FragCoord.xy + vTwig.z * 97.0) : layer > 5.5 && texel.a < 0.4) discard;
       // A picture knows nothing of the shadows inside a crown, so they are painted on: some twigs are lit, others not, the fewer the deeper they sit.
       float up = normalize(vUp).y, mine = fract(vTwig.z * 5.3), lit = smoothstep(mine - 0.15, mine + 0.15, 0.85 * pow(vTwig.y, 0.28));
       float shade = mix(1.0, mix(0.22, 1.15, lit) * (1.0 + 0.1 * up), season[int(mod(layer, 6.0) + 0.5)].x);
       gl_FragColor = vec4(paint(texel.rgb, layer, vTwig.y, vTwig.z, up) * shade, 1.0);
+    }`,
+});
+
+/** A round heap of leaves under every tree, seen from straight above. The trees are those of the cards. */
+export const heapLook = (shared: Shared) => new THREE.ShaderMaterial({
+  depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+  uniforms: { shapes: shared.shapes, colours: { value: KINDS.flatMap(k => (LEAVES[k].dry ?? ['#fff', '#fff']).map(c => new THREE.Color(c))) }, thick: { value: KINDS.map(() => 0) }, map: { value: new THREE.Vector3(0, 0, 1) } },
+  vertexShader: `uniform vec3 shapes[18], colours[12], map;
+    uniform float thick[6];
+    attribute vec4 spot, look;
+    varying vec2 vAt; varying vec4 vLeaves;
+    void main() {
+      int number = int(look.y * 255.0 + 0.5), kind = number / 3;
+      vAt = position.xy;
+      vLeaves = vec4(mix(colours[kind * 2], colours[kind * 2 + 1], fract(look.z * 7.0)), thick[kind]);
+      // The wind carries them a little further than the crown is wide.
+      vec2 at = spot.xy + position.xy * shapes[number].x * spot.z * 1.35;
+      gl_Position = vec4(vec2(at.x - map.x, map.y - at.y) / map.z * 2.0, 0.0, 1.0);
+    }`,
+  fragmentShader: `varying vec2 vAt; varying vec4 vLeaves;
+    void main() {
+      float thick = vLeaves.a * (1.0 - smoothstep(0.3, 1.0, length(vAt)));
+      gl_FragColor = vec4(vLeaves.rgb * thick, thick);
     }`,
 });

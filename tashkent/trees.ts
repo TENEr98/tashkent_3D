@@ -19,4 +19,16 @@ export const TREES: Greenery = {
     maple: [3.5, 4.3, 9.7, 10.7, 10.3, 11.5],
   },
   blossom: { apricot: [3.3, 3.6, 3.95, 4.25] },
+  // Green after the rains of spring; from June it does not rain, and what nobody waters turns to straw.
+  grass: [
+    [1.5, '#b2ac86', '#b3b192'],
+    [3, '#adb784', '#b0b892'],
+    [4, '#9fce78', '#a6c489'],
+    [5.3, '#a3c981', '#afc08a'],
+    [6.5, '#b0c78a', '#c3c292'],
+    [7.5, '#c2c78c', '#d6cb98'],
+    [9, '#bdc489', '#d2c896'],
+    [10.5, '#b3c084', '#c0be92'],
+    [12, '#b2af86', '#b4b292'],
+  ],
 };
