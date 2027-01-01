@@ -55,16 +55,31 @@ export class Frieze extends Clay {
   override tint() { return this; }
   /** Cloth, paper, a wing: what lies within a soft closed line, swollen towards its middle from a rim `edge` wide. `slope`: how much higher it gets along x and y from its first place on. */
   sheet(line: Spot[], z: number, swell: number, { edge = swell * 1.8, slope = [0, 0], blend = 0, hard = false }: { edge?: number; slope?: Spot; blend?: number; /** Corners stay corners. */ hard?: boolean } = {}) {
-    const p = hard ? line : soft(line, true, 5), n = p.length, xs = Float64Array.from(p, q => q[0]), ys = Float64Array.from(p, q => q[1]), far = edge * edge, [[x0, y0]] = line;
+    const p = hard ? line : soft(line, true, 5), n = p.length, xs = Float64Array.from(p, q => q[0]), ys = Float64Array.from(p, q => q[1]), [[x0, y0]] = line;
     return this.add([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], (x, y) => {
-      let inside = false, near = far;
+      let inside = false, near = 0;
       for (let i = 0, j = n - 1; i < n; j = i++) {
         const ax = xs[j], ay = ys[j], by = ys[i], ex = xs[i] - ax, ey = by - ay, dx = x - ax, dy = y - ay, t = Math.max(0, Math.min(1, (dx * ex + dy * ey) / (ex * ex + ey * ey || 1))), ox = dx - ex * t, oy = dy - ey * t, d = ox * ox + oy * oy;
         if (ay > y !== by > y && x < (ex * (y - ay)) / ey + ax) inside = !inside;
-        if (d < near) near = d;
+        near += 1 / (d * d + 1e-14);
       }
-      return inside ? z + (x - x0) * slope[0] + (y - y0) * slope[1] + swell * Math.sqrt(1 - (1 - Math.sqrt(near) / edge) ** 2) : NaN;
+      // All of the rim counts and not only its nearest place: no ridges run along the middle, as on a roof.
+      return inside ? z + (x - x0) * slope[0] + (y - y0) * slope[1] + swell * Math.sqrt(1 - (1 - Math.min(1, (1.25 * near ** -0.25) / edge)) ** 2) : NaN;
     }, { blend });
+  }
+  /** Goes over all of it with a wet hand: what is sharper than `r` becomes round. */
+  soften(r: number) {
+    const { board, wide, high } = this, n = Math.round((r * high) / 2);
+    if (n < 1) return this;
+    const line = new Float32Array(Math.max(wide, high));
+    for (const [many, long, step, next] of [[high, wide, 1, wide], [wide, high, wide, 1]]) for (let q = 0; q < many; q++) {
+      const from = q * next, at = (i: number) => board[from + Math.max(0, Math.min(long - 1, i)) * step];
+      let sum = 0;
+      for (let i = -n; i <= n; i++) sum += at(i);
+      for (let i = 0; i < long; i++) { line[i] = sum / (n * 2 + 1); sum += at(i + n + 1) - at(i - n); }
+      for (let i = 0; i < long; i++) board[from + i * step] = line[i];
+    }
+    return this;
   }
   /** How high it is at a place, an even measure of what lies within `round` points. */
   height(x: number, y: number, round = 0) {

@@ -348,12 +348,13 @@ export const SUNK = `vec2 sunk(sampler2D slopes, vec2 at, vec2 ddx, vec2 ddy, ve
   vec2 slip = vec2(dot(ray, across), dot(ray, up)) / max(0.14, -dot(ray, normalize(vOut))) * deep / size;
   // So far away that the whole slip is less than a point.
   if (deep < point * 0.7) return at;
-  float was = 0.0, gap = 1.0 - textureGrad(slopes, at, ddx, ddy).a;
-  for (int i = 1; i <= 14; i++) {
-    float t = float(i) / 14.0, now = 1.0 - textureGrad(slopes, at + slip * t, ddx, ddy).a - t;
-    if (now <= 0.0) return at + slip * mix(was, t, gap / max(1e-4, gap - now));
-    was = t;
-    gap = now;
+  float was = 0.0;
+  for (int i = 1; i <= 16; i++) {
+    float t = float(i) / 16.0;
+    if (1.0 - textureGrad(slopes, at + slip * t, ddx, ddy).a > t) { was = t; continue; }
+    // Somewhere between these two: halved four times, so that steep sides do not break into steps.
+    for (int k = 0; k < 4; k++) { float half_ = (was + t) * 0.5; if (1.0 - textureGrad(slopes, at + slip * half_, ddx, ddy).a > half_) was = half_; else t = half_; }
+    return at + slip * t;
   }
   return at + slip;
 }
