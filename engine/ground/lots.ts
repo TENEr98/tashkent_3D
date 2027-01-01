@@ -79,13 +79,20 @@ export function walls(list: Lot[], gap = opening) {
 
 // ---------- where the yards are ----------
 
-/** Something a wall must keep away from: a closed outline (house, pond) or a line with a reach to both sides. */
-interface Thing { p: number[]; what: 'house' | 'other' | 'water' | 'road' | 'wall'; reach: number; seen: number;
+/** Something a wall must keep away from: a closed outline (house, pond) or a line with a reach to both sides. `street`: cars turn into it. */
+interface Thing { p: number[]; what: 'house' | 'other' | 'water' | 'road' | 'street' | 'wall'; reach: number; seen: number;
   /** Middle of the corners and the circle around it: most things are passed over by these alone. */
   x: number; z: number; r: number }
 type Span = [from: number, to: number];
 /** Beside a road with pavements people walk, see traffic.ts: walls stand this much further off. */
 const WALKED = 1.9;
+/**
+ * Cars come round a corner on an arc, see SQUEEZE and TIGHTEST in driving.ts: its middle is so far from both streets, and so much of
+ * the circle around it none of them touches, metres.
+ */
+const ARC = 5.8, INNER = 1.5;
+/** How far from the middle of another street a wall `off` metres from the middle of its own has to end. */
+const corner = (off: number) => ARC - Math.sqrt(Math.max(0, INNER ** 2 - Math.max(0, ARC - off) ** 2));
 const SQUARE = 32;
 /** Squares in a row, from 96 m before the cell to past its far edge. */
 const ACROSS = Math.ceil(CELL / SQUARE) + 6;
@@ -159,7 +166,7 @@ export function* lots(cell: Cell, key: string): Generator<void, Lot[]> {
   for (const a of cell.areas) if (a.k === 'water') add(metres(a.p), 'water', 0);
   for (const w of cell.waterways) line(w.p, 'water', w.w / 20);
   const { roads } = cell;
-  for (const r of roads) line(r.p, 'road', r.w / 20 + (r.c === 3 ? -0.5 : r.s ? WALKED : 0));
+  for (const r of roads) line(r.p, r.c < 2 && !r.y ? 'street' : 'road', r.w / 20 + (r.c === 3 ? -0.5 : r.s ? WALKED : 0));
   // Raised pavements are 2.4 m wide.
   for (const p of cell.pavements) line(p, 'road', 0.7);
   yield;
@@ -239,8 +246,11 @@ export function* lots(cell: Cell, key: string): Generator<void, Lot[]> {
         for (const t of things) {
           const solid = t.what === 'house' || t.what === 'other' || (t.what === 'water' && !t.reach);
           // Houses and water must not stand between the road and the gate or closer than 1.5 m behind the wall.
-          const [lo, hi] = solid ? [half, off + 1.5] : t.what === 'road' ? [off, off] : [half + 0.3, off];
-          const reach = solid ? 0.15 : t.what === 'road' ? t.reach + 1 : t.what === 'water' ? t.reach + 0.5 : 0.9;
+          const way = t.what === 'road' || t.what === 'street';
+          const [lo, hi] = solid ? [half, off + 1.5] : way ? [off, off] : [half + 0.3, off];
+          // Not the street the wall runs along, but one that cars turn into.
+          const across = t.what === 'street' && Math.abs((t.p[2] - t.p[0]) * dz - (t.p[3] - t.p[1]) * dx) > 0.35 * Math.hypot(t.p[2] - t.p[0], t.p[3] - t.p[1]);
+          const reach = solid ? 0.15 : way ? Math.max(t.reach + 1, across ? corner(off) : 0) : t.what === 'water' ? t.reach + 0.5 : 0.9;
           const around = t.r + (solid ? 0 : reach), cv = v(t.x, t.z), cu = u(t.x, t.z);
           if (cv + around < lo || cv - around > hi || cu + around + reach < 0 || cu - around - reach > size) continue;
           low = Infinity; high = -Infinity;
@@ -258,7 +268,7 @@ export function* lots(cell: Cell, key: string): Generator<void, Lot[]> {
           let deep = 3 + 2 * hash(gx, gz, Math.round(at * 10));
           for (const t of things) {
             const solid = t.what === 'house' || t.what === 'other' || (t.what === 'water' && !t.reach);
-            const reach = solid ? 0.2 : t.what === 'road' ? t.reach + 0.9 : t.what === 'water' ? t.reach + 0.4 : 0.4;
+            const reach = solid ? 0.2 : t.what === 'road' || t.what === 'street' ? t.reach + 0.9 : t.what === 'water' ? t.reach + 0.4 : 0.4;
             if (Math.abs(u(t.x, t.z) - at) > t.r + reach || v(t.x, t.z) + t.r + reach < off - 0.1 || v(t.x, t.z) - t.r - reach > off + deep + 1) continue;
             const n = t.p.length;
             low = Infinity; high = -Infinity;
@@ -275,7 +285,7 @@ export function* lots(cell: Cell, key: string): Generator<void, Lot[]> {
           const length = to - from;
           if (length < 7) {
             // Too short for a yard with a gate: between two houses the wall of the yard before goes on.
-            if (length < 1) continue;
+            if (length < 2) continue;
             const { h, look, tint } = last ?? { h: 2.3, look: Math.floor(hash(gx, gz, 2) * kinds), tint: hash(gx, gz, 7) };
             out.push({ ...stretch(from, to), h, look, tint, gate: { at: 0, width: 0, height: 0, look: 0, roof: false, vine: false, bench: false, number: 0 }, turn: [turn(from), turn(to)] });
             continue;

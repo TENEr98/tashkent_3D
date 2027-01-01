@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { city } from '../city.ts';
 import { BRICK, cyl, flat, hash, insideOf, jitter, lathe, length, PLASTER, times, toBox, toSegment } from './kit.ts';
 import { box, part } from '../models/models.ts';
-import { CELL, cellOrigin, Kind, type Cell, type Transport } from '../types.ts';
+import { CELL, cellOrigin, Kind, type Cell, type Road, type Transport } from '../types.ts';
 
 // The things of a courtyard between blocks of flats. Metres, on the ground in the middle of the thing, face +x, length along z.
 
@@ -650,7 +650,9 @@ export function* plan(cell: Cell, key: string, doors: number[], taken: Taken = {
   yield;
   const { roads } = cell;
   // `soft` is what the gas pipe may pass over: ways, not houses or places.
-  for (const road of roads) line(road.p, road.w / 20, false, true);
+  /** Half of a way. Where two cars pass on a narrow one their outer wheels are on the verge, see SQUEEZE in driving.ts. */
+  const halfOf = ({ c, w }: Road) => (c < 2 ? Math.max(w / 20, 2.4) : w / 20);
+  for (const road of roads) line(road.p, halfOf(road), false, true);
   yield;
   for (const p of cell.pavements) line(p, 1.2, false, true);
   for (const w of cell.waterways) line(w.p, w.w / 20);
@@ -676,6 +678,11 @@ export function* plan(cell: Cell, key: string, doors: number[], taken: Taken = {
     const x = cell.parked[i] / 10, z = cell.parked[i + 1] / 10, a = (cell.parked[i + 2] * Math.PI) / 180;
     const dx = Math.cos(a) * 1.35, dz = Math.sin(a) * 1.35;
     segment(x - dx, z - dz, x + dx, z + dz, 0.95);
+  }
+  // Cars cut the corner where they turn.
+  for (const { p, c } of roads) if (c < 2) for (let i = 0; i < p.length; i += 2) {
+    const [ax, az, bx, bz] = [p[i] - p[i - 2], p[i + 1] - p[i - 1], p[i + 2] - p[i], p[i + 3] - p[i + 1]];
+    if (!i || i === p.length - 2 || Math.abs(ax * bz - az * bx) > 0.35 * length(ax, az) * length(bx, bz)) point(p[i] / 10, p[i + 1] / 10, 4.6);
   }
   for (const d of before) segment(d.x - d.nx * 2, d.z - d.nz * 2, d.x + d.nx * 4, d.z + d.nz * 4, STRIP);
   for (let i = 0; i < alone.length; i += 2) point(alone[i], alone[i + 1], 2.5);
@@ -711,8 +718,9 @@ export function* plan(cell: Cell, key: string, doors: number[], taken: Taken = {
   const within = (h: { rings: number[][]; box: number[] }, x: number, z: number) => x > h.box[0] && x < h.box[2] && z > h.box[1] && z < h.box[3] && insideOf(h.rings, x, z);
   /** Stretches of the drives: ends, half width, whether it is a small street. */
   const drives: [ax: number, az: number, bx: number, bz: number, half: number, street: boolean][] = [];
-  for (const { p, w, c } of roads) {
-    if (c < 2) for (let i = 2; i < p.length; i += 2) drives.push([p[i - 2] / 10, p[i - 1] / 10, p[i] / 10, p[i + 1] / 10, w / 20, c === 0]);
+  for (const road of roads) {
+    const { p, c } = road;
+    if (c < 2) for (let i = 2; i < p.length; i += 2) drives.push([p[i - 2] / 10, p[i - 1] / 10, p[i] / 10, p[i + 1] / 10, halfOf(road), c === 0]);
   }
   const result: Courtyard[] = [];
   const signatures: { x: number; z: number; list: string }[] = [];
@@ -862,9 +870,9 @@ export function* plan(cell: Cell, key: string, doors: number[], taken: Taken = {
     const byWay = (kind: YardKind, rows: number, least: number) => {
       for (const [x, z, ux, uz, half] of nearWays()) {
         for (const s of [1, -1]) {
-          // Face to the road, a little off it.
+          // Face to the road, a step off it: whoever drives round somebody does so over the verge.
           const fx = uz * s, fz = -ux * s;
-          const off = half + roomOf(kind)[0] / 2 + 0.3;
+          const off = half + roomOf(kind)[0] / 2 + 0.9;
           const row: [number, number][] = [];
           for (let i = 0; i < rows; i++) {
             const px = x - fx * off + ux * i * (roomOf(kind)[1] + 0.12), pz = z - fz * off + uz * i * (roomOf(kind)[1] + 0.12);

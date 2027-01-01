@@ -1,4 +1,4 @@
-// Three minutes of people without a picture: who has no aim, who stands stuck, walks on the road, comes out of nowhere. Usage: node scripts/check-people.ts [minutes] [place] [why]
+// Three minutes of people without a picture: who has no aim, who stands stuck, walks on the road, comes out of nowhere. Usage: node scripts/check-people.ts [minutes] [place or its metres x,z] [why] [hour]
 import { readFileSync } from 'node:fs';
 import { open } from '../engine/city.ts';
 import { dressed, furnish } from '../engine/ground/furnish.ts';
@@ -87,6 +87,8 @@ function shortest({ xs, zs, links }: Ways, a: number, b: number) {
 }
 
 const seconds = Number(process.argv[2] ?? 3) * 60;
+const metres = process.argv[3]?.match(/^(-?\d+),(-?\d+)$/);
+if (metres) PLACES.splice(0, PLACES.length, [process.argv[3], Number(metres[1]), Number(metres[2])]);
 const total = { reached: 0, lost: 0, stuck: 0, road: 0, popped: 0, walls: 0, things: 0, hit: 0 };
 for (const [name, x, z] of PLACES) {
   if (process.argv[3] && !name.startsWith(process.argv[3])) continue;
@@ -142,7 +144,7 @@ for (const [name, x, z] of PLACES) {
   const stairs = Array.from({ length: transport.entrances.length / 3 }, (_, i) => transport.entrances.slice(i * 3, i * 3 + 3)).filter(e => near(e[0], e[1]));
   const boxed = ([bx, bz, a]: number[], px: number, pz: number, l: number, w: number) => Math.abs((px - bx) * Math.cos(a) + (pz - bz) * Math.sin(a)) < l && Math.abs((pz - bz) * Math.cos(a) - (px - bx) * Math.sin(a)) < w;
 
-  for (const hour of HOURS) {
+  for (const hour of process.argv[5] ? [Number(process.argv[5])] : HOURS) {
     const random = seeded(7);
     const cars = new Crowd(roads, 'car', 260, random);
     cars.agents.forEach((a, i) => Object.assign(a, sizeFor(i, cars.urgent(a))));
