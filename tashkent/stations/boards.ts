@@ -43,3 +43,29 @@ export function overStairs(k: StationKit, end: 1 | -1, x: number, { top, y = 3.2
     for (const s of [1, -1]) poster(k, (s > 0 ? 1 : 4) + (way > 0 ? 0 : 1), g => to(g.scale(0.41, 0.46, 0.3), s * 0.985));
   }
 }
+
+/** A mast on a bench, from `foot` up: a lamp with the line on all four sides, and a wider box over it that greets two ways and says the other two when trains come. */
+export function mast(k: StationKit, x: number, foot: number) {
+  const signs = signsOf(k), steel = k.once('mast', 'Metal', { rough: 0.4, metal: 0.5 });
+  const turned = (g: THREE.BufferGeometry, way: number, y: number, off: number) => g.rotateY((way * Math.PI) / 2).translate(x + (way % 2 ? (way > 2 ? -off : off) : 0), y, way % 2 ? 0 : way ? -off : off);
+  k.add('hall', steel, [column(ring(0.05, 8), [[foot], [1.45, 1]], { crease: 10, fine: 0.5 }).translate(x, 0, 0), ...block([x - 0.28, 1.45, -0.28], [x + 0.28, 2.69, 0.28], { fine: 0.7 }), ...block([x - 0.62, 2.69, -0.62], [x + 0.62, 3.24, 0.62], { fine: 0.7 })], '#b9bcc0');
+  for (const way of [0, 1, 2, 3]) {
+    k.add('hall', signs.look, turned(signs.face('mast', 0.52, 1.18, 260, (c, { stops, here, colour }, w, h) => {
+      c.fillStyle = '#f2f5f8'; c.fillRect(0, 0, w, h);
+      c.fillStyle = colour; c.fillRect(0, 0, w, 0.2);
+      write(c, stops[here].uz, w / 2, 0.105, 0.085, '#ffffff', { align: 'center', wide: w - 0.05, weight: 700 });
+      const near = stops.slice(Math.max(0, here - 8), here + 9).slice(-9), gap = (h - 0.3) / near.length;
+      c.fillRect(0.075, 0.28, 0.012, gap * (near.length - 1));
+      near.forEach((stop, i) => { const y = 0.28 + i * gap, mine = stop === stops[here]; c.fillStyle = colour; c.beginPath(); c.arc(0.081, y, mine ? 0.022 : 0.013, 0, 7); c.fill(); write(c, stop.uz, 0.125, y, mine ? 0.048 : 0.04, '#1c2733', { wide: w - 0.15, weight: mine ? 700 : 500 }); });
+    }), way, 2.07, 0.283), '#dfe4ea');
+    // Two sides greet, on the other two lines of light run by.
+    k.add('hall', signs.look, turned(signs.face(way % 2 ? 'mast board' : 'mast lines', 1.18, 0.49, 220, (c, { stops, here }, w, h) => {
+      c.fillStyle = '#0d1a2c'; c.fillRect(0, 0, w, h);
+      if (way % 2) {
+        c.strokeStyle = '#2b62b0'; c.lineWidth = 0.012; c.strokeRect(0.025, 0.025, w - 0.05, h - 0.05);
+        write(c, 'XUSH KELIBSIZ', w / 2, h * 0.34, 0.125, '#4aa6ff', { align: 'center', wide: w - 0.14, weight: 700 });
+        write(c, stops[here].uz.toUpperCase(), w / 2, h * 0.7, 0.125, '#4aa6ff', { align: 'center', wide: w - 0.14, weight: 700 });
+      } else [stops[0], stops.at(-1)!].forEach((stop, i) => { write(c, `${stop.uz}`, 0.06, h * (0.3 + i * 0.4), 0.1, '#ff9a3a', { wide: w - 0.4, weight: 600 }); write(c, i ? '5 min' : '2 min', w - 0.06, h * (0.3 + i * 0.4), 0.1, '#ff9a3a', { align: 'right', wide: 0.3, weight: 600 }); });
+    }), way, 2.965, 0.625), '#22406a');
+  }
+}

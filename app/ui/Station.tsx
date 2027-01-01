@@ -206,6 +206,7 @@ export function Station({ name, line, colour, date, hour = 12, outside = null, w
           </>
         ) : <h2>{here?.name ?? name}</h2>}
         <p>{here?.line.name ?? line} линия</p>
+        {!design.build && !ride?.running && <p className="wip">Станция в разработке</p>}
         {view && !ride && view.waits.map((seconds, i) => view.ends[i] && (
           <p key={i}>До «{view.ends[i].name}»: <output aria-live="off">{seconds === null ? 'поездов сегодня больше нет' : !seconds ? 'поезд стоит' : seconds < 60 ? `${seconds} с` : `${Math.floor(seconds / 60)} мин ${seconds % 60} с`}</output></p>
         ))}
@@ -227,9 +228,9 @@ export function Station({ name, line, colour, date, hour = 12, outside = null, w
       <p className="hint">WASD или стрелки: идти, Shift: быстрее, щелчок и мышь: осмотреться, E: войти и выйти, Esc: наверх</p>
       <p className="note">
         {problem && <>{problem}<br /></>}
-        {design.sure
-          ? <>{design.about ?? 'Станция смоделирована по фотографиям, размеры приблизительные.'} <a href={design.source} target="_blank" rel="noreferrer">Источник</a></>
-          : 'Условный вид: эту станцию мы ещё не моделировали' + (design.source ? ', показан обычный павильон её линии.' : '.')}
+        {design.build
+          ? <>{design.about} <a href={design.source} target="_blank" rel="noreferrer">Источник</a></>
+          : <>{design.sure ? 'Пока здесь упрощённый зал: цвета и форма похожи, подробную станцию строим по фотографиям.' : 'Пока здесь условный вид, подробную станцию ещё построим.'}{design.source && <> <a href={design.source} target="_blank" rel="noreferrer">Источник</a></>}</>}
         {' '}Интервалы поездов примерные.
       </p>
       <div className="pad">

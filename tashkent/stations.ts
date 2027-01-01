@@ -63,10 +63,12 @@ export const DESIGNS: Record<string, Design> = {
   },
   Новза: {
     latin: 'NOVZA',
+    model: 'novza', build: () => import('./stations/novza.ts'),
     ceiling: { kind: 'vault', css: '#8f9090', ribs: { step: 12.5, width: 0.3, art: 'plain', css: '#4a3a30' } },
     wall: { stone: SAND, plinth: BLACK, letters: '#4a3a30', motif: 'frieze' },
     floor: { pattern: 'stripes', colours: ['#9b9c9a', '#7b4a3c', '#8a8b89'] },
-    lamps: 'hexagons', light: 0.85, source: commons('Novza (Tashkent Metro)'), sure: true,
+    lamps: 'hexagons', light: 1, source: 'https://ru.wikipedia.org/wiki/Новза_(станция_метро)', sure: true,
+    about: 'Открыта в 1977 году, до 2015 года называлась «Хамза». Архитекторы А. Лошкарёв, А. Хуршудов и Г. Чернов, художники Ш. Абдурашидов и А. Бухарбаев. Мозаика в вестибюле по произведениям Хамзы, рисунок здесь свой, по мотивам. Верхние залы построены примерно.',
   },
   'Миллий Бог': {
     latin: "MILLIY BOG'",

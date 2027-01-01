@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { archway, height, type Pointed, type Sails, sails, sailStops, turned } from './vault.ts';
+import { archway, barrel, height, type Pointed, type Sails, sails, sailStops, turned } from './vault.ts';
 
 const ARCH: Pointed = { half: 2.7, rise: 2.07, r: 1.6, turn: 0.9 }, SHAPE: Sails = { half: 2.7, proud: 0.05, arch: ARCH, foot: 3.9, band: 0.25, border: 0.06, step: 0.055, apex: 6.3, cross: 6.18, top: 6.5, deep: [0.29, 0.05] };
 /** Every triangle of a shape: twice its area as an arrow square to it, and its normal. */
@@ -31,4 +31,14 @@ test('the stones of an arch cover its passage and end where the sails begin', ()
 test('a turned profile is seen from within', () => {
   for (const { out, normal } of faces(turned([[2.6, 6.5], [2.5, 6.8], [2.3, 6.8], [2.3, 7]], 24, { soft: true }))) assert.ok(out.dot(normal) > 0);
   assert.ok(Math.abs(plan(turned([[2.5, 1], [2.3, 1]], 360)) - Math.PI * (2.5 ** 2 - 2.3 ** 2)) < 1e-2);
+});
+test('a vault of two radii goes on without a corner, and a way along it is as long as it says', () => {
+  const lie = barrel({ top: 6.17, wide: 13.27, turn: 0.56, sides: 5.6 }), seam = 13.27 * 0.56;
+  for (const s of [-10, -seam, -3, 0, 4, seam, 10.2]) {
+    const [a, b, lifted] = [lie(s - 1e-4), lie(s + 1e-4), lie(s, 0.1)];
+    assert.ok(Math.abs(Math.hypot(b.y - a.y, b.z - a.z) - 2e-4) < 1e-9);
+    assert.ok(Math.abs(a.inwards[1] - b.inwards[1]) < 1e-3 && Math.abs((b.y - a.y) / 2e-4 - lie(s).along[1]) < 1e-3);
+    assert.ok(Math.abs(lifted.y - lie(s).y - 0.1 * lie(s).inwards[1]) < 1e-9 && Math.abs(lifted.z - lie(s).z - 0.1 * lie(s).inwards[2]) < 1e-9);
+  }
+  assert.equal(lie(0).y, 6.17);
 });

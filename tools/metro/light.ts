@@ -158,7 +158,34 @@ export async function work(scene: THREE.Object3D, { rays: many = 448, lamps: loo
     const more = Math.min(6, (Math.exp(weight ? sum / weight : Math.log(Math.max(1e-5, bright(i)))) / usual) ** -USED);
     for (let c = 0; c < 3; c++) now[i * 3 + c] *= more;
   }
+  if (step) handOver();
   return { counts, light: now, lead };
+
+  /**
+   * Past the last bay a hall goes on by itself for a few metres. The bays are all lit as the middle one is, those metres as they are: where the
+   * two meet, a seam would be seen. So they begin with the light of the bay and come to their own one on the way to the end.
+   */
+  function handOver(reach = 3) {
+    const [spot, other, side] = [(i: number, x: number) => `${x.toFixed(2)} ${at[i * 3 + 1].toFixed(2)} ${at[i * 3 + 2].toFixed(2)} ${[0, 1, 2].map(c => Math.round(out[i * 3 + c] * 8)).join()}`, new Map<string, number>(), (i: number) => Math.sign(at[i * 3])];
+    const hall: number[] = [], within = (x: number) => (((x + half) % step) + step + 1e-4) % step;
+    for (let i = 0, piece = 0, until = counts[0]; i < all; i++) {
+      while (i >= until) until += counts[++piece];
+      const where = meshes[piece].parent?.name;
+      if (where === 'bay') other.set(spot(i, within(at[i * 3])), i);
+      else if (where === 'hall' && Math.abs(at[i * 3]) > half - 1.5 && Math.abs(at[i * 3]) < half + reach + 1.5) hall.push(i);
+    }
+    const seam = hall.flatMap(i => { const j = other.get(spot(i, within(at[i * 3]))); return j === undefined ? [] : [{ i, more: [0, 1, 2].map(c => Math.min(4, Math.max(0.25, now[j * 3 + c] / Math.max(1e-5, now[i * 3 + c])))) }]; });
+    const change = hall.map(i => {
+      let [best, found] = [0.8, null as (typeof seam)[number] | null];
+      for (const s of seam) {
+        const d = Math.hypot(at[i * 3 + 1] - at[s.i * 3 + 1], at[i * 3 + 2] - at[s.i * 3 + 2]) + 0.01 * Math.abs(at[i * 3] - at[s.i * 3]);
+        if (d < best && side(i) === side(s.i) && out[i * 3] * out[s.i * 3] + out[i * 3 + 1] * out[s.i * 3 + 1] + out[i * 3 + 2] * out[s.i * 3 + 2] > 0.7) [best, found] = [d, s];
+      }
+      const t = found ? Math.min(1, Math.max(0, (Math.abs(at[i * 3]) - Math.abs(at[found.i * 3])) / reach)) : 1;
+      return found ? found.more.map(m => 1 + (m - 1) * (1 - t * t * (3 - 2 * t))) : null;
+    });
+    hall.forEach((i, n) => change[n]?.forEach((m, c) => { now[i * 3 + c] *= m; }));
+  }
 }
 
 /** The stations that are built in code, by the name of their file. */
