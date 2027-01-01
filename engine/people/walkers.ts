@@ -84,8 +84,8 @@ export function busLines(t: Transport) {
     const path = makePath(b.p, [0, 0], 0, false, false, b.y);
     const stops: number[] = [];
     for (let j = 0; j < b.stops.length; j += 2) {
-      const near = nearestOn(path, b.stops[j], b.stops[j + 1]);
-      if (near.distance < 60) stops.push(near.s);
+      const near = nearestOn(path, b.stops[j], b.stops[j + 1], 60);
+      if (Number.isFinite(near.distance)) stops.push(near.s);
     }
     // A stop is mapped both as a pole and as a spot on the road: one halt is enough.
     const halts = stops.sort((a, c) => a - c).filter((s, j, all) => !j || s - all[j - 1] > 90);
