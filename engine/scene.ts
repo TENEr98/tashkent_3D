@@ -508,7 +508,7 @@ export class CityScene {
         uniforms: { ...air, zenith: { value: css('#fff') }, fogColor: { value: css('#fff') }, sun: { value: this.sunDirection }, moon: { value: new THREE.Vector4() }, glow: { value: 1 }, night: { value: 0 }, cover: { value: 0 }, bow: { value: 0 }, under: { value: 0 }, time: this.time },
         vertexShader: 'varying vec3 dir; void main() { dir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
         // Colours are mixed as they look on the screen, like the haze over the city, or there would be a seam at the horizon.
-        fragmentShader: `varying vec3 dir; uniform vec3 zenith, sun; uniform vec4 moon; uniform float glow, night, cover, time, bow, under;
+        fragmentShader: `varying vec3 dir; uniform vec3 zenith, sun, airFireTint[4]; uniform vec4 moon, airFire[4]; uniform float glow, night, cover, time, bow, under;
           ${HAZE}
           ${CLOUDS}
           void main() {
@@ -543,6 +543,12 @@ export class CityScene {
                 vec3 hue = clamp(vec3(1.5) - abs(vec3(at * 4.0) - vec3(3.2, 2.0, 0.8)), 0.0, 1.0) + vec3(0.25, 0.0, 0.0) * (1.0 - smoothstep(0.0, 0.25, at));
                 c += hue * bow * sin(at * 3.1416) * (angle < 46.0 ? 0.42 : 0.15);
               }
+            }
+            // Fireworks light the haze around them: the nearer they are, the wider the glow.
+            if (airFire[0].w > 0.0) for (int i = 0; i < 4; i++) {
+              vec3 to = airFire[i].xyz - cameraPosition;
+              float far = dot(to, to);
+              c += airFireTint[i] * 0.075 * exp(-(1.0 - dot(d, to * inversesqrt(far))) * far / 25000.0);
             }
             gl_FragColor = sRGBTransferEOTF(vec4(clamp(c, 0.0, 1.0), 1.0));
             #include <colorspace_fragment>

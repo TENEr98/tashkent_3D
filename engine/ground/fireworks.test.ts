@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BURSTS, bursts, COMETS, KINDS, Salute } from './fireworks.ts';
+import { air } from '../sky/air.ts';
 import { tashkent } from '../../tashkent/index.ts';
 
 const sites = tashkent.newYear!.rockets;
@@ -86,4 +87,24 @@ test('turning the power leaves what is in the air alone', () => {
   const afresh = new Salute(sites);
   afresh.update(26, 0);
   assert.ok(drawn(afresh.data).broken.length < before / 2);
+});
+
+test('a burst lights the city from where it burns: a flash, then the colour of its stars, then nothing', () => {
+  const salute = new Salute(sites);
+  const [fire, tint] = [air.airFire.value, air.airFireTint.value];
+  const [first] = bursts(sites, 0, 4, 0.5);
+  salute.update(1.5, 0.5);
+  assert.equal(fire[3], 0);
+  salute.update(first.t + 0.02, 0.5);
+  assert.ok(same([...fire.subarray(0, 3)], first.at) && fire[3] > 0);
+  const flash = [...tint.subarray(0, 3)];
+  salute.update(first.t + 1, 0.5);
+  const steady = [...tint.subarray(0, 3)];
+  // Blue stars: the flash is brighter and whiter than their steady light.
+  assert.ok(flash[0] + flash[1] + flash[2] > (steady[0] + steady[1] + steady[2]) * 1.5 && flash[0] / flash[2] > steady[0] / steady[2] && steady[2] > steady[0] * 2, `${flash} then ${steady}`);
+  // Only the squares nearest to what is looked at light it: the shader has four lamps.
+  salute.update(26, 1, false, { x: sites[4][0], z: sites[4][1] });
+  assert.ok(Math.hypot(fire[0] - sites[4][0], fire[2] - sites[4][1]) < 200 && fire[15] > 1);
+  salute.dark();
+  assert.ok(fire[3] === 0 && tint.every(v => v === 0));
 });
