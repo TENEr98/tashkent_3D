@@ -231,12 +231,12 @@ export class Driving {
     if (found) a.plan = found.ways;
     return !!found;
   }
-  /** Chooses roads for the next hundred metres or so, to be in the right lane in time. */
+  /** Chooses roads for the next two hundred metres and more: on an avenue it takes that long to get from the left lane to the right one. */
   private choose(a: Agent, not?: Leg) {
     const { route, s } = a.pilot;
     let length = (route[0].path.at[route[0].to] - s) * route[0].dir;
     for (let i = 1; i < route.length; i++) length += Math.abs(route[i].path.at[route[i].to] - route[i].path.at[route[i].from]);
-    while (length < 110 && route.length < 14) {
+    while (length < 240 && route.length < 14) {
       const leg = route.at(-1)!;
       const { path, dir, to } = leg;
       if (this.last(a, leg, route.length > 1 ? path.at[leg.from] : s - dir * (REACH + 1))) return true;
