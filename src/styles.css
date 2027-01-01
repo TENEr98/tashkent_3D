@@ -133,6 +133,7 @@ small { color: #4a5e64; font-size: 13px; }
 .card.graphics label { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
 .card.graphics select { min-width: 140px; min-height: 32px; }
 .card.graphics button[aria-pressed='true'] { background: var(--accent); color: #fff; }
+.no-net { position: fixed; left: 50%; top: 66px; transform: translateX(-50%); z-index: 9; width: max-content; max-width: calc(100% - 24px); box-sizing: border-box; padding: 5px 10px; font-size: 13px; text-align: center; background: var(--ink); color: #fff; border-radius: 6px; pointer-events: none; }
 .credit { position: fixed; right: 12px; bottom: 12px; margin: 0; padding: 3px 8px; font-size: 12px; background: #ffffffd0; border-radius: 6px; }
 .credit a { color: #11272d; }
 
