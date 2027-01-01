@@ -2166,8 +2166,13 @@ export class CityScene {
 
   /** `width` in decimetres. */
   showRoute(name: string, points: number[] | null, colour = '#1fbf62', width = 34) {
-    if (!points || points.length < 4) return this.show(name, null);
-    const line = new THREE.Mesh(ribbonGeometry([{ p: points.map(v => v * 10), w: width }]), new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.85, depthTest: false, side: THREE.DoubleSide, toneMapped: false, fog: false }));
+    this.showPaths(name, points && points.length >= 4 ? [points] : null, colour, width);
+  }
+
+  /** Many pieces of path at once, as one mesh. */
+  showPaths(name: string, pieces: number[][] | null, colour = '#1fbf62', width = 34) {
+    if (!pieces?.length) return this.show(name, null);
+    const line = new THREE.Mesh(ribbonGeometry(pieces.map(points => ({ p: points.map(v => v * 10), w: width }))), new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.85, depthTest: false, side: THREE.DoubleSide, toneMapped: false, fog: false }));
     line.position.y = 0.3;
     line.renderOrder = 44;
     this.show(name, line);

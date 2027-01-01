@@ -4,7 +4,7 @@ import { Sources } from './Sources.tsx';
 
 const KIND = { [Kind.house]: 'Дом', [Kind.block]: 'Многоэтажное здание', [Kind.public]: 'Общественное здание', [Kind.tower]: 'Высотное здание' };
 
-export function BuildingCard({ building: b, at, onClose, onFly, onWalk, onNear, onInside, onWindow }: { building: Building; at: { x: number; z: number }; onClose(): void; onFly(): void; onWalk(): void; onNear(name: string): void; onInside(): void; onWindow?(): void }) {
+export function BuildingCard({ building: b, at, onClose, onFly, onWalk, onNear, onInside, onWindow, onNearby }: { building: Building; at: { x: number; z: number }; onClose(): void; onFly(): void; onWalk(): void; onNear(name: string): void; onInside(): void; onWindow?(): void; onNearby(): void }) {
   return (
     <aside className="card" aria-label="Выбранное здание">
       <button className="close" onClick={onClose} aria-label="Закрыть">×</button>
@@ -26,6 +26,7 @@ export function BuildingCard({ building: b, at, onClose, onFly, onWalk, onNear, 
       </div>
       {onWindow && <div className="row"><button onClick={onWindow}>Вид из окна</button></div>}
       <div className="row">
+        <button onClick={onNearby}>Что рядом</button>
         <button onClick={() => onNear(b.a ?? b.n ?? 'Выбранный дом')}>Что строится рядом</button>
       </div>
       {b.e && <p>Этажность этого здания в открытых данных не указана.</p>}
