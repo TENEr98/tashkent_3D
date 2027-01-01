@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { city } from '../city.ts';
 import { along, makePath } from '../traffic/net.ts';
 import { nearestOn } from '../traffic/traffic.ts';
-import { CELL, type Cell, cellKey, cellOrigin, type Road, type Transport } from '../types.ts';
+import { CELL, type Cell, cellKey, cellOrigin, type Transport } from '../types.ts';
 import { Dressing } from './dressing.ts';
 import { type Dressed, dressed, furnish, solids } from './furnish.ts';
 import { KERB } from './geometry.ts';
-import { waysAround } from './kit.ts';
+import { whole } from './kit.ts';
 import { gateLights, type Lot, lotsGeometry, vines, wallsAfar } from './lots.ts';
 import type { Park } from './parks-layout.ts';
 import { type Plot, Plots } from './plots.ts';
@@ -23,8 +23,8 @@ interface Scene {
   trim: THREE.Material;
   leaves: THREE.Material;
   asphalt: THREE.Material;
-  /** Main roads by square, see waysAround(). */
-  mains: Map<string, Road[]>;
+  /** What is big, of the whole city, by square; see whole(). */
+  outline: Map<string, Cell>;
   /** Is this square still on its way? Roads may run in from it. */
   coming(key: string): boolean;
   /** The walls and things of a square stand now, and its cars have made room for them. */
@@ -47,6 +47,10 @@ interface Square {
 
 /** Yards along the streets are built by squares of this size, metres. */
 const TILE = 160;
+/** From how far they are seen as they are; further off plain boxes look the same. */
+const FULL = 200;
+/** One of the two throws the shadow: the walls as they are into the sharp map over what is close, the plain ones into the wide one. */
+const close = (map: THREE.Camera) => (map as THREE.OrthographicCamera).right < FULL / 2;
 
 /**
  * What stands around the houses and is worked out from the map instead of being kept in it: walls with their gates, things of the
@@ -115,9 +119,7 @@ export class Surroundings {
     }
   }
   leave(key: string) {
-    const { afar } = this.squares.get(key) ?? {};
-    afar?.removeFromParent();
-    afar?.dispose();
+    drop(this.squares.get(key)?.afar);
     this.squares.delete(key);
     this.street.remove(key);
     this.yards.remove(key);
@@ -154,7 +156,7 @@ export class Surroundings {
     while (performance.now() < until && (this.job ??= this.next(eye, target))) if (this.job.next().done) this.job = null;
     for (const [key, { afar }] of this.squares) if (afar) {
       const [x, z] = cellOrigin(key);
-      afar.visible = this.shown && eye.y < 900 && Math.hypot(x + CELL / 2 - target.x, z + CELL / 2 - target.z) < 1700;
+      afar.visible = this.shown && eye.y < 900 && Math.hypot(x + CELL / 2 - target.x, z + CELL / 2 - target.z) < 1400;
     }
     this.plots.turn(now);
     return [this.street.update(eye), this.yards.update(eye)].some(Boolean);
@@ -176,22 +178,27 @@ export class Surroundings {
   private *furnish(key: string, square: Square): Generator<void, void> {
     square.due = false;
     const [ox, oz] = cellOrigin(key), { cell, parked } = square;
-    const ways = yield* waysAround(key, this.scene.mains, k => this.squares.get(k)?.cell);
-    const made = yield* furnish(key, { ...cell, parked }, ways, { washes: this.washes, transport: this.transport!, parks: this.parks! });
+    const all = yield* whole(key, { ...cell, parked }, this.scene.outline, k => this.squares.get(k)?.cell);
+    const made = yield* furnish(key, all, { washes: this.washes, transport: this.transport!, parks: this.parks! });
     yield* this.street.prepare(made.street);
     yield* this.yards.prepare(made.yard);
     const plots = this.tiles(made.lots, ox, oz);
     yield;
-    // A handful of yards among big houses is not worth a mesh of its own.
-    const afar = made.lots.length > 30 ? wallsAfar(made.lots, this.plaster) : null;
+    const afar = made.lots.length ? wallsAfar(made.lots, this.plaster) : null, green = vines(made.lots);
+    if (afar) {
+      const { count } = afar;
+      afar.onBeforeShadow = (_renderer, _object, _camera, map) => { afar.count = close(map) ? 0 : count; };
+      afar.onAfterShadow = () => { afar.count = count; };
+      // Leaves are the same from near and from afar.
+      if (green) afar.add(Object.assign(new THREE.Mesh(green, this.scene.leaves), { castShadow: true, receiveShadow: true }));
+    }
     yield;
     const solid = obstacles(ox, oz, solids(made, ox, oz));
     yield;
     const what = dressed(made, ox, oz);
     yield;
-    if (this.squares.get(key) !== square) return void afar?.dispose(); // left behind meanwhile
-    square.afar?.removeFromParent();
-    square.afar?.dispose();
+    if (this.squares.get(key) !== square) return drop(afar); // left behind meanwhile
+    drop(square.afar);
     if (afar) {
       afar.position.set(ox, 0, oz);
       this.group.add(afar);
@@ -208,7 +215,7 @@ export class Surroundings {
 
   /** Walls with their gates, to be built near the viewer: the yards of a square by smaller ones. */
   private tiles(lots: Lot[], ox: number, oz: number): Plot[] {
-    const { light, trim, leaves } = this.scene;
+    const { light, trim } = this.scene;
     const tiles = new Map<string, Lot[]>();
     for (const lot of lots) {
       const k = `${Math.floor(lot.ax / TILE)}_${Math.floor(lot.az / TILE)}`, tile = tiles.get(k);
@@ -216,15 +223,16 @@ export class Surroundings {
       else tiles.set(k, [lot]);
     }
     const build = function* (tile: Lot[]) {
-      const mesh = new THREE.Mesh(yield* lotsGeometry(tile), trim), green = vines(tile);
-      if (green) mesh.add(new THREE.Mesh(green, leaves));
+      const mesh = new THREE.Mesh(yield* lotsGeometry(tile), trim), { drawRange } = mesh.geometry;
+      mesh.onBeforeShadow = (_renderer, _object, _camera, map) => { drawRange.count = close(map) ? Infinity : 0; };
+      mesh.onAfterShadow = () => { drawRange.count = Infinity; };
       mesh.position.set(ox, 0, oz);
       return mesh;
     };
     return [...tiles].map(([k, tile]) => {
       const [i, j] = k.split('_').map(Number);
       const lamps = gateLights(tile).map((v, n) => v + [ox, oz, 0][n % 3]);
-      return { x: ox + (i + 0.5) * TILE, z: oz + (j + 0.5) * TILE, far: light ? 220 : 340, lamps, build: () => build(tile) };
+      return { x: ox + (i + 0.5) * TILE, z: oz + (j + 0.5) * TILE, far: light ? 140 : FULL, lamps, build: () => build(tile) };
     });
   }
 
@@ -275,6 +283,12 @@ export class Surroundings {
     }
     return best;
   }
+}
+
+function drop(afar?: THREE.InstancedMesh | null) {
+  afar?.removeFromParent();
+  afar?.dispose(); // the shape of the boxes is shared, the leaves are its own
+  for (const leaves of afar?.children ?? []) (leaves as THREE.Mesh).geometry.dispose();
 }
 
 /** The eight squares around one. */

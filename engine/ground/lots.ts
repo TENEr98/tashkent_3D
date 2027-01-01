@@ -5,7 +5,7 @@ import { city } from '../city.ts';
 import { figures } from './doorways.ts';
 import { Mesher, type V3 } from './geometry.ts';
 import { BRICK, hash, PLASTER } from './kit.ts';
-import { CELL, cellOrigin, Kind, type Cell, type Points, type Road } from '../types.ts';
+import { CELL, cellOrigin, Kind, type Cell, type Points } from '../types.ts';
 
 /** A yard along a street: the line of its wall, metres from the corner of the cell. */
 export interface Lot {
@@ -114,8 +114,8 @@ function straighten(p: number[]): number[] {
 
 const metres = (p: Points) => p.map(v => v / 10);
 
-/** Yards of one cell, by steps; none in a city without such walls. mains: all roads that reach in from outside, see waysAround(): without them walls would cross them. */
-export function* lots(cell: Cell, key: string, mains: Road[] = []): Generator<void, Lot[]> {
+/** Yards of one cell, by steps; none in a city without such walls. The cell has to be whole, see whole(), or walls would cross what reaches in from outside. */
+export function* lots(cell: Cell, key: string): Generator<void, Lot[]> {
   if (!city.walls) return [];
   const [kinds, gates] = [city.walls.walls.length, city.walls.gates.length];
   const [ox, oz] = cellOrigin(key);
@@ -136,15 +136,6 @@ export function* lots(cell: Cell, key: string, mains: Road[] = []): Generator<vo
       for (let j = square(z0 - reach), j1 = square(z1 + reach); j <= j1; j++) grid[i * ACROSS + j].push(thing);
     }
   };
-  /** Whether a line comes within 70 m of the cell. */
-  const here = (p: Points) => {
-    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-    for (let i = 0; i < p.length; i += 2) {
-      x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]);
-      z0 = Math.min(z0, p[i + 1]); z1 = Math.max(z1, p[i + 1]);
-    }
-    return x1 > -700 && z1 > -700 && x0 < CELL * 10 + 700 && z0 < CELL * 10 + 700;
-  };
   const line = (p: Points, what: Thing['what'], reach: number) => {
     for (let i = 2; i < p.length; i += 2) add([p[i - 2] / 10, p[i - 1] / 10, p[i] / 10, p[i + 1] / 10], what, reach);
   };
@@ -152,7 +143,7 @@ export function* lots(cell: Cell, key: string, mains: Road[] = []): Generator<vo
   yield;
   for (const a of cell.areas) if (a.k === 'water') add(metres(a.p), 'water', 0);
   for (const w of cell.waterways) line(w.p, 'water', w.w / 20);
-  const roads = [...cell.roads, ...mains.filter(r => here(r.p))];
+  const { roads } = cell;
   for (const r of roads) line(r.p, 'road', r.w / 20 + (r.c === 3 ? -0.5 : r.s ? WALKED : 0));
   // Raised pavements are 2.4 m wide.
   for (const p of cell.pavements) line(p, 'road', 0.7);
@@ -431,6 +422,12 @@ function shadeOf(look: number, tint: number) {
   return shades[Math.floor(tint * shades.length) % shades.length];
 }
 
+const ROOFS = ['#8d3f31', '#3f6b57', '#6f7a80'];
+const roofTint = (seed: number) => paint(ROOFS[seed % 3]);
+/** How high the eaves of the roof over a gate are. */
+const roofAt = (gate: Lot['gate']) => gate.height + 0.52;
+const seedOf = ({ ax, az }: Lot) => (Math.round(ax * 10) * 8191 + Math.round(az * 10)) >>> 0;
+
 /** The gate with its posts, wicket, plate, lamp and whatever stands by it. */
 function paintGate(on: Draw, lot: Lot, size: number, seed: number) {
   const { quad, tri, box, flat, rhombus } = on;
@@ -467,8 +464,8 @@ function paintGate(on: Draw, lot: Lot, size: number, seed: number) {
   }
 
   if (gate.roof) { // A little gabled roof of sheet metal on brackets.
-    const tint = ['#8d3f31', '#3f6b57', '#6f7a80'][seed % 3];
-    const [a, b, y] = [from - 0.35, to + 0.35, tall + 0.3];
+    const tint = ROOFS[seed % 3];
+    const [a, b, y] = [from - 0.35, to + 0.35, roofAt(gate)];
     quad([a, y, 0.7], [a, y + 0.32, 0], [b, y + 0.32, 0], [b, y, 0.7], paint(tint, 1.1));
     quad([b, y, -0.5], [b, y + 0.32, 0], [a, y + 0.32, 0], [a, y, -0.5], paint(tint, 0.85));
     quad([a, y - 0.01, -0.5], [a, y - 0.01, 0.7], [b, y - 0.01, 0.7], [b, y - 0.01, -0.5], paint('#d9cfb8', 0.8));
@@ -605,7 +602,7 @@ export function* lotsGeometry(list: Lot[]): Generator<void, BufferGeometry> {
   for (const lot of list) {
     const { ax, az, bx, bz, h, look, tint, turn } = lot;
     const size = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / size, dz = (bz - az) / size;
-    const seed = (Math.round(ax * 10) * 8191 + Math.round(az * 10)) >>> 0;
+    const seed = seedOf(lot);
     const on = draw(mesh, ax, az, dx, dz);
     if (lot.gate.width) {
       const [from, to] = opening(lot);
@@ -621,10 +618,12 @@ export function* lotsGeometry(list: Lot[]): Generator<void, BufferGeometry> {
   return mesh.build();
 }
 
+/** Front, back and top of a box: nobody sees its ends and its bottom from afar, and there are thousands. */
 const block = new BoxGeometry(1, 1, 1).translate(0.5, 0.5, 0);
+block.setIndex([...(block.index!.array as Uint16Array)].filter((_, i) => [2, 4, 5].includes(Math.floor(i / 6))));
 /**
- * The same walls and gates for who looks from afar, a plain box for each. They are thinner and lower than the full ones and stay
- * hidden inside them, so nothing has to be swapped when those are built.
+ * The same walls, gates and their roofs for who looks from afar, a plain box for each. They are thinner and lower than the full ones
+ * and stay hidden inside them, so nothing has to be swapped when those are built.
  */
 export function wallsAfar(list: Lot[], material: Material): InstancedMesh {
   const boxes: [matrix: Matrix4, tint: Color][] = [];
@@ -642,6 +641,10 @@ export function wallsAfar(list: Lot[], material: Material): InstancedMesh {
     stand(ax, az, dx, dz, from, top, wall, plaster);
     stand(ax + dx * to, az + dz * to, dx, dz, size - to, top, wall, plaster);
     if (gate.width) stand(ax + dx * from, az + dz * from, dx, dz, to - from, gate.height - 0.35, [0.03, 0.02], paint(city.walls!.gates[gate.look].colour));
+    if (gate.roof) {
+      const y = roofAt(gate), u = from - 0.3;
+      boxes.push([new Matrix4().set(dx * (to - from + 0.6), 0, -dz * 0.7, ax + dx * u + dz * 0.06, 0, 0.1, 0, y + 0.01, dz * (to - from + 0.6), 0, dx * 0.7, az + dz * u - dx * 0.06, 0, 0, 0, 1), roofTint(seedOf(lot))]);
+    }
     if (turn?.[0]) stand(ax - dz * turn[0], az + dx * turn[0], dz, -dx, turn[0], top, wall, plaster);
     if (turn?.[1]) stand(bx, bz, -dz, dx, turn[1], top, wall, plaster);
   }

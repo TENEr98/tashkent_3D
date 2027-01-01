@@ -340,6 +340,8 @@ export class CityScene {
   private lampVersion = 0;
   /** Main roads by square. */
   private mains = new Map<string, Road[]>();
+  /** What is big, by square. */
+  private outline = new Map<string, Cell>();
   private lampLight: LampLight;
   /** Offices keep other hours than homes. */
   private offices = { value: 0 };
@@ -439,7 +441,7 @@ export class CityScene {
   private trim = withYears(new THREE.MeshStandardMaterial({ name: 'trim', vertexColors: true, roughness: 0.8 }));
   /** Walls with gates, things of streets and yards, car washes. */
   private around = new Surroundings({
-    light: this.light, trim: this.trim, leaves: this.leaves, asphalt: this.street, mains: this.mains,
+    light: this.light, trim: this.trim, leaves: this.leaves, asphalt: this.street, outline: this.outline,
     coming: key => this.awaited.has(key) && !this.cells.get(key) && this.awayFrom(key) < this.radius,
     furnished: (key, what) => this.furnished(key, what),
     changed: afar => {
@@ -640,7 +642,10 @@ export class CityScene {
       // Only now, or it would hold up the city itself.
       const later = Promise.all([json<Transport>('transport.json', signal), json<SiteCard[]>('sites.json', signal)]);
       later.catch(() => {}); // reported below, unless the overview has failed first
-      for (const [key, cell] of cells) this.mains.set(key, cell.roads.filter(r => r.c < 2));
+      for (const [key, cell] of cells) {
+        this.mains.set(key, cell.roads.filter(r => r.c < 2));
+        this.outline.set(key, cell);
+      }
       for (const [i, [key, cell]] of cells.entries()) {
         this.scene.add(this.build(key, cell));
         this.actors.addRoads(`o${key}`, key, cell);

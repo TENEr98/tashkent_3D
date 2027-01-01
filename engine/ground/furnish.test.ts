@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { furnish, type Around, type Furniture } from './furnish.ts';
-import { finish, toSegment, waysAround } from './kit.ts';
+import { finish, toSegment, whole } from './kit.ts';
 import { opening, walls } from './lots.ts';
 import { STREET } from './street.ts';
-import { type Cell, cellOrigin, type Road } from '../types.ts';
+import { type Cell, cellOrigin } from '../types.ts';
 import { clearWashes, onWash } from './wash.ts';
 import { open } from '../city.ts';
 import { tashkent } from '../../tashkent/index.ts';
@@ -16,13 +16,13 @@ const file = (name: string) => new URL(`../../public/city/${name}.json`, import.
 const read = (name: string) => JSON.parse(readFileSync(file(name), 'utf8'));
 
 test('walls, things of the streets and of the yards keep clear of one another, of car washes and of parked cars', () => {
-  const mains = new Map(Object.entries(read('overview') as Record<string, Cell>).map(([k, c]): [string, Road[]] => [k, c.roads.filter(r => r.c < 2)]));
+  const outline = new Map(Object.entries(read('overview') as Record<string, Cell>));
   const around: Around = { washes: read('washes'), transport: read('transport'), parks: read('parks').parks };
   let lots = 0, moved = 0;
   // Private houses, blocks of flats, and private houses with a car wash among them.
   for (const key of ['-5_-4', '-8_3', '3_5']) {
     const [ox, oz] = cellOrigin(key), cell = clearWashes(key, read(key), around.washes);
-    const job = furnish(key, cell, finish(waysAround(key, mains, k => (existsSync(file(k)) ? read(k) : null))), around);
+    const job = furnish(key, finish(whole(key, cell, outline, k => (existsSync(file(k)) ? read(k) : null))), around);
     let steps = 0, done: Furniture | undefined;
     while (!done) {
       const step = job.next();

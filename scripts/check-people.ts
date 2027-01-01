@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { open } from '../engine/city.ts';
 import { dressed, furnish } from '../engine/ground/furnish.ts';
-import { finish, toSegment, waysAround } from '../engine/ground/kit.ts';
+import { finish, toSegment, whole } from '../engine/ground/kit.ts';
 import { footprint } from '../engine/ground/landmark.ts';
 import { tashkent } from '../tashkent/index.ts';
 import { LANDMARKS } from '../tashkent/landmarks/index.ts';
@@ -30,8 +30,8 @@ const cards = read<SiteCard[]>('sites');
 const [parks, names] = [read<NonNullable<Walkers['atlas']['parks']>>('parks'), read<Walkers['atlas']['names']>('search')];
 const lines = busLines(transport);
 const signals = new Signals(transport.signals);
-const washes = read<Parameters<typeof furnish>[3]['washes']>('washes');
-const mains = new Map(Object.entries(overview).map(([k, c]) => [k, c.roads.filter(r => r.c < 2)]));
+const washes = read<Parameters<typeof furnish>[2]['washes']>('washes');
+const outline = new Map(Object.entries(overview));
 const details = (key: string) => { try { return read<Cell>(key); } catch { return null; } };
 
 /** The places of check-traffic.ts, and five more that nobody has chosen. */
@@ -120,7 +120,7 @@ for (const [name, x, z] of PLACES) {
       people.set(key, { ox, oz, cell: detail });
       // Walls with gates and the things of the yards, as the city builds them around the viewer.
       if (Math.abs(ox + 500 - x) < 900 && Math.abs(oz + 500 - z) < 900) {
-        const made = finish(furnish(key, detail, finish(waysAround(key, mains, details)), { washes, transport, parks: parks.parks }));
+        const made = finish(furnish(key, finish(whole(key, detail, outline, details)), { washes, transport, parks: parks.parks }));
         detail.parked = made.parked;
         const what = dressed(made, ox, oz);
         people.dress(key, what);

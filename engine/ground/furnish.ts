@@ -26,9 +26,9 @@ const pairs = (triples: number[]) => triples.filter((_, i) => i % 3 < 2);
 
 /**
  * All that is worked out from the map for a square and not kept in it, by steps: walls and gates of private houses, things of the
- * streets, things of the yards, each keeping clear of those before. `ways`: see waysAround().
+ * streets, things of the yards, each keeping clear of those before. The cell has to be whole, see whole().
  */
-export function* furnish(key: string, cell: Cell, ways: Road[], { washes, transport: { sites, things, busStops, entrances }, parks }: Around): Generator<void, Furniture> {
+export function* furnish(key: string, cell: Cell, { washes, transport: { sites, things, busStops, entrances }, parks }: Around): Generator<void, Furniture> {
   const [ox, oz] = cellOrigin(key);
   const near = (x: number, z: number) => Math.abs(x - ox - 500) < 700 && Math.abs(z - oz - 500) < 700;
   const yards = sites.filter(({ p: [x, z] }) => near(x / 10, z / 10)).map(s => s.p.map((v, i) => v - (i % 2 ? oz : ox) * 10));
@@ -38,21 +38,20 @@ export function* furnish(key: string, cell: Cell, ways: Road[], { washes, transp
     // A famous place is not where the map has the house it stands in for.
     ...(city.landmarks ?? []).flatMap(l => l.clear).filter(([x, z]) => near(x, z)).map(([x, z, r]) => ({ p: times(16, i => (i % 2 ? z - oz + r * Math.sin(((i - 1) * Math.PI) / 8) : x - ox + r * Math.cos((i * Math.PI) / 8)) * 10), h: 30, k: Kind.public })),
   ];
-  const full: Cell = { ...cell, buildings: [...cell.buildings, ...taken] };
   // The fence of a building site stands three metres from its walls.
-  ways = [...ways, ...yards.map((p): Road => ({ p: [...p, p[0], p[1]], w: 66, c: 2 }))];
+  const full: Cell = { ...cell, buildings: [...cell.buildings, ...taken], roads: [...cell.roads, ...yards.map((p): Road => ({ p: [...p, p[0], p[1]], w: 66, c: 2 }))] };
   yield;
-  const list = yield* lots(full, key, ways);
+  const list = yield* lots(full, key);
   const parked = (full.parked = tuck(cell.parked, list));
   yield;
   const doors = pairs(entrances);
   const fronts = frontLights(cell.buildings);
   for (let i = 0; i < fronts.length; i += 3) if (!fronts[i + 2]) doors.push(fronts[i] + ox, fronts[i + 1] + oz);
   // Neither a kiosk nor a garage stands across a wall or before a gate: to both a railway is only something in the way.
-  const roads = [...ways, ...walls(shut(list)).map((w): Road => ({ p: w.map(v => v * 10), w: 5, c: 2 }))];
+  full.roads.push(...walls(shut(list)).map((w): Road => ({ p: w.map(v => v * 10), w: 5, c: 2 })));
   yield;
-  const street = yield* dress({ ...full, roads: [...cell.roads, ...roads] }, key, pairs(busStops), doors);
-  const yard = yield* inYards(full, key, doors, roads, { parks, things, street });
+  const street = yield* dress(full, key, pairs(busStops), doors);
+  const yard = yield* inYards(full, key, doors, { parks, things, street });
   return { lots: list, parked, street, yard };
 }
 

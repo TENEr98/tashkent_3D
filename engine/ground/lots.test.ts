@@ -2,16 +2,17 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Box3, MeshBasicMaterial, Vector3 } from 'three';
-import { finish, waysAround } from './kit.ts';
+import { finish, whole } from './kit.ts';
 import { lots, lotsGeometry, opening, tuck, walls, wallsAfar, type Lot } from './lots.ts';
-import { cellOrigin, Kind, type Cell, type Road } from '../types.ts';
+import { cellOrigin, Kind, type Cell } from '../types.ts';
 import { open } from '../city.ts';
 import { tashkent } from '../../tashkent/index.ts';
 
 open(tashkent);
 
 const read = (name: string) => JSON.parse(readFileSync(new URL(`../../public/city/${name}.json`, import.meta.url), 'utf8'));
-const mains = new Map(Object.entries(read('overview') as Record<string, Cell>).map(([k, c]) => [k, c.roads.filter(r => r.c < 2)]));
+const outline = new Map(Object.entries(read('overview') as Record<string, Cell>));
+const details = (name: string): Cell | null => (existsSync(new URL(`../../public/city/${name}.json`, import.meta.url)) ? read(name) : null);
 
 type Segment = number[];
 function toSegment(x: number, z: number, [ax, az, bx, bz]: Segment) {
@@ -39,23 +40,21 @@ const PLACES = ['-5_-4', '-4_-2', '-4_2', '1_-7', '0_0'];
 test('walls of real streets stand in nobody\'s way, every yard has one gate, neighbours differ', () => {
   const most: Record<string, number> = {};
   for (const key of PLACES) {
-    const cell = read(key) as Cell;
+    const cell = finish(whole(key, read(key), outline, details));
     const [ox, oz] = cellOrigin(key);
-    // What the neighbouring cells hold counts too, though lots() does not see it.
+    // The truth is taken from the files anew: details and outline of this square and of those around.
     const cells = [-1, 0, 1].flatMap(i => [-1, 0, 1].map(j => `${ox / 1000 + i}_${oz / 1000 + j}`))
-      .filter(k => existsSync(new URL(`../../public/city/${k}.json`, import.meta.url))).map(k => ({ at: cellOrigin(k).map((v, i) => v - [ox, oz][i]), cell: read(k) as Cell }));
-    const around = finish(waysAround(key, mains, k => (existsSync(new URL(`../../public/city/${k}.json`, import.meta.url)) ? read(k) : null)));
+      .flatMap(k => [details(k), outline.get(k)].flatMap(c => (c ? [{ at: cellOrigin(k).map((v, i) => v - [ox, oz][i]), cell: c }] : [])));
     let list: Lot[] = [], best = Infinity;
     for (let i = 0; i < 25; i++) {
       const start = performance.now();
-      list = finish(lots(cell, key, around));
+      list = finish(lots(cell, key));
       best = Math.min(best, performance.now() - start);
     }
-    assert.deepEqual(list, finish(lots(cell, key, around)), `${key}: not the same twice`);
+    assert.deepEqual(list, finish(lots(cell, key)), `${key}: not the same twice`);
 
     const ways: Segment[] = [
       ...cells.flatMap(c => c.cell.roads.flatMap(r => edges(r.p, c.at).map(s => [...s, r.w / 20]))),
-      ...finish(waysAround(key, mains)).flatMap(r => edges(r.p, [0, 0]).map(s => [...s, r.w / 20])),
       ...cells.flatMap(c => c.cell.waterways.flatMap(w => edges(w.p, c.at).map(s => [...s, w.w / 20]))),
     ];
     const rings = cells.flatMap(c => [...c.cell.buildings.map(b => edges(b.p, c.at, true)), ...c.cell.areas.filter(a => a.k === 'water').map(a => edges(a.p, c.at, true))]);

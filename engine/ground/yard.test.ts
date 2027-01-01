@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { frontLights } from './geometry.ts';
-import { finish, waysAround } from './kit.ts';
+import { finish, whole } from './kit.ts';
 import type { ParksData } from './parks-layout.ts';
 import { cellOrigin, type Cell, type Transport } from '../types.ts';
 import { plan, YARD, yards, type YardKind, type YardThing } from './yard.ts';
@@ -69,13 +69,12 @@ const crossed = (x: number, z: number, rings: number[][]) => rings.filter(([ax, 
 
 test('yards of real blocks: nothing in the way, five kinds, neighbours differ, quick', () => {
   const transport = read<Transport>('transport');
-  const main = new Map(Object.entries(read<Record<string, Cell>>('overview')).map(([k, c]) => [k, c.roads.filter(r => r.c < 2)]));
+  const outline = new Map(Object.entries(read<Record<string, Cell>>('overview')));
   const { parks } = read<ParksData>('parks');
   const taken = { parks, things: transport.things };
   for (const key of PLACES) {
     const [ox, oz] = cellOrigin(key);
-    const cell = read<Cell>(key);
-    const mains = finish(waysAround(key, main, k => (exists(k) ? read<Cell>(k) : null)));
+    const cell = finish(whole(key, read<Cell>(key), outline, k => (exists(k) ? read<Cell>(k) : null)));
     const doors = transport.entrances.filter((_, i) => i % 3 !== 2);
     const lights = frontLights(cell.buildings);
     const stairs: number[][] = [];
@@ -85,10 +84,10 @@ test('yards of real blocks: nothing in the way, five kinds, neighbours differ, q
       stairs.push([ox + lights[i], oz + lights[i + 1]]);
     }
     const times: number[] = [];
-    let found = finish(plan(cell, key, doors, mains, taken));
+    let found = finish(plan(cell, key, doors, taken));
     for (let i = 0; i < 20; i++) {
       const start = performance.now();
-      const again = finish(plan(cell, key, doors, mains, taken));
+      const again = finish(plan(cell, key, doors, taken));
       times.push(performance.now() - start);
       assert.deepEqual(again, found, `${key}: not the same twice`);
       found = again;
@@ -96,12 +95,12 @@ test('yards of real blocks: nothing in the way, five kinds, neighbours differ, q
     // The best run measures the work and not what else the machine is doing.
     const ms = Math.min(...times);
     const placed = found.flatMap(y => y.things);
-    assert.deepEqual(placed, finish(yards(cell, key, doors, mains, taken)));
+    assert.deepEqual(placed, finish(yards(cell, key, doors, taken)));
 
-    const around = [-1, 0, 1].flatMap(i => [-1, 0, 1].map(j => `${ox / 1000 + i}_${oz / 1000 + j}`)).filter(exists).map(k => ({ at: cellOrigin(k), cell: read<Cell>(k) }));
+    const around = [-1, 0, 1].flatMap(i => [-1, 0, 1].map(j => `${ox / 1000 + i}_${oz / 1000 + j}`)).flatMap(k => [exists(k) ? read<Cell>(k) : null, outline.get(k)].flatMap(c => (c ? [{ at: cellOrigin(k), cell: c }] : [])));
     const ways = [
       ...around.flatMap(c => c.cell.roads.flatMap(r => segments(r.p, c.at).map(s => [...s, r.w / 20]))),
-      ...mains.flatMap(r => segments(r.p, [ox, oz]).map(s => [...s, r.w / 20])),
+      ...around.flatMap(c => c.cell.waterways.flatMap(w => segments(w.p, c.at).map(s => [...s, w.w / 20]))),
       ...around.flatMap(c => c.cell.pavements.flatMap(p => segments(p, c.at).map(s => [...s, 1.2]))),
     ];
     const buildings = around.flatMap(c => c.cell.buildings.map(b => ({ k: b.k, rings: [b.p, ...(b.o ?? [])].map(r => segments(r, c.at, true)).flat() })));

@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { city } from '../city.ts';
 import { BRICK, cyl, flat, hash, insideOf, jitter, lathe, length, PLASTER, times, toBox, toSegment } from './kit.ts';
 import { box, part } from '../models/models.ts';
-import { CELL, cellOrigin, Kind, type Cell, type Road, type Transport } from '../types.ts';
+import { CELL, cellOrigin, Kind, type Cell, type Transport } from '../types.ts';
 
 // The things of a courtyard between blocks of flats. Metres, on the ground in the middle of the thing, face +x, length along z.
 
@@ -349,8 +349,8 @@ const garage = () => {
       part(new THREE.CircleGeometry(0.5, 6, i).scale(w, h, 1).rotateY(Math.PI / 2).translate(3.01, y, z), rust)),
     ...[-1, 1].flatMap(s => [
       // Ribs of the iron sheet and rust along the foot.
-      ...times(6, i => part(box(0.05, 2.0, 0.02, -2.5 + i, 1.0, s * 1.58), dim)),
-      part(new THREE.CircleGeometry(0.5, 7).scale(2.3, 0.3, 1).rotateY(s < 0 ? Math.PI : 0).translate(s * 1.3, 0.16, s * 1.574), rust),
+      ...times(6, i => part(new THREE.PlaneGeometry(0.05, 2.0).rotateY(s < 0 ? Math.PI : 0).translate(-2.5 + i, 1.0, s * 1.585), dim)),
+      ...times(5, i => part(new THREE.CircleGeometry(0.5, 4, 0, Math.PI).scale(0.7 + jitter(i * 3 + s) * 0.9, 0.25 + jitter(i * 7 + s) * 0.6, 1).rotateY(s < 0 ? Math.PI : 0).translate(-2.45 + i * 1.2 + jitter(i + 9) * 0.3, 0.01, s * 1.592), rust)),
     ]),
   ].map(g => grainy(g, PLASTER));
 };
@@ -514,9 +514,9 @@ interface Front { x: number; z: number; nx: number; nz: number; from: number; to
 
 /**
  * Courtyards of one cell, by steps; key as in cellKey. `doors` (of staircases, others are stepped round): x, z pairs in metres of
- * the city. `mains`: every road that may reach in from outside, see waysAround(): without them things end up on the roads.
+ * the city. The cell has to be whole, see whole(), or things end up on what reaches in from outside.
  */
-export function* plan(cell: Cell, key: string, doors: number[], mains: Road[] = [], taken: Taken = {}): Generator<void, Courtyard[]> {
+export function* plan(cell: Cell, key: string, doors: number[], taken: Taken = {}): Generator<void, Courtyard[]> {
   const [ox, oz] = cellOrigin(key);
   const near: number[] = [];
   for (let i = 0; i < doors.length; i += 2) {
@@ -637,7 +637,7 @@ export function* plan(cell: Cell, key: string, doors: number[], mains: Road[] = 
   };
 
   yield;
-  const roads = [...cell.roads, ...mains];
+  const { roads } = cell;
   // `soft` is what the gas pipe may pass over: ways, not houses or places.
   for (const road of roads) line(road.p, road.w / 20, false, true);
   yield;
@@ -808,9 +808,21 @@ export function* plan(cell: Cell, key: string, doors: number[], mains: Road[] = 
       }
     }
 
-    if (all.length < 3) {
-      if (!things.length) continue;
+    /** Puts the yard down, unless nothing has found a place. It is not to have the same things as the one next door: one more, or else one less. */
+    const settle = (more: [YardKind, number, number][]) => {
+      const list = () => things.map(t => t.kind).sort().join();
+      const nextDoor = signatures.filter(s => length(s.x - mid.x, s.z - mid.z) < 120);
+      const same = () => nextDoor.length > 0 && nextDoor.map(s => s.list).includes(list());
+      // A long search is not worth it.
+      for (const wish of more) if (same() && !count(wish[0])) around(...wish, 5);
+      while (same() && things.length) things.pop();
+      if (!things.length) return;
+      signatures.push({ x: mid.x, z: mid.z, list: list() });
       result.push({ x: ox + mid.x, z: oz + mid.z, doors: all.length, things });
+    };
+    const spare = (['rack', 'seat', 'domino', 'linen', 'garden', 'swing'] as const).map((kind): [YardKind, number, number] => [kind, mid.x, mid.z]);
+    if (all.length < 3) {
+      if (things.length) settle(spare);
       continue;
     }
 
@@ -899,20 +911,7 @@ export function* plan(cell: Cell, key: string, doors: number[], mains: Road[] = 
     // A small or crowded yard: whatever still finds a place.
     for (const kind of ['seat', 'rack', 'domino', 'sandbox', 'linen', 'swing', 'garden'] as const) if (kinds() < 5 && !count(kind)) around(kind, mid.x, mid.z, 30);
 
-    // Not the same set as the yard next door.
-    const list = () => things.map(t => t.kind).sort().join();
-    const now = list();
-    if (signatures.some(s => s.list === now && length(s.x - mid.x, s.z - mid.z) < 120)) {
-      const extra = skipped.find(w => !count(w[0]));
-      if (!extra || !around(...extra, 18)) {
-        const spare = things.findIndex((t, i) => things.findIndex(o => o.kind === t.kind) !== i);
-        if (spare >= 0) things.splice(spare, 1);
-        else around('seat', mid.x, mid.z, 30);
-      }
-    }
-    if (!things.length) continue;
-    signatures.push({ x: mid.x, z: mid.z, list: list() });
-    result.push({ x: ox + mid.x, z: oz + mid.z, doors: all.length, things });
+    settle([...skipped, ...spare]);
   }
   return result;
 }

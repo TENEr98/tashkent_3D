@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CELL, type Cell, type Road } from '../types.ts';
+import { CELL, type Cell, type Points } from '../types.ts';
 
 // Small shapes and ground geometry shared by the things of the streets, the yards, the car washes and the feasts.
 
@@ -98,34 +98,40 @@ export function insideOf(rings: number[][], x: number, z: number) {
   return inside;
 }
 
-/** Further from a square than this nobody asks about a road, decimetres. */
+/** Further from a square than this nobody asks about what is there, decimetres. */
 const BESIDE = 1000;
 /**
- * Roads, paths and pavements in and beside a square, in decimetres from its corner, by steps. A road is filed under the square it
- * begins in and may run far into the next one, so whatever stands by the roads has to ask the squares around too.
- * `mains`: the main roads of the overview by square, `cellAt`: the details of a square, if they are known.
+ * A square with all that comes near it, by steps, in decimetres from its corner. What is big (avenues, railways, blocks of flats,
+ * canals) is kept in the outline of the whole city and not in the details of a square, and both are filed under the square they
+ * begin in and may run far into the next one. So whoever puts something between them has to ask for all of it.
+ * `cellAt`: the details of a square, if they are known.
  */
-export function* waysAround(key: string, mains: Map<string, Road[]>, cellAt: (key: string) => Cell | null | undefined = () => null): Generator<void, Road[]> {
-  const [i, j] = key.split('_').map(Number);
-  const ways: Road[] = [], size = CELL * 10;
-  for (let a = -1; a <= 1; a++) {
-    for (let b = -1; b <= 1; b++) {
-      const near = `${i + a}_${j + b}`;
-      const cell = a || b ? cellAt(near) : null;
-      const pavements = cell?.pavements.map((p): Road => ({ p, w: 24, c: 3 })) ?? [];
-      for (const road of [...(mains.get(near) ?? []), ...(cell?.roads ?? []), ...pavements]) {
-        let [x0, z0, x1, z1] = [Infinity, Infinity, -Infinity, -Infinity];
-        for (let n = 0; n < road.p.length; n += 2) {
-          x0 = Math.min(x0, road.p[n]); x1 = Math.max(x1, road.p[n]);
-          z0 = Math.min(z0, road.p[n + 1]); z1 = Math.max(z1, road.p[n + 1]);
-        }
-        if (x1 + a * size < -BESIDE || z1 + b * size < -BESIDE || x0 + a * size > size + BESIDE || z0 + b * size > size + BESIDE) continue;
-        ways.push({ ...road, p: road.p.map((v, n) => v + (n % 2 ? b : a) * size) });
+export function* whole(key: string, cell: Cell, outline: Map<string, Cell>, cellAt: (key: string) => Cell | null | undefined = () => null): Generator<void, Cell> {
+  const [i, j] = key.split('_').map(Number), size = CELL * 10;
+  const all: Cell = { ...cell, buildings: [...cell.buildings], roads: [...cell.roads], areas: [...cell.areas], waterways: [...cell.waterways] };
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+    const near = `${i + a}_${j + b}`, [dx, dz] = [a * size, b * size];
+    const beside = ({ p }: { p: Points }) => {
+      let [x0, z0, x1, z1] = [Infinity, Infinity, -Infinity, -Infinity];
+      for (let n = 0; n < p.length; n += 2) {
+        x0 = Math.min(x0, p[n]); x1 = Math.max(x1, p[n]);
+        z0 = Math.min(z0, p[n + 1]); z1 = Math.max(z1, p[n + 1]);
       }
+      return x1 + dx > -BESIDE && z1 + dz > -BESIDE && x0 + dx < size + BESIDE && z0 + dz < size + BESIDE;
+    };
+    const moved = (p: Points) => (a || b ? p.map((v, n) => v + (n % 2 ? dz : dx)) : p);
+    for (const from of [outline.get(near), a || b ? cellAt(near) : null]) {
+      if (!from) continue;
+      for (const r of from.roads) if (beside(r)) all.roads.push({ ...r, p: moved(r.p) });
+      for (const w of from.waterways) if (beside(w)) all.waterways.push({ ...w, p: moved(w.p) });
+      for (const c of from.areas) if (c.k !== 'green' && beside(c)) all.areas.push({ ...c, p: moved(c.p), ...(c.o && { o: c.o.map(moved) }) });
+      // One floor: a house of another square is only in the way here, its yard is made there.
+      for (const h of from.buildings) if (beside(h)) all.buildings.push(a || b ? { ...h, p: moved(h.p), ...(h.o && { o: h.o.map(moved) }), l: 1 } : h);
+      if (a || b) for (const p of from.pavements) if (beside({ p })) all.roads.push({ p: moved(p), w: 24, c: 3 });
       yield;
     }
   }
-  return ways;
+  return all;
 }
 
 /** Work too long for one frame is a generator that stops for breath now and then; this runs it to the end at once. */
