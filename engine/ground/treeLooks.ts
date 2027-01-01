@@ -41,7 +41,7 @@ export function season(date: string): THREE.Vector4[] {
 export const fallen = (date: string) => KINDS.map(kind => {
   const at = monthOf(date), [, , turn, , , bare] = city.trees?.year[kind] ?? YEAR;
   const month = at < 6 ? at + 12 : at;
-  return LEAVES[kind].dry ? (1 - Math.exp(-2.4 * smoothstep(month, turn, bare))) * (1 - smoothstep(month, bare, bare + 1.3)) : 0;
+  return LEAVES[kind].dry ? (1 - Math.exp(-3.4 * smoothstep(month, turn, bare))) * (1 - smoothstep(month, bare, bare + 1.3)) : 0;
 });
 /** What covers a lawn and ground that nobody waters. */
 export function grass(date: string): [lawn: THREE.Color, wild: THREE.Color] {
@@ -423,13 +423,13 @@ export const heapLook = (shared: Shared) => new THREE.ShaderMaterial({
       int number = int(look.y * 255.0 + 0.5), kind = number / 3;
       vAt = position.xy;
       vLeaves = vec4(mix(colours[kind * 2], colours[kind * 2 + 1], fract(look.z * 7.0)), thick[kind]);
-      // The wind carries them a little further than the crown is wide.
-      vec2 at = spot.xy + position.xy * shapes[number].x * spot.z * 1.35;
+      // The wind carries them further than the crown is wide.
+      vec2 at = spot.xy + position.xy * (shapes[number].x * spot.z * 1.3 + 3.0);
       gl_Position = vec4(vec2(at.x - map.x, map.y - at.y) / map.z * 2.0, 0.0, 1.0);
     }`,
   fragmentShader: `varying vec2 vAt; varying vec4 vLeaves;
     void main() {
-      float thick = vLeaves.a * (1.0 - smoothstep(0.3, 1.0, length(vAt)));
+      float thick = vLeaves.a * (1.0 - smoothstep(0.25, 1.0, length(vAt)));
       gl_FragColor = vec4(vLeaves.rgb * thick, thick);
     }`,
 });
