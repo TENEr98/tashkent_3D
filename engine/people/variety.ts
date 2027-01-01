@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Part } from '../models/many.ts';
 
 /**
  * Small differences between copies of one car, by its number, so that the same car always looks the same.
@@ -35,13 +36,11 @@ const LOOKS: Record<string, { vertex: string; vary?: string; fragment?: [string,
   Visors: { vertex: `if (${digit(5)} > 3.0) transformed *= 0.0;` },
 };
 
-/** Gives the mesh its share of the differences. Returns the marks, one for each copy, shared by all parts of the car. */
-export function dress(mesh: THREE.InstancedMesh, list: THREE.InstancedBufferAttribute | null) {
-  list ??= new THREE.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count), 1).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
-  mesh.geometry.setAttribute('carMarks', list);
-  const material = mesh.material as THREE.Material;
+/** Gives a part of the car its share of the differences. The marks, one for each car, come as `carMarks`. */
+export function dress(part: Part): Part {
+  const { material } = part;
   const look = LOOKS[material.name];
-  if (!look) return list;
+  if (!look) return part;
   const change = (own: THREE.Material, of: string) => {
     own.customProgramCacheKey = () => `variety-${of}-${material.name}`;
     own.onBeforeCompile = shader => {
@@ -52,6 +51,5 @@ export function dress(mesh: THREE.InstancedMesh, list: THREE.InstancedBufferAttr
   };
   change(material, 'look');
   // Else the shadow of a rack would fall from a car that has none.
-  if (OPTIONS.includes(material.name)) mesh.customDepthMaterial = change(new THREE.MeshDepthMaterial(), 'shadow');
-  return list;
+  return OPTIONS.includes(material.name) ? { ...part, depth: change(new THREE.MeshDepthMaterial(), 'shadow') } : part;
 }
