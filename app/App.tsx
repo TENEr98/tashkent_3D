@@ -323,6 +323,7 @@ export function App() {
   }
   function toggleMetro(on: boolean) {
     setMetro(on);
+    if (on) setGarage(false);
     scene.current?.showMetro(on);
   }
   function open(next: Tool | null) {
