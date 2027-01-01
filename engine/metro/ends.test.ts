@@ -20,14 +20,13 @@ test('a level ceiling over the way to the stairs does not rise with them', () =>
   assert.ok(over(made()) > 5.05, String(over(made())));
   assert.ok(Math.abs(over(made({ level: true })) - 4.9) < 1e-6, String(over(made({ level: true }))));
 });
-test('an odd number of gates leaves the middle open, and all of them stand between the walls', () => {
+test('the middle of a hall is open between the turnstiles, and as many ways as were asked for fill a narrow one', () => {
   const posts = (more: Partial<End>) => made(more).scene.children.filter(o => o.name.startsWith('post_')).map(o => new THREE.Box3().setFromObject(o)).filter(b => b.max.x - b.min.x > 1.4 && b.max.z - b.min.z < 0.3);
-  const shut = (boxes: THREE.Box3[]) => boxes.some(b => b.min.z < 0.25 && b.max.z > -0.25);
-  assert.ok(shut(posts({})), 'this width has a cabinet in the middle');
+  for (const more of [{}, { wide: 5 }, { wide: 8.6 }, { gates: 7 }]) assert.ok(!posts(more).some(b => b.min.z < 0.25 && b.max.z > -0.25), JSON.stringify(more));
   const seven = posts({ gates: 7 });
   assert.equal(seven.length, 8);
-  assert.ok(!shut(seven));
   for (const b of seven) assert.ok(Math.abs(b.min.z) < 3.3 && Math.abs(b.max.z) < 3.3);
+  assert.ok(Math.max(...seven.map(b => b.max.z)) > 2.9, 'nobody walks round them');
 });
 test('an inset has as many cups as were asked for, as high as its wall', () => {
   const heights = (rows?: number) => { const kit = new StationKit(), look = new THREE.MeshBasicMaterial({ name: 'Metal' }); kit.room([-5, 0, -5], [5, 5, 5]); cups(kit, 0, 1, { wall: 5, foot: 0, top: 4, ...(rows && { rows }), plate: look, back: look }); const box = new THREE.Box3().setFromObject(kit.done()); return [box.min.y, box.max.y, kit.weight(1).hall]; };
