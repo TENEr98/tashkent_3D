@@ -317,6 +317,20 @@ test('at red a queue stands before the line, and moves off one by one', () => {
   assert.ok(starts.length > 1 && new Set(starts).size === starts.length, 'they started together');
 });
 
+test('on a small ring a car takes a piece of the way ahead, and not one round after another', () => {
+  // A drive round a flower bed, twenty metres from the middle: nowhere on it is the road straight.
+  const ring = Array.from({ length: 33 }, (_, i) => (i * Math.PI) / 16).flatMap(a => [20 * Math.cos(a), 20 * Math.sin(a)]);
+  const net = new Network();
+  net.add(road(ring, false, 6));
+  const cars = new Crowd(net, 'car', 3, seeded());
+  let [most, gone] = [0, 0];
+  for (let i = 0; i < 1200; i++) {
+    cars.update(0.05, 0, 0, 300);
+    for (const a of cars.agents) if (a.path) [most, gone] = [Math.max(most, a.taken - a.done), Math.max(gone, a.done)];
+  }
+  assert.ok(most > 0 && most < 100 && gone > 100, `${most} m taken at once, ${gone} m driven`);
+});
+
 test('a road that only leads to a dead end is left alone', () => {
   const net = grid();
   net.add(road([200, 100, 260, 100], false, 5));

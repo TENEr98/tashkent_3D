@@ -64,8 +64,13 @@ export class Stage {
     return this.scene.find(what, near);
   }
 
+  /** What stands between the two places, or around one of them: null when nothing does. The famous place called `but` is looked through. */
+  between(from: Spot, to: Spot, but?: string) {
+    return this.scene.between(from, to, but);
+  }
+
   /** Nothing stands between the two places. */
   clear(from: Spot, to: Spot) {
-    return this.scene.clear(from, to);
+    return !this.between(from, to);
   }
 }

@@ -67,6 +67,13 @@ test('a lens of 29 mm sees as much as a visitor does', () => {
   assert.deepEqual(fake.views.map(v => v[2] && Math.round(v[2] as number)), [45, 27, 7, undefined]);
 });
 
+test('the way is clear when nothing stands in it', () => {
+  const { fake, stage } = scene();
+  Object.assign(fake, { between: (from: { x: number }, _: unknown, but?: string) => (from.x && !but ? 'tree' : null) });
+  const [here, there] = [{ x: 0, y: 2, z: 0 }, { x: 10, y: 2, z: 0 }];
+  assert.deepEqual([stage.clear(here, there), stage.clear(there, here), stage.between(there, here), stage.between(there, here, 'Hotel')], [true, false, 'tree', null]);
+});
+
 test('whoever lives in the streets asks for luck and for the time only where the stage gives them', () => {
   // Otherwise the same order would give another picture every time. Math.random is a default for visitors, never called by name.
   const files = globSync('engine/{actors,people/*,traffic/*}.ts').filter(f => !/\.test\.ts$/.test(f));
