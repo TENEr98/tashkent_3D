@@ -17,6 +17,7 @@ import { closer, lookFrom, Many } from './models/many.ts';
 import { type Door, ENTRANCES, entranceKind, gate, isShut, plate, walkIn } from './metro/stationEntrances.ts';
 import { pitch } from './ground/pitch.ts';
 import { porches } from './ground/porch.ts';
+import { cellBounds } from './ground/cellBounds.ts';
 import { stationary } from './ground/stationary.ts';
 import { Roofs } from './ground/roofs.ts';
 import { Leaves } from './ground/leaves.ts';
@@ -724,7 +725,7 @@ export class CityScene {
     group.position.set(x, 0, z);
     stationary(group);
     const add: Add = (geometry, material, order) => {
-      const mesh = stationary(new THREE.Mesh(geometry, material));
+      const mesh = cellBounds(stationary(new THREE.Mesh(geometry, material)), x, z);
       mesh.renderOrder = order;
       mesh.receiveShadow = true;
       group.add(mesh);
@@ -892,7 +893,7 @@ export class CityScene {
       const { solid, dashed } = markingGeometry(list);
       for (const [geometry, look] of [[solid, this.paint], [dashed, this.dashes]] as const) {
         if (!geometry.index!.count) continue;
-        const mesh = stationary(new THREE.Mesh(geometry, look));
+        const mesh = cellBounds(stationary(new THREE.Mesh(geometry, look)), x, z);
         mesh.renderOrder = order;
         mesh.receiveShadow = true;
         group.add(mesh);
