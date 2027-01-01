@@ -38,8 +38,8 @@ function paintWall({ quad, tri, box, flat, ridge, rhombus }: Draw, look: number,
         const u = a + 0.3 + rnd(i + 160) * (b - a - 0.8), y = 0.55 + rnd(i + 200) * (h - 1.4);
         const corner = (du: number, dy: number, k: number): Point => [u + du * (0.6 + rnd(i + k) * 0.8), y + dy * (0.6 + rnd(i + k + 7) * 0.8), 0.113];
         const tint = paint(css, 0.86);
-        tri(corner(-0.25, 0, 240), corner(0.05, -0.16, 260), corner(0.3, 0.04, 280), tint);
-        tri(corner(-0.25, 0, 240), corner(0.3, 0.04, 280), corner(0, 0.2, 300), tint);
+        tri(corner(-0.25, 0, 240), corner(0.3, 0.04, 280), corner(0.05, -0.16, 260), tint);
+        tri(corner(-0.25, 0, 240), corner(0, 0.2, 300), corner(0.3, 0.04, 280), tint);
       }
     });
     box(l, r, 0, 0.3, -0.11, 0.17, paint('#8a7358'), FRONT | TOP, PLASTER);

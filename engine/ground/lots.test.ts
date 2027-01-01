@@ -140,3 +140,38 @@ test('the plain walls seen from afar stay inside the full ones', () => {
     assert.ok(afar.boundingBox!.getSize(new Vector3()).x > 19.9);
   }
 });
+
+test('whoever looks at a wall or a gate from the street or from above sees no face from behind', () => {
+  const [a, b, c, hit, edge, side] = Array.from({ length: 6 }, () => new Vector3());
+  /** Share of rays that first meet the back of a triangle. */
+  const turned = (p: ArrayLike<number>, from: Vector3, to: (i: number, j: number) => Vector3) => {
+    let wrong = 0;
+    for (let i = 0; i < 48; i++) for (let j = 0; j < 16; j++) {
+      const way = to(i / 47, j / 15).sub(from).normalize();
+      let least = Infinity, back = false;
+      for (let k = 0; k < p.length; k += 9) {
+        a.fromArray(p, k); b.fromArray(p, k + 3).sub(a); c.fromArray(p, k + 6).sub(a);
+        side.crossVectors(way, c);
+        const det = b.dot(side);
+        if (Math.abs(det) < 1e-9) continue;
+        const u = hit.subVectors(from, a).dot(side) / det;
+        if (u < 0 || u > 1) continue;
+        const v = way.dot(edge.crossVectors(hit, b)) / det;
+        if (v < 0 || u + v > 1) continue;
+        const t = c.dot(edge) / det;
+        if (t > 0 && t < least - 1e-4) [least, back] = [t, det < 0];
+      }
+      if (back) wrong++;
+    }
+    return wrong / (48 * 16);
+  };
+  const { walls: kinds, gates } = tashkent.walls!;
+  for (let look = 0; look < gates.length; look++) {
+    const one = { ...lot(look % kinds.length, { look, roof: look % 2 === 0, vine: look % 3 === 0, bench: true }), turn: [3, 4] as [number, number] };
+    const p = finish(lotsGeometry([one])).getAttribute('position').array;
+    for (const from of [new Vector3(3, 1.7, -9), new Vector3(17, 1.7, -9), new Vector3(10, 14, -12)]) {
+      const share = turned(p, from, (i, j) => new Vector3(0.5 + i * 19, 0.1 + j * 3.1, 0));
+      assert.ok(share < 0.003, `gate ${look}, wall ${look % kinds.length}: ${(share * 100).toFixed(1)}% from behind, seen from ${from.toArray()}`);
+    }
+  }
+});

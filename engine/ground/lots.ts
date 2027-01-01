@@ -398,7 +398,7 @@ function draw(mesh: Mesher, ax: number, az: number, dx: number, dz: number) {
   /** A rhombus with a raised middle. */
   const rhombus = (u: number, y: number, w: number, h: number, o: number, deep: number, tint: Color) => {
     const c: Point = [u, y, o + deep], l: Point = [u - w, y, o], r: Point = [u + w, y, o], t: Point = [u, y + h, o], b: Point = [u, y - h, o];
-    tri(l, c, t, tint); tri(t, c, r, tint); tri(r, c, b, tint); tri(b, c, l, tint);
+    tri(l, t, c, tint); tri(t, r, c, tint); tri(r, b, c, tint); tri(b, l, c, tint);
   };
   /** A flat band between two heights that bend with u, as an arch does. */
   const bow = (l: number, r: number, low: (t: number) => number, high: (t: number) => number, o: number, tint: Color, pieces = 4) => {
@@ -446,7 +446,7 @@ function paintGate(on: Draw, lot: Lot, size: number, seed: number) {
     box(u - 0.18, u + 0.18, 0, tall, -0.2, 0.2, paint(pillar), FRONT | BACK | ENDS, brick ? BRICK : PLASTER);
     // A low pyramid for a cap, a little wider than the post.
     const tip: Point = [u, tall + 0.24, 0], c: Point[] = [[u - 0.24, tall, 0.26], [u + 0.24, tall, 0.26], [u + 0.24, tall, -0.26], [u - 0.24, tall, -0.26]];
-    for (let i = 0; i < 4; i++) tri(c[i], c[(i + 1) % 4], tip, paint('#8a7d6c', i % 2 ? 0.85 : 1.05));
+    for (let i = 0; i < 4; i++) tri(c[(i + 1) % 4], c[i], tip, paint('#8a7d6c', i % 2 ? 0.85 : 1.05));
   }
 
   if (wicket) { // A narrow door of its own, a panel of iron above it.
@@ -534,9 +534,9 @@ function paintGate(on: Draw, lot: Lot, size: number, seed: number) {
       const [wide, end] = [ring(0.062, 0.07, 0), ring(0.028, 0.22, 0.6)];
       for (let k = 0; k < 5; k++) {
         const n = (k + 1) % 5;
-        tri(wide[n], wide[k], [u, top, o], paint(bloom));
-        tri(wide[k], wide[n], end[k], paint(skin));
-        tri(wide[n], end[n], end[k], paint(skin, 0.8));
+        tri(wide[k], wide[n], [u, top, o], paint(bloom));
+        tri(wide[n], wide[k], end[k], paint(skin));
+        tri(wide[n], end[k], end[n], paint(skin, 0.8));
       }
     }
   }
