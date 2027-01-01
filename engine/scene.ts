@@ -1425,6 +1425,7 @@ export class CityScene {
       this.findMetro(target.x, target.z);
     }
     if (this.actors.update(dt, now, view, visitor)) this.dirty = true;
+    this.wind(clock);
     if (this.actors.grown) {
       this.actors.grown = false;
       this.redraw();
@@ -1445,6 +1446,16 @@ export class CityScene {
       this.falling.material.uniforms.eye.value.copy(this.camera.position);
       this.dirty = true;
     }
+  }
+
+  /** When the clocks on the towers were last set, in steps of ten seconds. */
+  private wound = -1;
+  /** The clocks of the city tell its time. */
+  private wind(clock: number) {
+    if (Math.floor(clock / 10) === this.wound) return;
+    this.wound = Math.floor(clock / 10);
+    this.landmarks.traverse(o => { if (o.name === 'hand') o.rotation.z = (-clock / 3600 / o.userData.hours) * Math.PI * 2; });
+    this.dirty = true;
   }
 
   private render(now: number) {

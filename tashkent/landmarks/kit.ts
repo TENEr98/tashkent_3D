@@ -73,6 +73,12 @@ export class Model {
     this.at.copy(before);
   }
 
+  /** A hand of a clock whose dial looks along z, turning at x, y, z once in so many hours. The city sets it by its own time, see CityScene.live(). */
+  hand(x: number, y: number, z: number, long: number, wide: number, hours: number) {
+    this.hands.push({ at: this.at.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, z)), long, wide, hours });
+  }
+  private hands: { at: THREE.Matrix4; long: number; wide: number; hours: number }[] = [];
+
   /** Whatever `draw` adds is seen only from close by. */
   fine(draw: () => void) {
     this.small = '~';
@@ -205,6 +211,12 @@ export class Model {
       // Letters that nobody can read from afar.
       if (this.signs.every(s => s.h < 4)) names.name = 'fine';
       group.add(names);
+    }
+    for (const { at, long, wide, hours } of this.hands) {
+      const [dial, hand] = [new THREE.Group(), Object.assign(new THREE.Group(), { name: 'hand', userData: { hours } })];
+      dial.applyMatrix4(new THREE.Matrix4().multiplyMatrices(this.origin, at));
+      hand.add(new THREE.Mesh(new THREE.BoxGeometry(wide, long, 0.05).translate(0, long / 2 - wide, 0), looks().dark));
+      group.add(dial.add(hand));
     }
     return group;
   }
