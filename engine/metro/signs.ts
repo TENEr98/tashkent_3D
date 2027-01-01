@@ -195,6 +195,26 @@ export function hang(kit: StationKit, x: number, { y = 2.95, top, wide = 3.7, hi
   }
 }
 
+/** A box that shines, hung along the platform under a beam: both its faces say where the trains of the nearer track go. Older stations have them between the columns. */
+export function lightbox(kit: StationKit, x: number, z: number, { y = 3.13, top, wide = 1.5, high = 0.64, deep = 0.2, css = '#8f9496' }: { y?: number; top: number; wide?: number; high?: number; deep?: number; css?: string }) {
+  const signs = signsOf(kit), body = dark(kit), track = z > 0 ? 1 : -1;
+  kit.add('hall', body, block([x - wide / 2, y, z - deep / 2], [x + wide / 2, y + high, z + deep / 2], { fine: 1.6 }), css);
+  for (const s of [1, -1]) kit.add('hall', body, column(ring(0.011, 6), [[y + high], [top]], { crease: 80, fine: 9 }).translate(x + s * wide * 0.3, 0, z), css);
+  for (const face of [1, -1]) {
+    const draw: Draw = (c, { stops, here, colour }, w, h) => {
+      const way = track > 0 ? 1 : -1, last = way > 0 ? stops.length - 1 : 0, next = stops[Math.max(0, Math.min(stops.length - 1, here + way))], right = face * track > 0;
+      c.fillStyle = PALE;
+      c.fillRect(0, 0, w, h);
+      c.fillStyle = colour;
+      c.fillRect(0, 0, w, h * 0.2);
+      write(c, stops[last].uz, w / 2, h * 0.105, h * 0.13, '#ffffff', { align: 'center', wide: w - 0.1, weight: 700 });
+      arrow(c, right ? w - 0.17 : 0.17, h * 0.58, 0.22, right ? 0 : 2, INK);
+      both(c, next, right ? 0.08 : w - 0.08, h * 0.56, 0.15, INK, w - 0.42, right ? 'left' : 'right');
+    };
+    kit.add('hall', signs.look, signs.face(`box ${track} ${face}`, wide - 0.06, high - 0.06, 170, draw).rotateY(face > 0 ? 0 : Math.PI).translate(x, y + high / 2, z + face * (deep / 2 + 0.003)), '#8a8a86');
+  }
+}
+
 /**
  * The line with its stations on a wall. (x, y, z) is the middle of its lower edge, `turn` which way it looks, 0 towards +z. `side`: on the wall
  * behind that track it runs as its trains go, to the left for whoever stands before it, and what lies behind is grey; 0: all of the line.
