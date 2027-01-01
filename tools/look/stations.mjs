@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ROOT, studio } from '../studio.mjs';
+import { HERE, ROOT, studio } from '../studio.mjs';
 import { open, serve, sleep } from './browser.mjs';
 import { sheet } from './city.mjs';
 
@@ -12,7 +12,7 @@ const all = metro.flatMap(line => line.stops.map(([name]) => [name, line.name, l
 const wanted = process.argv.slice(2);
 for (const name of wanted) if (!all.some(([n]) => n === name)) throw new Error(`Нет станции ${name}. Есть: ${all.map(([n]) => n).join(', ')}`);
 const list = wanted.length ? all.filter(([name]) => wanted.includes(name)) : all;
-const out = studio('builds', 'station');
+const out = studio('builds', `station-${HERE}`);
 execFileSync('npx', ['vite', 'build', '-c', 'tools/look/station/build.config.ts', '--outDir', out], { cwd: ROOT, stdio: 'inherit' });
 const folder = studio('shots', 'stations');
 const site = await serve(out, join(ROOT, 'public'));

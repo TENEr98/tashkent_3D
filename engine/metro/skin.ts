@@ -267,7 +267,7 @@ void main() {
   if (mirrored > 0.0) {
     // Small slopes of the stone throw the picture up and down much further than aside, the more so the lower one looks.
     vec2 spot = vMirror.xy / vMirror.w + (n.xz - own.xz) * 0.9, size = vec2(textureSize(mirror, 0));
-    float slope = rough * rough * 1.9 * mirrored, aside = slope * max(0.12, facing), lod = max(0.0, log2(max(aside, slope * 0.3) * size.x));
+    float slope = rough * rough * 1.9 * mirrored, aside = slope * max(0.12, facing), lod = max(0.0, log2(max(aside, slope * 0.55) * size.x));
     seen = vec3(0.0);
     for (int i = 0; i < 7; i++) {
       float t = (float(i) - 3.0) / 3.0, part = i == 3 ? 0.24 : abs(t) < 0.5 ? 0.19 : abs(t) < 0.9 ? 0.12 : 0.07;

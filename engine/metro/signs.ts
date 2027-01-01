@@ -17,7 +17,7 @@ type Draw = (c: Pen, place: Place, wide: number, high: number) => void;
 
 const [INK, PALE, YELLOW] = ['#14181d', '#f3f1ea', '#f2c12e'], FONT = '"Helvetica Neue", Arial, sans-serif', SHEET = [2048, 1024];
 /** Writes a line no wider than it may be, in metres; says how wide it is. */
-function write(c: Pen, text: string, x: number, y: number, high: number, css: string, { wide = Infinity, align = 'left', weight = 600 }: { wide?: number; align?: CanvasTextAlign; weight?: number } = {}) {
+export function write(c: Pen, text: string, x: number, y: number, high: number, css: string, { wide = Infinity, align = 'left', weight = 600 }: { wide?: number; align?: CanvasTextAlign; weight?: number } = {}) {
   // Letters of a hundredth of a unit are beyond what browsers draw: a hundred times larger on a paper a hundred times smaller.
   c.save();
   c.translate(x, y);

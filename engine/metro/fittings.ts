@@ -58,7 +58,7 @@ function wedge(x: number, y: number, from: number, to: number, half: number, hig
 /** A tube that lights, lying along x. */
 export function tube(x0: number, x1: number, y: number, z: number, r = 0.013) {
   const round = ring(r, 6);
-  return sheet(round.map(([a, b]): Point => [z + a, y + b]).reverse(), lines(x0, x1, 0.6), { crease: 70 });
+  return sheet(round.map(([a, b]): Point => [z + a, y + b]), lines(x0, x1, 0.6), { crease: 70 });
 }
 
 /** A wooden bench on bent tubes: its middle, and which way it lies, radians. */
