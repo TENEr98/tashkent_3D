@@ -521,6 +521,7 @@ export function buildStation(design: Design, colour: string, month = Number(city
   const { hemisphere, spots, sky } = lights(above, design.light ?? 1, design.side ? 6.4 : 0);
   group.add(hemisphere, ...spots);
 
+  const moves = lively(group, TRACKS.map(({ sign }) => ({ at: new THREE.Vector3(0, RAIL, sign * track), way: sign })), crowd, passengers.map(p => ({ ...p, y: 0 })), Object.values(materials), bored ? HALF : 0);
   return {
     group,
     above,
@@ -536,7 +537,8 @@ export function buildStation(design: Design, colour: string, month = Number(city
     top: above ? null : { x: -(HALF + STAIRS.length + 0.3), z: stairs[0] },
     /** Has the visitor gone up the stairs and out? */
     leaves: (x: number, _y = 0, _z = 0) => !above && Math.abs(x) > HALF + STAIRS.length + 0.9,
-    ...lively(group, TRACKS.map(({ sign }) => ({ at: new THREE.Vector3(0, RAIL, sign * track), way: sign })), crowd, passengers.map(p => ({ ...p, y: 0 })), Object.values(materials), bored ? HALF : 0),
+    ...moves,
+    update: (now: number, eye: number, around?: Around) => moves.update(now, eye, peopled(around)),
   };
 }
 
@@ -576,7 +578,7 @@ export function furnished(model: StationModel, design: Design, colour: string, m
   // All that stands still, without people and trains.
   const shell = [...group.children], crowd = new People(dressed(month), 8);
   group.add(crowd.group);
-  const half = bay ? (bay.step * bay.count) / 2 : Math.max(...trains.map(({ at }) => Math.max(floor.box.max.x - at.x, at.x - floor.box.min.x)));
+  const half = bay ? bay.half : Math.max(...trains.map(({ at }) => Math.max(floor.box.max.x - at.x, at.x - floor.box.min.x)));
   const [{ at: door }] = exits, moves = lively(group, trains, crowd, people, [], half);
   return {
     group,
@@ -596,7 +598,7 @@ export function furnished(model: StationModel, design: Design, colour: string, m
     },
     ...moves,
     update(now: number, eye: number, { y, hour, waits }: Around = { y: 0, hour: 0, waits: [] }) {
-      moves.update(now, eye);
+      moves.update(now, eye, peopled({ y, hour, waits }));
       signs?.tick(hour, waits);
       // From the platform one sees up the stairs only when they are not far; from upstairs never across to the other end.
       ups.forEach((up, i) => { if (up) up.visible = (i ? -eye : eye) > (y > 2 ? 0 : half - NEAR); });
@@ -615,9 +617,10 @@ function lively(group: THREE.Group, tracks: { at: THREE.Vector3; way: number }[]
   return {
     tracks,
     /** `now` in milliseconds; `eye`: where along the platform somebody looks from. */
-    update(now: number, eye: number) {
+    update(now: number, eye: number, share = 1) {
       crowd.begin(now);
-      for (const { id, x, y, z, heading } of passengers) crowd.put(id, x, y, z, heading);
+      // By the same order every time: nobody changes places when it gets empty.
+      for (const { id, x, y, z, heading } of passengers) if (((id * 7) % passengers.length) < share * passengers.length) crowd.put(id, x, y, z, heading);
       crowd.end();
       if (!walls || Math.abs(eye - seen) < 5) return;
       seen = eye;
@@ -645,7 +648,13 @@ function lively(group: THREE.Group, tracks: { at: THREE.Vector3; way: number }[]
 }
 
 /** How high the visitor stands, the hour of the city and the seconds until a train stands at either platform. */
-export interface Around { y: number; hour: number; waits: number[] }
+export interface Around { y: number; hour: number; waits: (number | null)[] }
+/** How full a platform is at an hour, 0 to 1; our guess. After the last train nobody is left there. */
+function peopled(around?: Around) {
+  if (!around?.waits.length) return 1;
+  const h = around.hour % 24;
+  return around.waits.every(w => w === null) ? 0 : h < 6 || h >= 23 ? 0.2 : (h >= 7 && h < 10) || (h >= 17 && h < 20) ? 1 : h < 7 || h >= 21 ? 0.4 : 0.65;
+}
 /** So far along the platform the hall at the top of the stairs is drawn, metres. */
 const NEAR = 42;
 

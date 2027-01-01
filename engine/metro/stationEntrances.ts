@@ -198,8 +198,6 @@ const PASSAGE: Record<Entrance, { to: number; left: number; right: number; rise:
   // Up to the viaduct.
   lift: { to: 2, left: -1.7, right: 0.7, rise: 5.2, over: 5.4, gone: 1.2 },
 };
-/** Is a station with these hours shut now? The hours after midnight belong to the night. */
-export const isShut = ([opens, shuts]: readonly [number, number], hour: number) => hour < opens || hour >= shuts;
 const GATE = 2.15;
 /** A folding grille across the way in. */
 export function gate(kind: Entrance) {

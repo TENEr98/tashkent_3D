@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { tashkent } from '../../tashkent/index.ts';
 import { open } from '../city.ts';
 import type { Transport } from '../types.ts';
-import { type Door, entranceKind, ENTRANCES, gate, isShut, walkIn } from './stationEntrances.ts';
+import { type Door, entranceKind, ENTRANCES, gate, walkIn } from './stationEntrances.ts';
 
 open(tashkent);
 
@@ -40,9 +40,7 @@ test('one walks into the metro from the open side only', () => {
   }
 });
 
-test('a station is shut in the small hours, and its gate closes the whole way in', () => {
-  assert.deepEqual([0, 4.99, 5, 22.9, 23, 23.9].map(h => isShut([5, 23], h)), [true, true, false, false, true, true]);
-  assert.deepEqual([0, 4.99, 5, 23.99].map(h => isShut([5, 24], h)), [true, true, false, false]);
+test('the gate of a shut station closes the whole way in', () => {
   for (const kind of ENTRANCES) {
     const shape = gate(kind);
     shape.computeBoundingBox();

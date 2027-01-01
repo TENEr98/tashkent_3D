@@ -15,7 +15,8 @@ import { arena, card, clearThings, footprint, type Landmark, measured, openTrees
 import * as models from './models/models.ts';
 import { closer, lookFrom, Many } from './models/many.ts';
 import type { Glance } from './metro/underground.ts';
-import { type Door, ENTRANCES, entranceKind, gate, isShut, plate, walkIn } from './metro/stationEntrances.ts';
+import { type Hours, isOpen } from './metro/service.ts';
+import { type Door, ENTRANCES, entranceKind, gate, plate, walkIn } from './metro/stationEntrances.ts';
 import { pitch } from './ground/pitch.ts';
 import { porches } from './ground/porch.ts';
 import { cellBounds } from './ground/cellBounds.ts';
@@ -1423,7 +1424,7 @@ export class CityScene {
     shared.now.value = (now / 1000) % 1000;
 
     const clock = this.hour * 3600 + (now - this.clockAt) / 1000;
-    const view = { x: target.x, z: target.z, distance, hour: this.hour, clock, month: Number(this.date.slice(5, 7)), rest: dayOff(this.date), wind: this.weather?.windFrom ?? 90, night: this.night };
+    const view = { x: target.x, z: target.z, distance, hour: this.hour, clock, date: this.date, month: Number(this.date.slice(5, 7)), rest: dayOff(this.date), wind: this.weather?.windFrom ?? 90, night: this.night };
     const visitor = this.mode === 'fly' ? null : { body: this.player.body, driving: this.mode === 'drive', brakes: this.player.foot > 0.5, steer: this.player.steer };
     if (!given || frame - this.valetAt > 400) {
       this.valetAt = frame;
@@ -1831,34 +1832,25 @@ export class CityScene {
   /** The entrance the visitor went down. */
   private below: Door | null = null;
   private metroSaid: MetroStop | null = null;
-  /** Gates of the stations by the hours they keep; seen only while these are shut. */
-  private gates: { hours: [number, number]; group: THREE.Group }[] = [];
+  /** Gates of the stations by the line they belong to; seen only while it is shut. */
+  private gates: { line: string; group: THREE.Group }[] = [];
   private gateSaid: string | null = null;
-  /** The hour of the city just now: `hour` is what it was when somebody last set it. */
-  private get oclock() {
-    return (this.hour + (this.last - this.clockAt) / 3_600_000) % 24;
-  }
-  private hoursAt({ x, z }: Door) {
-    const line = this.nearestStop(x, z)?.line;
-    return line === undefined ? undefined : city.metro?.hours?.(line);
-  }
-  private shut(door: Door) {
-    const hours = this.hoursAt(door);
-    return !!hours && isShut(hours, this.oclock);
+  /** When the line works, if the city says so. */
+  private hoursOf = (line: string): Hours | null => { const { hours } = city.metro ?? {}; return hours ? date => hours(line, date) : null; };
+  private shut(line = '') {
+    const hours = this.hoursOf(line);
+    return !!hours && !isOpen(hours, this.date, this.seconds / 3600);
   }
   private hangGates() {
     const { shut } = city.metro ?? {};
-    const sets = new Map<string, { hours: [number, number]; doors: Door[] }>();
+    const sets = new Map<string, Door[]>();
     for (const door of this.metroDoors) {
-      const hours = this.hoursAt(door);
-      if (!hours) continue;
-      const set = sets.get(hours.join()) ?? { hours, doors: [] };
-      set.doors.push(door);
-      sets.set(hours.join(), set);
+      const line = this.nearestStop(door.x, door.z)?.line;
+      if (line !== undefined && city.metro?.hours) sets.set(line, [...(sets.get(line) ?? []), door]);
     }
     const words = shut && textures.plate(...shut);
     const look = words && new THREE.MeshStandardMaterial({ map: words, roughness: 0.6, emissive: '#fff', emissiveMap: words, emissiveIntensity: 0.35 });
-    this.gates = [...sets.values()].map(({ hours, doors }) => {
+    this.gates = [...sets].map(([line, doors]) => {
       const group = new THREE.Group();
       for (const kind of ENTRANCES) {
         const list = doors.filter(d => d.kind === kind);
@@ -1870,7 +1862,7 @@ export class CityScene {
       }
       group.visible = false;
       this.scene.add(group);
-      return { hours, group };
+      return { line, group };
     });
   }
 
@@ -1885,7 +1877,7 @@ export class CityScene {
       const { body } = this.player;
       for (const door of this.metroDoors) if (Math.hypot(door.x - body.x, door.z - body.z) < 14) {
         stop = this.nearestStop(door.x, door.z);
-        if (this.shut(door)) barred = { name: stop!.name, opens: this.hoursAt(door)![0] };
+        if (this.shut(stop?.line)) barred = { name: stop!.name, opens: this.hoursOf(stop!.line)!(this.date)[0] };
       }
       if (barred) stop = null;
     }
@@ -1893,7 +1885,7 @@ export class CityScene {
       this.gateSaid = barred?.name ?? null;
       this.events.onShut(barred);
     }
-    for (const { hours, group } of this.gates) if (group.visible !== isShut(hours, this.oclock)) {
+    for (const { line, group } of this.gates) if (group.visible !== this.shut(line)) {
       group.visible = !group.visible;
       this.dirty = true;
     }
@@ -1908,7 +1900,7 @@ export class CityScene {
       const stairs = walkIn(door, was, body);
       if (!stairs) continue;
       // Nobody comes in by a shut gate, though whoever is behind it may leave.
-      if (this.shut(door) && (!walkIn(door, was, was) || stairs.inside)) {
+      if (this.shut(this.nearestStop(door.x, door.z)?.line) && (!walkIn(door, was, was) || stairs.inside)) {
         Object.assign(body, was, { speed: 0 });
         return null;
       }
@@ -1990,7 +1982,7 @@ export class CityScene {
   state() {
     const { cars, people } = this.actors;
     const out = cars.agents.filter((a, i) => a.path && i < cars.active);
-    const clock = this.hour * 3600 + (this.ticks() - this.clockAt) / 1000;
+    const clock = this.seconds;
     const [homes, , shops] = awake(this.hour);
     const w = this.followed;
     const told = w && this.actors.tell(w);
@@ -2023,6 +2015,9 @@ export class CityScene {
     return (this.halted ?? now) - this.lost;
   }
 
+  /** The clock of the city, seconds of its day; goes on past 86 400 when a night does. */
+  get seconds() { return this.hour * 3600 + (this.ticks() - this.clockAt) / 1000; }
+
   /** Pause: cars, people, trains, lights, birds, water and leaves stand still; one still flies about and turns the hours. */
   halt(on: boolean) {
     if (on === (this.halted !== null)) return;
@@ -2051,7 +2046,7 @@ export class CityScene {
   /** How the city was looked at before somebody took the metro. */
   private aside: { position: THREE.Vector3; quaternion: THREE.Quaternion; target: THREE.Vector3; fov: number } | null = null;
   /** The city as seen from the metro above the ground: one picture, see underground.ts. Otherwise it stands still, see pause(). */
-  through({ now, eye, fov, drawn, hall, heading }: Glance) {
+  through({ now, eye, fov, drawn, hall, heading, ahead }: Glance) {
     const dt = Math.min(0.1, (now - this.last) / 1000), { camera, controls: { target } } = this;
     this.last = now;
     this.aside ??= { position: camera.position.clone(), quaternion: camera.quaternion.clone(), target: target.clone(), fov: camera.fov };
@@ -2061,7 +2056,7 @@ export class CityScene {
     camera.updateMatrixWorld();
     // What is looked at lies some way ahead on the ground: there the city is the most detailed.
     camera.getWorldDirection(target).setY(0).normalize().multiplyScalar(60).add(camera.position).setY(0);
-    this.actors.rider = { x: camera.position.x, z: camera.position.z, heading, hall };
+    this.actors.rider = { x: camera.position.x, z: camera.position.z, heading, hall, ahead };
     this.arrange(now, dt);
     this.live(dt, now);
     if (drawn) this.render(now);

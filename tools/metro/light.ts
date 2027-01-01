@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import * as THREE from 'three';
-import { StationKit } from '../../engine/metro/kit.ts';
+import { type Bays, StationKit } from '../../engine/metro/kit.ts';
 import { lit, pack } from '../../engine/metro/light.ts';
 import { LIMITS, readStation } from '../../engine/metro/model.ts';
 import type { SkinMaterial } from '../../engine/metro/skin.ts';
@@ -145,7 +145,7 @@ export async function work(scene: THREE.Object3D, { rays: many = 224, lamps: loo
 
 /** The stations that are built in code, by the name of their file. */
 export const built = async (name: string) => {
-  const { default: build } = (await import(`../../tashkent/stations/${name}.ts`)) as { default: (kit: StationKit) => { step: number; count: number } };
+  const { default: build } = (await import(`../../tashkent/stations/${name}.ts`)) as { default: (kit: StationKit) => Bays };
   const kit = new StationKit(), bay = build(kit);
   return { kit, bay, scene: kit.done(bay) };
 };

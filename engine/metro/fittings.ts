@@ -13,9 +13,9 @@ const PROFILE: Point[] = [[-0.066, -0.152], [-0.066, -0.143], [-0.013, -0.126], 
 /**
  * Both tracks of a hall with one platform between them, one bay long, as photographs show them: sleepers sunk into concrete so that their ends
  * look out into the gutter between the rails, clips on every one, the covered third rail by the wall, the dark under the edge.
- * Gauge 1520 mm, the head of the rail 1.1 m under the platform.
+ * Gauge 1520 mm, the head of the rail 1.1 m under the platform. `at`: where its middle lies along the hall.
  */
-export function tracks(kit: StationKit, room: Room, { z, edge, wall }: Track, step: number, node = 'bay') {
+export function tracks(kit: StationKit, room: Room, { z, edge, wall }: Track, step: number, node = 'bay', at = 0) {
   const dirt = kit.skin('Plaster', {
     rough: 0.95, shine: 0.02, code: `
     vec4 g = grains(uv, 0.55), f = grains(uv, 2.7);
@@ -26,11 +26,11 @@ export function tracks(kit: StationKit, room: Room, { z, edge, wall }: Track, st
   }, room);
   // One look for rails and what holds them: bright where wheels run, brown and oily elsewhere.
   const steel = kit.skin('Metal', { rough: 0.3, metal: 1, code: 'float run = smoothstep(-1.1055, -1.1015, place.y), g = grains(vec2(place.x, uv.y * 3.0), 1.3).g; tint = mix(vec3(0.115, 0.07, 0.048) * (0.6 + 0.9 * g), vec3(0.62, 0.61, 0.60) * (0.85 + 0.25 * g), run); metal = mix(0.35, 0.72, run); rough = mix(0.62, 0.2 + 0.1 * g, run);' }, room);
-  const xs = lines(-step / 2, step / 2, 1), put = (look: THREE.Material, shapes: THREE.BufferGeometry | THREE.BufferGeometry[], css: string) => kit.add(node, look, shapes, css).add(node, look, across(shapes), css);
+  const xs = lines(-step / 2, step / 2, 1), put = (look: THREE.Material, shapes: THREE.BufferGeometry | THREE.BufferGeometry[], css: string) => { const here = [shapes].flat().map(g => (at ? g.translate(at, 0, 0) : g)); kit.add(node, look, here, css).add(node, look, across(here), css); };
   // Concrete up to the sleepers, the gutter, the dark under the platform.
   const top = RAIL - 0.2, low = top - 0.3, bed: Point[] = [[wall, top + 0.03], [z + 1.34, top - 0.02], [z + 0.46, top - 0.035], [z + 0.46, low], [z - 0.46, low], [z - 0.46, top - 0.035], [edge - 0.42, top - 0.02], [edge - 0.42, -0.24], [edge, -0.2], [edge, 0]];
   put(dirt, sheet(bed, xs, { fine: 0.7, crease: 20 }), '#857a6e');
-  const pitch = 0.6, count = Math.round(step / pitch);
+  const count = Math.round(step / 0.6), pitch = step / count;
   for (let i = 0; i < count; i++) {
     const x = (i + 0.5) * pitch - step / 2;
     for (const s of [1, -1]) {

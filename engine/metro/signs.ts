@@ -112,11 +112,11 @@ export class Signs {
     this.digits = { c: canvas.getContext('2d')!, texture: Object.assign(new THREE.CanvasTexture(canvas), { colorSpace: THREE.SRGBColorSpace }), said: '' };
     return this.digits.texture;
   }
-  /** Once a frame: `hour` of the city, and how many seconds till a train stands at each platform, 0 while it does. */
-  tick(hour: number, waits: number[]) {
+  /** Once a frame: `hour` of the city, and how many seconds till a train stands at each platform, 0 while it does, null when none comes any more. */
+  tick(hour: number, waits: (number | null)[]) {
     if (!this.digits) return;
     const s = Math.floor((((hour % 24) + 24) % 24) * 3600), two = (v: number) => String(v).padStart(2, '0'), time = `${two(Math.floor(s / 3600))}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`;
-    const rows = waits.map(w => `${Math.floor(Math.ceil(w) / 60)}:${two(Math.ceil(w) % 60)}`), said = `${time} ${rows.join(' ')}`, { digits } = this;
+    const rows = waits.map(w => (w === null ? '-:--' : `${Math.floor(w / 60)}:${two(w % 60)}`)), said = `${time} ${rows.join(' ')}`, { digits } = this;
     if (said === digits.said) return;
     digits.said = said;
     const { c } = digits;
@@ -131,7 +131,7 @@ export class Signs {
   drop() { this.digits?.texture.dispose(); }
 }
 /** Numbers as rows of lamps show them: seven strokes each. */
-const STROKES: Record<string, string> = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcfgd' };
+const STROKES: Record<string, string> = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcfgd', '-': 'g' };
 function lamps(c: CanvasRenderingContext2D, text: string, x: number, y: number, high: number, css: string) {
   const w = high * 0.48, h = high / 2, t = high * 0.13;
   c.lineWidth = t;
@@ -274,6 +274,30 @@ export function upstairs(kit: StationKit, end: 1 | -1, outs: { number: number; t
     both(c, { uz: stops[here].uz, ru: 'К поездам' }, 0.48, h * 0.46, 0.16, PALE, w - 0.58, 'left');
   };
   for (const way of [1, -1] as const) kit.add('hall', signs.look, signs.face(way === end ? `ways ${end}` : `trains ${wide}`, wide, high, 300, way === end ? ways : trains).rotateY((-way * Math.PI) / 2).translate(x - way * 0.053, y + high / 2, 0), way === end ? '#8a7a30' : '#3a3a3a');
+}
+
+/** A lit board on two poles along the hall, over a bench in the middle: to both sides, where trains go. `foot` where the poles begin. */
+export function stand(kit: StationKit, x: number, { foot = 0.7, y = 2.72, wide = 1.5, high = 0.4, css = '#6a6f72' }: { foot?: number; y?: number; wide?: number; high?: number; css?: string } = {}) {
+  const signs = signsOf(kit), body = dark(kit);
+  for (const s of [1, -1]) kit.add('hall', body, column(ring(0.018, 6), [[foot], [y]], { crease: 80, fine: 1.2 }).translate(x + s * 0.42, 0, 0), css);
+  kit.add('hall', body, block([x - wide / 2 - 0.03, y - 0.03, -0.055], [x + wide / 2 + 0.03, y + high + 0.03, 0.055], { fine: 1.5 }), css);
+  for (const look of [1, -1] as const) {
+    // Whoever reads the side that looks to +z has the end of the line on the right.
+    const draw: Draw = (c, { stops, here, colour }, w, h) => {
+      c.fillStyle = PALE;
+      c.fillRect(0, 0, w, h);
+      c.fillStyle = colour;
+      c.fillRect(0, 0, w, 0.115);
+      write(c, stops[here].uz, w / 2, 0.062, 0.085, '#ffffff', { align: 'center', wide: w - 0.2, weight: 700 });
+      for (const right of [false, true]) {
+        const to = stops[right === (look > 0) ? stops.length - 1 : 0];
+        if (to === stops[here]) continue;
+        arrow(c, right ? w - 0.11 : 0.11, 0.255, 0.13, right ? 0 : 2, colour);
+        both(c, to, right ? w - 0.21 : 0.21, 0.255, 0.085, INK, w / 2 - 0.25, right ? 'right' : 'left');
+      }
+    };
+    kit.add('hall', signs.look, signs.face(`stand ${look}`, wide, high, 330, draw).rotateY(look > 0 ? 0 : Math.PI).translate(x, y + high / 2, look * 0.058), '#5a5a58');
+  }
 }
 
 /** The yellow plate behind the track that asks to keep away from the edge. `side` 1 or -1, `wall` how far from the axis. */
