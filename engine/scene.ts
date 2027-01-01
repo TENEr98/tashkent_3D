@@ -1934,6 +1934,16 @@ export class CityScene {
     this.flight = { from: [this.controls.target.clone(), this.camera.position.clone()], to, start: instant ? -Infinity : performance.now(), length: 2200 };
   }
 
+  /** To a place of a list, as far as it takes to see a famous one whole: a tower from further away than a house. */
+  visit(x: number, z: number) {
+    const whole = this.famous(x, z).map(({ p, h }) => Math.max((p[2] - p[0]) * 2.2, (p[5] - p[1]) * 2.2, h * 3.9) / 10);
+    this.flyTo(x, z, Math.min(420, Math.max(220, ...whole)));
+  }
+  /** Famous places that stand over this point. */
+  private famous(x: number, z: number) {
+    return this.landmarks.children.map(g => g.userData.building as Building).filter(({ p }) => x * 10 > p[0] && x * 10 < p[2] && z * 10 > p[1] && z * 10 < p[5]);
+  }
+
   private ray(e: MouseEvent) {
     const box = this.renderer.domElement.getBoundingClientRect();
     const ray = new THREE.Raycaster();
@@ -1976,8 +1986,7 @@ export class CityScene {
   showPeople(spots: { x: number; z: number }[] | null, onPick?: (index: number) => void) {
     this.personPicked = onPick;
     // A pin floats over a tower and not inside it.
-    const roof = (x: number, z: number) => Math.max(0, ...this.landmarks.children.map(g => g.userData.building as Building).filter(({ p }) => x * 10 > p[0] && x * 10 < p[2] && z * 10 > p[1] && z * 10 < p[5]).map(b => b.h / 10));
-    this.show('people', spots && pinMesh(spots.map(({ x, z }) => ({ x, y: Math.max(40, roof(x, z) + 12), z, colour: '#7048e8' }))));
+    this.show('people', spots && pinMesh(spots.map(({ x, z }) => ({ x, y: Math.max(40, ...this.famous(x, z).map(b => b.h / 10 + 12)), z, colour: '#7048e8' }))));
   }
 
   private pickSite(ray: THREE.Raycaster): { card: SiteCard; distance: number } | null {

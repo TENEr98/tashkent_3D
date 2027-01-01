@@ -349,7 +349,7 @@ export function App() {
       {tool === 'house' && scene.current && <NewHouse scene={scene.current} point={point} date={date} onClose={() => open(null)} />}
       {tool === 'access' && scene.current && <Access scene={scene.current} point={point} onClose={() => open(null)} />}
       {tool === 'people' && <Suspense><People onPins={(spots, onPick) => scene.current?.showPeople(spots, onPick)} onFly={p => scene.current?.flyTo(p.x, p.z, 220)} onClose={() => open(null)} /></Suspense>}
-      {tool === 'spots' && <Suspense><Spots hidden={!!picked} onPins={(spots, onPick) => scene.current?.showPeople(spots, onPick)} onFly={s => scene.current?.flyTo(s.x, s.z, 220)} onClose={() => open(null)} /></Suspense>}
+      {tool === 'spots' && <Suspense><Spots hidden={!!picked} onPins={(spots, onPick) => scene.current?.showPeople(spots, onPick)} onFly={s => scene.current?.visit(s.x, s.z)} onClose={() => open(null)} /></Suspense>}
       {tool === 'sites' && !site && <SitesPanel near={near} onAll={() => lookAround(null)} onClose={() => open(null)} onFly={showSite} />}
       {site && (!tool || tool === 'sites') && <SiteStory site={site} onClose={() => setSite(null)} />}
       {street && !tool && mode === 'fly' && <OldStreetCard street={street} onClose={() => setStreet(null)} />}

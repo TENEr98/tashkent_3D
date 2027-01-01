@@ -770,37 +770,59 @@ export function mingUrik() {
 }
 
 export function cityMuseum() {
-  // Outline and floors are from the map, the look is ours: no photograph of the outside was found.
+  // An ayvan on carved columns goes round halls of dark glass; over the doors it steps forward and up.
   const m = new Model(-3448.3, 990, facing(1, 0));
-  const stone: Look = 'stone#e3dac6', white: Look = '#f0ece2', granite: Look = 'stone#8d6a5c';
+  const wood: Look = '#a9682f', pale: Look = '#cf9350', gilt: Look = '#a88445', granite: Look = 'stone#9a6a58', marble: Look = '#eeebe4', frame: Look = 'shine#20272b', base = 1.2;
   const plan: XZ[] = [[-30, -17.8], [-7, -17.8], [-3.4, -23.4], [3.4, -23.4], [7, -17.8], [30, -17.8], [30, 17.8], [7, 17.8], [3.4, 23.4], [-3.4, 23.4], [-7, 17.8], [-30, 17.8]];
-  m.slab(granite, plan.map(([x, z]): XZ => [x * 1.03, z * 1.04]), 0, 1.1);
-  m.slab(stone, plan.map(([x, z]): XZ => [x * 0.985, z * 0.98]), 1.1, 9.6);
-  walls(m, plan, (length, side) => {
-    const n = Math.max(1, Math.round(length / 3.8));
-    const step = length / n;
-    const holes: XZ[][] = [];
-    for (let i = 0; i < n; i++) {
-      const x = (i - (n - 1) / 2) * step;
-      if (side === 8) continue;
-      holes.push(arch(step * 0.5, 7, undefined).map(([a, b]): XZ => [a + x, b + 2]));
-      m.pane('glazing', step * 0.5, 7, x, 2, -0.2, 2, 5);
-      m.fine(() => m.panel(white, arch(step * 0.62, 7.4), 0.12, x, 2, 0.02, [arch(step * 0.52, 7.05)]));
-      m.box(white, 0.45, 8.8, 0.35, x + step / 2, 1.2, 0.05);
-    }
-    m.pierced(stone, [[-length / 2, 1.1], [length / 2, 1.1], [length / 2, 10.7], [-length / 2, 10.7]], holes, 0, 0.3);
-    m.box(white, length + 0.6, 0.9, 1, 0, 10.4, 0);
-    if (side !== 8) return;
-    m.panel(white, [[-3.3, 1.1], [3.3, 1.1], [3.3, 12.4], [-3.3, 12.4]], 0.5, 0, 0, 0, [arch(4.4, 8.4).map(([a, b]): XZ => [a, b + 1.12])]);
-    m.pane('lobby', 4.4, 8, 0, 1.1, 0.1, 3, 5);
-    m.box('wood', 2, 2.8, 0.2, 0, 1.1, 0.2);
-    m.sign('TOSHKENT TARIXI MUZEYI', 6, 0.62, 0, 11.2, 0.56, '#8a6a34');
-    for (let i = 0; i < 6; i++) m.box(granite, 9, 0.18 * (6 - i), 0.42, 0, 0, 1.1 + i * 0.42);
+  m.slab(granite, plan.map(([x, z]): XZ => [x * 1.02, z * 1.03]), 0, base);
+  m.box(frame, 50, 7, 25.4, 0, base);
+  around(m, 50.2, 25.6, length => {
+    const n = Math.round(length / 4.2);
+    const at = (i: number) => (i - (n - 1) / 2) * (length / n);
+    m.pane('tealGlazing', length - 0.6, 5.8, 0, base + 0.3, 0.02, n * 4, 4);
+    m.pierced(frame, [[-length / 2, base], [length / 2, base], [length / 2, 8.2], [-length / 2, 8.2]], Array.from({ length: n }, (_, i) => arch(3.7, 5.9, 4).map(([x, y]): XZ => [x + at(i), y + base + 0.25])), 0.2, 0.18);
+    m.fine(() => { for (let i = 0; i < n; i++) { for (const x of [-0.92, 0, 0.92]) m.box(frame, 0.06, 5.4, 0.08, at(i) + x, base + 0.3, 0.08); for (const y of [2.9, 4.4, 5.9]) m.box(frame, 3.6, 0.06, 0.08, at(i), y, 0.08); } });
   });
-  m.box('#b7b0a1', 58, 0.3, 34, 0, 10.9);
-  m.box(white, 16, 2.2, 16, 0, 11);
-  m.pane('glazing', 14, 1.2, 0, 11.4, 8.05, 9, 1);
-  for (const z of [-14, 14]) for (const x of [-24, 0, 24]) bush(m, x + z * 0.2, Math.sign(z) * 20.5 + (x ? 0 : Math.sign(z) * 6), 2.6, 0.9);
+  /** A column of `h` metres with a white foot, a swelling under the shaft and a carved head. */
+  const column = (x: number, z: number, h: number) => {
+    m.turned(marble, [[0.62, 0], [0.6, 0.3], [0.34, 0.62], [0.3, 1.05]], x, base, z, 10);
+    m.turned(pale, [[0.2, 1], [0.36, 1.7], [0.33, 2.3], [0.25, 2.7], [0.29, 3.2], [0.21, h - 1.1], [0.27, h - 0.9], [0.5, h - 0.35], [0.56, h]], x, base, z, 10);
+  };
+  /** Beam, scalloped arches under it and two rows of brackets under the eaves, along one side. */
+  const eaves = (length: number, y: number, n: number) => {
+    m.box(pale, length + 0.4, 0.85, 0.5, 0, y, -0.9);
+    m.box(wood, length + 1, 0.5, 2.2, 0, y + 0.85, -0.5);
+    m.box(gilt, length + 1.8, 0.55, 3, 0, y + 1.35, -0.4);
+    m.fine(() => {
+      for (let i = 0, k = Math.round(length / 0.7); i < k; i++) { m.box(wood, 0.26, 0.28, 0.7, ((i + 0.5) / k - 0.5) * length, y + 1.05, 0.75); m.box('#7c4d22', 0.2, 0.16, 0.4, ((i + 0.5) / k - 0.5) * length, y + 1.9, 1.15); }
+      for (let i = 0; i < n; i++) for (const e of [-1, 1]) m.panel(pale, [[0, 0], [1.7, 0], [1.25, -0.2], [0.85, -0.28], [0.55, -0.62], [0.3, -0.72], [0, -1.15]].map(([a, b]): XZ => [-e * a + ((i + 0.5 + e * 0.5) / n - 0.5) * length, b + y]), 0.14, 0, 0, -0.97);
+    });
+  };
+  walls(m, plan, (length, side) => {
+    // The six short sides belong to the two porches.
+    const porch = length < 10;
+    const n = porch ? 1 : Math.round(length / 5.8);
+    const y = base + (porch ? 8.2 : 6.2);
+    for (let i = 0; i < n; i++) column((i / n - 0.5) * length + 0.3, -0.9, y - base);
+    if (side === 8) column(length / 2 - 0.3, -0.9, y - base);
+    eaves(length, y, n);
+  });
+  const porch = (k: number): XZ[] => [[-7, -18.4], [-3.6, -23.6], [3.6, -23.6], [7, -18.4], [7, 18.4], [3.6, 23.6], [-3.6, 23.6], [-7, 18.4]].map(([x, z]) => [x * k, z * k]);
+  m.box(wood, 59, 0.4, 34.8, 0, 8.3);
+  m.box('#7b6152', 61.6, 0.3, 37.4, 0, 9.3);
+  m.slab(wood, porch(0.97), 8.6, 1.9);
+  m.slab('#7b6152', porch(1.05), 11.3, 0.3);
+  m.box('wood', 4.6, 2.9, 0.2, 0, base, 13.1);
+  // A rounded terrace with a railing, steps at its sides and a marble book with the name.
+  m.cylinder(granite, 8.2, 8.3, base, 0, 0, 20, 36);
+  m.fine(() => { for (let i = -7; i <= 7; i++) m.within(0, 20, i * 11, () => { m.box('railings', 1.6, 1, 0.03, 0, base, 8); }); });
+  for (const s of [-1, 1]) for (let i = 0; i < 6; i++) m.box(granite, 3, 0.2 * (6 - i), 0.4, s * 10, 0, 18.6 + i * 0.4);
+  for (const s of [-1, 1]) m.within(s * 1.35, 29, s * 9, () => {
+    m.box(granite, 2.8, 0.4, 1);
+    m.panel(marble, [[-1.3, 0], [1.3, 0], [1.38, 1.3], [0.9, 1.75], [0, 1.85], [-0.9, 1.75], [-1.38, 1.3]], 0.4, 0, 0.4, -0.2);
+    m.sign(s < 0 ? 'TOSHKENT MUZEYI' : 'TASHKENT MUSEUM', 2, 0.26, 0, 1.3, 0.22, '#9a7a3a');
+  });
+  for (const [x, z] of [[-26, 21], [-17, 21.5], [17, 21.5], [26, 21], [-20, -21], [20, -21]]) bush(m, x, z, Math.abs(x) > 18 ? 4.4 : 2, 0.85);
   return m.build();
 }
 
@@ -818,24 +840,62 @@ export function healthMuseum() {
   return m.build();
 }
 
+/** The long stone house of the car makers; the museum has its doors in the middle. */
 export function polytechnicMuseum() {
-  // Glazed entrance on the first floors of a long office block, which stays as the map has it.
-  const m = new Model(-120.6, 458.4, facing(-0.987, -0.163));
-  const white: Look = 'stone#eceae4', steel: Look = 'shine#b9c0c4';
-  m.box('stone#8f949a', 34, 0.4, 6.4, 0, 0, 3);
-  m.pane('lobby', 32, 6.6, 0, 0.45, 0.4, 20, 3);
-  m.box(white, 33.4, 1.5, 1, 0, 7, 0.3);
-  for (let i = 0; i <= 8; i++) m.box(white, 0.5, 6.8, 0.8, (i - 4) * 4.05, 0.4, 0.35);
-  // Vestibule under a wide canopy hung on rods.
-  m.box('#23282c', 7, 3.4, 3, 0, 0.4, 1.6);
-  m.pane('lobby', 6.6, 3.1, 0, 0.45, 3.13, 5, 2);
-  m.box(steel, 11, 0.35, 5.6, 0, 4, 3);
-  for (const s of [-1, 1]) m.bar(steel, [s * 4.8, 4.2, 5.4], [s * 4.8, 7.4, 0.8], 0.05, 0.05, 6);
-  m.sign('POLITEXNIKA MUZEYI', 14, 1, 0, 7.75, 0.84, '#1d4f8f', true);
-  // Cogwheels, the badge of the place, and an engine part on a stand.
-  for (const [x, r, n] of [[-13.4, 1.5, 12], [-10.9, 1, 9]]) m.panel('shine#5d6b75', Array.from({ length: n * 4 }, (_, i): XZ => { const a = (i / (n * 4)) * Math.PI * 2; const q = i % 4 < 2 ? r : r * 0.82; return [Math.cos(a) * q, Math.sin(a) * q]; }), 0.25, x, 2.6, 4.2, [Array.from({ length: 14 }, (_, i): XZ => [Math.cos((i / 14) * Math.PI * 2) * r * 0.4, Math.sin((i / 14) * Math.PI * 2) * r * 0.4])]);
-  m.box('stone#6d7378', 5.6, 0.9, 1.4, -12.4, 0, 4.3);
-  for (const s of [-1, 1]) bush(m, s * 7.4, 5, 2.6, 0.8);
+  const m = new Model(-108, 463.4, facing(-0.987, -0.163));
+  const stone: Look = 'stone#ddd5c3', trim: Look = '#e9e3d4', granite: Look = 'stone#7d4a3c', black: Look = 'shine#15171a', [w, d, h] = [158.6, 24.4, 19];
+  m.box(stone, w - 1, h - 0.4, d - 1);
+  const opening = (x: number, y: number, wide: number, high: number): XZ[] => [[x - wide / 2, y], [x + wide / 2, y], [x + wide / 2, y + high], [x - wide / 2, y + high]];
+  walls(m, [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]], (length, side) => {
+    // Dark windows below, over them tall arches of blue glass with a narrow strip between every two.
+    const n = Math.round(length / 6.1);
+    const step = length / n;
+    const holes: XZ[][] = [];
+    for (let i = 0; i < n; i++) {
+      const x = (i - (n - 1) / 2) * step;
+      const doors = side === 2 && Math.abs(x) < 5.5;
+      if (!doors) {
+        holes.push(opening(x, 1.7, 3.1, 3.3), arch(3.5, 10, 8.2, true).map(([a, b]): XZ => [a + x, b + 7]));
+        m.pane('glazing', 3.1, 3.3, x, 1.7, -0.22, 2, 1);
+        m.pane('blueGlazing', 3.5, 10, x, 7, -0.22, 3, 6);
+      }
+      if (i === n - 1 || doors) continue;
+      holes.push(opening(x + step / 2, 7.4, 1.1, 8.4));
+      m.pane('blueGlazing', 1.1, 8.4, x + step / 2, 7.4, -0.22, 1, 5);
+    }
+    m.pierced(stone, opening(0, 0, length, h - 1), holes, 0, 0.3);
+    m.box(granite, length + 0.5, 0.9, 0.5);
+    for (const [y, out] of [[5.7, 0.35], [6.3, 0.55], [h - 1.9, 0.5], [h - 0.7, 1]]) m.box(trim, length + out, 0.4, out * 2, 0, y, 0);
+    m.fine(() => { for (let i = 0, k = Math.round(length / 0.8); i < k; i++) m.box(trim, 0.36, 0.5, 0.5, ((i + 0.5) / k - 0.5) * length, h - 1.3, 0.3); });
+  });
+  m.box('#aaa69c', w - 2, 0.3, d - 2, 0, h - 0.4);
+  m.within(0, d / 2, 0, () => {
+    // The portal: dark glass between two piers, a screen over it, the door in a frame of its own.
+    for (const s of [-1, 1]) m.box(stone, 1.5, h - 2, 1.1, s * 5.4, 0, 0.3);
+    m.pane('mirror', 9.4, 6.6, 0, 1, 0.1, 6, 3);
+    m.pane('blueGlazing', 9.4, 4.4, 0, 12.6, 0.1, 6, 3);
+    m.box(black, 9.6, 4.9, 0.7, 0, 7.7, 0.7);
+    m.box('glow#39566e', 9, 4.3, 0.04, 0, 8, 1.06);
+    const cog = (x: number, y: number, r: number, teeth: number) => m.panel('glow#d9dde0', Array.from({ length: teeth * 4 }, (_, i): XZ => { const a = (i / (teeth * 4)) * Math.PI * 2; const q = i % 4 < 2 ? r : r * 0.82; return [Math.cos(a) * q, Math.sin(a) * q]; }), 0.04, x, y, 1.09, [Array.from({ length: 14 }, (_, i): XZ => [Math.cos((i / 14) * Math.PI * 2) * r * 0.4, Math.sin((i / 14) * Math.PI * 2) * r * 0.4])]);
+    cog(-1.1, 10.1, 1.5, 12);
+    cog(1.4, 9.6, 1, 9);
+    for (const s of [-1, 1]) m.box(trim, 0.9, 4.7, 0.8, s * 2.1, 1, 0.5);
+    m.box(trim, 5.1, 1.3, 0.9, 0, 5.7, 0.5);
+    m.pane('lobby', 3.3, 4.7, 0, 1, 0.5, 2, 2);
+    m.sign('TOSHKENT POLITEXNIKA MUZEYI', 4.8, 0.5, 0, 6.35, 0.97, '#2b2723');
+    for (let i = 0; i < 6; i++) m.box(granite, 11, (1 / 6) * (6 - i), 0.45, 0, 0, 1.4 + i * 0.45);
+    m.box(granite, 12, 1, 1.4, 0, 0, 0.5);
+    for (const s of [-1, 1]) {
+      m.within(s * 6, 0.9, -90, () => m.panel(granite, [[0, 0], [3.6, 0], [3.6, 0.4], [0, 1.3]], 0.9, 0, 0, -0.45));
+      m.turned('#a8232a', [[0.3, 0], [0.24, 0.3], [0.62, 0.75], [0.72, 1.1], [0.6, 1.1], [0, 1.02]], s * 6.4, 0, 5.6, 14);
+      m.turned('#c86b2a', [[0.58, 0], [0.4, 0.22], [0, 0.3]], s * 6.4, 1.04, 5.6, 9);
+      for (const x of [11, 30, 52, 73]) m.within(s * x, 6.5, 0, () => {
+        m.cylinder('shine#1d1f20', 0.05, 0.12, 2.9, 0, 0, 0, 7);
+        for (const [a, y] of [[-0.55, 2.9], [0, 3.15], [0.55, 2.9]]) m.turned('glow#fff3d8', [[0.05, 0], [0.24, 0.12], [0.28, 0.3], [0.2, 0.48], [0, 0.56]], a, y, 0, 9);
+      });
+      for (const x of [14, 21, 27, 36, 44, 58, 66]) bush(m, s * x, 4.2, 3.6, 1.2);
+    }
+  });
   return m.build();
 }
 
@@ -1051,6 +1111,9 @@ const along = LINES.flatMap(line => line.slice(1).flatMap(([bx, bz], i): [number
   return Array.from({ length: n }, (_, k) => [ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n, 6]);
 }));
 
+/** No tree grows through a house as long as this. */
+const POLYTECHNIC = [0, -66, -44, -22, 22, 44, 66].map((t): [number, number, number] => [-108 - 0.163 * t, 463.4 + 0.987 * t, 13]);
+
 export const MUSEUMS: Landmark[] = [
   // Places and kinds of the engines: OpenStreetMap; looks: https://commons.wikimedia.org/wiki/Category:Tashkent_railway_museum
   { name: 'Музей железнодорожной техники', face: [-0.84, 0.54], about: 'Паровозы, тепловозы, электровозы и вагоны под открытым небом. Открыт 4 августа 1989 года. Самый старый паровоз, Ов-1534, построен в 1914 году.', sources: ['https://www.advantour.com/rus/uzbekistan/tashkent/railway-museum.htm', 'https://www.openstreetmap.org/way/135401603'], clear: [[822, 1858, 20], [842, 1850, 4], [804, 1866, 9], ...along], since: 1989, build: railwayMuseum, near: railwayModels },
@@ -1067,9 +1130,10 @@ export const MUSEUMS: Landmark[] = [
   { name: 'Центр современного искусства', face: [0.337, 0.942], about: 'Электростанция трамвайного депо 1912 года, архитектор Вильгельм Гейнцельман. Её перестроила студия KO, центр открылся 6 сентября 2026 года.', sources: ['https://www.designboom.com/architecture/studio-ko-1912-tram-depot-centre-contemporary-arts-tashkent-09-11-2025/', 'https://uz.kursiv.media/2026-09-04/iz-elektrostanczii-v-art-prostranstvo-v-tashkente-otkroetsya-cca-tashkent/'], clear: [[62, 676, 26], [45, 697, 10], [42, 664, 9], [71, 707, 7]], build: contemporaryArts },
   { name: 'Центральный выставочный зал', face: [0.947, 0.322], about: 'Открыт в 1974 году, архитекторы Рафаэль Хайрутдинов и Фархад Турсунов. Стены из бетонных колец напоминают раскрытый хлопок. С июля 2026 года в списке ЮНЕСКО вместе с другими зданиями ташкентского модернизма.', sources: ['https://tashkent.uz/en/city/interesting-places/115', 'https://dezeen.com/2026/07/28/tashkent-modernism-unesco-world-heritage-site-soviet-architecture-uzbekistan-unesco'], clear: [[-1115, 273, 34]], build: exhibitionHall },
   { name: 'Государственный геологический музей', face: [0.25, -0.97], about: 'В конце 2024 года музей переехал из старого дома на улице Шевченко в это здание на улице Олимлар. Внутри минералы, пещера и макет вулкана.', sources: ['https://anhor.uz/news/new-location/', 'https://www.afisha.uz/ru/gorod/2025/08/18/geology'], clear: [[5133, -3331, 26]], since: 2016, build: geologicalMuseum },
-  // The entrance is typical, no photograph of it was found.
-  { name: 'Ташкентский политехнический музей', face: [-0.987, -0.163], about: 'Открыт в ноябре 2015 года. На первом этаже история автомобиля, на втором опыты по физике. Вход в модели условный.', sources: ['https://en.wikipedia.org/wiki/Tashkent_Polytechnical_Museum', 'https://www.afisha.uz/ru/gorod/2016/01/25/politomuseum'], clear: [[-125, 457.6, 9]], since: 2015, build: polytechnicMuseum },
-  { name: 'Музей истории Ташкента', face: [1, 0], about: 'Открыт в мае 2020 года в бывшем Выставочном зале культуры и искусства у Аллеи литераторов. Около тысячи экспонатов рассказывают о 2200 годах города. Контур и этажи взяты с карты, фасад в модели условный.', sources: ['https://president.uz/ru/lists/view/3579', 'https://kun.uz/news/2020/05/21/prezident-yangi-tashkil-etilgan-toshkent-muzeyini-borib-kordi'], clear: [[-3448, 990, 34]], build: cityMuseum },
+  // Looks: the picture of the entrance on the first page; the house from the map.
+  { name: 'Ташкентский политехнический музей', face: [-0.987, -0.163], about: 'Открыт в ноябре 2015 года. На первом этаже история автомобиля, на втором опыты по физике. Музей занимает низ дома автостроителей, «Узавтосаноата».', sources: ['https://politomuseum.uz/', 'https://en.wikipedia.org/wiki/Tashkent_Polytechnical_Museum', 'https://www.afisha.uz/ru/gorod/2016/01/25/politomuseum'], clear: POLYTECHNIC, since: 2015, build: polytechnicMuseum },
+  // Looks: a photograph on the first page.
+  { name: 'Музей истории Ташкента', face: [1, 0], about: 'Открыт в мае 2020 года в бывшем Выставочном зале культуры и искусства у Аллеи литераторов. Около тысячи экспонатов рассказывают о 2200 годах города. Вокруг стеклянных залов идёт деревянный айван на резных колоннах.', sources: ['https://uzbekistan.travel/en/o/museum-of-tashkent', 'https://president.uz/ru/lists/view/3579', 'https://kun.uz/news/2020/05/21/prezident-yangi-tashkil-etilgan-toshkent-muzeyini-borib-kordi'], clear: [[-3448, 990, 34]], build: cityMuseum },
   { name: 'Музей здравоохранения', face: [0.594, 0.804], about: 'Основан в 1973 году, рассказывает об истории медицины в Узбекистане. Фасад в модели условный.', sources: ['https://www.orexca.com/rus/uzbekistan/tashkent/museum_health.htm', 'https://en.wikipedia.org/wiki/The_Museum_of_Health_Care_of_Uzbekistan'], clear: [[682, 1034, 18], [658, 1053, 10]], build: healthMuseum },
   // Looks: https://commons.wikimedia.org/wiki/Category:Ming_Urik_settlement
   { name: 'Городище Минг Урик', face: [0.657, 0.754], about: 'Остатки древнего Ташкента в центре города. Под навесом глиняные стены, которые археологи раскапывают с середины двадцатого века.', sources: ['https://uz.sputniknews.ru/20250713/muzey-gorodische-ming-urik-v-tashkente-pogrujenie-v-istoriyu-drevnego-goroda-47715067.html'], clear: [[521, 1445, 30], [538, 1465, 10]], build: mingUrik },
