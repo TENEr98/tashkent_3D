@@ -28,8 +28,8 @@ const MIDDLE: [number, number][] = [[-INNER, -1.225], [-0.985, 0.985], [1.225, I
 /** The wall behind a track: top of its black foot, the lower shelf of the frieze and its leaning slabs, the upper shelf. */
 const [FOOT, SHELF1, SAW, SHELF2] = [-0.39, [3.207, 3.3], [3.3, 3.66], [3.66, 3.765]];
 const PITCH = STEP / 22;
-/** Half the way to the stairs; the upper hall: its floor, where beyond the platform it begins, its ceiling and the beams under that. */
-const [STAIRS, UP, FROM, SKY, GIRDER] = [3.32, 3.2, 2.75, 6.6, 6.13];
+/** Half the way to the stairs; the upper hall: its floor, where beyond the platform it begins, its ceiling and the beams under that. The floor is as far under the eye of the photographer as the platform is on the other photographs, and clears the tunnels. */
+const [STAIRS, UP, FROM, SKY, GIRDER] = [3.32, 3.5, 2.75, 6.6, 6.13];
 
 type Flat = [a: number, y: number, c: number];
 /** A wall as one sees it who stands before it: `a` to the right, `y` up, `c` out of it. Both walls are laid alike from there. */
@@ -294,7 +294,8 @@ export default function toshkent(k: StationKit) {
 
 
   for (const [x, z] of [[-28.9, -2.35], [-10.8, -2.35], [7.2, 2.35], [25.2, -2.35], [-22.8, 2.35], [37.2, 2.35]]) bench(k, hall, x, z);
-  // In this order they fit on their sheet.
+  // Matt boards: the lamps of this hall would veil the letters. In this order they fit on their sheet.
+  signsOf(k).look.uniforms.skinShine.value = 0.008;
   hang(k, 15, { y: 2.98, top: LOW, high: 0.5 });
   for (const s of [1, -1]) for (const x of [-33, -3, 27]) board(k, x, { z: s * 2.97, y: 2.95, wide: 1.35, high: 0.5, hung: LONG, css: '#1b1d22' });
   for (const s of [1, -1] as const) for (const x of [-18.2, 12]) notice(k, s * x, s, { wall: WALL });
@@ -459,7 +460,7 @@ function capital() {
 /** One end: a short way under the beams of the hall, the relief over the stairs, and the hall where they climb. */
 function stairs(k: StationKit, end: 1 | -1, plaster: ReturnType<StationKit['skin']>) {
   const hall = k.rooms[0];
-  finish(k, hall, { end, half: HALF, stairs: STAIRS, top: LOW, wall: WALL, track: TRACK, door: CORNICE[0][1] + 0.1, level: true, from: FROM, landing: 2.7, floor: UP, long: 24, wide: STAIRS, high: SKY - UP, gates: 7, exits: end > 0 ? [5, 4, 3] : [1, 2], looks: { end: k.once('end wall', 'Stone', { rough: 0.3, shine: 0.04, code: blocks({ high: 0.335, short: 0.45, pair: 1.4, tones: ['0.60, 0.59, 0.54', '0.54, 0.54, 0.505', '0.60, 0.54, 0.45'], drawn: 0.5, vary: 0.06 }) + 'tint *= vec3(1.45, 1.7, 2.3);' }, hall), ceiling: plaster, steps: k.once('steps', 'Stone', { rough: 0.3, code: slabs({ size: [1.1, 0.31], shift: 0.37, kind: 'granite', drawn: 0.5, seam: 0.003 }) + `tint *= vec3(1.9, 1.9, 1.85); if (abs(n.y) > 0.5) { float nose = smoothstep(0.045, 0.03, fract((place.x - ${float(HALF + 0.9)} * sign(place.x)) * sign(place.x) / 0.31) * 0.31); tint *= 1.0 - 0.4 * nose; }` }, hall) } }, {
+  finish(k, hall, { end, half: HALF, stairs: STAIRS, top: LOW, wall: WALL, track: TRACK, door: CORNICE[0][1] + 0.1, level: true, from: FROM, landing: 2.7, floor: UP, long: 24, wide: STAIRS, high: SKY - UP, gates: 7, boards: 2.12, exits: end > 0 ? [5, 4, 3] : [1, 2], looks: { end: k.once('end wall', 'Stone', { rough: 0.3, shine: 0.04, code: blocks({ high: 0.335, short: 0.45, pair: 1.4, tones: ['0.60, 0.59, 0.54', '0.54, 0.54, 0.505', '0.60, 0.54, 0.45'], drawn: 0.5, vary: 0.06 }) + 'tint *= vec3(1.45, 1.7, 2.3);' }, hall), ceiling: plaster, steps: k.once('steps', 'Stone', { rough: 0.3, code: slabs({ size: [1.1, 0.31], shift: 0.37, kind: 'granite', drawn: 0.5, seam: 0.003 }) + `tint *= vec3(1.9, 1.9, 1.85); if (abs(n.y) > 0.5) { float nose = smoothstep(0.045, 0.03, fract((place.x - ${float(HALF + 0.9)} * sign(place.x)) * sign(place.x) / 0.31) * 0.31); tint *= 1.0 - 0.4 * nose; }` }, hall) } }, {
     line: false,
     stone: room => k.skin('Stone', { rough: 0.32, shine: 0.035, code: 'vec2 at = uv.yx; ' + slabs({ size: [0.62, 0.19], shift: 'wild', kind: 'limestone', drawn: 0.8, seam: 0.0028, dark: 0.6, vary: 0.12 }).replaceAll('uv.', 'at.') + 'tint *= vec3(0.30, 0.35, 0.41);' }, room),
     floor: room => k.skin('Stone', { rough: 0.2, mirror: true, code: slabs({ size: [0.6, 0.45], shift: 'wild', kind: 'granite', drawn: 0.5, seam: 0.003, vary: 0.1 }) + 'tint *= vec3(1.3, 1.28, 1.2);' }, room),

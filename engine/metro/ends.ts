@@ -20,6 +20,8 @@ export interface End {
   level?: true;
   /** How many ways through the turnstiles when the usual number leaves too much room beside them; an odd one, so that the middle is open. */
   gates?: number;
+  /** How high over the floor the boards upstairs hang, lower under a low ceiling. */
+  boards?: number;
   /** Flat floor between the end of the platform and the first step; how high the landing lies when not half-way. */
   apron?: number; mid?: number;
   /** Tubes along the walls of the stairs, as bright as this: without them one sees a dark hole from the platform. */
@@ -35,7 +37,7 @@ export interface End {
 export const pale = (kit: StationKit, room: Room, css: [number, number] = [0.6, 0.3]) => kit.skin('Stone', { rough: 0.3, code: slabs({ size: css, shift: 0.5, kind: 'limestone', seam: 0.003, dark: 0.7, vary: 0.05 }) }, room);
 
 /** `own`: looks and things that need the upper room to be there. */
-export function finish(kit: StationKit, hall: Room, { end, half, stairs, top, wall, track, floor = 4.8, long = 30, wide = 8.6, high = 3.3, door = 3.2, from = 5.6, landing = 1.4, apron = 0.9, mid: flat, lit = 0, level, gates: ways, exits, looks }: End, own: { floor?: (room: Room) => SkinMaterial; stone?: (room: Room) => SkinMaterial; more?: End['more']; /** false: something of its own hangs over the stairs. */ line?: false } = {}) {
+export function finish(kit: StationKit, hall: Room, { end, half, stairs, top, wall, track, floor = 4.8, long = 30, wide = 8.6, high = 3.3, door = 3.2, from = 5.6, landing = 1.4, apron = 0.9, mid: flat, lit = 0, level, gates: ways, boards = 2.3, exits, looks }: End, own: { floor?: (room: Room) => SkinMaterial; stone?: (room: Room) => SkinMaterial; more?: End['more']; /** false: something of its own hangs over the stairs. */ line?: false } = {}) {
   const { more } = own;
   kit.exits[end] = exits;
   kit.upstairs = floor;
@@ -134,7 +136,7 @@ export function finish(kit: StationKit, hall: Room, { end, half, stairs, top, wa
   clock(kit, end, { x: half, z: track });
   const long_ = Math.min(wide * 2 - 1.2, 12);
   if (own.line !== false) strip(kit, { x: end * (x0 + 0.002), y: floor + 1.55, z: 0, turn: (end * Math.PI) / 2 }, { wide: long_, high: long_ * 0.06 });
-  upstairs(kit, end, out.map(({ number, side }) => ({ number, turn: !side ? 3 : side === end ? 0 : 2 })), { x: end * (line - 2.6), y: floor + 2.3, top: ceiling });
+  upstairs(kit, end, out.map(({ number, side }) => ({ number, turn: !side ? 3 : side === end ? 0 : 2 })), { x: end * (line - 2.6), y: floor + boards, top: ceiling });
 
   // Where one walks.
   kit.walk(end * half, end * first, -stairs, stairs).walk(end * first, end * turn, -stairs, stairs, 0, mid);
