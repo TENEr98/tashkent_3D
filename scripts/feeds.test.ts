@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { SiteCard } from '../src/city/types.ts';
+import type { SiteCard } from '../engine/types.ts';
 import { siteOfHash } from '../src/ui/tools.ts';
 import { feeds } from './feeds.ts';
 import { whatChanged } from './register.ts';

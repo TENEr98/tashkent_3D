@@ -1,4 +1,4 @@
-import type { Addresses, OldStreet, SearchEntry } from '../city/types.ts';
+import type { Addresses, OldStreet, SearchEntry } from '../../engine/types.ts';
 
 const LATIN: Record<string, string> = {
   а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'j', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p',

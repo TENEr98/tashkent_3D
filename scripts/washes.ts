@@ -2,10 +2,10 @@
 // A row is [x, z, degrees the entry looks to, number of bays, 0 by hand or 1 automatic, name or "", metres of drive to the road]; no bays: only a sign by a wall.
 // Run: node scripts/washes.ts, after the city is built (the city build runs it too).
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { insideOf, toBox, toSegment } from '../src/city/kit.ts';
-import { type Cell, cellOrigin } from '../src/city/types.ts';
-import { rect } from '../src/city/walk.ts';
-import { footprint, type Wash as Row } from '../src/city/wash.ts';
+import { insideOf, toBox, toSegment } from '../engine/ground/kit.ts';
+import { type Cell, cellOrigin } from '../engine/types.ts';
+import { rect } from '../engine/ground/walk.ts';
+import { footprint, type Wash as Row } from '../engine/ground/wash.ts';
 import { centroid, inside, joinRings, project, type Pt } from './geo.ts';
 
 /** How far from its place on the map a wash may move, metres. */

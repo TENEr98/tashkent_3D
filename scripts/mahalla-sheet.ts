@@ -1,6 +1,6 @@
 // Six kinds of wall and eight gates, 8 m each, and a street of four yards from both sides, for a picture. Not part of the site.
-import { finish } from '../src/city/kit.ts';
-import { lotsGeometry, type Lot } from '../src/city/mahalla.ts';
+import { finish } from '../engine/ground/kit.ts';
+import { lotsGeometry, type Lot } from '../engine/ground/mahalla.ts';
 
 type Gate = Lot['gate'];
 const gate = (look: number, more: Partial<Gate> = {}): Gate => ({ at: 3.6, width: 3, height: 2.6, look, roof: false, vine: false, bench: false, number: 12 + look, ...more });

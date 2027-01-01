@@ -1,4 +1,4 @@
-import { tashkentNow } from './city/sun.ts';
+import { tashkentNow } from '../engine/sky/sun.ts';
 
 export interface Weather {
   temperature: number;

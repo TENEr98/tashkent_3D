@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { insideOf, toSegment } from '../src/city/kit.ts';
-import { type Cell, cellKey, cellOrigin } from '../src/city/types.ts';
-import { blocked, obstacles } from '../src/city/walk.ts';
-import { clearWashes, footprint, LOOKS, onWash, WASH, type Wash, washLooks, washParts, washWalls } from '../src/city/wash.ts';
+import { insideOf, toSegment } from '../engine/ground/kit.ts';
+import { type Cell, cellKey, cellOrigin } from '../engine/types.ts';
+import { blocked, obstacles } from '../engine/ground/walk.ts';
+import { clearWashes, footprint, LOOKS, onWash, WASH, type Wash, washLooks, washParts, washWalls } from '../engine/ground/wash.ts';
 
 const city = new URL('../public/city/', import.meta.url);
 const json = (file: string) => JSON.parse(readFileSync(new URL(file, city), 'utf8'));

@@ -1,5 +1,5 @@
 // What is painted on the roads and what stands along them depends on how they overlap: this finds out where.
-import { laneCount, laneLines } from '../src/city/lanes.ts';
+import { laneCount, laneLines } from '../engine/traffic/lanes.ts';
 import type { Pt } from './geo.ts';
 
 export interface Carriageway {

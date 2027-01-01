@@ -1,8 +1,8 @@
 // Three minutes of the streets without a picture: jams, collisions, red lights run, people stuck. Usage: node scripts/check-traffic.ts [minutes]
 import { readFileSync } from 'node:fs';
-import { makePath, Network } from '../src/city/net.ts';
-import { type Agent, Crowd, Neighbours, Signals, signalState } from '../src/city/traffic.ts';
-import { type Cell, cellOrigin, type Transport } from '../src/city/types.ts';
+import { makePath, Network } from '../engine/traffic/net.ts';
+import { type Agent, Crowd, Neighbours, Signals, signalState } from '../engine/traffic/traffic.ts';
+import { type Cell, cellOrigin, type Transport } from '../engine/types.ts';
 
 /** Kinds of places, not favourite views: a big junction, the centre, the old town, a sleeping district, an interchange. */
 const PLACES: [name: string, x: number, z: number][] = [['проспект', 104, -611], ['центр', 4, 25], ['старый город', -3613, -1646], ['спальный район', -7200, 3500], ['развязка', -1500, 4700]];

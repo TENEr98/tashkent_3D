@@ -1,4 +1,4 @@
-import type { Park, Prop } from '../src/city/parks-layout.ts';
+import type { Park, Prop } from '../engine/ground/parks-layout.ts';
 
 interface About {
   n?: string;

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { CityScene, Spot } from '../city/scene.ts';
+import type { CityScene, Spot } from '../../engine/scene.ts';
 import { duration, sunLoss } from './tools.ts';
 import './tools.css';
 

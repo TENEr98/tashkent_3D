@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { landmark } from '../src/city/community.ts';
+import { landmark } from '../engine/ground/landmark.ts';
 import { modelProblems, problems, triangles } from './community.ts';
 
 const root = new URL('../community/', import.meta.url);

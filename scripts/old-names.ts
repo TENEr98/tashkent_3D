@@ -2,7 +2,7 @@
 // Run: node scripts/old-names.ts (the city build runs it too, because it empties public/city).
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { normalize } from '../src/ui/find.ts';
-import type { OldStreet } from '../src/city/types.ts';
+import type { OldStreet } from '../engine/types.ts';
 import { project, type Pt } from './geo.ts';
 
 type Way = { id: number; tags: Record<string, string>; line: Pt[]; length: number };

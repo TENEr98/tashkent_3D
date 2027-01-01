@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import type { OldStreet } from '../city/types.ts';
+import type { OldStreet } from '../../engine/types.ts';
 import { find, findAddress, findOld, oldIndex, prepare, prepareOld, prepareStreets } from './find.ts';
 
 const places = prepare([['Chorsu bozori metro', 1, 1], ['Chorsu bozori', 2, 2], ['Проспект Амира Темура', 3, 3, "Amir Temur shoh ko'chasi"], ['Қўйлиқ', 4, 4]]);

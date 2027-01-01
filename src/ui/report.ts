@@ -1,4 +1,4 @@
-import type { SiteCard } from '../city/types.ts';
+import type { SiteCard } from '../../engine/types.ts';
 
 export const STATUS_WORDS: Record<SiteCard['status'], string> = { building: 'Строится', stopped: 'Остановлена', frozen: 'Заморожена', finished: 'Сдан' };
 export const REGISTER = 'https://dshk.shaffofqurilish.uz';

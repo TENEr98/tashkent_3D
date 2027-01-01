@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 import { test } from 'node:test';
-import { type District, DISTRICT_IDS, districtOf } from '../src/city/districts.ts';
+import { type District, DISTRICT_IDS, districtOf } from '../tashkent/districts.ts';
 import { inside, joinRings, project, type Pt } from './geo.ts';
 
 const file = new URL('../public/city/districts.json', import.meta.url);
