@@ -18,6 +18,7 @@ import { pitch } from './ground/pitch.ts';
 import { porches } from './ground/porch.ts';
 import { Roofs } from './ground/roofs.ts';
 import { Leaves } from './ground/leaves.ts';
+import { byUrgency, plan } from './ground/loading.ts';
 import { pharmaciesOf, PharmacySigns } from './ground/duty.ts';
 import { hoursOf } from './hours.ts';
 import { placeOf } from './people/errands.ts';
@@ -293,6 +294,8 @@ export class CityScene {
   /** null while a cell is being fetched. */
   private cells = new Map<string, THREE.Group | null>();
   private ready: { key: string; cell: Cell }[] = [];
+  /** Squares on their way, and how to stop waiting for each. */
+  private coming = new Map<string, AbortController>();
   private pickable: THREE.Mesh[] = [];
   private walls3x3 = new Map<string, Obstacles[]>();
   /** What stands in the way of the eye, by the group it is drawn in. */
@@ -1013,8 +1016,11 @@ export class CityScene {
     if (!this.index) return;
     const { radius } = this;
     const distance = (key: string) => this.awayFrom(key);
+    // On a flight what will be seen on landing is asked for: the overview of the whole city stands on the way as it is.
+    const [aim, from] = this.flight?.to ?? [this.controls.target, this.camera.position];
+    const ahead = (key: string) => { const [x, z] = cellOrigin(key); return Math.hypot(x + CELL / 2 - aim.x, z + CELL / 2 - aim.z); };
     for (const [key, group] of this.cells) {
-      if (!group || distance(key) < radius * (this.frozen ? 1 : 1.35)) continue;
+      if (!group || Math.min(distance(key), ahead(key)) < radius * (this.frozen ? 1 : 1.35)) continue;
       this.scene.remove(group);
       const gone = new Set<THREE.Object3D>(group.children);
       for (const wall of this.pickable) if (gone.has(wall)) [wall.uuid, `${wall.uuid} own`].forEach(k => this.roofs.delete(k));
@@ -1042,9 +1048,14 @@ export class CityScene {
       this.redraw();
     }
     this.refine(distance);
-    // As many blocks as fit into a few milliseconds: the city fills in fast and the picture still moves.
+    // As many blocks as fit into a few milliseconds: the city fills in fast and the picture still moves. What is looked at first.
+    const sooner = byUrgency(from, aim);
+    if (this.ready.length > 1) this.ready.sort((a, b) => sooner(a.key, b.key));
     const until = performance.now() + 14;
     for (let next = this.ready.shift(); next; next = performance.now() < until ? this.ready.shift() : undefined) {
+      this.coming.delete(next.key);
+      // Left far behind while it waited: let it be asked for again when one comes back.
+      if (Math.min(distance(next.key), ahead(next.key)) >= radius * 1.35) { this.cells.delete(next.key); continue; }
       const group = this.build(next.key, next.cell);
       this.actors.addRoads(next.key, next.key, next.cell);
       this.around.arrive(next.key, next.cell);
@@ -1052,21 +1063,31 @@ export class CityScene {
       this.scene.add(group);
       this.redraw();
     }
-    let pending = [...this.cells.values()].filter(g => !g).length;
-    if (now >= this.failedUntil && pending < 12) {
-      const missing = this.index.cells.filter(key => !this.cells.has(key) && distance(key) < radius).sort((a, b) => distance(a) - distance(b));
-      for (const key of missing.slice(0, 12 - pending)) {
-        pending++;
-        this.cells.set(key, null);
-        json<Cell>(`${key}.json`, this.abort.signal).then(
-          cell => this.ready.push({ key, cell: this.around.clear(key, { ...BARE, ...cell }) }),
-          error => {
-            this.cells.delete(key);
-            this.failedUntil = performance.now() + 5000;
-            this.fail(error);
-          },
-        );
-      }
+    // What has come and waits to be built is neither wanted nor on its way.
+    const came = new Set(this.ready.map(r => r.key));
+    const wanted = this.index.cells.filter(key => !this.cells.get(key) && !came.has(key) && ahead(key) < radius);
+    const { drop, ask } = plan(wanted, [...this.coming.keys()].filter(key => !came.has(key)), from, aim);
+    // On a flight what is passed over is not waited for.
+    for (const key of drop) {
+      this.coming.get(key)!.abort();
+      this.coming.delete(key);
+      this.cells.delete(key);
+    }
+    if (now >= this.failedUntil) for (const key of ask) {
+      if (this.cells.has(key)) continue;
+      const stop = new AbortController();
+      this.coming.set(key, stop);
+      this.cells.set(key, null);
+      json<Cell>(`${key}.json`, AbortSignal.any([this.abort.signal, stop.signal])).then(
+        cell => { if (!stop.signal.aborted) this.ready.push({ key, cell: this.around.clear(key, { ...BARE, ...cell }) }); },
+        error => {
+          if (stop.signal.aborted) return;
+          this.coming.delete(key);
+          this.cells.delete(key);
+          this.failedUntil = performance.now() + 5000;
+          this.fail(error);
+        },
+      );
     }
     // Once the blocks around the viewer stand, the rest arrives without a word.
     const waiting = !this.standing || this.index.cells.some(key => distance(key) < 1100 && !this.cells.get(key));
