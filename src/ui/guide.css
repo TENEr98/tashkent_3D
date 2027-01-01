@@ -19,5 +19,5 @@
 .guide .guide-nav .guide-next, .guide .guide-nav .guide-next:hover { border-color: var(--accent); background: var(--accent); color: #fff; }
 
 @media (max-width: 700px) {
-  .guide { left: 12px; right: 12px; bottom: 230px; width: auto; max-height: 46vh; }
+  .guide { left: 12px; right: 12px; bottom: var(--shelf); width: auto; max-height: 46vh; }
 }

@@ -1,19 +1,15 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { type Grove, KINDS, plant, type TreeKind, TREES } from './planting.ts';
-import { type Cell, cellOrigin, type Road } from '../types.ts';
+import { tashkent } from '../../tashkent/index.ts';
+import { open } from '../city.ts';
+import { BARE, type Cell, cellOrigin, type Road } from '../types.ts';
+import { type Grove, KINDS, mainsAround, plant, type TreeKind, TREES } from './planting.ts';
+
+open(tashkent);
 
 const read = (name: string) => JSON.parse(readFileSync(new URL(`../../public/city/${name}.json`, import.meta.url), 'utf8'));
-const overview = read('overview') as Record<string, Cell>;
-/** The same as CityScene.mainsAround. */
-const mainsAround = (key: string): Road[] => {
-  const [ox, oz] = cellOrigin(key);
-  return Object.entries(overview).flatMap(([k, { roads }]) => {
-    const [x, z] = cellOrigin(k);
-    return Math.abs(x - ox) > 1000 || Math.abs(z - oz) > 1000 ? [] : roads.filter(r => r.c < 2).map(r => ({ ...r, p: r.p.map((v, i) => v + (i % 2 ? z - oz : x - ox) * 10) }));
-  });
-};
+const main = Object.entries(read('overview') as Record<string, Cell>).map(([key, { roads }]): [string, Road[]] => [key, roads.filter(r => r.c < 2)]);
 const kindOf = ({ looks }: Grove, i: number) => KINDS[Math.floor(looks[i * 4 + 1] / 3)];
 const toLine = (x: number, z: number, p: number[], closed: boolean) => {
   let best = Infinity;
@@ -27,8 +23,8 @@ const toLine = (x: number, z: number, p: number[], closed: boolean) => {
 
 const PLACES = ['0_0', '0_-1', '-8_3', '-4_-2'];
 const planted = PLACES.map(key => {
-  const cell = read(key) as Cell;
-  const mains = mainsAround(key);
+  const cell = { ...BARE, ...(read(key) as Cell) };
+  const mains = mainsAround(main, ...cellOrigin(key));
   return { key, cell, mains, grove: plant(key, cell, cell.trees, mains) };
 });
 

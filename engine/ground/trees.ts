@@ -1,9 +1,11 @@
 import * as THREE from 'three';
-import { firstView } from '../models/assets.ts';
+import { counted, firstView } from '../models/assets.ts';
+import { mayBeSeen, unseenFrom } from '../models/many.ts';
 import type { Grove } from './planting.ts';
-import { ACROSS, cardLooks, dryLeaves, filmLook, modelLooks, season, type Shared, SIDES, SLOPES } from './treeLooks.ts';
+import { ACROSS, cardLooks, dryLeaves, filmLook, modelLooks, season, SHARP, type Shared, SIDES, SLOPES } from './treeLooks.ts';
 import { type Model, treeGeometry, unpack } from './treeModels.ts';
 
+const spot = new THREE.Vector3();
 const pause = () => new Promise(resolve => setTimeout(resolve));
 
 /** One sheet of pictures, six in a row, colours above and masks below, as layers of one texture. */
@@ -38,43 +40,56 @@ async function pictures(url: string, size: number) {
 }
 
 const TALLEST = 30;
-/** How far one goes before the trees near by are chosen anew, metres. */
-const STEP = 4;
+/** How far one goes, metres, or turns, radians, before the trees are chosen anew. */
+const [STEP, TURN] = [4, 0.05];
+/** A bigger tree is a picture from further off. The same as in the shaders. */
+const span = (tall: number) => tall * 0.6 + 7;
 
 interface Plot extends Grove { x: number; z: number; count: number }
-interface Stand { x: number; z: number; tall: number; wide: number; high: number; turn: number; model: number; seed: number; away: number }
+interface Stand { x: number; z: number; tall: number; wide: number; high: number; turn: number; model: number; seed: number; away: number; share: number }
 
-/** Trees round the viewer in three steps: full models, simple ones, and pictures of the simple ones up to the horizon. */
+/**
+ * Trees round the viewer in three steps: full models, simple ones, and up to the horizon pictures of the simple ones. Which step a tree
+ * is at is the rule of models/many.ts: no finer than can be seen through this lens in this window. They are not drawn by Many itself,
+ * because there are a hundred thousand of them, and because a crown has to fade from one step into the next instead of changing at once.
+ */
 export class Trees {
   readonly group = new THREE.Group();
+  /** For bushes and vines, which wear the leaves of the trees: see treeGeometry. */
+  readonly bushes: THREE.Material;
   private plots = new Map<string, Plot>();
   private shared: Shared;
-  /**
-   * Most full and most simple models at a time, and how far the full ones go, metres.
-   * shortcut: the thickest wood of the city needs 1600 simple models; plant it thicker and the farthest will be missing.
-   */
-  private most: { full: number; simple: number; near: number };
+  /** Most full and most simple models at a time. Where there are more trees they turn into pictures sooner. */
+  private most: { full: number; simple: number };
+  /** What a crown loses, as an error in metres: when neighbouring twigs become one, and, for every metre of its span, when it becomes a picture. Found by trial: with these the change is not noticed. */
+  private loss: { simple: number; picture: number };
+  /** Points of a picture from side to side and from top to bottom. */
   private size: number;
   private near: THREE.BatchedMesh | null = null;
   private middle: THREE.BatchedMesh | null = null;
   private far: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Material> | null = null;
   private simple: THREE.BufferGeometry[] = [];
-  private pictures: THREE.DataArrayTexture | null = null;
+  private pictures = { value: null as THREE.Texture | null };
   private views: THREE.WebGLRenderTarget | null = null;
   private replant = false;
   private repaint = false;
-  private picked = new THREE.Vector3(Infinity, 0, 0);
-  private wanted = 0;
+  /** How the viewer stood when the trees were last chosen. */
+  private picked = { at: new THREE.Vector3(Infinity, 0, 0), ahead: new THREE.Vector3(), scale: 0 };
+  /** What `near` and `reach` of the shaders are on their way to. */
+  private wanted = { near: 0, reach: 0 };
   private light: boolean;
 
   constructor(time: { value: number }, breeze: { value: THREE.Vector2 }, sunWay: THREE.Vector3, light: boolean) {
     this.light = light;
-    this.most = light ? { full: 16, simple: 800, near: 28 } : { full: 60, simple: 2000, near: 46 };
+    this.most = light ? { full: 16, simple: 800 } : { full: 60, simple: 2000 };
+    this.loss = light ? { simple: 0.0128, picture: 0.00275 } : { simple: 0.0186, picture: 0.00384 };
     this.size = light ? 64 : 128;
     this.shared = {
-      time, breeze, near: { value: 0.01 }, reach: { value: light ? 6 : 9.5 }, snow: { value: 0 }, eye: { value: new THREE.Vector3() }, sunWay: { value: sunWay },
-      season: { value: season('2026-07-01') }, dry: { value: dryLeaves() }, shapes: { value: [] }, views: { value: null },
+      time, breeze, near: { value: 0.01 }, reach: { value: 1 }, snow: { value: 0 }, eye: { value: new THREE.Vector3() }, sunWay: { value: sunWay },
+      season: { value: season('2026-07-01') }, dry: { value: dryLeaves() }, shapes: { value: Array.from({ length: 18 }, () => new THREE.Vector3(1, 1, 0)) }, views: { value: null },
     };
+    const { material, depth } = modelLooks(this.shared, this.pictures, 'bush');
+    this.bushes = Object.assign(material, { userData: { depth } });
   }
 
   add(key: string, x: number, z: number, grove: Grove) {
@@ -95,7 +110,10 @@ export class Trees {
   }
 
   /** The simple models first: from them all that is far away is drawn. The full ones wait for the first view. */
-  async load() {
+  load() {
+    return counted(this.fetch());
+  }
+  private async fetch() {
     const file = async (name: string) => {
       const response = await fetch(`${import.meta.env.BASE_URL}models/trees-${name}.bin`);
       if (!response.ok) throw new Error(`trees-${name}: HTTP ${response.status}`);
@@ -114,8 +132,8 @@ export class Trees {
       }
       return foot.set(size.x * 1.01, size.y, Math.max(0, size.z));
     });
-    this.pictures = map;
-    this.middle = await this.batch(this.simple, this.most.simple, modelLooks(this.shared, map, false));
+    this.pictures.value = map;
+    this.middle = await this.batch(this.simple, this.most.simple, modelLooks(this.shared, this.pictures, 'simple').material);
     const card = new THREE.InstancedBufferGeometry();
     card.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0, -1, 2, 0, 1, 2, 0], 3));
     card.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
@@ -131,8 +149,13 @@ export class Trees {
 
     await firstView;
     const [full, fine] = await Promise.all([file('near'), sheet('near', this.light ? 256 : 512)]);
-    this.near = await this.batch(await this.build(full, false), this.most.full, modelLooks(this.shared, fine, true));
-    this.picked.x = Infinity;
+    const { material, depth } = modelLooks(this.shared, { value: fine }, 'full');
+    const near = await this.batch(await this.build(full, false), this.most.full, material);
+    Object.assign(near, { castShadow: true, customDepthMaterial: depth, frustumCulled: true });
+    // A light looks through a box, a viewer through a pyramid. A box as wide as a quarter has the shadows of the pictures.
+    near.intersectsFrustum = ({ planes: [right, left] }: THREE.Frustum) => right.normal.dot(left.normal) > -0.99 || right.constant + left.constant < SHARP * 2;
+    this.near = near;
+    this.picked.scale = 0;
   }
 
   /** One after another with a breath between them: the city goes on moving. */
@@ -146,7 +169,7 @@ export class Trees {
   }
 
   /** Every model of a distance in one mesh, drawn with one call. */
-  private async batch(geometries: THREE.BufferGeometry[], most: number, { material, depth }: { material: THREE.Material; depth: THREE.Material }) {
+  private async batch(geometries: THREE.BufferGeometry[], most: number, material: THREE.Material) {
     const total = (n: (g: THREE.BufferGeometry) => number) => geometries.reduce((sum, g) => sum + n(g), 0);
     const mesh = new THREE.BatchedMesh(most, total(g => g.getAttribute('position').count), total(g => g.index!.count), material);
     for (const g of geometries) {
@@ -156,31 +179,35 @@ export class Trees {
     }
     for (let i = 0; i < most; i++) mesh.setVisibleAt(mesh.addInstance(0), false);
     mesh.setColorAt(0, new THREE.Vector4());
-    mesh.customDepthMaterial = depth;
     mesh.frustumCulled = false; // it does that for every tree
-    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.receiveShadow = true;
     this.group.add(mesh);
     return mesh;
   }
 
-  /** Whether the picture has changed; 'new' when trees have come, gone or put on other leaves. `dt` in seconds. */
+  /** Whether the picture has changed; 'new' when trees have come, gone or put on other leaves. `dt` in seconds. To be called after lookFrom(). */
   update(renderer: THREE.WebGLRenderer, camera: THREE.Camera, dt: number): boolean | 'new' {
     if (!this.far || !this.middle) return false;
     const fresh = this.replant || this.repaint;
-    let changed = fresh;
     if (this.replant) this.lay();
     if (this.repaint) this.photograph(renderer);
     this.replant = this.repaint = false;
-    const { eye, near } = this.shared;
-    eye.value.copy(camera.position);
-    if (changed || this.picked.distanceTo(eye.value) > STEP) {
+    const { shared, picked, wanted } = this;
+    const [at, ahead, scale] = [shared.eye.value.copy(camera.position), camera.getWorldDirection(new THREE.Vector3()), unseenFrom(1)];
+    let changed = fresh;
+    if (fresh || picked.scale !== scale || picked.at.distanceTo(at) > STEP || picked.ahead.distanceTo(ahead) > TURN) {
+      picked.at.copy(at);
+      picked.ahead.copy(ahead);
+      picked.scale = scale;
       this.choose();
       changed = true;
     }
-    if (near.value !== this.wanted) {
-      // Full models spread gently instead of jumping from tree to tree.
-      const step = (this.wanted - near.value) * Math.min(1, dt * 4);
-      near.value = Math.abs(step) < 0.02 ? this.wanted : near.value + step;
+    for (const which of ['near', 'reach'] as const) {
+      const now = shared[which];
+      if (now.value === wanted[which]) continue;
+      // The steps spread gently instead of jumping from tree to tree.
+      const way = wanted[which] - now.value;
+      now.value = Math.abs(way) < 0.02 ? wanted[which] : now.value + way * Math.min(1, dt * 4);
       changed = true;
     }
     return fresh ? 'new' : changed;
@@ -219,33 +246,39 @@ export class Trees {
 
   /** Hands the models out to the trees round the viewer. */
   private choose() {
-    const { eye: { value: eye }, reach } = this.shared;
-    this.picked.copy(eye);
-    // The same as in the shaders.
-    const range = (tall: number) => reach.value * (tall * 0.6 + 7) + STEP * 2;
-    const farthest = range(TALLEST);
+    const { wanted, most, loss, shared: { eye: { value: eye }, near, reach, shapes } } = this;
+    wanted.reach = unseenFrom(loss.picture);
+    const widest = Math.max(wanted.reach, reach.value);
+    const farthest = widest * span(TALLEST) + STEP * 2;
     const stands: Stand[] = [];
     for (const { x: ox, z: oz, count, spots, looks } of this.plots.values()) {
       if (eye.y > farthest || eye.x < ox - farthest || eye.z < oz - farthest || eye.x > ox + 1000 + farthest || eye.z > oz + 1000 + farthest) continue;
       for (let i = 0; i < count; i++) {
         const [x, z, high] = [ox + spots[i * 4], oz + spots[i * 4 + 1], spots[i * 4 + 3]];
         const model = looks[i * 4 + 1];
-        const tall = this.shared.shapes.value[model].y * high;
-        const until = range(tall);
+        const tall = shapes.value[model].y * high;
+        const until = widest * span(tall) + STEP * 2;
         const flat = (x - eye.x) ** 2 + (z - eye.z) ** 2;
         if (flat > until * until) continue;
         const away = Math.sqrt(flat + (eye.y - tall / 2) ** 2);
-        if (away < until) stands.push({ x, z, tall, wide: spots[i * 4 + 2], high, turn: looks[i * 4], model, seed: looks[i * 4 + 2], away });
+        if (away < until) stands.push({ x, z, tall, wide: spots[i * 4 + 2], high, turn: looks[i * 4], model, seed: looks[i * 4 + 2], away, share: (away - STEP * 2) / span(tall) });
       }
     }
+    // Who gets no model must be out of its reach at once, or nobody would draw that tree.
+    const limit = (which: 'near' | 'reach', edge = Infinity) => {
+      wanted[which] = Math.max(0.01, Math.min(wanted[which], edge));
+      this.shared[which].value = Math.min(this.shared[which].value, Math.max(0.01, edge));
+    };
     stands.sort((a, b) => a.away - b.away);
-    // In a thick park the full models end sooner: never more than so many.
-    const { full, simple, near } = this.most;
-    this.wanted = this.near ? Math.min(near, (stands[full]?.away ?? Infinity) - STEP) : 0.01;
-    const edge = Math.max(this.wanted, this.shared.near.value);
-    this.hand(this.near, stands.filter(s => s.away < edge + STEP).slice(0, full));
-    const rest = stands.filter(s => s.away > Math.min(this.wanted, this.shared.near.value) * 0.82 - STEP);
-    this.hand(this.middle, rest.slice(0, simple));
+    wanted.near = this.near ? unseenFrom(loss.simple) : 0.01;
+    limit('near', stands[most.full]?.away - STEP);
+    const edge = Math.max(wanted.near, near.value) + STEP;
+    // Those behind the viewer count as well: their shadows fall before him.
+    this.hand(this.near, stands.filter(s => s.away < edge).slice(0, most.full));
+    const inner = Math.min(wanted.near, near.value) * 0.82 - STEP;
+    const rest = stands.filter(s => s.away > inner && mayBeSeen(spot.set(s.x, s.tall / 2, s.z), s.tall * 0.7)).sort((a, b) => a.share - b.share);
+    limit('reach', rest[most.simple]?.share);
+    this.hand(this.middle, rest.slice(0, most.simple));
   }
 
   private hand(mesh: THREE.BatchedMesh | null, stands: Stand[]) {
@@ -268,7 +301,7 @@ export class Trees {
     this.views ??= new THREE.WebGLRenderTarget(wide * ACROSS, high * (this.simple.length / ACROSS), { depthBuffer: false, colorSpace: THREE.SRGBColorSpace, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
     // Twice as big at first: thin branches come out as half covered instead of broken lines.
     const draft = new THREE.WebGLRenderTarget(wide * 2, high * 2, { colorSpace: THREE.SRGBColorSpace, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, samples: 4 });
-    const film = filmLook(this.shared, this.pictures!);
+    const film = filmLook(this.shared, this.pictures.value!);
     const print = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { map: { value: draft.texture } }, vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'uniform sampler2D map; varying vec2 at; void main() { gl_FragColor = texture2D(map, at); }' });
     const [scene, paper, camera] = [new THREE.Scene(), new THREE.Mesh(new THREE.PlaneGeometry(2, 2), print), new THREE.Camera()];
     paper.frustumCulled = false;

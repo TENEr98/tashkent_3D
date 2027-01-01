@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { sunVector, tashkentNow } from '../../engine/sky/sun.ts';
-import { addDays, airQuality, loadDay, type Weather } from '../weather.ts';
+import { cityNow, sunVector } from '../../engine/sky/sun.ts';
+import { addDays, airQuality, loadDay, type Weather } from '../../engine/sky/weather.ts';
 
 const clock = (h: number) => `${String(Math.floor(h) % 24).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
 
@@ -10,7 +10,7 @@ export interface Asked { date?: string; hour?: number }
 /** Calendar, clock, weather and air of the chosen moment. */
 export function Moment({ asked, onChange, onHaze, onConstellations }: { asked: Asked | null; onChange(date: string, hour: number, weather: Weather | null): void; onHaze(on: boolean): void; onConstellations(on: boolean): void }) {
   const [live, setLive] = useState(true);
-  const [{ date, hour }, setMoment] = useState(tashkentNow);
+  const [{ date, hour }, setMoment] = useState(cityNow);
   const [day, setDay] = useState<{ date: string; hours: (Weather | null)[] } | null>(null);
   const [failed, setFailed] = useState(false);
   const [haze, setHaze] = useState(true);
@@ -31,8 +31,8 @@ export function Moment({ asked, onChange, onHaze, onConstellations }: { asked: A
 
   useEffect(() => {
     if (!live) return;
-    setMoment(tashkentNow());
-    const timer = setInterval(() => setMoment(tashkentNow()), 60_000);
+    setMoment(cityNow());
+    const timer = setInterval(() => setMoment(cityNow()), 60_000);
     return () => clearInterval(timer);
   }, [live]);
 
@@ -58,7 +58,7 @@ export function Moment({ asked, onChange, onHaze, onConstellations }: { asked: A
     setLive(false);
     setMoment({ date, hour, ...next });
   };
-  const today = tashkentNow().date;
+  const today = cityNow().date;
   const sky = !weather ? '' : weather.snow > 0.02 ? 'снег' : weather.rain > 0.05 ? 'дождь' : weather.cloud > 80 ? 'пасмурно' : weather.cloud > 35 ? 'облачно' : 'ясно';
   const air = weather?.aqi != null ? airQuality(weather.aqi) : null;
 

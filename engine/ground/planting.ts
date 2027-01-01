@@ -1,13 +1,14 @@
+import { city } from '../city.ts';
 import { type Cell, cellOrigin, Kind, type Points, type Road } from '../types.ts';
 
-/** What grows in Tashkent: heights and radii of the crown of the three trees modelled of each kind, metres; see scripts/models/trees.mjs. */
+/** The trees there are models of, three of each kind: how high they are, the radius of the crown and how high it begins, metres; see scripts/models/trees.mjs. */
 export const TREES = {
-  plane: { height: [19, 22, 16.5], radius: [7.6, 8.4, 6.6] },
-  poplar: { height: [23.5, 27, 20], radius: [2, 2.3, 1.8] },
-  elm: { height: [10.2, 11.8, 8.8], radius: [4.2, 4.8, 3.7] },
-  apricot: { height: [6.3, 7.3, 5.4], radius: [3.5, 3.9, 3] },
-  spruce: { height: [12.5, 15.5, 9.8], radius: [3, 3.5, 2.5] },
-  maple: { height: [12.8, 14.6, 11], radius: [4.6, 5.2, 4] },
+  plane: { height: [19, 22, 16.5], radius: [7.6, 8.4, 6.6], clear: [4.2, 4.8, 3.6] },
+  poplar: { height: [23.5, 27, 20], radius: [2, 2.3, 1.8], clear: [1.6, 1.9, 1.3] },
+  elm: { height: [10.2, 11.8, 8.8], radius: [4.2, 4.8, 3.7], clear: [2.5, 2.8, 2.2] },
+  apricot: { height: [6.3, 7.3, 5.4], radius: [3.5, 3.9, 3], clear: [1.5, 1.6, 1.35] },
+  spruce: { height: [12.5, 15.5, 9.8], radius: [3, 3.5, 2.5], clear: [0.35, 0.5, 0.25] },
+  maple: { height: [12.8, 14.6, 11], radius: [4.6, 5.2, 4], clear: [2.7, 3.1, 2.4] },
 };
 export type TreeKind = keyof typeof TREES;
 /** Their order in the files of models and pictures. */
@@ -21,14 +22,24 @@ export interface Grove {
   looks: Uint8Array;
 }
 
+/** The model with this number. */
+export function modelOf(number: number) {
+  const { height, radius, clear } = TREES[KINDS[Math.floor(number / 3)]];
+  return { height: height[number % 3], radius: radius[number % 3], clear: clear[number % 3] };
+}
+
 type Mix = Partial<Record<TreeKind, number>>;
-// Shares are a guess after photographs: planes, poplars and maples along the streets, elms and apricots in the yards.
-const AVENUE: Mix = { plane: 0.5, maple: 0.32, poplar: 0.18 };
-const STREET: Mix = { maple: 0.34, plane: 0.24, poplar: 0.24, elm: 0.18 };
-const BLOCKS: Mix = { elm: 0.44, apricot: 0.22, maple: 0.14, poplar: 0.08, plane: 0.07, spruce: 0.05 };
-const HOUSES: Mix = { apricot: 0.56, elm: 0.24, poplar: 0.1, maple: 0.06, plane: 0.02, spruce: 0.02 };
-const PARK: Mix = { plane: 0.26, spruce: 0.22, maple: 0.2, elm: 0.14, poplar: 0.1, apricot: 0.08 };
-const BANK: Mix = { poplar: 0.52, elm: 0.24, plane: 0.14, maple: 0.1 };
+/** What a city says of its trees. */
+export interface Greenery {
+  /** Shares of the kinds along the widest streets and along the others, by the water, in parks, in the yards of private houses and of blocks; each list adds up to 1. */
+  where: Record<'avenue' | 'street' | 'bank' | 'park' | 'houses' | 'blocks', Mix>;
+  /** The year of a kind, in months counted from 1: buds open, all leaves are out, they begin to turn, all have, the first fall, the last. Evergreens have none. */
+  year: Partial<Record<TreeKind, [number, number, number, number, number, number]>>;
+  /** Blossom before there are leaves: it opens, all is open, it begins to fall, all has fallen. */
+  blossom?: Partial<Record<TreeKind, [number, number, number, number]>>;
+}
+/** In a city that says nothing everything grows everywhere. */
+const ANY = Object.fromEntries(KINDS.map(kind => [kind, 1 / KINDS.length])) as Mix;
 
 const pick = (mix: Mix, luck: number): TreeKind => {
   let sum = 0;
@@ -89,6 +100,12 @@ const within = (p: Points, x: number, z: number) => {
   return inside;
 };
 
+/** Main roads in and beside a square, measured from its corner: roads of the overview belong to the square they begin in. */
+export const mainsAround = (mains: Iterable<[key: string, roads: Road[]]>, ox: number, oz: number): Road[] => [...mains].flatMap(([key, list]) => {
+  const [x, z] = cellOrigin(key);
+  return Math.abs(x - ox) > 1000 || Math.abs(z - oz) > 1000 ? [] : list.map(r => ({ ...r, p: r.p.map((v, i) => v + (i % 2 ? z - oz : x - ox) * 10) }));
+});
+
 /**
  * Decides what every tree of a square is by the place it stands in. `trees` are the points of the map and stay where they are.
  * `mains`: main roads in and beside the square, measured from its corner.
@@ -96,12 +113,13 @@ const within = (p: Points, x: number, z: number) => {
 export function plant(key: string, cell: Cell, trees: Points, mains: Road[]): Grove {
   const [ox, oz] = cellOrigin(key);
   const roads = new Lines(65);
+  const grows = (place: keyof Greenery['where']) => city.trees?.where[place] ?? ANY;
   const rows: Mix[] = [];
   const names: number[] = [];
   for (const { p, w, c } of [...cell.roads, ...mains]) {
     if (c > 1) continue;
     roads.add(p, w / 2, rows.length);
-    rows.push(c === 1 || w >= 85 ? AVENUE : STREET);
+    rows.push(grows(c === 1 || w >= 85 ? 'avenue' : 'street'));
     // One road is lined with one kind, in every square it goes through.
     names.push(chance(Math.round(ox * 10 + p[0]), Math.round(oz * 10 + p[1]), 1));
   }
@@ -133,16 +151,16 @@ export function plant(key: string, cell: Cell, trees: Points, mains: Road[]): Gr
     const room = walls.nearest(x, z).far / 10 + 1;
     let kind: TreeKind;
     if (road.tag >= 0) kind = pick(rows[road.tag], luck(2) < 0.88 ? names[road.tag] : luck(3));
-    else if (water.nearest(x, z).tag >= 0) kind = pick(BANK, luck(3));
+    else if (water.nearest(x, z).tag >= 0) kind = pick(grows('bank'), luck(3));
     else if (parks.some(({ p, o, box }) => x > box[0] && z > box[1] && x < box[2] && z < box[3] && within(p, x, z) && !o?.some(h => within(h, x, z)))) {
       // Groves of one kind with others among them.
       const grown = chance(Math.floor((ox * 10 + x + 60 * Math.sin(z / 130)) / 320), Math.floor((oz * 10 + z + 60 * Math.sin(x / 110)) / 320), 4);
-      kind = pick(PARK, luck(2) < 0.55 ? grown : luck(3));
+      kind = pick(grows('park'), luck(2) < 0.55 ? grown : luck(3));
     } else {
       let near = 0;
       const at = (Math.floor(x / SQUARE) + 1) * ACROSS + Math.floor(z / SQUARE) + 1;
       for (const step of [0, 1, -1, ACROSS, -ACROSS]) near += homes[at + step] ?? 0;
-      kind = pick(near > 0 ? HOUSES : BLOCKS, luck(3));
+      kind = pick(grows(near > 0 ? 'houses' : 'blocks'), luck(3));
     }
     let variant = Math.floor(luck(5) * 3);
     if (road.tag >= 0 && luck(11) < 0.5) variant = 2; // streets have younger trees than parks

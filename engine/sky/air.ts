@@ -126,6 +126,16 @@ export function skyAt(height: number, morning: boolean) {
   return { ...mixed, ...colours };
 }
 
+/** O'clock when shop number `n` of a house shuts, in quarters of an hour; ALWAYS for one in eight, which never does. */
+export const ALWAYS = 30;
+export function closing(hash: number, n: number) {
+  const luck = Math.abs(Math.sin((hash % 9973) * 12.9898 + n * 78.233) * 43758.5453) % 1;
+  return luck < 0.125 ? ALWAYS : 20 + Math.round(((luck - 0.125) / 0.875) * 10) / 4;
+}
+/** Is there light in a shop that shuts at `closes`? They open between eight and half past nine. The shader of shop fronts says the same. */
+export const trading = (closes: number, hour: number) => closes === ALWAYS || (hour >= 8 + ((closes * 7) % 1) * 1.5 && hour < closes);
+export const TRADING = `float trading(float closes, float hour) { return max(step(${ALWAYS - 1}.0, closes), step(8.0 + fract(closes * 7.0) * 1.5, hour) * step(hour, closes - 0.001)); }`;
+
 /** Share of flats with somebody awake at every hour, 0 to 24, of offices at work, of shops lit. */
 const AWAKE = [
   [0.26, 0.14, 0.08, 0.05, 0.06, 0.14, 0.34, 0.4, 0.3, 0.2, 0.18, 0.18, 0.18, 0.18, 0.18, 0.2, 0.26, 0.36, 0.45, 0.5, 0.5, 0.47, 0.42, 0.34],
@@ -173,13 +183,13 @@ export class LampLight {
     this.camera.up.set(0, 0, -1);
   }
 
-  /** `spots`: x, z, kind, ... in city metres, by square; `version` changes with them; `shops`: how bright those are. */
-  update(renderer: THREE.WebGLRenderer, x: number, z: number, distance: number, now: number, version: number, shops: number, cells: Iterable<{ x: number; z: number; spots: number[] }>) {
+  /** `spots`: x, z, kind, ... in city metres, by square, a hundredth of the closing hour added to the kind of a shop; `version` changes with them; `shops`: how bright those are. */
+  update(renderer: THREE.WebGLRenderer, x: number, z: number, distance: number, now: number, version: number, shops: number, hour: number, cells: Iterable<{ x: number; z: number; spots: number[] }>) {
     // Steps, so that the picture is drawn again now and then and not on every move.
     const size = 500 * 2 ** Math.max(0, Math.ceil(Math.log2((distance * 2.4) / 500)));
     const [cx, cz] = [x, z].map(v => Math.round(v / (size / 8)) * (size / 8));
     const weak = distance > 300 ? 1 : sickly(now);
-    const key = `${size}_${cx}_${cz}_${version}_${weak}_${shops.toFixed(1)}`;
+    const key = `${size}_${cx}_${cz}_${version}_${weak}_${shops.toFixed(1)}_${Math.floor(hour * 4)}`;
     if (key === this.drawn) return;
     this.drawn = key;
     const [matrix, tint] = [new THREE.Matrix4(), new THREE.Color()];
@@ -188,7 +198,8 @@ export class LampLight {
       if (Math.abs(cell.x + 500 - cx) > size / 2 + 520 || Math.abs(cell.z + 500 - cz) > size / 2 + 520) continue;
       const { spots } = cell;
       for (let i = 0; i < spots.length && count < this.spots.instanceMatrix.count; i += 3) {
-        const kind = spots[i + 2];
+        const kind = Math.floor(spots[i + 2]);
+        if (kind === SHOP && !trading(Math.round((spots[i + 2] % 1) * 400) / 4, hour)) continue;
         const [reach] = LAMPS[kind];
         if (Math.abs(spots[i] - cx) > size / 2 + reach || Math.abs(spots[i + 1] - cz) > size / 2 + reach) continue;
         const state = kind < 3 ? health(spots[i], spots[i + 1]) : 'well';

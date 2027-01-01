@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 import test from 'node:test';
+import { tashkent } from '../../tashkent/index.ts';
+import { open } from '../city.ts';
 import { KINDS, TREES } from './planting.ts';
 import { season } from './treeLooks.ts';
 import { treeGeometry, unpack } from './treeModels.ts';
 
+open(tashkent);
 const file = (name: string) => new URL(`../../public/models/trees-${name}`, import.meta.url);
 
 test('the models are as tall as planting says, light enough, and stand on the ground', () => {

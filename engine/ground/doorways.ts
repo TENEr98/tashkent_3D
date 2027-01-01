@@ -59,6 +59,20 @@ const GLASS = '#7fa3b4';
 /** Segments of a digit, top, upper right, lower right, bottom, lower left, upper left, middle. */
 const DIGITS = ['abcdef', 'bc', 'abged', 'abgcd', 'fgbc', 'afgcd', 'afgedc', 'abc', 'abcdefg', 'abfgcd'];
 
+/** White seven-segment figures of a house number, w by h with strokes t: `at` from the middle of the plate (growing to the reader's left), y from its bottom. */
+export function figures(number: number, w: number, h: number, t: number, pitch: number) {
+  const bars: Record<string, [at: number, y: number, w: number, h: number]> = {
+    a: [0, h - t, w, t], d: [0, 0, w, t], g: [0, (h - t) / 2, w, t],
+    b: [-(w - t) / 2, h / 2, t, h / 2], c: [-(w - t) / 2, 0, t, h / 2],
+    f: [(w - t) / 2, h / 2, t, h / 2], e: [(w - t) / 2, 0, t, h / 2],
+  };
+  const digits = [...String(number)].map(Number);
+  return digits.flatMap((digit, i) => [...DIGITS[digit]].map(s => {
+    const [at, y, bw, bh] = bars[s];
+    return [((digits.length - 1) / 2 - i) * pitch + at, y, bw, bh];
+  }));
+}
+
 export function doorway(house: House, number: number): Slab[] {
   const kind = kindOf(house);
   const look = LOOKS[kind - 1];
@@ -231,26 +245,15 @@ export function doorway(house: House, number: number): Slab[] {
   }
 
   // The number in seven-segment figures on a plate to the right of the door.
-  const digits = [...String(number)].map(Number);
+  const count = String(number).length;
   const big = kind === 10 ? 1.7 : 1;
   const [w, h, t] = [0.13 * big, 0.26 * big, 0.035 * big];
   const pitch = w + 0.05 * big;
-  const centre = -Math.min(Math.max(half + 0.32, (digits.length * pitch) / 2 + half + 0.1), 1.2);
+  const centre = -Math.min(Math.max(half + 0.32, (count * pitch) / 2 + half + 0.1), 1.2);
   const front = face + 0.09;
   const y = 1.6;
-  add(centre, y - 0.06, digits.length * pitch + 0.08, h + 0.12, 0.02, kind === 10 ? '#24272a' : '#245a8c', front);
-  digits.forEach((digit, i) => {
-    const x = centre + ((digits.length - 1) / 2 - i) * pitch;
-    const bars: Record<string, [number, number, number, number]> = {
-      a: [0, h - t, w, t], d: [0, 0, w, t], g: [0, (h - t) / 2, w, t],
-      b: [-(w - t) / 2, h / 2, t, h / 2], c: [-(w - t) / 2, 0, t, h / 2],
-      f: [(w - t) / 2, h / 2, t, h / 2], e: [(w - t) / 2, 0, t, h / 2],
-    };
-    for (const s of DIGITS[digit]) {
-      const [dx, dy, bw, bh] = bars[s];
-      add(x + dx, y + dy, bw, bh, 0.01, '#ffffff', front + 0.02);
-    }
-  });
+  add(centre, y - 0.06, count * pitch + 0.08, h + 0.12, 0.02, kind === 10 ? '#24272a' : '#245a8c', front);
+  for (const [dx, dy, bw, bh] of figures(number, w, h, t, pitch)) add(centre + dx, y + dy, bw, bh, 0.01, '#ffffff', front + 0.02);
 
   // What differs from one staircase to the next: neighbours never share the door colour, the bench or the board.
   if (kind !== 1 && kind !== 8) {

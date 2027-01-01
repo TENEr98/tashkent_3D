@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { Design } from '../../tashkent/stations.ts';
+import { city } from '../city.ts';
+import type { Design } from './design.ts';
 
 // Patterns for walls, floors and vaults, painted here from scratch. Everything is drawn in metres.
 
@@ -407,7 +408,7 @@ export const signArt = (latin: string, colour: string) =>
     c.fillText(latin, 72, 21, 220);
     c.fillStyle = '#f0c52e';
     c.font = '500 17px system-ui, sans-serif';
-    c.fillText('Chiqish · Выход · Exit', 72, 45, 220);
+    c.fillText(city.metro?.exit ?? 'Выход · Exit', 72, 45, 220);
   }, 220);
 
 /** What stands out from the walls. Where the real ones show people, these show only ornament. */

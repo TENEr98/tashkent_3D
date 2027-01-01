@@ -4,10 +4,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Model } from '../models/assets.ts';
 import { dressed, People } from '../people/people.ts';
 import { domeArt, floorArt, lettering, marble, PANELS, panelArt, ribArt, signArt, vaultArt, wallArt } from './stationArt.ts';
-import type { Ceiling, Design, Rings } from '../../tashkent/stations.ts';
+import type { Ceiling, Design, Rings } from './design.ts';
 import { type Finish, Kit, LAMPS } from './stationParts.ts';
 
-export { designOf, OWN_DESIGN } from '../../tashkent/stations.ts';
 
 // x runs along the platform, its floor is at y = 0; metres.
 const HALF = 50;
@@ -534,6 +533,10 @@ export function buildStation(design: Design, colour: string) {
     above,
     ground: (x: number, z: number) => groundAt(design, posts, x, z),
     start: { x: -44, z: design.side ? 6.6 : 1.7 },
+    /** Where one comes in from the street: at the top of the stairs. Stations of the viaduct have none. */
+    top: above ? null : { x: -(HALF + STAIRS.length + 0.3), z: stairs[0] },
+    /** Has the visitor gone up the stairs and out? */
+    leaves: (x: number) => !above && Math.abs(x) > HALF + STAIRS.length + 0.9,
     /** Resolves when the trains are there; without them the station still works. */
     trains: loadCarriage().then(model => (gone ? drop(model) : board(model))),
     /** `t` is seconds since one came in. */
@@ -576,7 +579,7 @@ export function buildStation(design: Design, colour: string) {
   }
 }
 
-/** The carriage of the city keeps its shape only from afar; this one is whole. Both come from the same model. */
+/** The same carriage as on the viaduct. */
 async function loadCarriage(): Promise<Model> {
   const { scene } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/carriage.glb`);
   scene.updateMatrixWorld(true);

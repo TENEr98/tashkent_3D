@@ -2,9 +2,14 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { inside, type Pt } from '../../scripts/geo.ts';
-import { LANDMARKS, plain } from '../../tashkent/landmarks/index.ts';
+import { plain } from '../../engine/ground/landmark.ts';
+import { LANDMARKS } from '../../tashkent/landmarks/index.ts';
 import { type Cell, CELL, cellOrigin } from '../../engine/types.ts';
 import { TOURS } from './tours.ts';
+import { open } from '../../engine/city.ts';
+import { tashkent } from '../../tashkent/index.ts';
+
+open(tashkent);
 
 const stops = TOURS.flatMap(tour => tour.stops.map(stop => ({ ...stop, name: `${tour.id}: ${stop.title}` })));
 
@@ -47,16 +52,15 @@ function house([x, z]: Pt, y: number) {
   }
 }
 
-test('cameras of the modernism tour are not behind or inside other houses', () => {
-  for (const { title, x, z, distance, detail } of TOURS.find(t => t.id === 'modernism')!.stops) {
+test('cameras of the tours of buildings are not behind or inside other houses', () => {
+  for (const { title, x, z, distance, detail } of TOURS.filter(t => t.id === 'modernism' || t.id === 'museums').flatMap(t => t.stops)) {
     const place = LANDMARKS.find(l => l.clear.some(([cx, cz, r]) => Math.hypot(cx - x, cz - z) < r))!;
     assert.ok(place, title);
     const own = (px: number, pz: number) => place.clear.some(([cx, cz, r]) => Math.hypot(cx - px, cz - pz) < r);
-    const [tx, tz, cx, cy, cz] = detail!.view.split(',').map(Number);
     const length = Math.hypot(place.face[0], place.face[1]);
     // The whole building, as scene.flyTo frames it, then the detail.
     const whole = [x, z, x + (place.face[0] / length) * distance * 0.66, distance * 0.24, z + (place.face[1] / length) * distance * 0.66];
-    for (const [ax, az, bx, by, bz] of [whole, [tx, tz, cx, cy, cz]]) {
+    for (const [ax, az, bx, by, bz] of detail ? [whole, detail.view.split(',').map(Number)] : [whole]) {
       for (let t = 0; t <= 1; t += 0.01) {
         const [px, pz] = [bx + (ax - bx) * t, bz + (az - bz) * t];
         if (own(px, pz)) break;

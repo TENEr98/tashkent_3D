@@ -3,6 +3,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import test from 'node:test';
 import { project } from '../../scripts/geo.ts';
 import { frontLights } from './geometry.ts';
+import { finish } from './kit.ts';
 import { dress, STREET, type Placed, type StreetKind } from './street.ts';
 import { cellKey, cellOrigin, Kind, type Cell, type Transport } from '../types.ts';
 
@@ -70,8 +71,8 @@ test('things on real streets stand in nobody\'s way', () => {
     const doors = transport.entrances.filter((_, i) => i % 3 !== 2);
     const lights = frontLights(cell.buildings);
     for (let i = 0; i < lights.length; i += 3) if (!lights[i + 2]) doors.push(ox + lights[i], oz + lights[i + 1]);
-    const placed = dress(cell, key, stops, doors);
-    assert.deepEqual(placed, dress(cell, key, stops, doors), `${name}: not the same twice`);
+    const placed = finish(dress(cell, key, stops, doors));
+    assert.deepEqual(placed, finish(dress(cell, key, stops, doors)), `${name}: not the same twice`);
     found.push(placed);
 
     // What the neighbouring cells hold counts too, though dress() does not see it.
@@ -140,8 +141,8 @@ test('things on real streets stand in nobody\'s way', () => {
     }
     const per100 = (placed.length / fillable) * 100;
     const kinds = new Set(placed.map(p => p.kind)).size;
-    if (name === 'centre') assert.ok(per100 >= 8 && per100 <= 11 && kinds >= 6, `${name}: ${per100.toFixed(1)} per 100 m, ${kinds} kinds`);
-    else assert.ok(per100 >= 4 && per100 <= 7, `${name}: ${per100.toFixed(1)} per 100 m`);
+    if (name === 'centre') assert.ok(per100 >= 11 && per100 <= 15 && kinds >= 8, `${name}: ${per100.toFixed(1)} per 100 m, ${kinds} kinds`);
+    else assert.ok(per100 >= 6 && per100 <= 10, `${name}: ${per100.toFixed(1)} per 100 m`);
     console.log(`${name}: ${placed.length} things, ${per100.toFixed(1)} per 100 m, ${kinds} kinds`);
   }
   assert.notDeepEqual(found[0].slice(0, 5).map(p => p.kind), found[1].slice(0, 5).map(p => p.kind));

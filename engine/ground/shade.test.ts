@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type Block, sunMinutes } from './shade.ts';
+import { open } from '../../engine/city.ts';
+import { tashkent } from '../../tashkent/index.ts';
+
+open(tashkent);
 
 const tower = (x: number, z: number, height: number): Block => ({ ring: [[x - 20, z - 10], [x + 20, z - 10], [x + 20, z + 10], [x - 20, z + 10]], height });
 const window = { x: 0, y: 5, z: 0 };

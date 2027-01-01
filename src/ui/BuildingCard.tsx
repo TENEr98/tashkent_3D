@@ -1,5 +1,6 @@
 import { type Building, Kind } from '../../engine/types.ts';
 import { Mistake } from './Mistake.tsx';
+import { Sources } from './Sources.tsx';
 
 const KIND = { [Kind.house]: 'Дом', [Kind.block]: 'Многоэтажное здание', [Kind.public]: 'Общественное здание', [Kind.tower]: 'Высотное здание' };
 
@@ -15,7 +16,9 @@ export function BuildingCard({ building: b, at, onClose, onFly, onWalk, onNear, 
         <dt>Высота</dt>
         <dd>{b.e ? 'примерно ' : ''}{Math.round(b.h / 10)} м</dd>
       </dl>
+      {b.closed && <p className="news">{b.closed}</p>}
       {b.about && <p>{b.about}</p>}
+      {b.sources && <Sources urls={b.sources} checked={b.checked} />}
       <div className="row">
         <button onClick={onFly}>Подлететь</button>
         <button onClick={onWalk}>Встать здесь</button>

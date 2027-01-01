@@ -1,6 +1,9 @@
-import { along, type Network, type Path } from './net.ts';
+import { Driving, halfLength, type Pose, verge } from './driving.ts';
 import { PAVEMENT } from '../ground/geometry.ts';
-import { laneCount } from './lanes.ts';
+import { along, type Goal, nearestOn, type Network, type Path, type Way } from './net.ts';
+import type { Trip } from './trips.ts';
+
+export { nearestOn };
 
 export interface Body {
   x: number;
@@ -14,9 +17,17 @@ export interface Body {
   climb?: number;
   /** Metres by which each end of a lorry sticks out further than a car's. */
   long?: number;
+  /** Half of its width, metres; that of a common car when missing. */
+  wide?: number;
   /** A person rather than a vehicle. */
   slim?: boolean;
 }
+
+/** Luck that is always the same for the same number. */
+export const seeded = (n: number) => () => ((n = (n * 48271) % 2147483647) / 2147483647);
+
+/** Somebody standing somewhere and looking somewhere. */
+export type Look = Omit<Body, 'speed'>;
 
 export interface Agent extends Body {
   path: Path | null;
@@ -27,10 +38,45 @@ export interface Agent extends Body {
   /** Metres to the right of the path, seen in the direction of travel. */
   offset: number;
   rank: number;
-  /** How sharply it is turning towards its lane, radians. */
-  bend: number;
   /** Seconds spent standing. */
   waited: number;
+  /** Indicators, on before the turn begins: -1 left, 1 right. */
+  turning: -1 | 0 | 1;
+  braking: boolean;
+  /** The way ahead, one pose a metre, and where it goes on from its end. */
+  track: Pose[];
+  pilot: Pose['pilot'];
+  /** What it has just driven over, and the metre to which it is backing up. */
+  past: Pose[];
+  back?: number;
+  /** Where it is going and why, the place to stop there when that is near enough, and the roads to it that it has not come to yet. */
+  trip: Trip | null;
+  goal: Goal | null;
+  plan: Way[];
+  /** Numbers of the ways it has taken on this trip. */
+  passed: Set<number>;
+  /** Seconds left to stand where it has arrived. */
+  parked: number;
+  /** Metres driven since it appeared, and how far the way ahead is taken. */
+  done: number;
+  taken: number;
+  /** Why it could not take more of the way ahead, and seconds until it tries again. */
+  why: '' | 'red' | 'yield' | 'full';
+  pause: number;
+  /** Metre of its track where it has to stop at a light, and seconds until it looks again. */
+  red: number;
+  look: number;
+  /** Metre of its track up to which it knows where it can stop next. */
+  known: number;
+  /** Stands at a red light, or because there is no room behind the crossing. */
+  held: boolean;
+  /** Seconds before a crossing where others go or stand. */
+  blocked: number;
+  /** Those whose way ahead lies across the place where it may have to stand. */
+  crossed: Set<Agent>;
+  /** Metres to the left of its track, now and wanted. */
+  aside: number;
+  leans: number;
 }
 
 /** Bodies by square, to find who is in the way. */
@@ -47,8 +93,13 @@ export class Neighbours {
     if (list) list.push(body);
     else this.grid.set(k, [body]);
   }
-  *around(x: number, z: number) {
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) yield* this.grid.get(this.cell(x + i * this.size, z + j * this.size)) ?? [];
+  around(x: number, z: number) {
+    const found: Body[] = [];
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const list = this.grid.get(this.cell(x + i * this.size, z + j * this.size));
+      if (list) for (const body of list) found.push(body);
+    }
+    return found;
   }
   occupied(x: number, z: number, radius: number) {
     for (const other of this.around(x, z)) if (Math.hypot(other.x - x, other.z - z) < radius) return true;
@@ -77,51 +128,50 @@ export class Neighbours {
     }
     return best;
   }
-  /** Would a car standing at `to` be deeper inside another one than it was at `from`? */
-  collides(to: Agent, from: { x: number; z: number }) {
-    const [fx, fz] = [Math.cos(to.heading), Math.sin(to.heading)];
-    for (const other of this.around(to.x, to.z)) {
-      if (other === to || other.slim || Math.abs((other.y ?? 0) - (to.y ?? 0)) > 3) continue;
-      const [dx, dz] = [other.x - to.x, other.z - to.z];
-      if (Math.abs(dx * fx + dz * fz) < 4.6 + (to.long ?? 0) + (other.long ?? 0) && Math.abs(dz * fx - dx * fz) < 1.95 && Math.hypot(dx, dz) < Math.hypot(other.x - from.x, other.z - from.z)) return true;
-    }
-    return false;
-  }
 }
 
-/** Middles of the lanes of one direction, metres to the right of the path, from left to right. */
-function laneOffsets(path: Path) {
-  const usable = path.oneway ? path.width : path.width / 2;
-  const lanes = laneCount(path.width, path.oneway);
-  return Array.from({ length: lanes }, (_, i) => (i + 0.5) * (usable / lanes) - (path.oneway ? usable / 2 : 0));
-}
 function footOffset(path: Path, dir: 1 | -1, taste: number) {
   if (!path.pavement) return (taste - 0.5) * path.width * 0.7;
   const right = path.oneway || (taste * 53) % 1 < 0.5;
   return (right ? dir : -dir) * (path.width / 2 + 0.4 + taste * (PAVEMENT - 0.8));
 }
 
-/** Distance from the middle of a fenced place at which a car passes it, metres. */
-const ROUND = 4.8;
+/** How far off cars come and go, as a share of the radius. */
+const EDGE = 0.86;
 
 /** Cars or pedestrians wandering over a network near the point of interest. */
 export class Crowd {
   agents: Agent[];
-  /** What stands on the road and has to be driven round: x, z, x, z, ... */
-  obstacles: number[] = [];
   /** How many of them are out: fewer at night. */
   active = Infinity;
-  private near: { path: Path; s: number }[] = [];
+  private near: { path: Path; s: number; far: boolean }[] = [];
+  private edge: typeof this.near = [];
   private nearAt = [Infinity, Infinity, 0];
+  private stale = true;
+  /** Seconds left in which cars may appear anywhere: the viewer has only just arrived. */
+  private fresh = 0;
+  private step = 0;
   private net: Network;
   private kind: 'car' | 'foot';
   private random: () => number;
+  private driving: Driving;
 
   constructor(net: Network, kind: 'car' | 'foot', count: number, random: () => number = Math.random) {
     this.net = net;
     this.kind = kind;
     this.random = random;
-    this.agents = Array.from({ length: count }, (_, rank) => ({ rank, waited: 0, bend: 0, slim: kind === 'foot', path: null, dir: 1, s: 0, taste: random(), offset: 0, x: 0, z: 0, heading: 0, speed: 0 }));
+    this.driving = new Driving(net, random);
+    this.agents = Array.from({ length: count }, (_, rank) => ({ rank, waited: 0, turning: 0, braking: false, track: [], pilot: { route: [], s: 0, since: 0, offset: 0, hold: 0, turned: 0 }, done: 0, taken: 0, why: '', pause: 0, red: Infinity, look: 0, known: 0, past: [], trip: null, goal: null, plan: [], passed: new Set<number>(), parked: 0, held: false, blocked: 0, crossed: new Set<Agent>(), aside: 0, leans: 0, slim: kind === 'foot', path: null, dir: 1, s: 0, taste: random(), offset: 0, x: 0, z: 0, heading: 0, speed: 0 }));
+  }
+
+  /** Where to go: for somebody passing here, or starting out from here. Without it cars wander. */
+  aim: ((a: Agent, at: { x: number; z: number }, starts: boolean) => Trip | null) | null = null;
+  /** Is there a wall or a parked car at this point? */
+  solid: ((x: number, z: number) => boolean) | null = null;
+
+  /** What stands on the road and has to be driven round: x, z, x, z, ... */
+  set obstacles(list: number[]) {
+    this.driving.obstacles = list;
   }
 
   /** Ambulances, police and fire engines hurry, and do not wait at red lights. */
@@ -129,26 +179,14 @@ export class Crowd {
 
   /** The network changed: look for places to appear again. */
   refresh() {
-    this.nearAt = [Infinity, Infinity, 0];
+    this.stale = true;
   }
 
-  private enter(a: Agent, path: Path, dir: 1 | -1, s: number, going = false) {
+  private enter(a: Agent, path: Path, dir: 1 | -1, s: number) {
     a.path = path;
     a.dir = dir;
     a.s = s;
-    if (this.kind === 'foot') {
-      a.offset = footOffset(path, dir, a.taste);
-      return;
-    }
-    const lanes = laneOffsets(path);
-    a.offset = lanes[Math.floor(a.taste * 97) % lanes.length];
-    if (!going) return;
-    // Straight on it keeps to its lane, a turn to the left ends in the left one and to the right in the right one.
-    const at = along(path, s);
-    const [dx, dz] = [at.dx * dir, at.dz * dir];
-    const turn = Math.cos(a.heading) * dz - Math.sin(a.heading) * dx;
-    const lateral = (a.z - at.z) * dx - (a.x - at.x) * dz;
-    a.offset = turn > 0.6 ? lanes.at(-1)! : turn < -0.6 ? lanes[0] : lanes.reduce((best, l) => (Math.abs(l - lateral) < Math.abs(best - lateral) ? l : best));
+    a.offset = footOffset(path, dir, a.taste);
   }
 
   private place(a: Agent, blend: number) {
@@ -162,57 +200,78 @@ export class Crowd {
     a.heading += Math.atan2(Math.sin(turn), Math.cos(turn)) * blend;
   }
 
-  /** Steers after a point on the lane that keeps a few metres ahead, as a real car does: it never slides sideways. False at the end of the road. */
-  private drive(a: Agent, dt: number) {
-    const reach = 3.5 + a.speed * 0.3;
-    let [x, z, away] = [0, 0, 0];
-    for (let tries = 0; tries < 12; tries++) {
-      const at = along(a.path!, a.s);
-      const [dx, dz] = [at.dx * a.dir, at.dz * a.dir];
-      [x, z] = [at.x - dz * a.offset - a.x, at.z + dx * a.offset - a.z];
-      for (let i = 0; i < this.obstacles.length; i += 2) {
-        // Aim beside it, on the side the lane is on already.
-        const [ox, oz] = [a.x + x - this.obstacles[i], a.z + z - this.obstacles[i + 1]];
-        const [ahead, aside] = [ox * dx + oz * dz, oz * dx - ox * dz];
-        if (Math.abs(ahead) > 12 || Math.abs(aside) > ROUND) continue;
-        const push = (aside < 0 ? -ROUND : ROUND) - aside;
-        x -= dz * push;
-        z += dx * push;
+  /** Places to appear at: sampled every 30 m, so long roads get their fair share. */
+  private look(x: number, z: number, radius: number) {
+    const moved = Math.hypot(x - this.nearAt[0], z - this.nearAt[1]);
+    if (!this.stale && moved <= radius / 5 && Math.abs(radius - this.nearAt[2]) <= radius / 5) return;
+    if (!(moved < radius / 2) || !this.near.length) this.fresh = 3;
+    this.stale = false;
+    this.nearAt = [x, z, radius];
+    this.near = [];
+    const car = this.kind === 'car';
+    if (car) this.net.survey(x, z, radius * 1.25 + 300);
+    for (const path of this.net.paths) {
+      for (let s = Math.min(15, path.length / 2); s < path.length; s += 30) {
+        const at = along(path, s);
+        const distance = Math.hypot(at.x - x, at.z - z);
+        if (distance < radius) this.near.push({ path, s, far: distance > radius * EDGE });
       }
-      away = Math.hypot(x, z);
-      a.climb = at.climb * a.dir;
-      a.y = at.y - a.climb * Math.min(away, reach);
-      if (away >= reach) break;
-      a.s += a.dir * Math.max(0.3, reach - away);
-      if (a.s >= 0 && a.s <= a.path!.length) continue;
-      const next = this.net.next(a.path!, a.dir, this.random);
-      if (!next) return false;
-      this.enter(a, next.path, next.dir, next.s, true);
     }
-    const turn = Math.atan2(z, x) - a.heading;
-    const left = Math.atan2(Math.sin(turn), Math.cos(turn));
-    a.bend = Math.abs(left);
-    const most = (a.speed * dt) / 4.5; // the tightest circle it can drive
-    a.heading += Math.max(-most, Math.min(most, left));
-    a.x += Math.cos(a.heading) * a.speed * dt;
-    a.z += Math.sin(a.heading) * a.speed * dt;
-    return true;
+    if (!car) return;
+    const live = this.near.filter(({ path, s }) => this.net.leads(path, s, 1) || this.net.leads(path, s, -1));
+    if (live.length) this.near = live;
+    this.edge = this.near.filter(n => n.far);
+    // Goals that were beyond the horizon and have come near.
+    for (const a of this.agents) {
+      if (!a.goal || (a.goal.path ? this.net.paths.has(a.goal.path) : Math.hypot(a.goal.x - x, a.goal.z - z) > radius)) continue;
+      a.goal = this.spot(a, a.goal.x, a.goal.z) ?? a.goal;
+      a.plan = [];
+    }
   }
 
-  update(dt: number, x: number, z: number, radius: number, around?: Neighbours, stop?: (a: Agent) => number) {
-    if (Math.hypot(x - this.nearAt[0], z - this.nearAt[1]) > radius / 5 || Math.abs(radius - this.nearAt[2]) > radius / 5) {
-      this.nearAt = [x, z, radius];
-      this.near = [];
-      for (const path of this.net.paths) {
-        // Sampled every 30 m, so long roads get their fair share.
-        for (let s = Math.min(15, path.length / 2); s < path.length; s += 30) {
-          const at = along(path, s);
-          if (Math.hypot(at.x - x, at.z - z) < radius) this.near.push({ path, s });
-        }
-      }
+  /** A place to park near x, z: beside a quiet road, clear of walls, crossings and others. */
+  private spot(a: Agent, x: number, z: number): Goal | null {
+    const near: { path: Path; s: number; far: number }[] = [];
+    for (const { path, s } of this.near) {
+      if (path.width > 8 || path.length < 45 || path.pavement || path.y) continue;
+      const at = along(path, s);
+      const far = (at.x - x) ** 2 + (at.z - z) ** 2;
+      if (far < 150 ** 2) near.push({ path, s, far });
     }
+    const half = halfLength(a);
+    for (const { path, s } of near.sort((p, q) => p.far - q.far).slice(0, 20)) for (const dir of [1, -1] as const) {
+      // A road out of a dead end cannot be reached by those who do not go into dead ends.
+      if ((dir < 0 && path.oneway) || s < 15 || s > path.length - 15 || !this.net.leads(path, s, dir) || (!path.oneway && !this.net.leads(path, s, -dir as 1 | -1)) || this.net.busy(path, s, half + 1)) continue;
+      const at = along(path, s);
+      const [fx, fz] = [at.dx * dir, at.dz * dir];
+      const [px, pz] = [at.x - fz * verge(path), at.z + fx * verge(path)];
+      if (this.agents.some(b => b !== a && ((b.goal?.path === path && Math.abs(b.goal.s - s) < half + halfLength(b) + 2) || (b.parked > 0 && Math.hypot(b.x - px, b.z - pz) < half + halfLength(b) + 1)))) continue;
+      // It pulls over before the place and drives off past it, see Driving: the verge has to be clear there too.
+      if ([-half - 9, -half - 4, -half, 0, half, half + 5, half + 10].some(l => [-1.1, 1.1].some(w => this.solid?.(px + fx * l - fz * w, pz + fz * l + fx * w)))) continue;
+      return { x: px, z: pz, path, s, dir };
+    }
+    return null;
+  }
+  /** A new trip for a car, and the place to go to; null when nothing suitable has come up. */
+  private errand(a: Agent, at: { x: number; z: number }, starts: boolean): Goal | null {
+    const [x, z, radius] = this.nearAt;
+    for (let tries = 0; tries < 4; tries++) {
+      a.trip = this.aim!(a, at, starts);
+      if (!a.trip) return null;
+      if (Math.hypot(a.trip.x - at.x, a.trip.z - at.z) < 100) continue;
+      const away = Math.hypot(a.trip.x - x, a.trip.z - z);
+      if (away > radius * 1.3) return { x: a.trip.x, z: a.trip.z, s: 0, dir: 1 };
+      const goal = away < radius ? this.spot(a, a.trip.x, a.trip.z) : null;
+      if (goal) return goal;
+    }
+    return null;
+  }
+
+  update(dt: number, x: number, z: number, radius: number, around?: Neighbours, stop?: (a: Look) => number) {
+    this.look(x, z, radius);
     // A lone path should not carry a procession.
     const room = Math.min(this.active, this.near.length * (this.kind === 'car' ? 1.5 : 0.6));
+    if (this.kind === 'car') return this.drive(dt, x, z, radius, room, around, stop);
     for (const [i, a] of this.agents.entries()) {
       if (i >= room) {
         a.path = null;
@@ -223,38 +282,16 @@ export class Crowd {
         a.path = null;
         const spot = this.near[Math.floor(this.random() * this.near.length)];
         if (!spot) continue;
-        this.enter(a, spot.path, spot.path.oneway && this.kind === 'car' ? 1 : this.random() < 0.5 ? 1 : -1, spot.s + this.random() * 20);
+        this.enter(a, spot.path, this.random() < 0.5 ? 1 : -1, spot.s + this.random() * 20);
         this.place(a, 1);
-        a.speed = this.kind === 'car' ? 6 : 0;
-        a.waited = 0;
-        if (around?.occupied(a.x, a.z, this.kind === 'car' ? 9 : 1)) {
+        a.speed = 0;
+        if (around?.occupied(a.x, a.z, 1)) {
           a.path = null; // taken: try elsewhere on the next frame
           continue;
         }
         around?.add(a);
       }
-      if (this.kind === 'car') {
-        const limit = (a.path!.width > 12 ? 15 : 10) * (this.urgent(a) ? 1.5 : 0.85 + a.taste * 0.3);
-        const gap = Math.min(around?.gap(a) ?? Infinity, this.urgent(a) ? Infinity : (stop?.(a) ?? Infinity));
-        const wanted = Math.min(a.bend > 0.3 ? 5 : limit, Math.max(0, (gap - 6.5) * 0.9));
-        a.speed += Math.max(-14 * dt, Math.min(3.5 * dt, wanted - a.speed));
-        if (gap < 5) a.speed = 0;
-        a.waited = a.speed < 0.3 ? a.waited + dt : 0;
-        // A knot that does not undo itself is cleared away.
-        if (a.waited > 45) {
-          a.path = null;
-          continue;
-        }
-      } else a.speed = (stop?.(a) ?? Infinity) < 1.5 ? 0 : 1.1 + a.taste * 0.6;
-      const before = { path: a.path, dir: a.dir, s: a.s, offset: a.offset, x: a.x, z: a.z, heading: a.heading, y: a.y, climb: a.climb };
-      if (this.kind === 'car') {
-        if (a.speed > 0 && !this.drive(a, dt)) {
-          a.path = null;
-          continue;
-        }
-        if (around?.collides(a, before)) Object.assign(a, before, { speed: 0 });
-        continue;
-      }
+      a.speed = (stop?.(a) ?? Infinity) < 1.5 ? 0 : 1.1 + a.taste * 0.6;
       a.s += a.dir * a.speed * dt;
       if (a.s < 0 || a.s > a.path!.length) {
         const next = this.net.next(a.path!, a.dir, this.random);
@@ -278,6 +315,75 @@ export class Crowd {
         }
       }
     }
+  }
+
+  private drive(dt: number, x: number, z: number, radius: number, room: number, around?: Neighbours, stop?: (a: Look) => number) {
+    this.fresh -= dt;
+    this.step++;
+    if (this.step % 60 === 1) {
+      const { jams } = this.driving;
+      jams.clear();
+      for (const a of this.agents) if (a.path && a.waited > 5) jams.set(a.path, (jams.get(a.path) ?? 0) + 1);
+    }
+    const places = this.fresh > 0 || !this.edge.length ? this.near : this.edge;
+    // The rest on the next frames.
+    let tries = this.fresh > 0 ? 150 : 40;
+    let plans = this.fresh > 0 ? 12 : 3;
+    const off = (a: Agent, limit: number) => (a.x - x) ** 2 + (a.z - z) ** 2 > limit * limit;
+    for (let i = 0; i < this.agents.length; i++) {
+      const a = this.agents[i];
+      // Nobody disappears before the viewer's eyes.
+      if (a.path && (!this.net.paths.has(a.path) || off(a, radius * 1.25) || (i >= room && (this.fresh > 0 || off(a, radius * EDGE))))) this.driving.vanish(a);
+      if (!a.path) {
+        const spot = i < room && --tries > 0 && places[Math.floor(this.random() * places.length)];
+        if (!spot) continue;
+        const s = Math.min(spot.path.length, spot.s + this.random() * 20);
+        const dirs = ([1, -1] as const).filter(d => d > 0 || !spot.path.oneway);
+        const ways = dirs.filter(d => this.net.leads(spot.path, s, d));
+        const list = ways.length ? ways : dirs;
+        let dir = list[Math.floor(this.random() * list.length)];
+        let goal: Goal | null = null;
+        if (this.aim) {
+          // Most of the traffic is on the main roads, and heading the right way.
+          if (this.random() > (spot.path.width * (spot.path.oneway ? 2 : 1)) / 20) continue;
+          const at = along(spot.path, s);
+          if (plans > 0) {
+            if (!(goal = this.errand(a, at, false))) continue;
+            const ahead = (goal.x - at.x) * at.dx + (goal.z - at.z) * at.dz;
+            if (ahead * dir < 0 && list.length > 1) dir = -dir as 1 | -1;
+            if (ahead * dir < -0.3 * Math.hypot(goal.x - at.x, goal.z - at.z)) continue;
+            plans--;
+          } else if (this.fresh <= 0) continue; // where the viewer has just come the streets fill at once, and their drivers get an aim on the way
+        }
+        if (!this.driving.appear(a, spot.path, dir, s, goal)) continue;
+        // Somebody drives in the middle of this street and would not make room in time.
+        if (this.agents.some(b => b.path && b.aside > 0.05 && Math.hypot(b.x - a.x, b.z - a.z) < 60)) {
+          this.driving.vanish(a);
+          continue;
+        }
+      }
+      if (this.aim && !a.goal && a.parked <= 0 && plans-- > 0) {
+        const stands = a.track.length < 2;
+        const goal = this.errand(a, a, stands);
+        if (!stands) a.goal = goal;
+        else if (!goal || !this.driving.leave(a, goal)) a.parked = 3;
+      }
+      if ((i + this.step) % 8 === 0) this.lean(a);
+      if (!this.driving.drive(a, dt, stop, this.urgent(a), around?.around(a.x, a.z) ?? [])) this.driving.vanish(a);
+    }
+  }
+
+  /** Alone on a narrow street one keeps nearer to its middle, and makes room for whoever comes the other way. */
+  private lean(a: Agent) {
+    a.leans = 0;
+    if (a.path!.oneway || a.path!.width > 4.8) return;
+    const [fx, fz] = [Math.cos(a.heading), Math.sin(a.heading)];
+    for (const b of this.agents) {
+      if (!b.path || b === a) continue;
+      const [dx, dz] = [b.x - a.x, b.z - a.z];
+      if (Math.abs(dx) < 80 && Math.abs(dz) < 80 && dx * fx + dz * fz > -8 && fx * Math.cos(b.heading) + fz * Math.sin(b.heading) < 0.7) return;
+    }
+    a.leans = 0.6;
   }
 }
 
@@ -326,32 +432,47 @@ export function signalState(clock: number, eastWest: boolean): 0 | 1 | 2 {
 
 /** Traffic lights by square, `list` as in Transport. */
 export class Signals {
-  private grid = new Map<string, { x: number; z: number; /** How far before the light itself the line to stop at is. */ line: number; /** Direction and half the width of the road, or of both roads that cross here. */ roads: number[]; half: number }[]>();
+  private grid = new Map<number, { x: number; z: number; /** How far before the light itself the line to stop at is. */ line: number; /** Direction and half the width of the road, or of both roads that cross here. */ roads: number[]; half: number }[]>();
   constructor(list: number[]) {
     for (let i = 0; i < list.length; i += 5) {
       const [angle, half] = [(list[i + 2] * Math.PI) / 180, list[i + 3] / 20];
-      const k = `${Math.floor(list[i] / 30)}_${Math.floor(list[i + 1] / 30)}`;
+      const k = Math.floor(list[i] / 30) * 100_003 + Math.floor(list[i + 1] / 30);
       this.grid.set(k, [...(this.grid.get(k) ?? []), { x: list[i], z: list[i + 1], line: list[i + 4] ? half + 2 : 0, roads: list[i + 4] ? [angle, angle + Math.PI / 2] : [angle], half }]);
     }
   }
   /** Metres to a red or yellow light ahead, for a car that can still stop. */
-  ahead(a: Body, clock: number) {
+  ahead(a: Look, clock: number) {
     if (Math.abs(a.y ?? 0) > 2) return Infinity;
     const [fx, fz] = [Math.cos(a.heading), Math.sin(a.heading)];
-    if (signalState(clock, Math.abs(fx) > Math.abs(fz)) === 2) return Infinity;
-    let best = Infinity;
-    for (const { x, z, line } of this.around(a)) {
+    const list: { ahead: number; go: boolean }[] = [];
+    for (const { x, z, line, roads } of this.around(a)) {
       const ahead = (x - a.x) * fx + (z - a.z) * fz - line;
-      if (ahead > 5 && ahead < best && Math.abs((z - a.z) * fx - (x - a.x) * fz) < 9) best = ahead;
+      if (ahead < -15 || Math.abs((z - a.z) * fx - (x - a.x) * fz) >= 9) continue;
+      // As its lamps show: by the direction of the road at the light, wherever the car is turning.
+      const road = roads.find(r => Math.abs(Math.cos(r) * fx + Math.sin(r) * fz) > 0.7);
+      if (road !== undefined) list.push({ ahead, go: signalState(clock, Math.abs(Math.cos(road)) > Math.abs(Math.sin(road))) === 2 });
     }
-    return best;
+    list.sort((p, q) => p.ahead - q.ahead);
+    let first = -Infinity;
+    for (const { ahead, go } of list) {
+      // Of several lights on one crossing the first one decides, or one of them would always be red.
+      if (ahead - first < 15) continue;
+      first = ahead;
+      if (ahead > 5 && !go) return ahead;
+    }
+    return Infinity;
   }
-  private *around(a: Body) {
+  private around(a: Look) {
     const [cx, cz] = [Math.floor(a.x / 30), Math.floor(a.z / 30)];
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) yield* this.grid.get(`${cx + i}_${cz + j}`) ?? [];
+    const found = [];
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const list = this.grid.get((cx + i) * 100_003 + cz + j);
+      if (list) found.push(...list);
+    }
+    return found;
   }
   /** Metres to the kerb for somebody on foot about to cross a road by these lights whose cars do not stand at red. */
-  kerb(a: Body, clock: number) {
+  kerb(a: Look, clock: number) {
     if (Math.abs(a.y ?? 0) > 2) return Infinity;
     const [fx, fz] = [Math.cos(a.heading), Math.sin(a.heading)];
     let best = Infinity;
@@ -384,17 +505,4 @@ export function footing(decks: Deck[], x: number, z: number, now: number) {
     } else if (at.y < -1.2) pit ||= !cover.some((from, i) => i % 2 === 0 && near.s >= from / 10 && near.s <= cover[i + 1] / 10);
   }
   return best ?? (Math.abs(now) < 1.2 && !pit ? { y: 0, climb: 0, dx: 1, dz: 0 } : null);
-}
-
-/** Distance along the path of the point nearest to x, z. */
-export function nearestOn(path: Path, x: number, z: number) {
-  let best = { s: 0, distance: Infinity };
-  for (let i = 1; i < path.at.length; i++) {
-    const [ax, az, bx, bz] = path.p.subarray(i * 2 - 2, i * 2 + 2);
-    const [dx, dz] = [bx - ax, bz - az];
-    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-    const distance = Math.hypot(x - ax - dx * t, z - az - dz * t);
-    if (distance < best.distance) best = { s: path.at[i - 1] + (path.at[i] - path.at[i - 1]) * t, distance };
-  }
-  return best;
 }

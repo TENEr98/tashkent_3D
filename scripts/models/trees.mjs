@@ -24,8 +24,7 @@ const { PI, hypot, sqrt, min, max, round, floor } = Math;
 const clamp = (v, a = 0, b = 1) => min(b, max(a, v));
 
 /**
- * Sizes are metres, for the three trees of a kind whose heights are in planting.ts: `girth` radius of the trunk at the ground,
- * `clear` how high the crown begins. `ez` are options of the generator in its own units, about 40 cm.
+ * Sizes are metres, for the three trees of a kind that are in planting.ts: `girth` radius of the trunk at the ground. `ez` are options of the generator in its own units, about 40 cm.
  * `crown`: radius of the crown at a height from 0 (its foot) to 1 (its top). `cards`: how many twigs the full model has.
  * `bark`: which photograph, and how it is changed. `leaf`: which photographed leaves (none: drawn), how many on a twig, how big they
  * are against it, and the twig itself. `mean`: how much light they throw back, red, green and blue, 0 to 1. `twig`: length of a twig with leaves. `flat`: twigs lie level (1) or stand at any angle (0). `droop`: they hang.
@@ -34,7 +33,7 @@ export const SPECIES = {
   plane: {
     bark: ['japanese_sycamore', { crop: { left: 0, top: 512, width: 1024, height: 1024 }, contrast: 1.2, mean: [0.29, 0.285, 0.215] }],
     leaf: { seed: 1, count: 24, long: 0.31, wide: 0.3, mean: [0.13, 0.205, 0.055], fruit: 4, twig: { colour: [0.16, 0.13, 0.085], width: 0.012, sides: 6, spread: 0.8, reach: 0.62 } },
-    girth: [0.46, 0.55, 0.38], clear: [4.2, 4.8, 3.6], seeds: [11, 24, 37], cards: 3100, twig: 1.25, flat: 0.45, droop: 0.25,
+    girth: [0.46, 0.55, 0.38], seeds: [11, 24, 37], cards: 3100, twig: 1.25, flat: 0.45, droop: 0.25,
     crown: t => sqrt(max(0, 1 - ((t - 0.42) / 0.6) ** 2)) * (t < 0.42 ? 0.72 + 0.28 * (t / 0.42) : 1),
     ez: { levels: 3, length: [13, 20, 11, 5.5], radius: [1.25, 0.62, 0.6, 0.62], children: [5, 5, 5], angle: [0, 46, 46, 48], start: [0, 0.6, 0.2, 0.15], gnarliness: [0.04, 0.1, 0.13, 0.12], taper: [0.3, 0.6, 0.7, 0.8], sections: [8, 9, 6, 3], force: 0.012 },
     leaves: { count: 14, start: 0.05, angle: 50 },
@@ -42,7 +41,7 @@ export const SPECIES = {
   poplar: {
     bark: ['tree_bark_03', { crop: { left: 260, top: 0, width: 512, height: 1024 }, mean: [0.165, 0.16, 0.13] }],
     leaf: { sets: [['004', 'up', [0, 1, 2, 5]]], seed: 2, count: 62, long: 0.19, wide: 0.26, mean: [0.08, 0.138, 0.044], twig: { colour: [0.2, 0.18, 0.13], width: 0.012, sides: 9, spread: 0.75, reach: 0.6 } },
-    girth: [0.34, 0.4, 0.28], clear: [1.6, 1.9, 1.3], seeds: [5, 18, 63], cards: 2900, twig: 0.85, flat: 0, droop: -0.35,
+    girth: [0.34, 0.4, 0.28], seeds: [5, 18, 63], cards: 2900, twig: 0.85, flat: 0, droop: -0.35,
     crown: t => min(1, 0.55 + t * 2.2) * (t > 0.45 ? 1 - ((t - 0.45) / 0.57) ** 2.2 : 1),
     ez: { levels: 2, length: [46, 13, 5], radius: [0.85, 0.34, 0.55], children: [44, 4], angle: [0, 30, 26], start: [0, 0.03, 0.25], gnarliness: [0.015, 0.05, 0.08], taper: [0.72, 0.75, 0.8], sections: [16, 6, 3], force: 0.02 },
     leaves: { count: 15, start: 0, angle: 34 },
@@ -50,7 +49,7 @@ export const SPECIES = {
   elm: {
     bark: ['bark_willow_02', { mean: [0.19, 0.17, 0.14] }],
     leaf: { sets: [['005', 'up', [1, 2]]], seed: 3, count: 95, long: 0.145, wide: 0.3, mean: [0.088, 0.142, 0.054], twig: { colour: [0.13, 0.1, 0.075], width: 0.012, sides: 11, spread: 0.8, reach: 0.62 } },
-    girth: [0.24, 0.29, 0.2], clear: [2.5, 2.8, 2.2], seeds: [7, 42, 29], cards: 3000, twig: 0.8, flat: 0.25, droop: 0, rough: 0.35,
+    girth: [0.24, 0.29, 0.2], seeds: [7, 42, 29], cards: 3000, twig: 0.8, flat: 0.25, droop: 0, rough: 0.35,
     crown: t => sqrt(max(0, 1 - ((t - 0.47) / 0.53) ** 2)) ** 0.85,
     ez: { levels: 3, length: [7, 8, 6, 3.6], radius: [0.7, 0.5, 0.6, 0.65], children: [9, 6, 3], angle: [0, 66, 48, 45], start: [0, 0.7, 0.2, 0.2], gnarliness: [0.02, 0.09, 0.12, 0.15], taper: [0.2, 0.6, 0.7, 0.8], sections: [6, 6, 5, 3], force: 0.008 },
     leaves: { count: 14, start: 0.05, angle: 45 },
@@ -58,7 +57,7 @@ export const SPECIES = {
   apricot: {
     bark: ['sakura_bark', { mean: [0.17, 0.125, 0.1] }],
     leaf: { sets: [['024', 'up', [0, 1, 2, 4]], ['023', 'right', [0, 2]]], seed: 4, count: 46, long: 0.19, wide: 0.36, mean: [0.125, 0.19, 0.055], blossom: true, twig: { colour: [0.15, 0.07, 0.045], width: 0.013, sides: 9, spread: 0.8, reach: 0.62 } },
-    girth: [0.17, 0.2, 0.14], clear: [1.5, 1.6, 1.35], seeds: [3, 16, 51], cards: 2200, twig: 0.62, flat: 0.3, droop: 0.1,
+    girth: [0.17, 0.2, 0.14], seeds: [3, 16, 51], cards: 2200, twig: 0.62, flat: 0.3, droop: 0.1,
     crown: t => sqrt(max(0, 1 - ((t - 0.4) / 0.62) ** 2)) * (t < 0.4 ? 0.62 + 0.38 * (t / 0.4) : 1),
     ez: { levels: 3, length: [4.2, 8, 5.4, 3.2], radius: [0.42, 0.62, 0.62, 0.62], children: [4, 4, 5], angle: [0, 50, 48, 46], start: [0, 0.72, 0.3, 0.15], gnarliness: [0.09, 0.14, 0.15, 0.16], taper: [0.2, 0.6, 0.7, 0.8], sections: [5, 7, 5, 3], force: 0.004 },
     leaves: { count: 14, start: 0.05, angle: 50 },
@@ -66,7 +65,7 @@ export const SPECIES = {
   spruce: {
     bark: ['pine_bark', { mean: [0.165, 0.135, 0.115], calm: 0.25 }],
     leaf: { sets: [['019', 'left', null, 0]], seed: 5, count: 30, long: 0.36, wide: 0.1, open: 0.3, half: 0.42, mean: [0.06, 0.102, 0.068], evergreen: true, twig: { colour: [0.12, 0.08, 0.05], width: 0.014, sides: 15, spread: 0.62, reach: 0.5 } },
-    girth: [0.19, 0.24, 0.15], clear: [0.35, 0.5, 0.25], seeds: [9, 21, 34], cards: 2900, twig: 0.95, flat: 0.8, droop: 0.22, evergreen: true,
+    girth: [0.19, 0.24, 0.15], seeds: [9, 21, 34], cards: 2900, twig: 0.95, flat: 0.8, droop: 0.22, evergreen: true,
     crown: t => max(0.04, (1 - t) ** 0.86) * (t < 0.06 ? 0.8 + t * 3.3 : 1),
     ez: { levels: 2, length: [32, 11, 5], radius: [0.6, 0.16, 0.5], children: [104, 4], angle: [0, 86, 48], start: [0, 0.01, 0.12], gnarliness: [0.01, 0.02, 0.04], taper: [0.9, 0.8, 0.8], sections: [14, 5, 2], force: -0.0012 },
     leaves: { count: 11, start: 0, angle: 38 },
@@ -74,7 +73,7 @@ export const SPECIES = {
   maple: {
     bark: ['bark_brown_02', { mean: [0.195, 0.175, 0.145], calm: 0.45 }],
     leaf: { sets: [['010', 'up']], seed: 6, count: 34, long: 0.235, wide: 0.38, mean: [0.12, 0.19, 0.048], twig: { colour: [0.14, 0.1, 0.07], width: 0.012, sides: 8, spread: 0.8, reach: 0.62 } },
-    girth: [0.23, 0.28, 0.19], clear: [2.7, 3.1, 2.4], seeds: [13, 8, 45], cards: 2500, twig: 0.92, flat: 0.4, droop: 0.2,
+    girth: [0.23, 0.28, 0.19], seeds: [13, 8, 45], cards: 2500, twig: 0.92, flat: 0.4, droop: 0.2,
     crown: t => sqrt(max(0, 1 - ((t - 0.38) / 0.63) ** 2)) * (t < 0.38 ? 0.6 + 0.4 * (t / 0.38) : 1),
     ez: { levels: 3, length: [14, 11, 6.5, 4], radius: [0.6, 0.45, 0.6, 0.62], children: [8, 4, 4], angle: [0, 46, 46, 44], start: [0, 0.42, 0.25, 0.15], gnarliness: [0.03, 0.07, 0.1, 0.12], taper: [0.4, 0.6, 0.7, 0.8], sections: [8, 6, 5, 3], force: 0.01 },
     leaves: { count: 14, start: 0.05, angle: 48 },
@@ -129,7 +128,7 @@ function thin(line, slack) {
 export function grow(name, n) {
   const kind = SPECIES[name];
   const { ez } = kind;
-  const [H, R, girth, clear, seed] = [TREES[name].height[n], TREES[name].radius[n], kind.girth[n], kind.clear[n], kind.seeds[n]];
+  const [H, R, clear, girth, seed] = [TREES[name].height[n], TREES[name].radius[n], TREES[name].clear[n], kind.girth[n], kind.seeds[n]];
   const random = dice(seed * 1013);
   const tree = new Skeleton();
   tree.luck = random;
@@ -322,7 +321,7 @@ function octa({ x, y, z }) {
   return (round((u * 0.5 + 0.5) * 255) << 8) | round((v * 0.5 + 0.5) * 255);
 }
 
-/** The layout is read by `unpack` in src/city/treeModels.ts. Millimetres and bytes, all of it in 16-bit numbers. */
+/** The layout is read by `unpack` in engine/ground/treeModels.ts. Millimetres and bytes, all of it in 16-bit numbers. */
 export function pack(trees) {
   const kinds = Object.keys(SPECIES);
   const body = [];

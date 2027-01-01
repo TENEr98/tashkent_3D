@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { cyl, face, flat, hash, insideOf, jitter, lathe, length, times, toBox, toSegment } from './kit.ts';
 import { box, part } from '../models/models.ts';
 import { CELL, cellOrigin, Kind, type Cell } from '../types.ts';
 
@@ -20,15 +21,6 @@ const CONCRETE = '#aca79b';
 const PALE = '#d8d5cb';
 const DARK = '#22272a';
 const GLASS = '#384a50';
-
-const cyl = (r: number, from: number, to: number, x = 0, z = 0, sides = 8, top = r, open = false) =>
-  new THREE.CylinderGeometry(top, r, to - from, sides, 1, open).translate(x, (from + to) / 2, z);
-/** A turned shape from radius and height pairs. */
-const lathe = (profile: [r: number, y: number][], sides: number) => new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), sides);
-/** A flat patch on a face that looks at the road: paper, screens, slits. */
-const face = (x: number, y: number, z: number, w: number, h: number) => new THREE.PlaneGeometry(w, h).rotateY(Math.PI / 2).translate(x, y, z);
-const flat = (g: THREE.BufferGeometry, y: number) => g.rotateX(-Math.PI / 2).translate(0, y, 0);
-const times = <T>(n: number, each: (i: number) => T) => Array.from({ length: n }, (_, i) => each(i));
 
 const bin = () => [
   part(lathe([[0.001, 0.2], [0.15, 0.2], [0.175, 0.23], [0.185, 0.6], [0.19, 0.66]], 9), '#565d5f'),
@@ -117,8 +109,6 @@ const pump = () => {
 };
 
 const planter = () => {
-  // Uneven on purpose, the same every time.
-  const jitter = (i: number) => ((Math.sin(i * 127.1) * 43758.5) % 1 + 1) % 1;
   return [
     ...[-0.62, 0.62].map(z => part(box(0.6, 0.45, 0.06, 0, 0.225, z), CONCRETE)),
     ...[-0.27, 0.27].map(x => part(box(0.06, 0.45, 1.18, x, 0.225), CONCRETE)),
@@ -299,7 +289,7 @@ export interface Placed {
 }
 
 /** Room a thing takes on the ground, along and across the street, and how often it is wanted. */
-const PLACING: Record<StreetKind, [along: number, across: number, weight: number]> = {
+export const PLACING: Record<StreetKind, [along: number, across: number, weight: number]> = {
   bin: [0.42, 0.42, 3], bollards: [3, 0.16, 1.5], pillar: [1.08, 1.08, 0.6], bikes: [2.4, 0.6, 1],
   postbox: [0.45, 0.38, 0.6], cabinet: [1.2, 0.42, 1], pump: [0.3, 0.57, 1], planter: [1.3, 0.6, 1.5],
   grate: [1.3, 1.3, 2], fridge: [0.7, 0.68, 1.2], kiosk: [2.6, 2, 1.2], atm: [0.75, 0.6, 1],
@@ -321,55 +311,8 @@ interface Segment { ax: number; az: number; bx: number; bz: number; half: number
 interface Point { x: number; z: number; r: number }
 interface Square { points: Point[]; segments: Segment[]; trees: number[]; houses: number[][]; placed: { kind: StreetKind; u: number; v: number }[] }
 
-function hash(a: number, b: number, salt: number) {
-  let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(salt + 1, 0x9e3779b1);
-  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
-  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-
-/** Math.hypot is several times slower, and this runs for every candidate place. */
-const length = (x: number, z: number) => Math.sqrt(x * x + z * z);
-
-/** Distance from a point to a segment. */
-function toSegment(x: number, z: number, ax: number, az: number, bx: number, bz: number) {
-  const dx = bx - ax, dz = bz - az;
-  const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-  return length(x - ax - dx * t, z - az - dz * t);
-}
-
-/** Distance from a segment to the box |u| <= a, |v| <= b, in the axes of the box. */
-function toBox(u0: number, v0: number, u1: number, v1: number, a: number, b: number) {
-  // Does it go through: clip it by the four sides.
-  let from = 0, to = 1;
-  for (const [p, d, half] of [[u0, u1 - u0, a], [v0, v1 - v0, b]]) {
-    if (!d) {
-      if (Math.abs(p) > half) from = 2;
-      continue;
-    }
-    const [s, t] = [(-half - p) / d, (half - p) / d];
-    from = Math.max(from, Math.min(s, t));
-    to = Math.min(to, Math.max(s, t));
-  }
-  if (from <= to) return 0;
-  const outside = (u: number, v: number) => length(Math.max(0, Math.abs(u) - a), Math.max(0, Math.abs(v) - b));
-  return Math.min(outside(u0, v0), outside(u1, v1), toSegment(a, b, u0, v0, u1, v1), toSegment(-a, b, u0, v0, u1, v1), toSegment(a, -b, u0, v0, u1, v1), toSegment(-a, -b, u0, v0, u1, v1));
-}
-
-/** Even-odd over all rings, so a courtyard is outside. */
-function insideOf(rings: number[][], x: number, z: number) {
-  let inside = false;
-  for (const p of rings) {
-    for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
-      const az = p[i + 1] / 10, bz = p[j + 1] / 10;
-      if (az > z !== bz > z && x < p[i] / 10 + ((z - az) / (bz - az)) * (p[j] / 10 - p[i] / 10)) inside = !inside;
-    }
-  }
-  return inside;
-}
-
-/** Things of one cell, key as in cellKey. `stops` and `doors` (metro entrances too): x, z pairs in metres of the city. */
-export function dress(cell: Cell, key: string, stops: number[], doors: number[]): Placed[] {
+/** Things of one cell, by steps; key as in cellKey. `stops` and `doors` (metro entrances too): x, z pairs in metres of the city. */
+export function* dress(cell: Cell, key: string, stops: number[], doors: number[]): Generator<void, Placed[]> {
   const [ox, oz] = cellOrigin(key);
   // Only the squares along pavements are filled: most of the cell is never asked about.
   const grid = new Array<Square | undefined>(ACROSS * ACROSS);
@@ -407,6 +350,7 @@ export function dress(cell: Cell, key: string, stops: number[], doors: number[])
     const p = road.p, half = road.w / 20;
     for (let i = 2; i < p.length; i += 2) segment(p[i - 2] / 10, p[i - 1] / 10, p[i] / 10, p[i + 1] / 10, half, half + 2);
   }
+  yield;
   for (const b of cell.buildings) {
     const rings = [b.p, ...(b.o ?? [])];
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
@@ -420,6 +364,7 @@ export function dress(cell: Cell, key: string, stops: number[], doors: number[])
     for (const p of rings) for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) segment(p[j] / 10, p[j + 1] / 10, p[i] / 10, p[i + 1] / 10, 0, 4);
     over(x0, z0, x1, z1, q => q.houses.push(...rings));
   }
+  yield;
   for (let i = 0; i < cell.lamps.length; i += 3) point(cell.lamps[i] / 10, cell.lamps[i + 1] / 10, 3);
   for (let i = 0; i < cell.crossings.length; i += 4) point(cell.crossings[i] / 10, cell.crossings[i + 1] / 10, 8);
   for (let i = 0; i < stops.length; i += 2) point(stops[i] - ox, stops[i + 1] - oz, 10);
@@ -544,10 +489,11 @@ export function dress(cell: Cell, key: string, stops: number[], doors: number[])
           continue;
         }
         const h = hash(Math.round((ox + x) * 10), Math.round((oz + z) * 10), 98);
-        next += Math.hypot(ox + x, oz + z) < 3000 ? 9 + 4 * h : 14 + 10 * h;
+        next += Math.hypot(ox + x, oz + z) < 3000 ? 6 + 3 * h : 9 + 6 * h;
       }
       from += size;
     }
+    yield;
   }
   return placed.map(({ kind, x, z, angle }) => ({ kind, x, z, angle }));
 }

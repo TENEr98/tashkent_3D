@@ -25,6 +25,8 @@ const siteFeeds: Plugin = {
 
 export default defineConfig({
   plugins: [react(), landmarkPages, siteFeeds],
+  // Trial builds and the copies agents work in lie inside this folder: without this every one of them would reload the open page.
+  server: { watch: { ignored: ['**/.studio/**', '**/.claude/**', '**/data-cache/**'] } },
   // three.js alone is about 700 kB before gzip.
   build: { chunkSizeWarningLimit: 1000 },
 });

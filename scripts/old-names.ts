@@ -1,7 +1,7 @@
 // public/city/old-names.json: what streets were called before, from the OpenStreetMap old_name tags in data-cache.
 // Run: node scripts/old-names.ts (the city build runs it too, because it empties public/city).
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { normalize } from '../src/ui/find.ts';
+import { normalize } from '../engine/words.ts';
 import type { OldStreet } from '../engine/types.ts';
 import { project, type Pt } from './geo.ts';
 

@@ -1,32 +1,37 @@
 import * as THREE from 'three';
+import { city } from '../city.ts';
 import { KINDS, type TreeKind } from './planting.ts';
 
-/**
- * The year of a kind, in months counted from 1: buds open, all leaves are out, they begin to turn, all have, the first fall, the last;
- * the share it keeps all winter, two colours of dry leaves, and how light its green ones are in the pictures.
- */
-const YEAR: Record<TreeKind, { months: [number, number, number, number, number, number]; keeps: number; dry: [string, string]; light: number }> = {
-  plane: { months: [3.55, 4.5, 10, 11.3, 10.8, 12.1], keeps: 0.03, dry: ['#a98d45', '#80552f'], light: 0.169 },
-  poplar: { months: [3.3, 4.1, 9.9, 10.9, 10.4, 11.6], keeps: 0, dry: ['#cfae3a', '#a8923c'], light: 0.125 },
-  elm: { months: [3.3, 4.1, 10.2, 11.2, 10.7, 11.8], keeps: 0, dry: ['#b3a047', '#85783c'], light: 0.118 },
-  apricot: { months: [3.95, 4.6, 9.9, 10.9, 10.4, 11.5], keeps: 0, dry: ['#cf9038', '#b65a34'], light: 0.158 },
-  spruce: { months: [0, 0, 99, 99, 99, 99], keeps: 1, dry: ['#ffffff', '#ffffff'], light: 0.087 },
-  maple: { months: [3.5, 4.3, 9.7, 10.7, 10.3, 11.5], keeps: 0, dry: ['#d29a35', '#b34f2b'], light: 0.156 },
+/** Of each kind: the share of leaves it keeps all winter, two colours of dry ones, and how light its green ones are in the pictures. */
+const LEAVES: Record<TreeKind, { keeps: number; dry: [string, string]; light: number }> = {
+  plane: { keeps: 0.03, dry: ['#a98d45', '#80552f'], light: 0.169 },
+  poplar: { keeps: 0, dry: ['#cfae3a', '#a8923c'], light: 0.125 },
+  elm: { keeps: 0, dry: ['#b3a047', '#85783c'], light: 0.118 },
+  apricot: { keeps: 0, dry: ['#cf9038', '#b65a34'], light: 0.158 },
+  spruce: { keeps: 1, dry: ['#ffffff', '#ffffff'], light: 0.087 },
+  maple: { keeps: 0, dry: ['#d29a35', '#b34f2b'], light: 0.156 },
 };
+/** The year of a tree of which the city says nothing, see Greenery. */
+const YEAR = [3.5, 4.4, 9.9, 11, 10.5, 11.7];
 const { smoothstep } = THREE.MathUtils;
 
 /** Colours of dry leaves for the shader, two of each kind, brighter by as much as green leaves are dark. */
-export const dryLeaves = () => KINDS.flatMap(k => YEAR[k].dry.map(c => new THREE.Color(c).multiplyScalar(1 / YEAR[k].light)));
+export const dryLeaves = () => KINDS.flatMap(k => LEAVES[k].dry.map(c => new THREE.Color(c).multiplyScalar(1 / LEAVES[k].light)));
 
 /** For every kind: share of twigs with leaves, share of those that have turned (up to 2: all are old and brown), how young the leaves are, share in blossom. `date` as 2026-12-31. */
 export function season(date: string): THREE.Vector4[] {
   const month = Number(date.slice(5, 7)) + (Number(date.slice(8, 10)) - 1) / 31;
   return KINDS.map(kind => {
-    const { months: [bud, out, turn, turned, fall, fallen], keeps } = YEAR[kind];
-    const leaves = kind === 'spruce' ? 1 : Math.max(keeps, smoothstep(month, bud, out) * (1 - smoothstep(month, fall, fallen)));
-    // Apricots blossom before they have leaves, in the last weeks of March.
-    const blossom = kind === 'apricot' ? smoothstep(month, 3.3, 3.6) * (1 - smoothstep(month, 3.95, 4.25)) : 0;
-    return new THREE.Vector4(leaves, month < bud ? 2 : smoothstep(month, turn, turned) + smoothstep(month, turned, turned + 0.8), 1 - smoothstep(month, out, out + 1.3), blossom);
+    const { keeps } = LEAVES[kind];
+    if (keeps === 1) return new THREE.Vector4(1, 0, 0, 0);
+    const [bud, out, turn, turned, fall, fallen] = city.trees?.year[kind] ?? YEAR;
+    const [opens, open, sheds, shed] = city.trees?.blossom?.[kind] ?? [99, 99, 99, 99];
+    return new THREE.Vector4(
+      Math.max(keeps, smoothstep(month, bud, out) * (1 - smoothstep(month, fall, fallen))),
+      month < bud ? 2 : smoothstep(month, turn, turned) + smoothstep(month, turned, turned + 0.8),
+      1 - smoothstep(month, out, out + 1.3),
+      smoothstep(month, opens, open) * (1 - smoothstep(month, sheds, shed)),
+    );
   });
 }
 
@@ -101,24 +106,40 @@ const MODEL_PARS = `
   attribute vec4 leaf;
   varying vec4 vTwig;
   varying vec2 vPicture, vShow;`;
-const modelPlace = (full: boolean) => `
-  vec4 mine = getBatchingColor(getIndirectIndex(gl_DrawID));
+/** The same with twigs: a tree close by, one further off, and a bush or a vine, which is the same from everywhere. */
+type Step = 'full' | 'simple' | 'bush';
+const modelPlace = (step: Step) => `
+  ${step === 'bush' ? `
+  #ifdef USE_INSTANCING
+    vec4 placed = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
+    vec2 mine = vec2(fract(instanceMatrix[3].x * 0.37 + instanceMatrix[3].z * 0.61), 3.0);
+  #else
+    vec4 placed = modelMatrix * vec4(transformed, 1.0);
+    vec2 mine = vec2(0.5, 3.0);
+  #endif
+  vec3 foot = vec3(placed.x, 0.0, placed.z);` : `
   vec4 placed = batchingMatrix * vec4(transformed, 1.0);
-  vec3 foot = batchingMatrix[3].xyz;
+  vec2 mine = getBatchingColor(getIndirectIndex(gl_DrawID)).xy;
+  vec3 foot = batchingMatrix[3].xyz;`}
   placed.xyz += windAt(placed.xyz, foot, mine.y, leaf.x > 5.5 ? leaf.w / 255.0 : 0.0, leaf.z / 255.0);
-  vTwig = vec4(layerOf(leaf, ${full ? '0.6' : '1.0'}), leaf.y / 255.0, leaf.z / 255.0, mine.x);
+  vTwig = vec4(layerOf(leaf, ${step === 'full' ? '0.6' : '1.0'}), leaf.y / 255.0, leaf.z / 255.0, mine.x);
   vPicture = uv;
   float away = distance(eye, foot + vec3(0.0, mine.y * 0.5, 0.0));
   vShow = vec2(smoothstep(0.82, 1.0, away / near), smoothstep(0.85, 1.0, away / (reach * (mine.y * 0.6 + 7.0))));
   vec4 mvPosition = viewMatrix * placed;
   gl_Position = projectionMatrix * mvPosition;`;
+/** Whom the vertices leave out as a whole, and the dots that are left out where one step fades into the next. */
+const HIDDEN = { full: 'vShow.x >= 1.0', simple: 'vShow.x <= 0.0 || vShow.y >= 1.0', bush: 'false' };
+const FADED = { full: 'dither <= vShow.x', simple: 'dither > vShow.x || dither <= vShow.y', bush: 'false' };
 const CLIPPED = 'gl_Position = vec4(2.0, 2.0, 2.0, 1.0);';
+/** A map of shadows that reaches further than this from its middle, metres, is too coarse for single twigs. */
+export const SHARP = 100;
 
 /** A far tree: a card that turns to whoever looks, upright, with its foot on the ground. Six corners: below the foot, at it, the top. */
 const CARD_PARS = `
   ${WIND}
   uniform vec3 eye;
-  uniform float reach;
+  uniform float near, reach;
   uniform vec3 shapes[18];
   attribute vec4 spot;
   attribute vec4 look;
@@ -157,11 +178,12 @@ const CARD_PLACE = `
   vTo = to;
   vSeed = look.z;
   float away = distance(eye, base + vec3(0.0, shape.y * 0.5, 0.0));
-  vShow = vec2(0.0, smoothstep(0.85, 1.0, away / (reach * (shape.y * 0.6 + 7.0))));
+  vShow = vec2(smoothstep(0.82, 1.0, away / near), smoothstep(0.85, 1.0, away / (reach * (shape.y * 0.6 + 7.0))));
   vec4 mvPosition = viewMatrix * vec4(stands, 1.0);
   gl_Position = projectionMatrix * mvPosition;`;
 const CARD_LOOK = `
   uniform sampler2D views;
+  uniform vec4 season[6];
   varying vec2 vPlane, vShow;
   flat varying vec4 vRows, vTile;
   flat varying vec3 vTo, vShape;
@@ -202,19 +224,18 @@ const leafLight = (sun: string) => {
 };
 const MODEL_SUN = 'leafy > 0.5 ? vec3(saturate(facing * 0.78 + 0.22)) + vec3(1.0, 1.1, 0.35) * (through * 0.8 + 0.12 * saturate(-facing)) : vec3(saturate(facing))';
 /** Fitted so that a picture is as bright as the model it was taken from, wherever the sun and the viewer are. */
-const CARD_SUN = 'vec3(saturate(facing * 0.72 + 0.28)) * 0.48 + vec3(1.0, 1.1, 0.35) * (through * 0.27 + 0.12 * saturate(-facing))';
+const CARD_SUN = 'vec3(saturate(facing * 0.72 + 0.28)) * 0.48 + vec3(1.0, 1.1, 0.35) * (leafy * (through * 0.27 + 0.12 * saturate(-facing)))';
 const BOTH_SIDES = THREE.ShaderChunk.normal_fragment_begin.replace(/float faceDirection = [^;]+;/, 'float faceDirection = 1.0;');
 
-/** `full`: the models close by, which also have rough bark. */
-export function modelLooks(shared: Shared, map: THREE.Texture, full: boolean) {
-  const uniforms = { ...shared, pictures: { value: map } };
-  const hidden = full ? 'vShow.x >= 1.0' : 'vShow.x <= 0.0 || vShow.y >= 1.0';
+/** What is made of branches and twigs, see treeGeometry; the models close by also have rough bark. Without `pictures` nothing is seen yet. */
+export function modelLooks(shared: Shared, pictures: { value: THREE.Texture | null }, step: Step) {
+  const uniforms = { ...shared, pictures };
   const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaTest: 0.45, alphaToCoverage: true });
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = swap(shader.vertexShader, [
       ['#include <common>', `#include <common>\n${MODEL_PARS}\nuniform float logDepthBufFC;`],
-      ['#include <project_vertex>', `${modelPlace(full)}\nif (vTwig.x < 0.0 || ${hidden}) { ${CLIPPED} }`],
+      ['#include <project_vertex>', `${modelPlace(step)}\nif (vTwig.x < 0.0 || ${HIDDEN[step]}) { ${CLIPPED} }`],
       ['#include <logdepthbuf_vertex>', `#include <logdepthbuf_vertex>\n${DEPTH}`],
       ['#include <worldpos_vertex>', 'vec4 worldPosition = placed;'],
     ]);
@@ -224,15 +245,15 @@ export function modelLooks(shared: Shared, map: THREE.Texture, full: boolean) {
       ['#include <logdepthbuf_fragment>', ''],
       ['#include <map_fragment>', `
         float dither = ditherAt(gl_FragCoord.xy);
-        if (${full ? 'dither <= vShow.x' : 'dither > vShow.x || dither <= vShow.y'}) discard;
+        if (${FADED[step]}) discard;
         float layer = floor(vTwig.x + 0.5);
         vec4 texel = texture(pictures, vec3(vPicture, layer));
-        leafy = step(5.5, layer);
-        if (leafy > 0.5) {
+        bool thin = layer > 11.5 && layer != 16.0;
+        leafy = layer < 5.5 || thin ? 0.0 : 1.0;
+        if (layer > 5.5) {
           // Small pictures lose thin things: what is far away is made up for.
           vec2 size = vPicture * float(textureSize(pictures, 0).x);
           float coarse = max(0.0, 0.5 * log2(max(dot(dFdx(size), dFdx(size)), dot(dFdy(size), dFdy(size)))));
-          bool thin = layer > 11.5 && layer != 16.0;
           float covers = texel.a * (1.0 + coarse * (thin ? 0.5 : 0.3)), crisp = smoothstep(alphaTest, alphaTest + max(0.001, fwidth(covers)), covers);
           // Bare twigs far off are finer than a pixel: they cover a part of it.
           diffuseColor.a = thin ? mix(crisp, min(1.0, covers + (ditherAt(gl_FragCoord.yx + vTwig.z * 97.0) - 0.5) * 0.25), min(1.0, coarse)) : crisp;
@@ -242,8 +263,8 @@ export function modelLooks(shared: Shared, map: THREE.Texture, full: boolean) {
       ['#include <color_fragment>', ''],
       ['#include <alphatest_fragment>', ''],
       ['#include <normal_fragment_begin>', BOTH_SIDES],
-      ['#include <normal_fragment_maps>', full ? `
-        if (leafy < 0.5) {
+      ['#include <normal_fragment_maps>', step === 'full' ? `
+        if (layer < 5.5) {
           vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
           float det = dot(sx, r1);
           normal = normalize(abs(det) * normal - sign(det) * 0.022 * (dFdx(texel.a) * r1 + dFdy(texel.a) * r2));
@@ -251,20 +272,20 @@ export function modelLooks(shared: Shared, map: THREE.Texture, full: boolean) {
       ['#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= mix(vec3(1.0), mix(vec3(0.52, 0.6, 0.44), vec3(1.0), vTwig.y), season[int(mod(layer, 6.0) + 0.5)].x); // light under a crown is green'],
     ]);
   };
-  material.customProgramCacheKey = () => `tree ${full}`;
+  material.customProgramCacheKey = () => `tree ${step}`;
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide, alphaTest: 0.45 });
   depth.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = swap(shader.vertexShader, [
       ['#include <common>', `#include <common>\n${MODEL_PARS}`],
-      ['#include <project_vertex>', `${modelPlace(full)}\nif (vTwig.x < 0.0 || ${full ? 'vShow.x > 0.5' : 'vShow.x <= 0.5 || vShow.y > 0.5'}) { ${CLIPPED} }`],
+      ['#include <project_vertex>', `${modelPlace(step)}\nif (vTwig.x < 0.0 || ${step === 'bush' ? 'false' : 'vShow.x > 0.5'}) { ${CLIPPED} }`],
     ]);
     shader.fragmentShader = swap(shader.fragmentShader, [
       ['#include <common>', '#include <common>\nuniform mediump sampler2DArray pictures;\nvarying vec4 vTwig;\nvarying vec2 vPicture;'],
       ['#include <map_fragment>', 'if (vTwig.x > 5.5) diffuseColor.a = texture(pictures, vec3(vPicture, floor(vTwig.x + 0.5))).a * 1.3;'],
     ]);
   };
-  depth.customProgramCacheKey = () => `tree depth ${full}`;
+  depth.customProgramCacheKey = () => `tree depth ${step}`;
   return { material, depth };
 }
 
@@ -280,7 +301,7 @@ export function cardLooks(shared: Shared) {
       ['#include <worldpos_vertex>', 'vec4 worldPosition = vec4(stands + sunWay * shape.x * 1.3, 1.0);'],
     ]);
     shader.fragmentShader = swap(shader.fragmentShader, [
-      ['#include <common>', `#include <common>\n${CARD_LOOK}\n${DITHER}`],
+      ['#include <common>', `#include <common>\nfloat leafy;\n${CARD_LOOK}\n${DITHER}`],
       ['#include <lights_lambert_pars_fragment>', leafLight(CARD_SUN)],
       ['#include <logdepthbuf_fragment>', ''],
       ['#include <map_fragment>', `
@@ -288,6 +309,7 @@ export function cardLooks(shared: Shared) {
         if (dither > vShow.y) discard;
         vec4 seen = viewOf(ditherAt(gl_FragCoord.xy + 31.7), ditherAt(gl_FragCoord.yx + 11.3));
         if (seen.a < 0.06) discard;
+        leafy = season[int(vShape.z / 3.0 + 0.1)].x;
         diffuseColor = vec4(seen.rgb / seen.a * (0.84 + 0.32 * vSeed) * vec3(0.94 + 0.12 * fract(vSeed * 7.0), 1.0, 0.92), mix(min(1.0, seen.a * 1.25), smoothstep(0.3, 0.75, seen.a), blown));
         if (diffuseColor.a < 0.03) discard;`],
       ['#include <normal_fragment_begin>', `
@@ -305,7 +327,8 @@ export function cardLooks(shared: Shared) {
     Object.assign(shader.uniforms, shared);
     shader.vertexShader = swap(shader.vertexShader, [
       ['#include <common>', `#include <common>\n${CARD_PARS}`],
-      ['#include <project_vertex>', `${CARD_PLACE}\nif (vShow.y <= 0.5) { ${CLIPPED} }`],
+      // Shadows are those of the pictures, except under the trees close by; in a map of a whole quarter these would be lost as well.
+      ['#include <project_vertex>', `${CARD_PLACE}\nif (vShow.x <= 0.5 && projectionMatrix[0][0] > ${(1 / SHARP).toFixed(6)}) { ${CLIPPED} }`],
     ]);
     shader.fragmentShader = swap(shader.fragmentShader, [
       ['#include <common>', `#include <common>\n${CARD_LOOK}\n${DITHER}`],

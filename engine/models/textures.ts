@@ -1,6 +1,7 @@
 import { CanvasTexture, NoColorSpace, RepeatWrapping, SRGBColorSpace } from 'three';
 import { LOGGIAS, TEXTURE_WINDOWS as N } from '../ground/geometry.ts';
 import { type Board, SIGNS } from '../types.ts';
+import { city } from '../city.ts';
 
 const SIZE = 1024;
 const STEP = SIZE / N;
@@ -625,9 +626,9 @@ export const manhole = () =>
     for (let x = 0; x < 7; x++) for (let y = 0; y < 7; y++) if (Math.hypot(x - 3, y - 3) < 3.4) c.fillRect(24 + x * 12, 24 + y * 12, 7, 7);
   }, 128);
 
-/** Invented posters: no real brands. */
+/** Posters on the billboards, as the city wants them. */
 export const posters = () =>
-  ([['Живой Ташкент', '#0d6b78', '#ffffff'], ['Место для рекламы', '#f2c230', '#1d1d1d'], ['Toshkent, seni sevaman!', '#c8323c', '#ffffff'], ['Берегите деревья', '#2f7d46', '#f6ffe9'], ['Плов по пятницам', '#e8e0cf', '#7a2d18']] as const).map(([text, back, ink]) => {
+  (city.signs?.posters ?? []).map(([text, back, ink]) => {
     const texture = canvas(c => {
       c.fillStyle = back;
       c.fillRect(0, 0, 512, 512);
@@ -664,8 +665,24 @@ const board = (text: string, css: string) =>
       c.fillText(line, 768, 256 + (i - (all.length - 1) / 2) * 230, 1440);
     });
   }, 512);
-export const serviceBoards = () => ({ hospital: board('SHIFOXONA/Больница', '#c8202a'), police: board('MILITSIYA/Милиция', '#123f8f'), fire: board('101/Пожарная часть', '#c8202a') });
+export const serviceBoards = () => ({ hospital: board(city.signs?.hospital ?? 'Больница', '#c8202a'), police: board(city.signs?.police ?? 'Полиция', '#123f8f'), fire: board(city.signs?.fire ?? 'Пожарная часть', '#c8202a') });
 
+/** What little light gets under a car: dark as far as its body reaches, gone half a metre beyond it. Stretched over 5.4 by 2.7 metres. */
+export const contact = () =>
+  canvas(c => {
+    c.fillStyle = '#000';
+    c.fillRect(0, 0, 128, 128);
+    // Laid one over another, each a little smaller than the one before.
+    const steps = 24;
+    for (let i = 1; i <= steps; i++) {
+      const [x, z] = [(12 * i) / steps, (24 * i) / steps];
+      const light = Math.round(255 * (i / steps) ** 1.7);
+      c.fillStyle = `rgb(${light}, ${light}, ${light})`;
+      c.beginPath();
+      c.roundRect(x, z, 128 - x * 2, 128 - z * 2, 26 - (12 * i) / steps);
+      c.fill();
+    }
+  }, 128);
 /** Soft round spot for street lamps. */
 /** Fades from opaque at the top to nothing at the bottom. */
 export const fade = () =>

@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { landmark } from '../engine/ground/landmark.ts';
+import { fromFile } from '../engine/ground/landmark.ts';
 import { modelProblems, problems, triangles } from './community.ts';
+import { open } from '../engine/city.ts';
+import { tashkent } from '../tashkent/index.ts';
+
+open(tashkent);
 
 const root = new URL('../community/', import.meta.url);
 const read = (folder: string) => JSON.parse(readFileSync(new URL(`${folder}/place.json`, root), 'utf8'));
@@ -28,7 +32,7 @@ test('mistakes in a place are named', () => {
 });
 
 test('a front that looks south faces +z, one that looks east +x', () => {
-  const face = (facing: number) => landmark({ ...read('_example'), facing }, '').face.map(v => Math.round(v) + 0);
+  const face = (facing: number) => fromFile({ ...read('_example'), facing }, '').face.map(v => Math.round(v) + 0);
   assert.deepEqual(face(180), [0, 1]);
   assert.deepEqual(face(90), [1, 0]);
 });
