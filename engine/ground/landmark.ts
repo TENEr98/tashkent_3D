@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { city } from '../city.ts';
-import { standsOn } from '../metro/stationEntrances.ts';
+import { entranceIndex } from '../metro/stationEntrances.ts';
 import { firstView } from '../models/assets.ts';
 import { type Building, CELL, type Cell, cellOrigin, Kind, type Stadium, type Transport } from '../types.ts';
 import { projection } from './geo.ts';
@@ -69,8 +69,15 @@ export function openTrees(key: string, { trees }: Cell) {
 
 /** Takes the generic monuments out of the places where a landmark has its own, and benches off the stairs of the metro. */
 export function clearThings({ things, entrances = [] }: Transport) {
-  const doors = Array.from({ length: entrances.length / 3 }, (_, i) => ({ x: entrances[i * 3], z: entrances[i * 3 + 1], turn: entrances[i * 3 + 2] }));
-  things.bench = things.bench?.filter((_, i, list) => !doors.some(d => standsOn(d, list[i - (i % 4)], list[i - (i % 4) + 1])));
+  if (things.bench?.length && entrances.length) {
+    const onStairs = entranceIndex(entrances);
+    const benches = things.bench;
+    const kept: number[] = [];
+    for (let i = 0; i < benches.length; i += 4) {
+      if (!onStairs(benches[i], benches[i + 1])) kept.push(benches[i], benches[i + 1], benches[i + 2], benches[i + 3]);
+    }
+    things.bench = kept;
+  }
   for (const [kind, list] of Object.entries(things) as [keyof Transport['things'], number[]][]) {
     if (!/statue|sculpture|bust|obelisk|stele|flame|locomotive|plane|tank/.test(kind)) continue;
     things[kind] = list.filter((_, i) => !covered(list[i - (i % 4)], list[i - (i % 4) + 1]));
