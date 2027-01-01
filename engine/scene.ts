@@ -18,6 +18,7 @@ import { pitch } from './ground/pitch.ts';
 import { porches } from './ground/porch.ts';
 import { Roofs } from './ground/roofs.ts';
 import { Leaves } from './ground/leaves.ts';
+import { BOW, dusty, rainbow, type Rgb, SECOND, underlight } from './sky/evening.ts';
 import { type Command, commandFor, type Mode, Player } from './traffic/player.ts';
 import { ROOM_FUNCTIONS, ROOM_PIXEL } from './rooms/rooms.ts';
 import { type Block, sunMinutes } from './ground/shade.ts';
@@ -478,10 +479,10 @@ export class CityScene {
       new THREE.ShaderMaterial({
         side: THREE.BackSide,
         depthWrite: false,
-        uniforms: { ...air, zenith: { value: css('#fff') }, fogColor: { value: css('#fff') }, sun: { value: this.sunDirection }, moon: { value: new THREE.Vector4() }, glow: { value: 1 }, night: { value: 0 }, cover: { value: 0 }, time: this.time },
+        uniforms: { ...air, zenith: { value: css('#fff') }, fogColor: { value: css('#fff') }, sun: { value: this.sunDirection }, moon: { value: new THREE.Vector4() }, glow: { value: 1 }, night: { value: 0 }, cover: { value: 0 }, bow: { value: 0 }, under: { value: 0 }, time: this.time },
         vertexShader: 'varying vec3 dir; void main() { dir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
         // Colours are mixed as they look on the screen, like the haze over the city, or there would be a seam at the horizon.
-        fragmentShader: `varying vec3 dir; uniform vec3 zenith, sun; uniform vec4 moon; uniform float glow, night, cover, time;
+        fragmentShader: `varying vec3 dir; uniform vec3 zenith, sun; uniform vec4 moon; uniform float glow, night, cover, time, bow, under;
           ${HAZE}
           ${CLOUDS}
           void main() {
@@ -502,7 +503,20 @@ export class CityScene {
               // Clouds take the colour of the low sun from below, and at night are a little lighter than the sky.
               vec3 lit = mix(mix(low, vec3(1.0), 0.6 * (1.0 - night)), airGlow, airSun.w * (0.25 + 0.5 * s) * (1.0 - cover));
               lit *= 1.0 + night * 0.25;
+              // After sunset the sun still reaches the clouds from below, most on its own side.
+              lit = mix(lit, vec3(1.0, 0.45, 0.3), under * (0.35 + 0.65 * s));
               c = mix(c, mix(lit, lit * 0.76, clouds(p + 0.35)), thick * smoothstep(0.02, 0.2, d.y) * 0.85);
+            }
+            // A bow round the point opposite the sun; the ground and the houses are drawn over it.
+            if (bow > 0.0) {
+              float angle = degrees(acos(clamp(dot(d, -airSun.xyz), -1.0, 1.0)));
+              // Where in its band, violet 0 to red 1: the first bow has red outside, the second inside.
+              float first = (angle - (${BOW}.0 - 1.4)) / 2.2, second = (${SECOND}.0 + 2.4 - angle) / 3.2;
+              float at = angle < 46.0 ? first : second;
+              if (at > 0.0 && at < 1.0) {
+                vec3 hue = clamp(vec3(1.5) - abs(vec3(at * 4.0) - vec3(3.2, 2.0, 0.8)), 0.0, 1.0) + vec3(0.25, 0.0, 0.0) * (1.0 - smoothstep(0.0, 0.25, at));
+                c += hue * bow * sin(at * 3.1416) * (angle < 46.0 ? 0.42 : 0.15);
+              }
             }
             gl_FragColor = sRGBTransferEOTF(vec4(clamp(c, 0.0, 1.0), 1.0));
             #include <colorspace_fragment>
@@ -1952,16 +1966,20 @@ export class CityScene {
       .lerp(css('#b9a27f').multiplyScalar(0.12 + 0.88 * (1 - night)), smog ** 0.7 * dust);
     const { uniforms } = this.dome.material;
     uniforms.zenith.value = dull(look.zenith, 0.12).clone().convertLinearToSRGB();
-    this.fog.color.copy(dull(look.horizon, 0.7));
+    // The low sky of a dusty day is red, that of a clean one golden: every evening has its own weather. Over the grey of the dust itself.
+    const red = (colour: THREE.Color) => colour.fromArray(dusty(colour.toArray() as Rgb, height, cloud, pm25 ?? 0));
+    this.fog.color.copy(red(dull(look.horizon, 0.7)));
     uniforms.fogColor.value = this.fog.color.clone().convertLinearToSRGB();
     // Changed in place: every material holds these very objects.
-    const { r, g, b } = dull(look.glow, 0.45).clone().convertLinearToSRGB();
+    const { r, g, b } = red(dull(look.glow, 0.45)).clone().convertLinearToSRGB();
     Object.assign(air.airGlow.value, { r, g, b });
     Object.assign(air.airSun.value, { x, y: height, z, w: look.tint * (1 - overcast * 0.85) });
     uniforms.moon.value.set(...moon.to, moon.lit);
     this.stars.setMoment(this.date, this.hour, height, cloud, smog, moon.to);
     uniforms.night.value = night;
     uniforms.cover.value = cloud / 100;
+    uniforms.bow.value = rainbow(height, rain, this.weather?.wet ?? 0, cloud);
+    uniforms.under.value = underlight(height, cloud);
     uniforms.glow.value = THREE.MathUtils.smoothstep(height, -0.03, 0.02) * (1 - overcast * 0.95);
 
     // By night the same light plays the moon, if there is one; both are out when they change places.
@@ -2015,7 +2033,7 @@ export class CityScene {
     for (const m of [this.street, this.avenue, this.pavement]) m.roughness = lerp(0.95, 0.35, wet);
     // Wet leaves do not fly, and under snow nothing is to be seen of any.
     this.leaves.setMoment(this.date, wet);
-    this.leaves.group.visible = cover < 0.3;
+    this.leaves.group.visible = cover < 0.3 && this.graphics.trees;
 
     const falls = rain > 0.05 || snow > 0.02;
     this.falling.visible = falls;
@@ -2442,7 +2460,7 @@ export class CityScene {
     }
     if (was.people !== next.people) this.actors.people.crowd(next.people);
     this.actors.cars.many = next.cars;
-    this.trees.group.visible = next.trees;
+    this.trees.group.visible = this.leaves.group.visible = next.trees;
     this.radius = (this.light ? 1600 : 3200) * next.far;
     this.redraw();
   }
