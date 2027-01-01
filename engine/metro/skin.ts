@@ -339,6 +339,26 @@ export interface Slabs {
 }
 /** For `more`: star8(p, half_) says how deep a place lies within a star of two squares, `half_` of their side, metres; below zero outside of it. Floors of oriental halls are laid so. */
 export const STAR = 'float star8(vec2 p, float half_) { p = abs(p); return half_ - min(max(p.x, p.y), (p.x + p.y) * 0.70711); }\n';
+/**
+ * For `more`: where a look at a surface meets the relief that is sunk into it, `deep` metres from the highest places to the lowest. Heights are
+ * the alpha of a picture made by relief.ts, of which one repeat takes `size` metres. From aside what stands out hides what lies behind it.
+ */
+export const SUNK = `vec2 sunk(sampler2D slopes, vec2 at, vec2 ddx, vec2 ddy, vec2 size, float deep) {
+  vec3 ray = normalize(vPlace - cameraPosition);
+  vec2 slip = vec2(dot(ray, across), dot(ray, up)) / max(0.14, -dot(ray, normalize(vOut))) * deep / size;
+  // So far away that the whole slip is less than a point.
+  if (deep < point * 0.7) return at;
+  float was = 0.0;
+  for (int i = 1; i <= 16; i++) {
+    float t = float(i) / 16.0;
+    if (1.0 - textureGrad(slopes, at + slip * t, ddx, ddy).a > t) { was = t; continue; }
+    // Somewhere between these two: halved four times, so that steep sides do not break into steps.
+    for (int k = 0; k < 4; k++) { float half_ = (was + t) * 0.5; if (1.0 - textureGrad(slopes, at + slip * half_, ddx, ddy).a > half_) was = half_; else t = half_; }
+    return at + slip * t;
+  }
+  return at + slip;
+}
+`;
 /** A number as GLSL wants it. */
 export const float = (v: number) => (Number.isInteger(v) ? `${v}.0` : String(v));
 /** Code for Skin: no two slabs near each other have the same drawing. */

@@ -209,11 +209,13 @@ export const DESIGNS: Record<string, Design> = {
   },
   Айбек: {
     latin: 'OYBEK',
+    model: 'oybek', build: () => import('./stations/oybek.ts'),
     columns: { sides: 4, step: 6.25, strip: '#2f5a44', rings: [[0, 0.55, '#2a2826'], [0.2, 0.52, '#d0c3a8'], [4.3, 0.52, '#d0c3a8']] },
     ceiling: { kind: 'nave', css: '#eeefee' },
     wall: { stone: SAND, plinth: BLACK, letters: '#4a3a20' },
     floor: { pattern: 'frames', colours: ['#aeb0ae', '#3a3d42', '#9b9d9b'] },
-    source: commons('Oybek'), sure: true,
+    light: 2.1, source: 'https://ru.wikipedia.org/wiki/Айбек_(станция_метро)', sure: true,
+    about: 'Открыта 8 декабря 1984 года. Архитектор Ф. Музаффарова, керамика М. Мамажонова. Панно скульптора Озада Хабибуллина над лестницами показаны по мотивам, рисунок свой. Лестница посреди платформы ведёт к переходу на Юнусабадскую линию, это написано на табличке над ней; что за дверью внизу, не показано. Верхние залы построены примерно.',
   },
   Ташкент: {
     latin: 'TOSHKENT',
