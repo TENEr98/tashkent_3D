@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { loadModel, type ModelName } from './models/assets.ts';
 import { type Car, carNamed, carOf, colourOf, isLorry, sizeFor } from './traffic/cars.ts';
+import { spinning, wheeled } from './traffic/wheels.ts';
+import { AXLES } from './models/axles.ts';
+import { benchShadows, CONTACT_RADIUS, CONTACT_VIEW } from './ground/benchShadows.ts';
 import type { Dropper, Parked } from './ground/droppings.ts';
 import { planeAt } from './traffic/flights.ts';
 import { bridgeGeometry, deckGeometry, ON_RAILS, ribbonGeometry, siteGeometry, viaductRails } from './ground/geometry.ts';
@@ -76,6 +79,8 @@ function lampsFor(name: ModelName) {
 class Closeup extends Many {
   /** The hearts of its headlights and of its tail lamps, see lampsOf. */
   hearts: Hearts | null = null;
+  /** Of its front wheels, metres. */
+  private rim = 0.3;
   constructor(name: ModelName, capacity: number, tint: string | null = null, lamps?: Parameters<typeof lampsOf>[1]) {
     super([], capacity);
     this.count = 0;
@@ -84,7 +89,16 @@ class Closeup extends Many {
       parts => {
         // What sets each copy apart: only for the cars made for this city, see variety.ts.
         if (parts.some(p => p.material.name === 'Plate')) this.extras.carMarks = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1);
-        const own: Part[] = parts.map(part => ({ ...(this.extras.carMarks ? dress(part) : part), plain: part.material.name !== tint }));
+        const axles = AXLES[name];
+        if (axles) {
+          this.rim = axles[0][2];
+          wheeled(parts.map(p => p.geometry), axles);
+          this.extras.roll = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 2), 2);
+        }
+        const own: Part[] = parts.map(part => {
+          const dressed = this.extras.carMarks ? dress(part) : part;
+          return { ...(axles ? spinning(dressed, axles) : dressed), plain: part.material.name !== tint };
+        });
         if (lamps) {
           const geometry = lampsOf(parts, lamps);
           this.hearts = geometry.userData as Hearts;
@@ -105,14 +119,15 @@ class Closeup extends Many {
   begin() {
     this.count = 0;
   }
-  /** False when it has not loaded or all copies are in use: draw the simple one. `shines`: which of its lamps are on. */
-  put(x: number, y: number, z: number, heading: number, pitch: number, shines = 0, colour?: THREE.Color, number = 0) {
+  /** False when it has not loaded or all copies are in use: draw the simple one. `shines`: which of its lamps are on. `gone`: how far it has driven, metres, and `steer`: how its front wheels stand, radians to the right. */
+  put(x: number, y: number, z: number, heading: number, pitch: number, shines = 0, colour?: THREE.Color, number = 0, gone = number * 0.37, steer = 0) {
     if (!this.parts.length || this.count >= this.instanceMatrix.count) return false;
     if (!this.sees(x, y, z)) return true;
     this.setMatrixAt(this.count, matrix.compose(position.set(x, y, z), turn.setFromEuler(euler.set(0, -heading, pitch)), one));
     if (colour) this.setColorAt(this.count, colour);
     if (this.extras.carMarks) this.extras.carMarks.array[this.count] = marks(number);
     if (this.extras.shines) this.extras.shines.array[this.count] = shines;
+    if (this.extras.roll) this.extras.roll.array.set([(gone / this.rim) % (Math.PI * 2), steer], this.count * 2);
     this.count++;
     return true;
   }
@@ -315,6 +330,8 @@ export class Actors {
   /** Models of cars, each downloaded when the first such car comes near. */
   private garage = new Map<ModelName, Closeup>();
   private light: boolean;
+  /** The buses close to the viewer. */
+  private coaches: Body[] = [];
   /** Cars parked around the viewer. */
   parked: Parked[] = [];
   /** Birds on the wing that may leave a mark, as of the last update. */
@@ -331,9 +348,10 @@ export class Actors {
   own: Car = carNamed('nexia') ?? carOf(0);
   private ownColour = new THREE.Color('#f7f7f5');
   /** The visitor's car a frame ago, and which indicator its last turn of the wheel has left on, until when. */
-  private drove = { speed: 0, heading: 0, side: 0, until: 0 };
-  /** As in Transport.things. */
-  private benches: number[] = [];
+  private drove = { speed: 0, heading: 0, side: 0, until: 0, dip: 0, gone: 0 };
+  /** How far every car of the traffic has driven, where it was heading a frame ago, and how its front wheels stand. */
+  private rolled = new Float32Array(0);
+  private benches = benchShadows([]);
   private signals: Signals | null = null;
   /** Billboards and boards that shine at night. */
   private signs: THREE.MeshStandardMaterial[] = [];
@@ -593,7 +611,7 @@ export class Actors {
         }, far),
       );
     const boards = textures.serviceBoards();
-    this.benches = t.things.bench ?? [];
+    this.benches = benchShadows(t.things.bench ?? []);
     for (const [kind, list] of Object.entries(t.things) as [Thing, number[]][]) {
       if (/^(wheel|carousel|ride|playground)$/.test(kind)) continue; // parks.ts draws them
       // Benches are drawn in metres, everything else is one unit big.
@@ -776,6 +794,10 @@ export class Actors {
   }
 
   /** Nearest place on a road, facing along its right-hand lane. */
+  /** Whatever with wheels is on the roads around the visitor and can be run into. */
+  vehicles(): Body[] {
+    return [...this.cars.agents.filter(a => a.path), ...this.coaches, ...this.parked.map(p => ({ ...p, speed: 0 }))];
+  }
   nearestRoad(x: number, z: number): Body | null {
     let best: { path: Path; s: number; distance: number } | null = null;
     for (const path of this.roads.paths) {
@@ -783,9 +805,15 @@ export class Actors {
       if (!best || near.distance < best.distance) best = { path, ...near };
     }
     if (!best) return null;
-    const at = along(best.path, best.s);
-    const side = best.path.oneway ? 0 : best.path.width / 4;
-    return { x: at.x - at.dz * side, z: at.z + at.dx * side, heading: Math.atan2(at.dz, at.dx), speed: 0, y: at.y };
+    const { path, s } = best, side = path.oneway ? 0 : path.width / 4, others = this.vehicles();
+    const places = [0, 9, -9, 18, -18, 27, -27, 36, -36].filter(off => !off || (s + off > 2 && s + off < path.length - 2)).map(off => {
+      const at = along(path, s + off);
+      return { x: at.x - at.dz * side, z: at.z + at.dx * side, heading: Math.atan2(at.dz, at.dx), speed: 0, y: at.y };
+    });
+    const free = places.find(p => !others.some(o => Math.hypot(o.x - p.x, o.z - p.z) < 6.5 + (o.long ?? 0)));
+    // In a solid jam whoever stands there makes way.
+    if (!free) this.cars.clear(places[0], 8);
+    return free ?? places[0];
   }
 
   /** Somewhere on a road between `min` and `max` metres from here. */
@@ -813,18 +841,18 @@ export class Actors {
 
   /** The dark where something meets the ground: without it cars and people seem to float, in the shade and at night most of all. */
   private blot(view: View, x: number, y: number, z: number, heading: number, length: number, width: number, under = this.fleet.blots) {
-    if (view.distance < 420 && Math.hypot(x - view.x, z - view.z) < 170) under.put(0, x, y, z, heading, 0, stretch.set(length, 1, width));
+    if (view.distance < CONTACT_VIEW && Math.hypot(x - view.x, z - view.z) < CONTACT_RADIUS) under.put(0, x, y, z, heading, 0, stretch.set(length, 1, width));
   }
 
   /** Draws the car with this number: the real model close by, a simple one of the same size and colour further away. `shines`: which of its lamps are on. */
-  private car(view: View, number: number, x: number, y: number, z: number, heading: number, pitch = 0, shines = this.dark ? SHINE.lit : 0) {
+  private car(view: View, number: number, x: number, y: number, z: number, heading: number, pitch = 0, shines = this.dark ? SHINE.lit : 0, gone?: number, steer = 0) {
     const car = carOf(number, this.light);
     const colour = paint(colourOf(car, number));
     const lens = closer();
     const far = (this.light ? 60 : 170) * lens;
     const away = Math.hypot(x - view.x, z - view.z);
     const model = this.model(car.far && away + view.distance > 110 * lens ? car.far : car.model);
-    if (view.distance < 420 * lens && away < far && model.put(x, y, z, heading, pitch, shines, colour, number)) return this.beam(model, x, y, z, heading, pitch, shines);
+    if (view.distance < 420 * lens && away < far && model.put(x, y, z, heading, pitch, shines, colour, number, gone, steer)) return this.beam(model, x, y, z, heading, pitch, shines);
     this.fleet.cars.put(colour, x, y, z, heading, pitch, sizeOf(car));
     this.glare(SIMPLE, x, y, z, heading, pitch, shines);
   }
@@ -1066,7 +1094,7 @@ export class Actors {
   }
 
   /** Returns whether anything visible may have moved. With no time gone by (`dt` 0) all are only shown where they are. */
-  update(dt: number, now: number, view: View, visitor: { body: Body; driving: boolean } | null) {
+  update(dt: number, now: number, view: View, visitor: { body: Body; driving: boolean; brakes?: boolean; steer?: number } | null) {
     [this.hour, this.clock] = [view.hour, view.clock];
     this.solid.time.value = 0;
     const { cars, beams, cones, glare, blots, feet, buses, planes, trains } = this.fleet;
@@ -1095,6 +1123,7 @@ export class Actors {
       cones.begin();
       glare.begin();
       const halted: Body[] = [];
+      this.coaches = [];
       if (running) {
         for (const [number, service] of this.buses.entries()) {
           for (const s of service.positions(view.clock)) {
@@ -1102,9 +1131,10 @@ export class Actors {
             const { x, z, heading } = kerbside(at);
             if (Math.hypot(x - view.x, z - view.z) > 5000) continue;
             if (Math.hypot(x - view.x, z - view.z) < 550) halted.push({ ...kerbside(along(service.path, s)), speed: 0 });
+            if (Math.hypot(x - view.x, z - view.z) < 60) this.coaches.push({ x, z, heading, speed: 0, y: at.y, long: 3.6, wide: 1.25 });
             const pitch = Math.atan(at.climb);
             const shines = lit + (service.stops.some(stop => stop >= s && stop < s + SLOWS) ? SHINE.brake : 0);
-            if (view.distance < 700 * lens && Math.hypot(x - view.x, z - view.z) < 400 * lens && bus.put(x, at.y, z, heading, pitch, shines)) this.beam(bus, x, at.y, z, heading, pitch, shines);
+            if (view.distance < 700 * lens && Math.hypot(x - view.x, z - view.z) < 400 * lens && bus.put(x, at.y, z, heading, pitch, shines, undefined, 0, s)) this.beam(bus, x, at.y, z, heading, pitch, shines);
             else {
               buses.put(number, x, at.y, z, heading, pitch);
               this.glare(SIMPLE_BUS, x, at.y, z, heading, pitch, shines);
@@ -1131,28 +1161,40 @@ export class Actors {
       if (visitor?.driving) {
         const { x, y = 0, z, heading, climb = 0, speed } = visitor.body;
         const { drove } = this;
-        // Letting go of the pedal slows a car down by less than this.
-        const brakes = Math.abs(speed) < 0.1 || Math.abs(speed) < Math.abs(drove.speed) - 4 * dt;
+        const brakes = Math.abs(speed) < 0.1 || visitor.brakes;
+        // It bows a little when it brakes and sits down when it pulls away.
+        if (dt) drove.dip += (THREE.MathUtils.clamp(((speed - drove.speed) / dt) * 0.0022, -0.018, 0.012) - drove.dip) * Math.min(1, dt * 7);
         const turned = Math.sin(heading - drove.heading);
         if (Math.abs(turned) > 0.25 * dt) Object.assign(drove, { side: turned > 0 ? SHINE.right : SHINE.left, until: now + 1200 });
         if (dt) Object.assign(drove, { speed, heading });
-        const [mine, pitch] = [this.model(this.own.model), Math.atan(climb)];
+        const [mine, pitch] = [this.model(this.own.model), Math.atan(climb) + drove.dip];
         this.blot(view, x, y, z, heading, this.own.size[0] + 0.9, this.own.size[2] + 0.95);
         const shines = lit + (brakes ? SHINE.brake : 0) + (speed < -0.1 ? SHINE.back : 0) + (now < drove.until && (now / 380) % 1 < 0.5 ? drove.side : 0);
-        if (mine.put(x, y, z, heading, pitch, shines, this.ownColour)) this.beam(mine, x, y, z, heading, pitch, shines);
+        drove.gone += speed * dt;
+        if (mine.put(x, y, z, heading, pitch, shines, this.ownColour, 0, drove.gone, visitor.steer)) this.beam(mine, x, y, z, heading, pitch, shines);
         else cars.put(this.ownColour, x, y, z, heading, pitch, sizeOf(this.own));
       }
       const flash = Math.floor(now / 260) % 2 ? SHINE.blue : SHINE.red;
+      if (this.rolled.length < this.cars.agents.length * 3) this.rolled = new Float32Array(this.cars.agents.length * 3);
       this.cars.agents.forEach((a, i) => {
         if (!a.path) return;
+        const { rolled } = this, way = a.speed * dt;
+        if (dt) {
+          // The sharper it turns on its way, the further its wheels are turned; standing they stay as they are.
+          const bend = Math.sin(a.heading - rolled[i * 3 + 1]);
+          if (way > 0.004) rolled[i * 3 + 2] += (THREE.MathUtils.clamp(Math.atan((bend / way) * 2.6), -0.6, 0.6) - rolled[i * 3 + 2]) * Math.min(1, dt * 8);
+          // Kept small, or after an hour the numbers grow too coarse; the seam is seen by nobody.
+          rolled[i * 3] = (rolled[i * 3] + way) % 5000;
+          rolled[i * 3 + 1] = a.heading;
+        }
         const pitch = Math.atan(a.climb ?? 0);
         const y = a.y ?? 0;
         this.blot(view, a.x, y, a.z, a.heading, 5.4 + (a.long ?? 0) * 2, 2.7);
         const shines = lit + (a.braking ? SHINE.brake : 0) + (a.turning && (now / 380 + a.taste) % 1 < 0.5 ? (a.turning > 0 ? SHINE.right : SHINE.left) : 0);
         // Every ninth is a lorry.
         const big = this.cars.urgent(a) ? services[a.rank % 3] : isLorry(i) && lorries[Math.floor(i / 9) % lorries.length];
-        if (big && big.put(a.x, y, a.z, a.heading, pitch, this.cars.urgent(a) ? shines + flash : shines)) this.beam(big, a.x, y, a.z, a.heading, pitch, shines);
-        else this.car(view, a.rank, a.x, y, a.z, a.heading, pitch, shines);
+        if (big && big.put(a.x, y, a.z, a.heading, pitch, this.cars.urgent(a) ? shines + flash : shines, undefined, 0, rolled[i * 3], rolled[i * 3 + 2])) this.beam(big, a.x, y, a.z, a.heading, pitch, shines);
+        else this.car(view, a.rank, a.x, y, a.z, a.heading, pitch, shines, rolled[i * 3], rolled[i * 3 + 2]);
       });
       this.queue(view);
       // The lamps of the simple ones follow the list, and those who are parked come last in it.
@@ -1256,7 +1298,8 @@ export class Actors {
         this.folk.end();
         this.furnishTea(view);
       }
-      for (let i = 0; i < this.benches.length; i += 4) this.blot(view, this.benches[i], 0, this.benches[i + 1], (this.benches[i + 2] * Math.PI) / 180, 0.9, 2.2, feet);
+      const benches = this.benches(view);
+      if (benches) for (let i = 0; i < benches.length; i += 3) this.blot(view, benches[i], 0, benches[i + 1], benches[i + 2], 0.9, 2.2, feet);
       blots.end();
       feet.end();
     }

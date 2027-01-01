@@ -7,6 +7,7 @@ import { air, awake, HAZE, health, LAMPS, LampLight, relate, skyAt, TRADING } fr
 import { Actors, type Found } from './actors.ts';
 import { counted, loadModel, loadModels, type Model, type ModelName, photo, seenOutline, type Stand, standIn } from './models/assets.ts';
 import { carOf, colourOf, driveIn } from './traffic/cars.ts';
+import { CellWindow } from './ground/cellWindow.ts';
 import { worn } from './ground/asphalt.ts';
 import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, fenceGeometry, footGeometry, frontLights, frontOf, goreGeometry, holeGeometry, kerbGeometry, markingGeometry, middleGeometry, panelGeometry, pavementGeometry, PAVEMENT, pitGeometry, railGeometry, ribbonGeometry, roadGeometry, signGeometry, spanGeometry, stainGeometry, stopGeometry, trackGeometry, worksGeometry, YEAR_ZERO } from './ground/geometry.ts';
 import { city } from './city.ts';
@@ -17,6 +18,7 @@ import type { Glance } from './metro/underground.ts';
 import { type Door, ENTRANCES, entranceKind, gate, isShut, plate, walkIn } from './metro/stationEntrances.ts';
 import { pitch } from './ground/pitch.ts';
 import { porches } from './ground/porch.ts';
+import { stationary } from './ground/stationary.ts';
 import { Roofs } from './ground/roofs.ts';
 import { Leaves } from './ground/leaves.ts';
 import { BOW, dusty, rainbow, type Rgb, SECOND, underlight } from './sky/evening.ts';
@@ -30,6 +32,7 @@ import { grass } from './ground/treeLooks.ts';
 import { Trees } from './ground/trees.ts';
 import { Fountains, season } from './ground/fountains.ts';
 import { NewYear } from './ground/newyear.ts';
+import { restAfter } from './rest.ts';
 import { type Hearing, toLine } from './sound.ts';
 import { Parks } from './ground/parks.ts';
 import { contains, type Park, parkAt, type ParksData } from './ground/parks-layout.ts';
@@ -262,7 +265,8 @@ type Heard = Pick<Cell, 'trees' | 'areas' | 'waterways'>;
 
 export class CityScene {
   private renderer: THREE.WebGLRenderer;
-  private scene = new THREE.Scene();
+  // Rebuilding the identity at the root would force every child to update its world matrix.
+  private scene = stationary(new THREE.Scene());
   private camera = new THREE.PerspectiveCamera(45, 1, 5, 40_000);
   private controls: MapControls;
   private sun = new THREE.DirectionalLight();
@@ -280,7 +284,7 @@ export class CityScene {
   private dim: THREE.Mesh;
   private abort = new AbortController();
   private observer: ResizeObserver;
-  private index: CityIndex | null = null;
+  private index: CellWindow | null = null;
   /** Squares that have details. */
   private awaited = new Set<string>();
   /** null while a cell is being fetched. */
@@ -328,6 +332,8 @@ export class CityScene {
   private last = 0;
   /** Average frame time in ms, and when the sharpness was last changed. */
   private pace = { ms: 16, since: 0 };
+  /** When somebody last touched the page, see restAfter(). */
+  private touched = performance.now();
   private sunDirection = new THREE.Vector3(0, 1, 0);
   /** Phones get a smaller neighbourhood and lighter shadows. */
   private light = matchMedia('(pointer: coarse)').matches;
@@ -414,7 +420,7 @@ export class CityScene {
   /** Walls with gates, things of streets and yards, car washes. */
   private around = new Surroundings({
     light: this.light, trim: this.trim, leaves: this.trees.bushes, asphalt: this.street, outline: this.outline,
-    coming: key => this.awaited.has(key) && !this.cells.get(key) && this.awayFrom(key) < this.radius,
+    coming: key => this.awaited.has(key) && !this.cells.get(key) && this.index!.distance(key, this.controls.target) < this.radius,
     furnished: (key, what) => this.furnished(key, what),
     changed: afar => {
       this.lampVersion++;
@@ -599,6 +605,7 @@ export class CityScene {
       if (command) this.hold(command, false);
     }, { signal });
     addEventListener('blur', () => this.player.held.clear(), { signal });
+    for (const sign of ['pointermove', 'pointerdown', 'wheel', 'keydown', 'touchmove']) addEventListener(sign, () => (this.touched = performance.now()), { signal, passive: true });
 
     this.observer = new ResizeObserver(() => this.resize(container.clientWidth, container.clientHeight));
     this.observer.observe(container);
@@ -618,7 +625,7 @@ export class CityScene {
       const index = await json<CityIndex>('index.json', signal);
       this.around.learnWashes((await washes) ?? []);
       this.awaited = new Set(index.cells);
-      this.index = index;
+      this.index = new CellWindow(index.cells);
       this.events.onProgress(0.15);
       // The city appears from the middle outwards instead of a blank screen until all of it is ready.
       const { x, z } = this.controls.target;
@@ -659,6 +666,7 @@ export class CityScene {
       clearThings(transport);
       this.around.learnTransport(transport);
       this.actors.setTransport(transport, cards);
+      this.metroLines = transport.metro.map(({ colour, p }) => ({ colour, p: p.map(v => v / 10) }));
       this.metro = transport.metro.flatMap(line => line.stops.map(([name, x, z]) => ({ name, line: line.name, colour: line.colour, x, z })));
       this.metroDoors = Array.from({ length: transport.entrances.length / 3 }, (_, i) => {
         const [x, z, turn] = transport.entrances.slice(i * 3, i * 3 + 3);
@@ -720,8 +728,9 @@ export class CityScene {
     const group = new THREE.Group();
     const [x, z] = cellOrigin(key);
     group.position.set(x, 0, z);
+    stationary(group);
     const add: Add = (geometry, material, order) => {
-      const mesh = new THREE.Mesh(geometry, material);
+      const mesh = stationary(new THREE.Mesh(geometry, material));
       mesh.renderOrder = order;
       mesh.receiveShadow = true;
       group.add(mesh);
@@ -884,11 +893,12 @@ export class CityScene {
     const group = new THREE.Group();
     const [x, z] = cellOrigin(key);
     group.position.set(x, 0, z);
+    stationary(group);
     for (const [list, order] of [[marks.filter(m => !m.y), -9], [marks.filter(m => m.y), 1]] as const) {
       const { solid, dashed } = markingGeometry(list);
       for (const [geometry, look] of [[solid, this.paint], [dashed, this.dashes]] as const) {
         if (!geometry.index!.count) continue;
-        const mesh = new THREE.Mesh(geometry, look);
+        const mesh = stationary(new THREE.Mesh(geometry, look));
         mesh.renderOrder = order;
         mesh.receiveShadow = true;
         group.add(mesh);
@@ -925,12 +935,6 @@ export class CityScene {
     }
     this.actors.fence(key, this.around.solids(key));
     this.actors.people.dress(key, what);
-  }
-
-  /** From the middle of a square to the point of interest. */
-  private awayFrom(key: string) {
-    const [x, z] = cellOrigin(key);
-    return Math.hypot(x + CELL / 2 - this.controls.target.x, z + CELL / 2 - this.controls.target.z);
   }
 
   /** Avenues have tall white lamps, side streets old yellow ones, and paths far from any road have lanterns. */
@@ -985,9 +989,9 @@ export class CityScene {
 
   /** Loads the blocks around the point of interest and drops the ones left behind. */
   private stream(now: number) {
-    if (!this.index) return;
-    const { radius } = this;
-    const distance = (key: string) => this.awayFrom(key);
+    const { index, radius } = this;
+    if (!index) return;
+    const distance = (key: string) => index.distance(key, this.controls.target);
     for (const [key, group] of this.cells) {
       if (!group || distance(key) < radius * (this.frozen ? 1 : 1.35)) continue;
       this.scene.remove(group);
@@ -1028,8 +1032,9 @@ export class CityScene {
       this.redraw();
     }
     let pending = [...this.cells.values()].filter(g => !g).length;
+    const nearby = index.around(this.controls.target, Math.max(radius, 1100));
     if (now >= this.failedUntil && pending < 12) {
-      const missing = this.index.cells.filter(key => !this.cells.has(key) && distance(key) < radius).sort((a, b) => distance(a) - distance(b));
+      const missing = nearby.filter(key => !this.cells.has(key) && distance(key) < radius).sort((a, b) => distance(a) - distance(b));
       for (const key of missing.slice(0, 12 - pending)) {
         pending++;
         this.cells.set(key, null);
@@ -1044,7 +1049,7 @@ export class CityScene {
       }
     }
     // Once the blocks around the viewer stand, the rest arrives without a word.
-    const waiting = !this.standing || this.index.cells.some(key => distance(key) < 1100 && !this.cells.get(key));
+    const waiting = !this.standing || nearby.some(key => !this.cells.get(key) && distance(key) < 1100);
     if (!waiting) loadModels();
     if (!waiting && this.loading) this.events.onProgress(1);
     if (waiting !== this.loading) this.events.onLoading((this.loading = waiting));
@@ -1279,8 +1284,13 @@ export class CityScene {
   // ---------- every frame ----------
 
   private frame(now: number) {
+    const rest = this.mode !== 'fly' || this.flight || this.loading ? 0 : restAfter(now - this.touched, this.halted !== null);
+    // The frames of a screen come a little early or late.
+    if (now - this.last < rest - 4) return;
     const dt = Math.min(0.1, (now - this.last) / 1000);
-    this.pace.ms += (Math.min(200, now - this.last) - this.pace.ms) * 0.04;
+    // How long a frame takes is only known while it is not put off.
+    if (rest) this.pace.since = now;
+    else this.pace.ms += (Math.min(200, now - this.last) - this.pace.ms) * 0.04;
     this.last = now;
     // Slow machines get a softer picture rather than a jerky one.
     if (now - this.pace.since > 2500 && !this.loading) {
@@ -1351,7 +1361,7 @@ export class CityScene {
 
     const clock = this.hour * 3600 + (now - this.clockAt) / 1000;
     const view = { x: target.x, z: target.z, distance, hour: this.hour, clock, month: Number(this.date.slice(5, 7)), rest: dayOff(this.date), wind: this.weather?.windFrom ?? 90, night: this.night };
-    const visitor = this.mode === 'fly' ? null : { body: this.player.body, driving: this.mode === 'drive' };
+    const visitor = this.mode === 'fly' ? null : { body: this.player.body, driving: this.mode === 'drive', brakes: this.player.foot > 0.5, steer: this.player.steer };
     if (!given || frame - this.valetAt > 400) {
       this.valetAt = frame;
       this.valet(target.x, target.z, distance < 260);
@@ -1466,7 +1476,7 @@ export class CityScene {
     const { x, z } = body;
     // Houses do not reach down into an underpass.
     const walls = this.nearby(x, z).filter(o => this.mode === 'drive' || !(this.fenced.has(o) || this.around.doors.has(o)));
-    player.step(this.mode as 'walk' | 'drive', dt, (body.y ?? 0) < -2.5 ? [] : walls, this.actors.cars.agents.filter(c => c.path)); // the others are not on the road now
+    player.step(this.mode as 'walk' | 'drive', dt, (body.y ?? 0) < -2.5 ? [] : walls, this.actors.vehicles(), this.actors.own);
     const stairs = this.mode === 'walk' ? this.descend({ x, z }) : null;
     // With the eyes at the level of the street it would be cut by the screen and leave a gap.
     this.lid.visible = !stairs;
@@ -1673,6 +1683,10 @@ export class CityScene {
     };
   }
 
+  /** The visitor on foot or at the wheel: where, facing which way, and how fast, metres a second. */
+  visitor() {
+    return this.mode === 'fly' ? null : this.player.body;
+  }
   /** The person on foot or behind the wheel, else the middle of the view; null from too high to be anywhere. */
   whereAmI(): { x: number; z: number } | null {
     if (this.mode !== 'fly') return this.player.body;
@@ -1729,6 +1743,9 @@ export class CityScene {
   }
 
   private metro: MetroStop[] = [];
+  /** For a map: the lines of the metro as they run, metres. */
+  metroLines: { colour: string; p: number[] }[] = [];
+  get metroStops(): readonly MetroStop[] { return this.metro; }
   private metroDoors: Door[] = [];
   /** Entrances as a car sees them. On foot one goes in, see walkIn. */
   private fenced = new Set<Obstacles>();

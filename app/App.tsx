@@ -33,9 +33,11 @@ import { Seat } from './ui/Seat.tsx';
 import { invitationOf, inviteLink } from './ui/invite.ts';
 import { WalkerCard } from './ui/WalkerCard.tsx';
 import { Where } from './ui/Where.tsx';
+import { loadNoise } from './ui/noise-load.ts';
+import { type Heard, noiseAt } from '../engine/traffic/noise.ts';
 
 /** The one panel open on the right. */
-type Tool = 'sites' | 'history' | 'tour' | 'lesson' | 'house' | 'access' | 'people' | 'spots' | 'graphics' | 'districts' | 'offline' | 'riddle' | 'embed' | 'fixes' | 'guess' | 'poster' | 'fifteen';
+type Tool = 'sites' | 'history' | 'tour' | 'lesson' | 'house' | 'access' | 'people' | 'spots' | 'graphics' | 'districts' | 'offline' | 'riddle' | 'embed' | 'fixes' | 'guess' | 'poster' | 'fifteen' | 'school' | 'bike' | 'noise';
 
 const Interior = lazy(() => import('./ui/Interior.tsx').then(m => ({ default: m.Interior })));
 const Station = lazy(() => import('./ui/Station.tsx').then(m => ({ default: m.Station })));
@@ -52,11 +54,14 @@ const Fixes = lazy(() => import('./ui/Fixes.tsx'));
 const Guess = lazy(() => import('./ui/Guess.tsx'));
 const Poster = lazy(() => import('./ui/Poster.tsx'));
 const Fifteen = lazy(() => import('./ui/Fifteen.tsx'));
+const NoiseMap = lazy(() => import('./ui/NoiseMap.tsx').then(m => ({ default: m.default })));
+const Trip = lazy(() => import('./ui/Trip.tsx').then(m => ({ default: m.Trip })));
+const MiniMap = lazy(() => import('./ui/MiniMap.tsx'));
 const EmbedCode = lazy(() => import('./ui/Embed.tsx').then(m => ({ default: m.EmbedCode })));
 /** The developer's window, never offered to a visitor. */
 const developer = typeof location !== 'undefined' && new URLSearchParams(location.search).has('state');
-const TOOLS = [['tour', 'Экскурсии'], ['spots', 'Куда сходить'], ['lesson', 'Уроки'], ['history', 'Как рос город'], ['house', 'Новый дом и солнце'], ['access', 'Пешие маршруты'], ['people', 'Известные ташкентцы'], ['districts', 'Сравнить районы'], ['graphics', 'Графика'], ['offline', 'Без интернета'], ['riddle', 'Загадка дня'], ['fixes', 'Что исправили благодаря вам'], ['guess', 'Игра «Угадай место»'], ['poster', 'Плакат района'], ['fifteen', 'Город пятнадцати минут']] as const;
-const PAD: [Command, string, string][] = [['up', '▲', 'Вперёд'], ['left', '◀', 'Влево'], ['down', '▼', 'Назад'], ['right', '▶', 'Вправо']];
+const TOOLS = [['tour', 'Экскурсии'], ['spots', 'Куда сходить'], ['lesson', 'Уроки'], ['history', 'Как рос город'], ['house', 'Новый дом и солнце'], ['access', 'Пешие маршруты'], ['people', 'Известные ташкентцы'], ['districts', 'Сравнить районы'], ['graphics', 'Графика'], ['offline', 'Без интернета'], ['riddle', 'Загадка дня'], ['fixes', 'Что исправили благодаря вам'], ['guess', 'Игра «Угадай место»'], ['poster', 'Плакат района'], ['fifteen', 'Город пятнадцати минут'], ['school', 'Дорога в школу'], ['bike', 'На велосипеде'], ['noise', 'Шум у дома']] as const;
+const PAD: [Command, string, string][] = [['brake', 'Тормоз', 'Тормоз'], ['up', '▲', 'Вперёд'], ['left', '◀', 'Влево'], ['down', '▼', 'Назад'], ['right', '▶', 'Вправо']];
 
 export function App() {
   const container = useRef<HTMLDivElement>(null);
@@ -188,6 +193,16 @@ export function App() {
     return () => removeEventListener('keydown', key);
   }, [mode]);
   const [shooting, setShooting] = useState(false);
+  /** The noise at the house on the card, worked out from the cells around it. */
+  const [houseNoise, setHouseNoise] = useState<Heard | null>(null);
+  useEffect(() => {
+    setHouseNoise(null);
+    const at = scene.current?.wherePicked();
+    if (!picked || !at) return;
+    let stale = false;
+    loadNoise(at.x, at.z).then(city => { if (!stale) setHouseNoise(noiseAt(city.sources, city.walls, at.x, at.z, cityNow().hour)); }, error => console.error(error));
+    return () => { stale = true; };
+  }, [picked]);
   /** The house whose surroundings are being counted. */
   const [around, setAround] = useState<{ x: number; z: number } | null>(null);
   function photoMode() {
@@ -445,9 +460,9 @@ export function App() {
             <button onClick={() => scene.current?.leave()}>Вернуться наверх</button>
             {mode === 'drive' && <output className="speed">{speed} км/ч</output>}
           </div>
-          <p className="hint">{mode === 'walk' ? 'WASD или стрелки: идти, Shift: бежать. Щёлкните, чтобы осматриваться мышью. Esc: выход' : 'W или ↑: газ, S или ↓: тормоз и назад, A и D: руль, Esc: выход'}</p>
+          <p className="hint">{mode === 'walk' ? 'WASD или стрелки: идти, Shift: бежать. Щёлкните, чтобы осматриваться мышью. M: карта, Esc: выход' : 'W или ↑: газ, пробел: тормоз, S или ↓: назад, A и D: руль, M: карта, Esc: выход'}</p>
           <div className="pad">
-            {PAD.map(([command, sign, name]) => (
+            {PAD.filter(([command]) => mode === 'drive' || command !== 'brake').map(([command, sign, name]) => (
               <button
                 key={command} className={command} aria-label={name}
                 onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); scene.current?.hold(command, true); }}
@@ -468,6 +483,7 @@ export function App() {
           <button onClick={() => { localStorage.setItem('tip', '1'); setTip(false); }}>Понятно</button>
         </div>
       )}
+      {mode !== 'fly' && !seat && !station && !inside && scene.current && <Suspense><MiniMap scene={scene.current} walking={mode === 'walk'} /></Suspense>}
       {taxi && <TaxiHud state={taxi} onAgain={startTaxi} />}
       {tool === 'history' && <History onYear={year => scene.current?.showYear(year)} onStreet={showStreet} onClose={() => open(null)} />}
       {(tool === 'tour' || tool === 'lesson') && <Guide key={tool} kind={tool} onStop={showStop} onView={view => scene.current?.restore(view)} onClose={() => open(null)} />}
@@ -477,6 +493,8 @@ export function App() {
       {tool === 'spots' && <Suspense><Spots hidden={!!picked} onPins={(spots, onPick) => scene.current?.showPeople(spots, onPick)} onFly={s => scene.current?.visit(s.x, s.z)} onRoute={s => routeTo(s)()} onNear={s => nearTo(s)()} onClose={() => open(null)} /></Suspense>}
       {tool === 'offline' && scene.current && <Suspense><Offline scene={scene.current} onClose={() => open(null)} /></Suspense>}
       {tool === 'embed' && scene.current && <Suspense><EmbedCode view={scene.current.view()} onClose={() => open(null)} /></Suspense>}
+      {tool === 'noise' && scene.current && <Suspense><NoiseMap scene={scene.current} hour={hour} onClose={() => open(null)} /></Suspense>}
+      {(tool === 'school' || tool === 'bike') && scene.current && <Suspense><Trip key={tool} mode={tool} scene={scene.current} point={point} onClose={() => open(null)} /></Suspense>}
       {tool === 'fifteen' && scene.current && <Suspense><Fifteen scene={scene.current} point={point} onClose={() => open(null)} /></Suspense>}
       {tool === 'poster' && scene.current && <Suspense><Poster scene={scene.current} onClose={() => open(null)} /></Suspense>}
       {tool === 'guess' && scene.current && <Suspense><Guess scene={scene.current} onClose={() => open(null)} /></Suspense>}
@@ -492,7 +510,7 @@ export function App() {
       {platform && !tool && !station && <StationCard stop={platform} on={{ fly: flyTo(platform, 300), enter: () => { scene.current?.pause(true); setStation(platform); setPlatform(null); }, route: routeTo(platform), near: nearTo(platform) }} onClose={() => setPlatform(null)} />}
       {picked && !site && (!tool || tool === 'sites' || tool === 'spots') && (
         <BuildingCard
-          building={picked} at={scene.current!.wherePicked()} onClose={() => scene.current?.select(null)}
+          building={picked} at={scene.current!.wherePicked()} heard={houseNoise} onClose={() => scene.current?.select(null)}
           on={{
             fly: () => scene.current?.flyToPicked(),
             enter: () => { scene.current?.pause(true); setInside(picked); },

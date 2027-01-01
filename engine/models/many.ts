@@ -145,7 +145,9 @@ export class Many extends THREE.Object3D {
   /** The largest of them next to the one for which the copies were made. */
   private largest = 1;
   /** Triangles of the whole model in each copy; of one only, until the lighter ones are ready. */
-  private weights: number[] = [];
+  private weights = [0];
+  private counts = new Array<number>(ERRORS.length);
+  private joins = new Array<number>(ERRORS.length);
   /** For each copy, those who are drawn with it. */
   private ranks: (Rank | undefined)[] = [];
   /** Those whose shadows are being drawn. */
@@ -170,6 +172,7 @@ export class Many extends THREE.Object3D {
     if (parts === this.model) return;
     this.dispose();
     this.model = parts;
+    this.weights = [0];
     this.radius = 0;
     for (const { geometry, whole, shines, stretch } of parts) {
       // Later the numbers may be gone, see lighten() in scene.ts.
@@ -184,7 +187,7 @@ export class Many extends THREE.Object3D {
     }
   }
   private get ready() {
-    return this.model.length > 0 && this.model.every(p => p.shines || p.geometry.userData.starts);
+    return this.weights.length > 1 || (this.model.length > 0 && this.model.every(p => p.shines || p.geometry.userData.starts));
   }
 
   setMatrixAt(i: number, place: THREE.Matrix4) {
@@ -259,13 +262,19 @@ export class Many extends THREE.Object3D {
 
   private choose(runs: Run[]) {
     const { count, model, radius, instanceMatrix: { array: at }, last } = this;
-    const weights = this.ready ? ERRORS.map((_, r) => model.reduce((sum, { geometry: { userData: { starts } } }) => sum + (starts ? (starts[r + 1] - starts[r]) / 3 : 0), 0)) : [0];
-    if (weights.length !== this.weights.length) this.dispose();
-    this.weights = weights;
+    // The worker supplies the ranges once. Only replacing the model changes their costs.
+    if (this.weights.length === 1 && this.ready) {
+      this.dispose();
+      this.weights = ERRORS.map((_, r) => model.reduce((sum, { geometry: { userData: { starts } } }) => sum + (starts ? (starts[r + 1] - starts[r]) / 3 : 0), 0));
+    }
+    const { weights, counts: many, joins } = this;
+    for (let r = 0; r < weights.length; r++) {
+      many[r] = 0;
+      joins[r] = r;
+    }
     if (wanted.length < count) wanted = new Uint8Array(count * 2);
     const [sx, sy, sz] = model[0]?.stretch ?? AS_IS;
     this.updateWorldMatrix(true, false);
-    const many = weights.map(() => 0);
     const slack = this.watched ? eye.slack : 0;
     last.nearest = Infinity;
     this.largest = 0;
@@ -281,7 +290,6 @@ export class Many extends THREE.Object3D {
       if (wanted[i] !== NOT_SEEN) many[wanted[i]]++;
     }
     // A copy for a few things only is not worth a command of its own: they join those who are drawn finer.
-    const joins = many.map((_, r) => r);
     for (let r = weights.length - 1; r > 0; r--) {
       let finer = r - 1;
       while (finer >= 0 && !many[finer]) finer--;

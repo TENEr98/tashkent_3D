@@ -24,6 +24,7 @@ export function Garage({ ride, onDrive }: { ride: Ride; onDrive(ride: Ride): voi
           </label>
         ))}
       </fieldset>
+      <p>До {car.top} км/ч, до сотни за {car.brisk.toLocaleString('ru')} с</p>
       <button>Поехать</button>
     </form>
   );

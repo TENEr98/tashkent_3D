@@ -47,6 +47,24 @@ test('a car stops behind another instead of driving through it', () => {
   assert.ok(cars.agents[0].x < 396 && cars.agents[0].x > 385, String(cars.agents[0].x));
 });
 
+test('nobody appears on top of the visitor, who would be stuck in them', () => {
+  const net = new Network();
+  net.add(road([0, 0, 400, 0], true, 10));
+  const cars = new Crowd(net, 'car', 30, seeded()), visitor = { x: 200, z: 0, heading: 0, speed: 0 };
+  let came = 0;
+  for (let round = 0; round < 60; round++) {
+    cars.clear(visitor, 1000);
+    const near = new Neighbours();
+    near.add(visitor);
+    cars.update(0.05, 200, 0, 300, near);
+    for (const a of cars.agents) if (a.path) {
+      came++;
+      assert.ok(Math.hypot(a.x - visitor.x, a.z - visitor.z) > 8.5, `${Math.hypot(a.x - visitor.x, a.z - visitor.z).toFixed(1)} m from the visitor`);
+    }
+  }
+  assert.ok(came > 300, `${came}`);
+});
+
 test('pedestrians walk beside the road, not on it', () => {
   const people = new Crowd(grid(), 'foot', 20, seeded());
   for (let i = 0; i < 40; i++) people.update(0.1, 100, 100, 300);

@@ -129,3 +129,29 @@ test('whichever way the viewer goes, nobody in the picture is missing', () => {
   }
   assert.ok(met > 2000, `only ${met} were met`);
 });
+
+test('a moving fleet uses the costs of its current parts as soon as lighter copies arrive', () => {
+  look(28.97);
+  const material = new THREE.MeshBasicMaterial();
+  const many = cars(62, i => i ? 1000 + i : 6);
+  scene.add(many);
+  many.spread();
+  const split = drawn(many);
+  assert.equal(split.length, 2);
+  many.count = 2;
+  many.spread();
+  assert.deepEqual(drawn(many), [[2, starts[1] / 3]]);
+  many.count = 62;
+  many.spread();
+  assert.deepEqual(drawn(many), split);
+
+  const pending = shape.clone();
+  delete pending.userData.starts;
+  pending.userData.asked = true;
+  many.parts = [{ geometry: pending, material }];
+  many.spread();
+  assert.deepEqual(drawn(many).map(([count]) => count), [62]);
+  learn(pending, { index: new Uint32Array(shape.index!.array), starts });
+  many.spread();
+  assert.deepEqual(drawn(many), split);
+});
