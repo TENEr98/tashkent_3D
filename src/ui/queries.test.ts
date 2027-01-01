@@ -72,12 +72,13 @@ test('fifty queries of living people: at least 47 are answered among the first t
   assert.equal(ASKED.length, 50);
   answers(city, 'разогрев');
   const missed = ASKED.flatMap(([query, answer]) => {
-    // The best of three: the other tests run beside this one and take the processor from it.
+    // Processor time, the best of three: the clock on the wall also counts what the tests run beside this one take.
     let [three, took] = [[] as string[], Infinity];
     for (let turn = 0; turn < 3 && !(took < 100); turn++) {
-      const from = performance.now();
+      const from = process.cpuUsage();
       three = lines(query).slice(0, 3);
-      took = Math.min(took, performance.now() - from);
+      const { user, system } = process.cpuUsage(from);
+      took = Math.min(took, (user + system) / 1000);
     }
     assert.ok(took < 100, `${query}: ${took} ms`);
     return three.some(line => answer.test(line)) ? [] : [`${query}: ${three.join('; ')}`];
