@@ -258,6 +258,46 @@ export class Walkways {
     return (from < to ? line : line.reverse()).flat();
   }
 
+  /** Walking metres from the nearest of many places to every junction, up to `metres`: `reach` for all of them in one pass. */
+  spread(from: { x: number; z: number }[], metres: number): Float64Array {
+    const at = new Float64Array(this.nodes.length).fill(Infinity);
+    const queue = new Queue();
+    const offer = (node: number, cost: number) => {
+      if (cost >= at[node] || cost > metres) return;
+      at[node] = cost;
+      queue.push(cost, node);
+    };
+    for (const point of from) {
+      const start = this.snap(point.x, point.z);
+      if (!start) continue;
+      const a = this.tips[start.edge];
+      const b = this.ends[a].find(e => e.edge === start.edge)!.to;
+      offer(a, start.gap + start.along);
+      offer(b, start.gap + this.lengths[start.edge] - start.along);
+    }
+    while (queue.size) {
+      const [cost, node] = queue.pop();
+      if (cost > at[node]) continue;
+      for (const { edge, to } of this.ends[node]) {
+        if (effort(this.edges[edge].f, 'feet') === Infinity) continue;
+        offer(to, cost + this.lengths[edge]);
+      }
+    }
+    return at;
+  }
+
+  /** Every piece of path with one end within `metres` of `around` (straight): its two junctions and its line in metres. */
+  pieces(around: { x: number; z: number }, metres: number): { line: Points; a: number; b: number }[] {
+    const near = (node: number) => Math.hypot(this.nodes[node][0] - around.x, this.nodes[node][1] - around.z) <= metres;
+    const out: { line: Points; a: number; b: number }[] = [];
+    this.edges.forEach((_, edge) => {
+      const a = this.tips[edge];
+      const b = this.ends[a].find(e => e.edge === edge)!.to;
+      if (near(a) || near(b)) out.push({ line: this.cut(edge, 0, this.lengths[edge]), a, b });
+    });
+    return out;
+  }
+
   /** Dijkstra on foot by the length of the paths, starting from the nearest path: the step from the door to it counts. */
   reach(from: { x: number; z: number }, metres: number): Reach {
     const at = new Float64Array(this.nodes.length).fill(Infinity);
