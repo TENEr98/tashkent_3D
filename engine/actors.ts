@@ -3,6 +3,7 @@ import { loadModel, type ModelName } from './models/assets.ts';
 import { type Car, carNamed, carOf, colourOf, isLorry, sizeFor } from './traffic/cars.ts';
 import { spinning, wheeled } from './traffic/wheels.ts';
 import { AXLES } from './models/axles.ts';
+import { benchShadows, CONTACT_RADIUS, CONTACT_VIEW } from './ground/benchShadows.ts';
 import type { Dropper, Parked } from './ground/droppings.ts';
 import { planeAt } from './traffic/flights.ts';
 import { bridgeGeometry, deckGeometry, ribbonGeometry, siteGeometry } from './ground/geometry.ts';
@@ -348,8 +349,7 @@ export class Actors {
   private drove = { speed: 0, heading: 0, side: 0, until: 0, dip: 0, gone: 0 };
   /** How far every car of the traffic has driven, where it was heading a frame ago, and how its front wheels stand. */
   private rolled = new Float32Array(0);
-  /** As in Transport.things. */
-  private benches: number[] = [];
+  private benches = benchShadows([]);
   private signals: Signals | null = null;
   /** Billboards and boards that shine at night. */
   private signs: THREE.MeshStandardMaterial[] = [];
@@ -605,7 +605,7 @@ export class Actors {
         }, far),
       );
     const boards = textures.serviceBoards();
-    this.benches = t.things.bench ?? [];
+    this.benches = benchShadows(t.things.bench ?? []);
     for (const [kind, list] of Object.entries(t.things) as [Thing, number[]][]) {
       if (/^(wheel|carousel|ride|playground)$/.test(kind)) continue; // parks.ts draws them
       // Benches are drawn in metres, everything else is one unit big.
@@ -832,7 +832,7 @@ export class Actors {
 
   /** The dark where something meets the ground: without it cars and people seem to float, in the shade and at night most of all. */
   private blot(view: View, x: number, y: number, z: number, heading: number, length: number, width: number, under = this.fleet.blots) {
-    if (view.distance < 420 && Math.hypot(x - view.x, z - view.z) < 170) under.put(0, x, y, z, heading, 0, stretch.set(length, 1, width));
+    if (view.distance < CONTACT_VIEW && Math.hypot(x - view.x, z - view.z) < CONTACT_RADIUS) under.put(0, x, y, z, heading, 0, stretch.set(length, 1, width));
   }
 
   /** Draws the car with this number: the real model close by, a simple one of the same size and colour further away. `shines`: which of its lamps are on. */
@@ -1279,7 +1279,8 @@ export class Actors {
         this.folk.end();
         this.furnishTea(view);
       }
-      for (let i = 0; i < this.benches.length; i += 4) this.blot(view, this.benches[i], 0, this.benches[i + 1], (this.benches[i + 2] * Math.PI) / 180, 0.9, 2.2, feet);
+      const benches = this.benches(view);
+      if (benches) for (let i = 0; i < benches.length; i += 3) this.blot(view, benches[i], 0, benches[i + 1], benches[i + 2], 0.9, 2.2, feet);
       blots.end();
       feet.end();
     }
