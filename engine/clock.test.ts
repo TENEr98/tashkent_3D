@@ -20,7 +20,7 @@ const ALLOWED: [file: string, line: RegExp, why: string][] = [
 ];
 
 const root = new URL('../', import.meta.url);
-const files = ['engine', 'tashkent', 'src'].flatMap(folder => readdirSync(new URL(folder, root), { recursive: true, encoding: 'utf8' }).map(f => `${folder}/${f}`)).filter(f => /\.tsx?$/.test(f) && !f.endsWith('.test.ts'));
+const files = ['engine', 'tashkent', 'app'].flatMap(folder => readdirSync(new URL(folder, root), { recursive: true, encoding: 'utf8' }).map(f => `${folder}/${f}`)).filter(f => /\.tsx?$/.test(f) && !f.endsWith('.test.ts'));
 
 test('nothing but the clock of the city asks what time it is', () => {
   const found = files.flatMap(file =>
