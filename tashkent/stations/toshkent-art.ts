@@ -194,7 +194,8 @@ function person(c: Clay, [cx, cy, half]: Panel['clay'], { x, foot = 0.34, tall: 
     const fall: Spot[] = [[-k * 0.066, 0.9], [-k * 0.082, 0.8], [-k * 0.078, 0.66], [-k * 0.084, 0.5], [-k * 0.08, 0.4]];
     c.limb(curve(fall, false, 3).map(([a, h], i, l) => on(a, h, 0.07, 0.019 - (i / l.length) * 0.006)), { tone: HAIR, blend: 0.004, folds: 11, deep: 0.34 });
   }
-  if (cap) { c.swell(all([at(-0.62, 0.62), at(0, 0.5), at(0.62, 0.62), at(0.58, 1.12), at(0, 1.24), at(-0.58, 1.12)]), z + 0.1, 0.03, { edge: r(0.02), tone: GOWN }); scratch([at(-0.6, 0.72), at(0, 0.6), at(0.6, 0.72)], 0.003, 0.01); }
+  // A band over the brow.
+  if (cap) c.limb(curve([at(-0.72, 0.56), at(-0.4, 0.6), at(0, 0.58), at(0.4, 0.6), at(0.72, 0.56)], false, 3).map(([a, h]) => on(a, h, 0.1, 0.0095)), { tone: GOWN, blend: 0.003 });
 }
 const figures: Record<Name, (c: Clay, m: Panel['clay']) => void> = {
   // A woman walks with a scroll in her hands.
@@ -499,7 +500,7 @@ export function panels() {
       if (v <= -0.99) { for (let n = 0; n < 3; n++) d[k * 4 + n] *= 1 - 0.55 * dark; continue; }
       const s = (size * 0.25) as number, sx = ((at(i + 1, j) <= -0.99 ? v : at(i + 1, j)) - (at(i - 1, j) <= -0.99 ? v : at(i - 1, j))) * s, sy = ((at(i, j - 1) <= -0.99 ? v : at(i, j - 1)) - (at(i, j + 1) <= -0.99 ? v : at(i, j + 1))) * s, steep = Math.hypot(sx, sy);
       // White glaze, blue where it runs down and gathers, brown in the lines.
-      const [x, y] = [i * metre, low + (size - j) * metre], cloud = 0.5 * noise(x * 5, y * 4) + 0.35 * noise(x * 13, y * 11) + 0.15 * noise(x * 60, y * 60), blue = Math.min(0.6, ease(1.2, 0.4, y) * 0.55 * cloud + ease(0.6, 2.6, steep) * 0.3 * cloud), deep = 1 - 0.35 * dark;
+      const [x, y] = [i * metre, low + (size - j) * metre], cloud = 0.5 * noise(x * 5, y * 4) + 0.35 * noise(x * 13, y * 11) + 0.15 * noise(x * 60, y * 60), blue = Math.min(0.62, ease(1.2, 0.4, y) * 0.5 * cloud + ease(0.35, 1.8, steep) * 0.42 * (0.4 + cloud)), deep = (1 - 0.35 * dark) * (0.82 + 0.3 * cloud);
       for (let n = 0; n < 3; n++) d[k * 4 + n] = (tones[k * 4 + n] * (0.9 + 0.16 * cloud) * (1 - blue) + [116, 126, 186][n] * blue) * deep;
       d[k * 4 + 3] = 255;
     }
@@ -532,9 +533,9 @@ export const SUN = { radii: [1.114, 1.944, 2.809], out: [0.36, 0.18, 0.095], fie
 /** A ray: where it points, from and to which radius, half its width, how high its ridge is. */
 export type Ray = [turn: number, from: number, to: number, half: number, ridge: number];
 export const RAYS: Ray[][] = (() => {
-  const dice = random(19), wave = (i: number) => [0.9, 0.74, 0.84, 0.66][i % 4];
+  const dice = random(19), wave = (i: number) => [0.94, 0.78, 0.88, 0.7][i % 4];
   const fan = (n: number, r0: number, r1: number, half: number, ridge: number, most = Math.PI / 2) => Array.from({ length: n }, (_, i): Ray => { const turn = -most + ((i + 0.5) / n) * most * 2, k = wave(i); return [turn + dice(-0.012, 0.012), r0, r0 + (r1 - r0) * k * dice(0.94, 1.03), half * (0.75 + k * 0.4), ridge]; });
-  return [fan(6, 0.62, 1.0, 0.05, 0.02), fan(18, 1.11, 1.93, 0.1, 0.045), fan(11, 1.94, 2.8, 0.1, 0.04, 0.72), fan(8, 2.8, 3.7, 0.095, 0.03, 0.48)];
+  return [fan(6, 0.62, 1.0, 0.05, 0.02), fan(23, 1.11, 1.95, 0.068, 0.042), fan(14, 1.94, 2.82, 0.07, 0.038, 0.72), fan(10, 2.8, 3.75, 0.068, 0.03, 0.48)];
 })();
 /** The sheet: the right half of the whole without the round in the middle, and under it that round twice, for the two ends. */
 export const ROUND = { scale: 330, size: [1456, 1552] as [number, number], middle: 728, under: 822 };
@@ -545,12 +546,12 @@ export function onRound(which: number, x: number, y: number): [number, number] {
 }
 const GOLD = '#b7974f', HONEY = '#8b7140', STONE = '#9a938a', SHADE = '#827b73';
 /** A ribbon of gilt that waves and runs out to a point. */
-const flame = (long: number, half: number, seed: number): Path => c => { const k = Math.sin(seed * 2.7) * half * 0.35; c.moveTo(0, half * 0.85); c.bezierCurveTo(long * 0.2, half * 1.25 + k, long * 0.45, half * 0.75 - k, long * 0.62, half * 0.6 - k); c.quadraticCurveTo(long * 0.85, half * 0.34 - k, long, 0); c.quadraticCurveTo(long * 0.85, -half * 0.3 - k, long * 0.62, -half * 0.62 - k); c.bezierCurveTo(long * 0.45, -half * 0.8 - k, long * 0.2, -half * 1.2 + k, 0, -half * 0.85); c.closePath(); };
+const flame = (long: number, half: number, seed: number): Path => c => { const k = Math.sin(seed * 2.7) * half * 0.3; c.moveTo(0, half * 0.6); c.bezierCurveTo(long * 0.2, half * 0.75 + k, long * 0.4, half * 0.8 - k, long * 0.6, half * 0.98 - k); c.bezierCurveTo(long * 0.78, half * 1.1 - k, long * 0.88, half * 0.5, long, 0); c.bezierCurveTo(long * 0.86, -half * 0.4, long * 0.78, -half * 1.05 - k, long * 0.6, -half * 0.98 - k); c.bezierCurveTo(long * 0.4, -half * 0.8 - k, long * 0.2, -half * 0.75 + k, 0, -half * 0.6); c.closePath(); };
 function ray(g: Glaze, [turn, from, to, half]: Ray, i: number) {
   const long = to - from;
   g.at(Math.cos(turn) * from, Math.sin(turn) * from, turn, u => {
     u.run(flame(long, half * 1.1, i), [0, half, 0, -half], [[0, '#8d7443', 0.34], [0.4, '#c9ab68', 0.5], [0.5, '#dcc48a', 0.56], [0.58, '#a98c4f', 0.48], [1, '#7a6339', 0.32]]);
-    for (const [k, css, v] of [[0.45, '#8a7143', 0.38], [0, '#e0cb96', 0.6], [-0.5, '#6f5a34', 0.34]] as const) u.line([[0, half * k], [long * 0.35, half * (k + 0.3 * Math.sin(i * 1.7))], [long * 0.7, half * k * 0.5], [long * 0.97, 0]], 0.008, css, v, true);
+    for (const [k, css, v] of [[0.45, '#98804f', 0.45], [0, '#e0cb96', 0.58], [-0.5, '#7f6a41', 0.44]] as const) u.line([[0, half * k], [long * 0.35, half * (k + 0.3 * Math.sin(i * 1.7))], [long * 0.7, half * k * 0.5], [long * 0.97, 0]], 0.008, css, v, true);
   });
 }
 /** Rough stone mass, painted grey, with the strokes of the trowel. */
@@ -599,16 +600,16 @@ function wholeRound(c: Pen, high: boolean) {
   c.fillRect(0, 0, ...size);
   part(0, 0, size[0], under, 2, 2 + (SUN.high - SUN.y) * scale, scale, g => {
     const [, r2, r3] = SUN.radii, all = [-0.1, -1.25, 4.4, 1.25];
-    mass(g, box(-0.1, -1.3, 4.6, 2.6), all, ['#a29a90', '#8d867d'], 0.26, 31);
+    mass(g, box(-0.1, -1.3, 4.6, 2.6), all, ['#a6a29e', '#918d89'], 0.26, 31);
     RAYS[3].forEach((r, i) => ray(g, r, i + 31));
-    mass(g, disc(0, 0, r3), all, ['#aaa299', '#958d84'], 0.28, 33);
+    mass(g, disc(0, 0, r3), all, ['#aeaaa6', '#9a9692'], 0.28, 33);
     RAYS[2].forEach((r, i) => ray(g, r, i + 17));
     g.glow(...edge(r3));
-    mass(g, disc(0, 0, r2), all, ['#b0a89f', '#9b938a'], 0.28, 35);
+    mass(g, disc(0, 0, r2), all, ['#b4b0ad', '#a09c98'], 0.28, 35);
     RAYS[1].forEach((r, i) => ray(g, r, i));
     g.glow(...edge(r2));
   });
-  for (const which of [0, 1]) part(which * middle, 790, middle, size[1] - 790, which * middle + middle * 0.498 + 1.5, 790 + middle * 0.498 + 1.5, (middle * 0.498) / 1.114, g => heart(g, which));
+  for (const which of [0, 1]) part(which * middle, under, middle, size[1] - under, which * middle + middle * 0.498 + 1.5, under + middle * 0.498 + 1.5, (middle * 0.498) / SUN.radii[0], g => heart(g, which));
 }
 export function round() {
   const { canvas, c } = paper(...ROUND.size);
