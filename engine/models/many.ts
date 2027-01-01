@@ -153,6 +153,8 @@ export class Many extends THREE.Object3D {
   /** Those whose shadows are being drawn. */
   private shade: Rank | null = null;
   private runs: Run[] = [];
+  /** Same precision as getMaxScaleOnAxis. Rebuilt with the bounds of stationary runs. */
+  private shadowRadii = new Float64Array(0);
   /** Those of them that are not too far. */
   private near: Run[] = [];
   /** How it was when they were last looked at. */
@@ -249,6 +251,7 @@ export class Many extends THREE.Object3D {
   /** Finds the squares in the list. */
   private survey() {
     this.runs = [];
+    if (this.shadowRadii.length < this.count) this.shadowRadii = new Float64Array(this.count);
     for (let i = 0; i < this.count; i++) {
       this.getMatrixAt(i, matrix);
       spot.setFromMatrixPosition(matrix);
@@ -256,7 +259,8 @@ export class Many extends THREE.Object3D {
       let run = this.runs.at(-1);
       if (run?.x !== x || run.z !== z) this.runs.push((run = { first: i, end: i, x, z, ball: new THREE.Sphere().makeEmpty() }));
       run.end = i + 1;
-      run.ball!.union(ball.set(spot, this.radius * matrix.getMaxScaleOnAxis()));
+      this.shadowRadii[i] = this.radius * matrix.getMaxScaleOnAxis();
+      run.ball!.union(ball.set(spot, this.shadowRadii[i]));
     }
   }
 
@@ -318,10 +322,20 @@ export class Many extends THREE.Object3D {
     const all = suns.size < 2;
     suns.add(view);
     shade!.count = 0;
-    const falls = (place: THREE.Vector3, reach: number) => all || within(view, place.applyMatrix4(matrixWorld), reach);
-    for (const { first, end, ball } of this.near) if (!ball || falls(spot.copy(ball.center), ball.radius)) for (let i = first; i < end; i++) {
-      const reach = radius * matrix.fromArray(at, i * 16).getMaxScaleOnAxis();
-      if (reach && falls(spot.setFromMatrixPosition(matrix), reach)) enlist(shade!, i);
+    for (const { first, end, ball } of this.near) {
+      let inside = all;
+      if (ball && !all) {
+        spot.copy(ball.center).applyMatrix4(matrixWorld);
+        if (!within(view, spot, ball.radius)) continue;
+        // Only runs crossing the border need individual plane tests. A negative
+        // reach in within() moves each boundary *inwards* by the world radius.
+        inside = within(view, spot, -ball.radius * matrixWorld.getMaxScaleOnAxis());
+      }
+      for (let i = first; i < end; i++) {
+        const reach = ball ? this.shadowRadii[i] : radius * matrix.fromArray(at, i * 16).getMaxScaleOnAxis();
+        if (!reach) continue; // a parked car replaced by its detailed model
+        if (inside || within(view, spot.fromArray(at, i * 16 + 12).applyMatrix4(matrixWorld), reach)) enlist(shade!, i);
+      }
     }
     march(shade!);
     return shade!.count > 0;
