@@ -9,7 +9,7 @@ const shape = car();
 const places = shape.getAttribute('position').clone();
 let starts: number[];
 before(async () => {
-  learn(shape, await lighten(shapeOf(shape, [1, 1, 1])), [1, 1, 1]);
+  learn(shape, await lighten(shapeOf(shape)));
   starts = shape.userData.starts;
 });
 const scene = new THREE.Scene();

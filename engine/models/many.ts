@@ -72,15 +72,16 @@ function ask(shape: Shape) {
 const numbersOf = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): Numbers =>
   a instanceof THREE.InterleavedBufferAttribute ? { array: a.data.array, size: a.itemSize, stride: a.data.stride, offset: a.offset } : { array: a.array, size: a.itemSize, stride: a.itemSize, offset: 0 };
 type Stretch = [number, number, number];
+const AS_IS: Stretch = [1, 1, 1];
 /** What lighten() has to know of a shape. */
-export function shapeOf(geometry: THREE.BufferGeometry, stretch: Stretch): Shape {
+export function shapeOf(geometry: THREE.BufferGeometry, stretch = AS_IS): Shape {
   const { position, normal, uv, ...others } = geometry.attributes as Record<string, THREE.BufferAttribute | THREE.InterleavedBufferAttribute>;
   return { points: position.count, place: numbersOf(position), normal: normal && numbersOf(normal), uv: uv && numbersOf(uv), others: Object.values(others).map(numbersOf), index: geometry.index?.array ?? null, stretch, errors: ERRORS };
 }
 /** From now on the shape knows its lighter copies. */
-export function learn(geometry: THREE.BufferGeometry, { index, starts }: Lighter, stretch: Stretch) {
+export function learn(geometry: THREE.BufferGeometry, { index, starts }: Lighter) {
   geometry.setIndex(new THREE.BufferAttribute(index, 1)).setDrawRange(0, starts[1]);
-  Object.assign(geometry.userData, { starts, stretch });
+  geometry.userData.starts = starts;
 }
 
 /** One material of a model. */
@@ -93,6 +94,8 @@ export interface Part {
   plain?: boolean;
   /** Is always drawn as it is. */
   whole?: boolean;
+  /** How long, high and wide the largest of such things is next to the shape: what is modelled one unit high may stand ten metres high, and a mast is stretched upwards only. */
+  stretch?: Stretch;
 }
 /** Things that are drawn together, a mesh for every part of the model. */
 interface Rank { count: number; meshes: THREE.InstancedMesh[]; lists: { from: THREE.InstancedBufferAttribute; to: THREE.InstancedBufferAttribute }[] }
@@ -162,7 +165,7 @@ export class Many extends THREE.Object3D {
     this.dispose();
     this.model = parts;
     this.radius = 0;
-    for (const { geometry, whole } of parts) {
+    for (const { geometry, whole, stretch } of parts) {
       // Later the numbers may be gone, see lighten() in scene.ts.
       if (!geometry.boundingSphere) geometry.computeBoundingSphere();
       if (!geometry.boundingBox) geometry.computeBoundingBox();
@@ -171,18 +174,8 @@ export class Many extends THREE.Object3D {
       if (whole || geometry.userData.asked) continue;
       geometry.userData.asked = true;
       // Counted among what is being loaded only from the first view on: that one waits for nothing but the city.
-      void firstView.then(() => {
-        const stretch = this.stretch();
-        return counted(ask(shapeOf(geometry, stretch))).then(lighter => lighter && learn(geometry, lighter, stretch));
-      });
+      void firstView.then(() => counted(ask(shapeOf(geometry, stretch)))).then(lighter => lighter && learn(geometry, lighter));
     }
-  }
-  /** The largest of them next to their shape: what is modelled one unit high may stand ten metres high, and a mast is stretched upwards only. */
-  private stretch() {
-    const { instanceMatrix: { array: at }, count } = this;
-    const most: Stretch = [0, 0, 0];
-    for (let i = 0; i < count * 16; i += 16) for (let axis = 0; axis < 3; axis++) most[axis] = Math.max(most[axis], Math.hypot(at[i + axis * 4], at[i + axis * 4 + 1], at[i + axis * 4 + 2]));
-    return most.map(s => s || 1) as Stretch;
   }
   private get ready() {
     return this.model.length > 0 && this.model.every(p => p.geometry.userData.starts);
@@ -264,11 +257,12 @@ export class Many extends THREE.Object3D {
     if (weights.length !== this.weights.length) this.dispose();
     this.weights = weights;
     if (wanted.length < count) wanted = new Uint8Array(count * 2);
-    const [sx, sy, sz] = (model[0]?.geometry.userData.stretch ?? [1, 1, 1]) as Stretch;
+    const [sx, sy, sz] = model[0]?.stretch ?? AS_IS;
     this.updateWorldMatrix(true, false);
     const many = weights.map(() => 0);
     const slack = this.watched ? eye.slack : 0;
     last.nearest = Infinity;
+    this.largest = 0;
     for (const { first, end, ball } of runs) for (let i = first, k = first * 16; i < end; i++, k += 16) {
       const x = Math.hypot(at[k], at[k + 1], at[k + 2]), y = Math.hypot(at[k + 4], at[k + 5], at[k + 6]), z = Math.hypot(at[k + 8], at[k + 9], at[k + 10]);
       const reach = radius * Math.max(x, y, z);
@@ -276,6 +270,7 @@ export class Many extends THREE.Object3D {
       last.nearest = Math.min(last.nearest, away);
       // Next to the largest, for which the copies were made.
       const size = Math.max(x / sx, y / sy, z / sz);
+      this.largest = Math.max(this.largest, size);
       wanted[i] = !reach || reach * 2 < (slack / UNSEEN) * away || (slack && ball && !inView(spot, reach)) ? NOT_SEEN : weights.length > 1 ? copyFor(away, slack, size) : 0;
       if (wanted[i] !== NOT_SEEN) many[wanted[i]]++;
     }
@@ -308,13 +303,11 @@ export class Many extends THREE.Object3D {
     // three.js sends the places of a mesh to the video card once a frame. Only the very first frame draws two maps, and then everybody goes into both.
     const all = suns.size < 2;
     suns.add(view);
-    shade!.count = this.largest = 0;
+    shade!.count = 0;
     const falls = (place: THREE.Vector3, reach: number) => all || within(view, place.applyMatrix4(matrixWorld), reach);
     for (const { first, end, ball } of this.near) if (!ball || falls(spot.copy(ball.center), ball.radius)) for (let i = first; i < end; i++) {
-      const size = matrix.fromArray(at, i * 16).getMaxScaleOnAxis();
-      if (!size || !falls(spot.setFromMatrixPosition(matrix), radius * size)) continue;
-      this.largest = Math.max(this.largest, size);
-      enlist(shade!, i);
+      const reach = radius * matrix.fromArray(at, i * 16).getMaxScaleOnAxis();
+      if (reach && falls(spot.setFromMatrixPosition(matrix), reach)) enlist(shade!, i);
     }
     march(shade!);
     return shade!.count > 0;
@@ -327,7 +320,7 @@ export class Many extends THREE.Object3D {
     const colours = copy !== undefined && this.instanceColor && list(this.instanceColor);
     const extras = Object.entries(this.extras).map(([name, from]) => [name, list(from)] as const);
     const meshes = this.model.flatMap(({ geometry, material, depth, plain }, i) => {
-      const { userData: { starts, stretch }, attributes, index, boundingBox, boundingSphere } = geometry;
+      const { userData: { starts }, attributes, index, boundingBox, boundingSphere } = geometry;
       if (copy && starts[copy] === starts[copy + 1]) return [];
       const shape = Object.assign(new THREE.BufferGeometry(), { attributes: { ...attributes }, index, boundingBox, boundingSphere });
       for (const [name, { to }] of extras) shape.setAttribute(name, to);
@@ -342,7 +335,7 @@ export class Many extends THREE.Object3D {
         mesh.intersectsFrustum = view => (view as THREE.Frustum).planes[0].normal.dot((view as THREE.Frustum).planes[1].normal) < -0.99 && (i ? this.shade!.count > 0 : this.darken(view as THREE.Frustum));
         mesh.onBeforeShadow = (renderer, _scene, _camera, light) => {
           const { left, right } = light as THREE.OrthographicCamera;
-          draw(copyFor(1, ((right - left) / renderer.getRenderTarget()!.width) * UNSEEN, this.largest / Math.max(...(stretch ?? [1]))));
+          draw(copyFor(1, ((right - left) / renderer.getRenderTarget()!.width) * UNSEEN, this.largest || 1));
         };
       }
       this.add(mesh);
@@ -369,7 +362,8 @@ export class Many extends THREE.Object3D {
 /** Things that stand about the city for good: neighbours come one after another, so that whole squares are passed over at once. */
 export function standing(parts: Part[], places: THREE.Matrix4[], far = Infinity) {
   const square = ({ elements: { 12: x, 14: z } }: THREE.Matrix4) => Math.floor(x / SQUARE) * 1000 + Math.floor(z / SQUARE);
-  const things = new Many(parts, places.length);
+  const stretch = [0, 4, 8].map(k => places.reduce((most, { elements }) => Math.max(most, Math.hypot(elements[k], elements[k + 1], elements[k + 2])), 0) || 1) as Stretch;
+  const things = new Many(parts.map(part => ({ ...part, stretch })), places.length);
   places.sort((a, b) => square(a) - square(b)).forEach((place, i) => things.setMatrixAt(i, place));
   return Object.assign(things, { far, castShadow: true, receiveShadow: true });
 }
