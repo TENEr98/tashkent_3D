@@ -1,7 +1,7 @@
 // The ten entrances, each on 6 x 3 m of wall, for a picture of them side by side. Not part of the site.
 import { BoxGeometry, BufferAttribute, Color } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { doorway, type House, kindOf, type Slab } from '../src/city/doorways.ts';
+import { doorway, type House, kindOf, type Slab } from '../engine/ground/doorways.ts';
 
 const HOUSES: Omit<House, 'hash'>[] = [{ floors: 2 }, { floors: 4 }, { floors: 4 }, { floors: 5 }, { floors: 5 }, { floors: 9 }, { floors: 9 }, { floors: 5 }, { floors: 9, year: 2010 }, { floors: 9, year: 2016 }];
 

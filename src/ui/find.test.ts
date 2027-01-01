@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import type { OldStreet } from '../city/types.ts';
+import type { OldStreet } from '../../engine/types.ts';
 import { find, findAddress, findOld, oldIndex, prepare, prepareOld, prepareStreets } from './find.ts';
 
 const places = prepare([['Chorsu bozori metro', 1, 1], ['Chorsu bozori', 2, 2], ['Проспект Амира Темура', 3, 3, "Amir Temur shoh ko'chasi"], ['Қўйлиқ', 4, 4]]);
@@ -11,6 +11,23 @@ test('finds across alphabets, shortest name first', () => {
   assert.deepEqual(names('чорсу'), ['Chorsu bozori', 'Chorsu bozori metro']);
   assert.deepEqual(names('Amir kochasi'), ['Проспект Амира Темура']);
   assert.deepEqual(names("qo'yliq"), ['Қўйлиқ']);
+});
+
+test('a street named after somebody is found by the name as people say it', () => {
+  assert.deepEqual(names('Амира Темура'), ['Проспект Амира Темура'], 'as it is written, when it is');
+  const all = { 'Amir Temur shoh': [['15', 2, -559], ['1', 3, 3]], 'Проспект Амира Темура': [['7', 4, 4]] } as Parameters<typeof findAddress>[0];
+  const streets = prepareStreets(all);
+  assert.deepEqual(findAddress(all, streets, 'Амира Темура 15').map(e => e[0]), ['Amir Temur shoh, 15']);
+  assert.deepEqual(findAddress(all, streets, 'Амира Темура 7').map(e => e[0]), ['Проспект Амира Темура, 7']);
+});
+
+test('what is called so itself comes before what only has it among its other names', () => {
+  assert.deepEqual(find(prepare([['Мечеть', 1, 1, 'Yunusobod Юнусабад'], ['Юнусабад рынок', 2, 2], ['Юнусабад', 3, 3]]), 'Юнусабад').map(e => e[1]), [3, 2, 1]);
+});
+
+test('of the same names the one in the middle of the city comes first', () => {
+  const squares = prepare([['Сквер', 5000, 5000], ['Сквер', 15, 20], ['Сквер', -87, 129]]);
+  assert.deepEqual(find(squares, 'сквер').map(e => e[1]), [15, -87, 5000]);
 });
 
 test('an empty query or no match gives nothing', () => {

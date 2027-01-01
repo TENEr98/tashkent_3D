@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { CityIndex, OldStreet } from '../city/types.ts';
+import type { CityIndex, OldStreet } from '../../engine/types.ts';
 import { OldList } from './OldNames.tsx';
 
 const EVENTS: [year: number, text: string][] = [
