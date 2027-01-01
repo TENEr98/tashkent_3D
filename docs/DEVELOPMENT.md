@@ -98,8 +98,7 @@ npm run city:names   # только старые названия улиц (publ
 
 Код: [MIT](../LICENSE). На модели, фотографии и данные в `public` она не распространяется, у них свои условия:
 
-Модели в `public/models`: CC BY 4.0, авторы перечислены в [`public/credits.html`](../public/credits.html), ссылку на эту страницу убирать нельзя.
-Исключение: `timur.glb`, CC BY-NC 4.0. Если сайт станет коммерческим, этот файл и запись в `transport.scans` нужно убрать.
+Модели в `public/models`: автор и лицензия каждой в [`about.json`](../public/models/about.json) (CC BY 4.0, MIT у людей и обуви, CC BY-NC 4.0 у зверей и `timur.glb`: с коммерческим сайтом их придётся убрать), авторы в [`public/credits.html`](../public/credits.html), ссылку на эту страницу убирать нельзя.
 Текстуры в `public/textures`: CC0.
 OpenStreetMap: ODbL, ссылка на авторов обязательна (есть на странице). WSF Evolution, DLR: CC BY 4.0.
 Open-Meteo: CC BY 4.0, бесплатно только для некоммерческих сайтов.
