@@ -468,7 +468,7 @@ export function App() {
       {tool === 'spots' && <Suspense><Spots hidden={!!picked} onPins={(spots, onPick) => scene.current?.showPeople(spots, onPick)} onFly={s => scene.current?.visit(s.x, s.z)} onRoute={s => routeTo(s)()} onNear={s => nearTo(s)()} onClose={() => open(null)} /></Suspense>}
       {tool === 'offline' && scene.current && <Suspense><Offline scene={scene.current} onClose={() => open(null)} /></Suspense>}
       {tool === 'embed' && scene.current && <Suspense><EmbedCode view={scene.current.view()} onClose={() => open(null)} /></Suspense>}
-      {tool === 'fifteen' && scene.current && <Suspense><Fifteen scene={scene.current} onClose={() => open(null)} /></Suspense>}
+      {tool === 'fifteen' && scene.current && <Suspense><Fifteen scene={scene.current} point={point} onClose={() => open(null)} /></Suspense>}
       {tool === 'poster' && scene.current && <Suspense><Poster scene={scene.current} onClose={() => open(null)} /></Suspense>}
       {tool === 'guess' && scene.current && <Suspense><Guess scene={scene.current} onClose={() => open(null)} /></Suspense>}
       {tool === 'fixes' && scene.current && <Suspense><Fixes scene={scene.current} onClose={() => open(null)} /></Suspense>}
