@@ -221,11 +221,13 @@ export const DESIGNS: Record<string, Design> = {
   },
   Машиносозлар: {
     latin: 'MASHINASOZLAR',
-    columns: { sides: 4, step: 6.25, rings: [[0, 0.62, '#8f6552'], [4.3, 0.62, '#8f6552']] },
+    model: 'mashinasozlar', build: () => import('./stations/mashinasozlar.ts'),
+    columns: { sides: 4, step: 6, rings: [[0, 0.5, '#8f6552'], [3.67, 0.5, '#8f6552']] },
     ceiling: { kind: 'nave', css: '#dfe2dc' },
     wall: { stone: ['#a5a8a6', '#959997', '#b3b6b3'], plinth: BLACK, letters: '#4a4c4c', motif: 'dado' },
     floor: { pattern: 'plain', colours: ['#a19f96', '#6a6962', '#b0aea4'] },
-    lamps: 'ice', source: 'https://www.nabobswims.com/tashkent-metro', sure: true,
+    lamps: 'ice', light: 1.35, source: 'https://ru.wikipedia.org/wiki/Машинасозлар_(станция_метро)', sure: true,
+    about: 'Открыта в 1987 году. Архитектор А. Одилова, светильники из литого стекла В. Гана. Второй вестибюль открыли в декабре 2025 года. Верхние залы построены примерно, у старого выхода стекло над лестницей в жизни снято.',
   },
   Дустлик: {
     latin: "DO'STLIK",

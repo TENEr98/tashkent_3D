@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { finish, rounds } from '../../engine/metro/ends.ts';
 import { BED, tracks, tube } from '../../engine/metro/fittings.ts';
 import { across, block, column, facing, lines, net, type Point, ring, sheet, type StationKit, toward } from '../../engine/metro/kit.ts';
-import { arrow, notice, signsOf, write } from '../../engine/metro/signs.ts';
+import { notice, signsOf, write } from '../../engine/metro/signs.ts';
 import { slabs } from '../../engine/metro/skin.ts';
+import { overStairs } from './boards.ts';
 import { poster } from './posters.ts';
 
 // Do'stlik, 1987: one smooth vault, and across it eight belts of stamped metal with lamps burning behind every other cell. Architects
@@ -115,7 +116,7 @@ export default function dostlik(k: StationKit) {
     const high = (z: number) => PORTAL.spring + PORTAL.rise * Math.sqrt(1 - (z / PORTAL.half) ** 2 * 0.9999), zs = lines(-PORTAL.half, PORTAL.half, 0.34);
     for (const [x, way] of [[HALF, -end], [HALF + PORTAL.deep, end]] as const) k.add('hall', stone, toward(net(zs.length - 1, 2, (i, j) => { const y = high(zs[i]) + ((PORTAL.top + 0.01 - high(zs[i])) * j) / 2; return [end * x, y, zs[i], zs[i], y]; }), [way, 0, 0]), '#cbbd9f');
     k.add('hall', stone, toward(net(2, zs.length - 1, (i, j) => [end * (HALF + (i * PORTAL.deep) / 2), high(zs[j]), zs[j], i * 0.62, zs[j]]), [0, -1, 0]), '#cbbd9f');
-    board(k, end, HALF + 0.55, high(1));
+    overStairs(k, end, HALF + 0.55, { top: high(1) });
   }
 
   k.walk(-HALF, HALF, -EDGE, EDGE);
@@ -228,28 +229,4 @@ function bench(k: StationKit, x: number, top?: 'mast' | 'board') {
     c.fillStyle = '#f2b417'; c.fillRect(0.04, h * 0.4, w - 0.08, h * 0.2);
     write(c, stops[here].uz.toUpperCase(), w / 2, h * 0.505, 0.066, '#3a2506', { align: 'center', weight: 800 });
   }), way, 2.67, 0.073), '#8a6420');
-}
-
-/** The board over the stairs: who comes down reads where the trains go from here; on both sides of it lit posters. */
-function board(k: StationKit, end: 1 | -1, x: number, top: number) {
-  const signs = signsOf(k), body = k.once('board', 'Metal', { rough: 0.5, metal: 0.3 }), [y, w, h] = [3.25, 3.02, 0.6];
-  k.add('hall', body, block([end * x - 0.06, y, -w / 2], [end * x + 0.06, y + h, w / 2], { fine: 0.8 }), '#1c1a1b');
-  for (const z of [-0.42, 0.42]) k.add('hall', body, column(ring(0.02, 6), [[y + h], [top]], { crease: 80, fine: 9 }).translate(end * x, 0, z), '#1c1a1b');
-  for (const way of [1, -1]) {
-    const to = (g: THREE.BufferGeometry, z: number) => g.translate(z, 0, 0).rotateY((way * Math.PI) / 2).translate(end * x + way * 0.063, y + h / 2, 0);
-    k.add('hall', signs.look, to(signs.face('portal', 0.94, 0.56, 330, (c, { stops, here }, a, b) => {
-      c.fillStyle = '#31241f'; c.fillRect(0, 0, a, b);
-      c.fillStyle = '#f0c81e'; c.fillRect(0.14, 0.03, a - 0.28, 0.13); c.fillRect(0.015, 0.03, 0.11, 0.13); c.fillRect(a - 0.125, 0.03, 0.11, 0.13);
-      write(c, stops[here].uz.toUpperCase(), a / 2, 0.098, 0.09, '#1d1712', { align: 'center', wide: a - 0.32, weight: 700 });
-      arrow(c, 0.07, 0.095, 0.08, 2, '#1d1712'); arrow(c, a - 0.07, 0.095, 0.08, 0, '#1d1712');
-      c.fillStyle = '#f0c81e'; c.fillRect(a / 2 - 0.004, 0.19, 0.008, b - 0.22);
-      // The first track goes on along the line, the other one back; looking from the hall they change sides.
-      [stops.slice(0, here).reverse(), stops.slice(here + 1)].forEach((list, i) => {
-        const right = (i === 1) === (way < 0);
-        if (!list.length) { write(c, 'Poyezdga chiqilmaydi', right ? a - 0.03 : 0.03, 0.23, 0.036, '#f0c81e', { align: right ? 'right' : 'left', wide: a / 2 - 0.06 }); write(c, 'Посадки нет', right ? a - 0.03 : 0.03, 0.28, 0.036, '#f0c81e', { align: right ? 'right' : 'left', wide: a / 2 - 0.06 }); }
-        list.slice(0, 9).forEach((stop, n) => write(c, stop.uz.toUpperCase(), right ? a - 0.03 : 0.03, 0.215 + n * 0.037, 0.031, '#f0c81e', { align: right ? 'right' : 'left', wide: a / 2 - 0.06 }));
-      });
-    }), 0), '#5a4a30');
-    for (const s of [1, -1]) poster(k, (s > 0 ? 1 : 4) + (way > 0 ? 0 : 1), g => to(g.scale(0.41, 0.46, 0.3), s * 0.985));
-  }
 }
