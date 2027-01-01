@@ -292,7 +292,6 @@ export class CityScene {
   private fog = new THREE.Fog('#fff', 1, 2);
   private falling = precipitation();
   private lid = new THREE.Mesh(undefined, models.LID);
-  private newYear = new NewYear();
   private dim: THREE.Mesh;
   private abort = new AbortController();
   private observer: ResizeObserver;
@@ -351,6 +350,7 @@ export class CityScene {
   private sunDirection = new THREE.Vector3(0, 1, 0);
   /** Phones get a smaller neighbourhood and lighter shadows. */
   private light = matchMedia('(pointer: coarse)').matches;
+  private newYear = new NewYear(this.light);
   private radius = this.light ? 1600 : 3200;
   private events: SceneEvents;
   private actors = new Actors(this.light);
