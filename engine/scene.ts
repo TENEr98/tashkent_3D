@@ -77,7 +77,8 @@ export interface SceneEvents {
   onNoTea(): void;
   /** A bowl was put on the visitor's table. */
   onClink(): void;
-  onError(): void;
+  /** A file of the city did not come, or the video card has let go. */
+  onError(error: unknown): void;
 }
 /** Vertex shader values shared by every wall in the city. */
 const shared = { upTo: { value: 254 }, history: { value: 0 }, snow: { value: 0 }, /** Lit share of windows, brightness of shops, and of whatever burns all night. */ lit: { value: 0 }, shops: { value: 0 }, clock: { value: 0 }, dusk: { value: 0 }, now: { value: 0 } };
@@ -476,6 +477,7 @@ export class CityScene {
     this.renderer.shadowMap.enabled = true;
     const canvas = this.renderer.domElement;
     canvas.tabIndex = 0;
+    canvas.addEventListener('webglcontextlost', () => this.events.onError(new Error('webglcontextlost')));
     canvas.setAttribute('role', 'application');
     canvas.setAttribute('aria-label', `${city.name}, трёхмерная модель. Стрелки двигают город.`);
     container.append(canvas);
@@ -718,7 +720,7 @@ export class CityScene {
     this.broken = error;
     console.error(error);
     loadModels();
-    this.events.onError();
+    this.events.onError(error);
   }
 
   private redraw() {
