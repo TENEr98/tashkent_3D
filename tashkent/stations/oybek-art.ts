@@ -12,7 +12,7 @@ const SHEET: [number, number] = [1024, 530], SCALE = SHEET[0] / 2 / STRIP.wide;
 
 /** Glaze: where it lies thick in the hollows, and what shows on the ridges. */
 type Glaze = [slope: string, ridge: string];
-const GREEN: Glaze = ['#1b3524', '#659272'], OLIVE: Glaze = ['#22382a', '#5b7a5f'], CLAY: Glaze = ['#3a4230', '#a2856c'], YELLOW: Glaze = ['#665a24', '#bdae5c'], BARK: Glaze = ['#2b3526', '#8b6c54'], RUST: Glaze = ['#3a140c', '#6f2f1f'], DEEP: Glaze = ['#14261a', '#2a4a33'];
+const GREEN: Glaze = ['#1b3529', '#6a9482'], OLIVE: Glaze = ['#22382e', '#627f6e'], CLAY: Glaze = ['#3a4236', '#a59184'], YELLOW: Glaze = ['#8a7d48', '#cfc699'], BARK: Glaze = ['#2c3630', '#918878'], RUST: Glaze = ['#3a140c', '#6f2f1f'], DEEP: Glaze = ['#14261a', '#2a4a33'];
 const mixed = (a: string, b: string, t: number) => `rgb(${[1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t)).join()})`;
 /** Ridges and lobes of one tile: the same drawing gives the colours or, as greys, the heights. Metres from the middle of a tile, y up. */
 class Tile {
@@ -73,8 +73,8 @@ function frame(t: Tile, line: (d: number) => Spot[]) {
   const flat = { closed: true, curved: false };
   t.ridge(line(0.0148), 0.0296, 0.34, DEEP, { ...flat, from: 0.3 });
   t.ridge(line(0.0019), 0.004, 0.66, YELLOW, { ...flat, from: 0.3 });
-  t.ridge(line(0.0108), 0.0142, 1, OLIVE, { ...flat, from: 0.36 });
-  t.stain(line(0.0082), 0.0048, '#8b6c54', flat).stain(line(0.0132), 0.0036, '#7ea98a', flat);
+  t.ridge(line(0.0108), 0.0142, 1, BARK, { ...flat, from: 0.36 });
+  t.stain(line(0.0142), 0.0034, '#5f8a6c', flat).stain(line(0.0072), 0.0026, '#75543c', flat);
   t.ridge(line(0.0258), 0.0074, 0.84, YELLOW, { ...flat, from: 0.3 });
 }
 /** Two leaves that curl away from each other under crossed stems, over and under every flower; from the knot between them. */
@@ -93,13 +93,12 @@ const aside = (t: Tile, joint: number, s: number) => t.twice(u => {
   u.ridge([at(0.1185, 0.0245), at(0.1325, 0.044), at(0.1385, 0.0715), at(0.1335, 0.098), at(0.1155, 0.1255)], 0.0122, 0.68, OLIVE).stain([at(0.1215, 0.025), at(0.1355, 0.0445), at(0.1415, 0.0715), at(0.136, 0.099), at(0.118, 0.127)], 0.0042, '#8b6c54');
   u.lobe([at(0.1165, 0.021), at(0.126, 0.0205), at(0.1385, 0.0155), at(0.1375, 0.0235), at(0.1305, 0.0305), at(0.1215, 0.0335)], 0.74, OLIVE, { rim: 0.005 }).stain([at(0.1215, 0.026), at(0.1365, 0.0185)], 0.003, '#a2856c');
   u.ridge([at(0.071, 0.0015), at(0.055, 0.0055), at(0.034, 0.013)], 0.0068, 0.6, GREEN);
-  // Of four petals two belong to this tile.
-  u.lobe([at(0.0862, 0.043), at(0.0955, 0.0335), at(0.1055, 0.018), at(0.1115, 0.0065), at(0.106, -0.001), at(0.084, -0.001), at(0.0735, 0.0035), at(0.069, 0.0125), at(0.0725, 0.0245), at(0.0795, 0.0355)], 0.66, GREEN, { rim: 0.0065 });
-  u.stain([at(0.0875, 0.0335), at(0.0905, 0.018), at(0.088, 0.004)], 0.0042, '#14261a');
-  u.ridge([at(0.0875, 0.0395), at(0.0985, 0.0225), at(0.109, 0.0065)], 0.0062, 0.9, CLAY, { from: 0.4 }).ridge([at(0.0855, 0.0385), at(0.0762, 0.0225), at(0.0745, 0.0105), at(0.082, 0.0035)], 0.0054, 0.86, GREEN, { from: 0.4 });
-  u.lobe([at(0.094, -0.002), at(0.099, 0.0035), at(0.1105, 0.0065), at(0.124, 0.0032), at(0.144, 0.0006), at(0.144, -0.002)], 0.8, BARK, { rim: 0.004 });
+  // Of four petals two belong to this tile, one brown and one green, with a dark slit between them.
+  u.lobe([at(0.0875, 0.0425), at(0.0965, 0.033), at(0.1065, 0.018), at(0.1115, 0.0065), at(0.105, 0.0012), at(0.0975, 0.0035), at(0.0935, 0.016), at(0.0895, 0.0295)], 0.86, CLAY, { rim: 0.006 });
+  u.lobe([at(0.0845, 0.0415), at(0.0862, 0.0285), at(0.0885, 0.0145), at(0.0865, 0.0025), at(0.0745, 0.002), at(0.0685, 0.012), at(0.0715, 0.0245), at(0.0785, 0.0355)], 0.82, GREEN, { rim: 0.0065 });
+  u.lobe([at(0.093, -0.003), at(0.099, 0.0042), at(0.1105, 0.007), at(0.122, 0.0052), at(0.1305, -0.003)], 0.8, BARK, { rim: 0.005 });
 });
-const petal = (from: number, to: number, half: number): Spot[] => { const at = (t: number) => from + (to - from) * t; return [[at(0), 0], [at(0.28), half * 0.66], [at(0.6), half], [at(0.86), half * 0.78], [at(1), 0], [at(0.86), -half * 0.78], [at(0.6), -half], [at(0.28), -half * 0.66]]; };
+const petal = (from: number, to: number, half: number): Spot[] => { const at = (t: number) => from + (to - from) * t; const side: Spot[] = [[0.02, 0.34], [0.24, 0.8], [0.5, 1], [0.74, 0.94], [0.92, 0.6]].map(([t, w]): Spot => [at(t), half * w]); return [...side, [at(1), 0], ...side.map(([x, y]): Spot => [x, -y]).reverse()]; };
 function flower(t: Tile) {
   // Six round lobes behind, a clasp to each side; six petals before them, each a green seed in a brown rim; a button.
   t.twice(u => u.ridge([[0.0765, 0.0012], [0.083, 0.0075], [0.0905, 0.0052]], 0.0066, 0.6, CLAY).ridge([[0.0765, -0.0012], [0.083, -0.0075], [0.0905, -0.0052]], 0.0066, 0.6, CLAY));
@@ -147,7 +146,7 @@ export const stripRelief = () => relief(c => tiles(c, true), SHEET, { depth: STR
 
 // The panels. One unit is half their height; x to the right as one sees them, y up, heights from -1, the ground.
 /** Half their length in units, the height in metres, how high they hang over the platform, metres of a unit, the slab behind the deepest places. */
-export const PANEL = { long: 2.542, high: 2.38, foot: 3.79, unit: 1.19, back: 0.045 };
+export const PANEL = { long: 2.542, high: 2.32, foot: 3.8, unit: 1.16, back: 0.045 };
 type Box = [number, number, number, number];
 const G = -1;
 const dice = (seed: number) => { let now = (seed * 7919 + 13) % 2147483647; return (a = 0, b = 1) => a + (b - a) * ((now = (now * 16807) % 2147483647) / 2147483647); };
@@ -266,16 +265,26 @@ function dove(f: Frieze, x: number, y: number, s: number, way: number, lean: num
 /** Hair that lies back from the face in heavy waves; `long` how far it hangs behind the ear, `wild` how uneven its outline is. */
 function hair(f: Frieze, x: number, y: number, z: number, s: number, way: number, long = 0.3, wild = 1) {
   const k = Math.sign(way) || 1;
-  return f.add([x - s * 1.4, y - s * 0.9, x + s * 1.3, y + s * 1.5], (px, py) => {
+  return f.shape((px, py, was) => {
     const a = ((px - x) / s) * k, b = (py - y) / s, turn = Math.atan2(b - 0.05, a - 0.1), out = 1 + wild * 0.17 * (noise(turn * 2.6 + 9, s * 90) - 0.25) + (b < 0 ? long * 0.4 : 0), q = ((a + 0.07) / 0.86) ** 2 + ((b - 0.17) / 0.96) ** 2;
-    const line = 0.66 + 0.07 * (noise(a * 7 + 3, s * 50) - 0.5) - 3.2 * Math.max(0, -a - 0.13) - 0.8 * Math.max(0, a - 0.42);
-    if (q > out * out || b < Math.max(line, -0.4 - long)) return NaN;
+    // How far within the hairline: over the forehead, then steeply down before the ear, and a little down on the other side.
+    const over = b - 0.66 - 0.07 * (noise(a * 7 + 3, s * 50) - 0.5), in_ = Math.max(over, (over - 3.2 * (a + 0.13)) / 3.35 + 0.07 * (noise(b * 7, s * 30) - 0.5), (over + 0.8 * (a - 0.42)) / 1.28);
+    if (q > out * out || in_ < 0 || b < -0.4 - long) return NaN;
     // Locks run away from the face: broad ones, and threads on them.
-    const u = (turn * 15) / 6.2832 + (noise(a * 3.1 + 5, b * 3.1) - 0.5) * 1.5, v = u * 3.3 + (noise(a * 8, b * 8 + 3) - 0.5) * 0.9, wave = (w: number) => Math.sin(Math.PI * (w - Math.floor(w))) ** 0.7, rise = smooth(0, 0.16, b - line);
-    return z + s * (0.03 + 0.14 * rise + 0.8 * Math.sqrt(Math.max(0, 1 - q / (out * out))) + rise * (0.11 * wave(u) * (0.5 + noise(Math.floor(u) * 3.3, 2)) + 0.035 * wave(v) - 0.06));
-  }, { blend: 0 });
+    const u = (turn * 15) / 6.2832 + (noise(a * 3.1 + 5, b * 3.1) - 0.5) * 1.5, v = u * 3.3 + (noise(a * 8, b * 8 + 3) - 0.5) * 0.9, wave = (w: number) => Math.sin(Math.PI * (w - Math.floor(w))) ** 0.7, rise = smooth(0, 0.16, in_);
+    const lies = z + s * (0.03 + 0.14 * rise + 0.8 * Math.sqrt(Math.max(0, 1 - q / (out * out))) + rise * (0.11 * wave(u) * (0.5 + noise(Math.floor(u) * 3.3, 2)) + 0.035 * wave(v) - 0.06));
+    // It grows out of the forehead: at its edge no more than a finger higher, or the face would look like a mask.
+    return was < z - s * 0.5 ? lies : Math.max(was, was + (lies - was) * smooth(0, 0.34, in_) + s * 0.03 * smooth(0, 0.03, in_));
+  }, [x - s * 1.4, y - s * 0.9, x + s * 1.3, y + s * 1.5]);
 }
 
+/** Cuts a face deeper, as one does for those who look from afar: what stands out from round about rises, what lies lower sinks. */
+function keen(f: Frieze, x: number, y: number, s: number, more = 0.9) {
+  const box: Box = [x - s * 0.8, y - s * 0.95, x + s * 0.8, y + s * 0.75], round = Math.max(2, Math.round(s * f.high * 0.055)), by: number[] = [];
+  f.shape((px, py, was) => { const e = Math.hypot((px - x) / (s * 0.8), (py - y) / (s * 0.95)); by.push(e > 1 ? 0 : more * (was - f.height(px, py, round)) * Math.min(1, (1 - e) * 5)); return NaN; }, box);
+  let i = 0;
+  return f.shape((_x, _y, was) => was + by[i++], box);
+}
 function writer(f: Frieze) {
   page(f, 5);
   fold(f, 1, 0.66, 0.34);
@@ -328,6 +337,7 @@ function writer(f: Frieze) {
   f.limb([[-0.05, 0.3, G + 0.06, 0.105], [0.18, 0.35, G + 0.1, 0.11], [0.44, 0.29, G + 0.05, 0.105]], { blend: 0.05 });
   f.limb([[0.17, 0.33, G + 0.12, 0.085], [0.195, 0.5, G + 0.14, 0.075]], { blend: 0.02 });
   f.head(hx, hy, Z + 0.06, S, { way: 0.62, lean: -0.05, stern: 0.55, smile: 0.02, age: 0.5, wide: 0.98 });
+  keen(f, hx, hy, S, 1.1);
   hair(f, hx, hy, Z + 0.06, S, 0.62, 0.12, 1.2);
   // The collar of his shirt, the seam with its buttons; the jacket thrown over one shoulder.
   f.sheet([[0.175, 0.36], [0.075, 0.47], [0.035, 0.4], [0.06, 0.32], [0.13, 0.28]], G + 0.21, 0.022, { edge: 0.02, hard: true }).sheet([[0.205, 0.35], [0.315, 0.455], [0.36, 0.37], [0.33, 0.3], [0.25, 0.27]], G + 0.21, 0.022, { edge: 0.02, hard: true });
@@ -385,7 +395,7 @@ function writer(f: Frieze) {
   fruit(f, 1.9, -0.5, 0.115, G + 0.11, 5); fruit(f, 2.04, -0.4, 0.09, G + 0.12, 4); fruit(f, 2.18, -0.36, 0.1, G + 0.09); fruit(f, 1.76, -0.62, 0.085, G + 0.11); fruit(f, 2.1, -0.56, 0.07, G + 0.1);
   for (const [x, y, a, l] of [[1.66, -0.5, 2.9, 0.16], [1.8, -0.7, 3.5, 0.17], [2.14, -0.64, -0.5, 0.16], [2.26, -0.46, 0.2, 0.14], [1.98, -0.64, -1.3, 0.14], [1.6, -0.34, 2.4, 0.13]]) leaf(f, x, y, a, l, G + 0.11);
   for (const [x, y, a] of [[1.28, 0.16, -0.5], [1.14, 0.14, 0.4], [1.02, 0.2, 0.1]]) leaf(f, x, y, a, 0.13, G + 0.11, 0.24);
-  return f.soften(0.003);
+  return f.soften(0.005);
 }
 
 /** A banner that hangs in heavy folds from two places. */
@@ -428,6 +438,7 @@ function novels(f: Frieze) {
   for (const y of [0.13, 0.07, 0.01]) f.cut([[-0.58, y], [-0.5, y - 0.01], [-0.42, y]], 0.008, 0.01);
   f.limb([[-0.5, 0.42, G + 0.1, 0.06], [-0.5, 0.56, G + 0.11, 0.058]], { blend: 0.02 });
   f.head(mx, my, G + 0.13, s1, { way: 0.45, lean: -0.12, stern: 0.9, smile: 0, age: 0.85 });
+  keen(f, mx, my, s1);
   f.strands(17, t => [mx - 0.07 + t * 0.165, my - 0.035 - Math.sin(t * 3.14) * 0.05], (t, r) => [mx - 0.045 + t * 0.14 + (r - 0.5) * 0.02, my - 0.115], (t, r) => [mx + 0.005 + t * 0.07 + (r - 0.5) * 0.025, my - 0.15 - Math.sin(t * 3.14) * 0.055 - r * 0.02], G + 0.205, 0.0125, { blend: 0.002 }).strands(6, t => [mx + 0.05 - t * 0.02, my - 0.04], t => [mx + 0.01 + t * 0.08, my - 0.045], t => [mx - 0.025 + t * 0.14, my - 0.07], G + 0.235, 0.008, { blend: 0.002 });
   // A kerchief tied about his head, its ends in the wind.
   f.ball(mx - 0.005, my + 0.1, G + 0.13, 0.118, 0.085, 0.1, 0, { blend: 0.01 });
@@ -449,6 +460,7 @@ function novels(f: Frieze) {
   for (const e of [-1, 1]) f.ball(-0.27 + e * 0.085, -0.04, G + 0.13, 0.065, 0.085, 0.065, e * -0.3, { blend: 0.05 });
   f.limb([[-0.19, 0.0, G + 0.13, 0.052], [-0.15, 0.06, G + 0.14, 0.05]], { blend: 0.02 });
   f.head(px, py, G + 0.15, s2, { way: 0.85, lean: -0.42, stern: 0.3, smile: 0, age: 0.3, eyes: 'shut' });
+  keen(f, px, py, s2);
   hair(f, px - 0.01, py + 0.005, G + 0.15, s2 * 0.99, 0.85, 0.05, 0.5);
   f.limb([[px - 0.1, py + 0.045, G + 0.17, 0.011], [px, py + 0.045, G + 0.25, 0.012], [px + 0.085, py + 0.005, G + 0.19, 0.011]], { blend: 0.003 });
   f.limb([[-0.43, -0.02, G + 0.11, 0.066], [-0.52, -0.2, G + 0.13, 0.058], [-0.44, -0.36, G + 0.18, 0.046], [-0.38, -0.4, G + 0.2, 0.034]], { blend: 0.02 }).limb([[-0.11, -0.04, G + 0.11, 0.066], [-0.1, -0.24, G + 0.14, 0.058], [-0.22, -0.38, G + 0.19, 0.046], [-0.31, -0.4, G + 0.2, 0.034]], { blend: 0.02 });
@@ -461,6 +473,7 @@ function novels(f: Frieze) {
   f.limb([[0.67, 0.7, G + 0.02, 0.11], [0.68, 0.45, G + 0.01, 0.17], [0.7, 0.1, G, 0.19], [0.72, -0.25, G, 0.2]], { blend: 0.02 }); f.cut([[0.68, 0.76], [0.7, 0.4], [0.73, -0.1]], 0.014, 0.03); drape(f, [0.7, 0.2, 0.24, 0.62], [0.67, 0.98], 74, 0.07, G + 0.08);
   f.limb([[0.47, 0.55, G + 0.05, 0.13], [0.47, 0.3, G + 0.05, 0.2], [0.48, -0.1, G + 0.04, 0.21], [0.5, -0.4, G + 0.02, 0.2]], { blend: 0.03 });
   f.head(0.47, 0.67, G + 0.14, 0.1, { way: -0.14, lean: 0.06, stern: 0.35, smile: -0.1, age: 0.25, wide: 0.92 });
+  keen(f, 0.47, 0.67, 0.1);
   f.add([0.3, 0.44, 0.64, 0.9], (x, y) => { const a = (x - 0.47) / 0.15, b = (y - 0.68) / 0.195, o = a * a + b * b, u = (x - 0.47) / 0.088, v = (y - 0.665) / 0.118, i = u * u + v * v; return o > 1 || i < 1 ? NaN : G + 0.14 + 0.11 * Math.sqrt(1 - o) + 0.03 * Math.max(0, 1 - (i - 1) * 3); }, { blend: 0.006 });
   f.sheet([[0.36, 0.56], [0.44, 0.5], [0.47, 0.3], [0.5, 0.1], [0.58, 0.3], [0.61, 0.54], [0.54, 0.5], [0.48, 0.46]], G + 0.19, 0.035); drape(f, [0.47, 0.12, 0.25, 0.5], [0.46, 0.72], 70, 0.065, G + 0.12);
   f.limb([[0.62, 0.3, G + 0.13, 0.07], [0.66, 0.12, G + 0.17, 0.06], [0.56, 0.06, G + 0.2, 0.04]], { blend: 0.02 }).hand(0.55, 0.06, G + 0.22, 0.062, 3.0, 1, 0.4, { blend: 0.006 });
@@ -468,6 +481,7 @@ function novels(f: Frieze) {
   f.limb([[0.17, 0.3, G + 0.05, 0.15], [0.17, 0.08, G + 0.07, 0.125], [0.17, -0.14, G + 0.07, 0.155], [0.14, -0.5, G + 0.06, 0.145], [0.1, -0.86, G + 0.05, 0.13]], { blend: 0.03 });
   f.limb([[0.17, 0.42, G + 0.13, 0.052], [0.165, 0.55, G + 0.14, 0.048]], { blend: 0.02 });
   f.head(gx, gy, G + 0.15, s3, { way: -1.0, lean: 0.08, stern: 0, smile: 0.1, age: 0, wide: 0.9 });
+  keen(f, gx, gy, s3);
   hair(f, gx, gy, G + 0.15, s3, -1, 0.1, 0.1);
   f.ball(gx + 0.075, gy + 0.01, G + 0.14, 0.085, 0.1, 0.1, 0, { blend: 0.01 });
   f.limb([[gx + 0.1, gy - 0.02, G + 0.18, 0.045], [gx + 0.13, gy - 0.14, G + 0.16, 0.05], [gx + 0.12, gy - 0.27, G + 0.14, 0.03]], { folds: 8, deep: 0.2 }).ball(gx + 0.045, gy - 0.05, G + 0.255, 0.011);
@@ -499,7 +513,7 @@ function novels(f: Frieze) {
   for (const [x, y] of [[1.5, -0.62], [1.64, -0.6]]) f.add([x - 0.1, y, x + 0.1, y + 0.36], (px, py) => { const t = (py - y) / 0.36, w = 0.095 * Math.sqrt(Math.max(0, 1 - t ** 3)), e = (px - x) / w; return Math.abs(e) > 1 ? NaN : G + 0.06 + 0.09 * Math.sqrt(1 - e * e) * (1 - t * 0.3); }, { blend: 0.004 });
   fruit(f, 1.74, -0.52, 0.085, G + 0.12, 5); cotton(f, 1.92, -0.64, 0.095, G + 0.14); cotton(f, 1.62, -0.78, 0.085, G + 0.13); fruit(f, 2.05, -0.58, 0.085, G + 0.12, 5); cotton(f, 1.8, -0.84, 0.08, G + 0.13); fruit(f, 1.98, -0.82, 0.075, G + 0.12); rose(f, 2.2, -0.5, 0.085, G + 0.1, 0.7); fruit(f, 2.14, -0.72, 0.07, G + 0.11);
   for (const [x, y, a, l] of [[1.7, -0.66, 2.8, 0.14], [2.12, -0.84, -0.6, 0.14], [2.26, -0.62, 0.2, 0.13], [1.9, -0.92, -1.8, 0.1]]) leaf(f, x, y, a, l, G + 0.11);
-  return f.soften(0.003);
+  return f.soften(0.005);
 }
 
 /** A panel as clay, so many points high: few for its shape, many for its slopes. */
