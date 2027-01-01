@@ -17,3 +17,6 @@ export const hours = (line: string): [number, number] => [5, line === 'Коль�
 
 /** Seconds between trains in rush hours, from the operator's announcement of 28 December 2026. */
 export const INTERVALS: Record<string, number> = { Чиланзарская: 180, Узбекистанская: 240, Юнусабадская: 420, Кольцевая: 540 };
+
+/** Passages between stations of different lines: https://ru.wikipedia.org/wiki/Ташкентский_метрополитен, read on 1 January 2027. */
+export const CHANGES: [string, string][] = [['Пахтакор', 'Алишер Навои'], ['Сквер Амира Тимура', 'Юнyc Раджаби'], ['Айбек', 'Минг Урик'], ['Дустлик', 'Технопарк'], ['Чинара', 'Кипчак']];

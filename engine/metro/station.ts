@@ -6,8 +6,9 @@ import type { Model } from '../models/assets.ts';
 import { dressed, People } from '../people/people.ts';
 import { domeArt, floorArt, lettering, marble, PANELS, panelArt, ribArt, signArt, vaultArt, wallArt } from './stationArt.ts';
 import type { Ceiling, Design, Rings } from './design.ts';
+import { readStation, type StationModel } from './model.ts';
 import { type Finish, Kit, LAMPS } from './stationParts.ts';
-
+import { AWAY, TRACKS, trainAt } from './timetable.ts';
 
 // x runs along the platform, its floor is at y = 0; metres.
 const HALF = 50;
@@ -15,26 +16,9 @@ const WALL = 9.3;
 const COLUMN = 3.4;
 const RAIL = -1.1;
 const BED = -1.45;
-/** How far away a train appears and vanishes. */
-const AWAY = 190;
 const STAIRS = { length: 6, slope: 0.5, half: 1.9 };
 
 const plan = (side?: boolean) => (side ? { track: 2, from: 3.6, to: WALL, stairs: [6.4, -6.4] } : { track: 7.5, from: 0, to: 5.9, stairs: [0] });
-
-const ARRIVE = 19;
-const STOP = 25;
-export const CYCLE = 90;
-/** Where a train is `t` seconds into its round, metres from its stop, and how long until one stands at the platform (0: it does now). */
-export function trainAt(t: number): { x: number | null; wait: number } {
-  t = ((t % CYCLE) + CYCLE) % CYCLE;
-  if (t < ARRIVE) return { x: -AWAY * (1 - t / ARRIVE) ** 2, wait: ARRIVE - t };
-  const wait = t < ARRIVE + STOP ? 0 : CYCLE - t + ARRIVE;
-  if (!wait) return { x: 0, wait };
-  const gone = (t - ARRIVE - STOP) / ARRIVE;
-  return { x: gone < 1 ? AWAY * gone ** 2 : null, wait };
-}
-/** The second track runs half a round later. Trains keep to the right. */
-export const TRACKS = [{ sign: 1, late: 0 }, { sign: -1, late: CYCLE / 2 }] as const;
 
 export type Post = [x: number, z: number, r: number];
 /** Height of the floor under a visitor, or null where one cannot stand. */
@@ -525,32 +509,93 @@ export function buildStation(design: Design, colour: string, month = Number(city
   const { hemisphere, spots } = lights(above, design.light ?? 1, design.side ? 6.4 : 0);
   group.add(hemisphere, ...spots);
 
+  return {
+    group,
+    above,
+    /** Height of the floor under somebody, or null where one cannot stand. */
+    ground: (x: number, z: number, _y = 0) => groundAt(design, posts, x, z),
+    start: { x: -44, z: design.side ? 6.6 : 1.7 },
+    /** Where one comes in from the street: at the top of the stairs. Stations of the viaduct have none. */
+    top: above ? null : { x: -(HALF + STAIRS.length + 0.3), z: stairs[0] },
+    /** Has the visitor gone up the stairs and out? */
+    leaves: (x: number, _y = 0, _z = 0) => !above && Math.abs(x) > HALF + STAIRS.length + 0.9,
+    ...lively(group, TRACKS.map(({ sign }) => ({ at: new THREE.Vector3(0, RAIL, sign * track), way: sign })), crowd, passengers.map(p => ({ ...p, y: 0 })), Object.values(materials)),
+  };
+}
+
+/** A station that comes as a file of its own, see model.ts. */
+export function furnished(model: StationModel, design: Design, colour: string, month = Number(cityNow().date.slice(5, 7))): Station {
+  const group = new THREE.Group();
+  const { hall, bay, floor, exits, trains, boards, lamps } = model;
+  if (hall) group.add(hall);
+  bay?.object.traverse(o => {
+    if (!(o instanceof THREE.Mesh)) return;
+    // All the pieces with one command.
+    const many = new THREE.InstancedMesh(o.geometry, o.material, bay.count);
+    for (let i = 0; i < bay.count; i++) many.setMatrixAt(i, new THREE.Matrix4().makeTranslation((i - (bay.count - 1) / 2) * bay.step, 0, 0).multiply(o.matrixWorld));
+    many.frustumCulled = false;
+    group.add(many);
+  });
+  if (boards.length) {
+    const sign = new THREE.MeshBasicMaterial({ map: signArt(design.latin, colour), toneMapped: false });
+    for (const board of boards) for (const turn of [0, Math.PI]) group.add(new THREE.Mesh(new THREE.PlaneGeometry(3, 0.6).rotateY(turn).translate(0, 0, turn ? -0.04 : 0.04).applyMatrix4(board.matrixWorld), sign));
+  }
+  const { hemisphere, spots } = lights(false, design.light ?? 1, 0);
+  // Few lamps give light, or every stone would have to ask each of them.
+  const chosen = lamps.filter((_, i) => i % Math.ceil(lamps.length / 6) === 0);
+  for (const spot of spots) spot.visible = !chosen.length;
+  group.add(hemisphere, ...spots, ...chosen.map(({ x, y, z }) => new THREE.PointLight('#fff0d6', 26 * (design.light ?? 1), 34, 1.6).translateX(x).translateY(y).translateZ(z)));
+
+  const people = trains.flatMap(({ at, way }, track) => Array.from({ length: 9 }, (_, n) => ({ id: n * 2 + track, x: at.x - 36 + n * 9 + Math.sin(n * 9 + track) * 1.6, at, way })).flatMap(({ id, x }) => {
+    // By the edge, on whichever side of the train the platform is.
+    for (const side of [-1, 1]) for (const off of [2.9, 3.4, 4]) {
+      const z = at.z + side * (off + (id % 3) * 0.4), y = floor.stand(x, z, 0.1);
+      if (y !== null && Math.abs(y - at.y) < 2) return [{ id, x, y, z, heading: -side * (Math.PI / 2) + Math.sin(id * 5) * 0.7 }];
+    }
+    return [];
+  }));
+  const crowd = new People(dressed(month), 8);
+  group.add(crowd.group);
+  const [{ at: door }] = exits;
+  return {
+    group,
+    above: false,
+    ground: (x: number, z: number, y = 0) => (people.some(p => Math.abs(p.y - y) < 1 && Math.hypot(x - p.x, z - p.z) < 0.5) ? null : floor.stand(x, z, y)),
+    start: { x: trains[0].at.x - 40, z: trains[0].at.z > 0 ? trains[0].at.z - 3.4 : 0 },
+    top: { x: door.x, y: door.y, z: door.z },
+    leaves: (x: number, y = 0, z = 0) => exits.some(({ at }) => Math.abs(at.y - y) < 1 && Math.hypot(at.x - x, at.z - z) < 0.6),
+    ...lively(group, trains, crowd, people, []),
+  };
+}
+
+/** What moves on a station, and how all of it leaves the memory. */
+function lively(group: THREE.Group, tracks: { at: THREE.Vector3; way: number }[], crowd: People, passengers: { id: number; x: number; y: number; z: number; heading: number }[], materials: THREE.Material[]) {
   const cars: THREE.InstancedMesh[] = [];
   let gone = false;
   const spot = new THREE.Matrix4();
   const turned = new THREE.Matrix4().makeRotationY(Math.PI);
   return {
-    group,
-    above,
-    ground: (x: number, z: number) => groundAt(design, posts, x, z),
-    start: { x: -44, z: design.side ? 6.6 : 1.7 },
-    /** Where one comes in from the street: at the top of the stairs. Stations of the viaduct have none. */
-    top: above ? null : { x: -(HALF + STAIRS.length + 0.3), z: stairs[0] },
-    /** Has the visitor gone up the stairs and out? */
-    leaves: (x: number) => !above && Math.abs(x) > HALF + STAIRS.length + 0.9,
     /** Resolves when the trains are there; without them the station still works. */
-    trains: loadCarriage().then(model => (gone ? drop(model) : board(model))),
+    trains: loadCarriage().then(model => {
+      if (gone) return drop(model);
+      for (const { geometry, material } of model) {
+        const mesh = new THREE.InstancedMesh(geometry, material, 8);
+        mesh.frustumCulled = false;
+        cars.push(mesh);
+        group.add(mesh);
+      }
+    }),
     /** `t` is seconds since one came in. */
     update(t: number) {
       crowd.begin(t * 1000);
-      for (const { id, x, z, heading } of passengers) crowd.put(id, x, 0, z, heading);
+      for (const { id, x, y, z, heading } of passengers) crowd.put(id, x, y, z, heading);
       crowd.end();
-      TRACKS.forEach(({ sign: s, late }, n) => {
-        const { x } = trainAt(t + late);
+      tracks.forEach(({ at, way }, n) => {
+        const { x } = trainAt(t + TRACKS[n].late);
         for (let i = 0; i < 4; i++) {
-          spot.makeTranslation(x === null ? 0 : s * (x + (1.5 - i) * 19.6), x === null ? -500 : RAIL, s * track);
+          spot.makeTranslation(x === null ? 0 : at.x + way * (x + (1.5 - i) * 19.6), x === null ? -500 : at.y, at.z);
           // The first car looks ahead, the last one back.
-          if ((i < 2) !== s > 0) spot.multiply(turned);
+          if ((i < 2) !== way > 0) spot.multiply(turned);
           for (const mesh of cars) mesh.setMatrixAt(n * 4 + i, spot);
         }
       });
@@ -563,21 +608,12 @@ export function buildStation(design: Design, colour: string, month = Number(city
         if (o instanceof THREE.InstancedMesh) seen.add(o);
         if (!(o instanceof THREE.Mesh)) return;
         seen.add(o.geometry);
-        waste(o.material, seen);
+        for (const material of [o.material].flat()) waste(material, seen);
       });
-      for (const material of Object.values(materials)) waste(material, seen);
+      for (const material of materials) waste(material, seen);
       for (const thing of seen) thing.dispose();
     },
   };
-
-  function board(model: Model) {
-    for (const { geometry, material } of model) {
-      const mesh = new THREE.InstancedMesh(geometry, material, 8);
-      mesh.frustumCulled = false;
-      cars.push(mesh);
-      group.add(mesh);
-    }
-  }
 }
 
 /** The same carriage as on the viaduct. */
@@ -590,7 +626,20 @@ async function loadCarriage(): Promise<Model> {
   });
   return parts;
 }
-export type Station = ReturnType<typeof buildStation>;
+export interface Station extends Omit<ReturnType<typeof buildStation>, 'top'> {
+  top: { x: number; y?: number; z: number } | null;
+}
+
+/** The station from its own file, or null when that is missing or has faults: then it is built of the usual hall. */
+export async function loadStation(design: Design, colour: string, month?: number): Promise<Station | null> {
+  if (!design.model) return null;
+  const response = await fetch(`${import.meta.env.BASE_URL}models/metro/stations/${design.model}.glb`);
+  if (!response.ok) throw new Error(`${design.model}: HTTP ${response.status}`);
+  const file = await response.arrayBuffer();
+  const model = readStation((await new GLTFLoader().parseAsync(file, '')).scene, file.byteLength);
+  if (model.faults.length) throw new Error(`${design.model}: ${model.faults.join('; ')}`);
+  return furnished(model, design, colour, month);
+}
 
 function waste(material: THREE.Material, seen: Set<{ dispose(): void }>) {
   seen.add(material);

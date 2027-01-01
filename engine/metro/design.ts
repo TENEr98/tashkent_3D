@@ -24,6 +24,8 @@ export type Lamp = 'ring' | 'skylight' | 'crystal' | 'brass' | 'gold' | 'torch' 
 export interface Design {
   /** Name on the walls. */
   latin: string;
+  /** File in public/models/metro/stations, when the station has one of its own: everything below only describes it then. See model.ts. */
+  model?: string;
   /** Tracks between two platforms instead of one platform between the tracks. */
   side?: true;
   columns?: { sides: number; step: number; rings: Rings; fluted?: true; strip?: string };

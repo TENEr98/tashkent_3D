@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { CYCLE, groundAt, type Post, TRACKS, trainAt } from './station.ts';
+import { groundAt, type Post } from './station.ts';
+import { CYCLE, doorsAt, lasts, runAt, stays, TOP, TRACKS, trainAt } from './timetable.ts';
 import { DESIGNS, OWN_DESIGN } from '../../tashkent/stations.ts';
 import { entrance, ENTRANCES, entranceKind, PITS } from './stationEntrances.ts';
 import type { Transport } from '../types.ts';
@@ -43,6 +44,35 @@ test('a train comes, stands for 25 seconds at the same place, and leaves', () =>
   assert.equal(stood, 25);
   assert.ok(trainAt(CYCLE - 0.5).wait > 0 && trainAt(CYCLE - 0.5).wait < 25);
   assert.notEqual(trainAt(TRACKS[0].late).wait, trainAt(TRACKS[1].late).wait);
+});
+
+test('the doors are open only while the train stands, and shut before it goes', () => {
+  for (let t = 0; t < CYCLE; t += 0.1) {
+    const [open, left] = [doorsAt(t), stays(t)];
+    assert.equal(left === null, trainAt(t).wait > 0);
+    if (left === null || left < 1 || left > 24.5) assert.equal(open, 0, `${t}`);
+    if (left !== null && left > 3 && left < 22) assert.equal(open, 1, `${t}`);
+  }
+});
+
+test('from inside a train goes just as it is seen to come and go from the platform', () => {
+  for (const length of [718, 1205, 3539]) {
+    const all = lasts(length);
+    let before = 0;
+    for (let t = 0; t <= all + 1; t += 0.25) {
+      const { s, speed } = runAt(length, t);
+      assert.ok(s >= before && s <= length && speed <= TOP, `${length} m, ${t} s`);
+      assert.ok(s - before <= TOP * 0.25 + 0.01);
+      before = s;
+      // It leaves one platform as others do, and comes to the next one as others do.
+      const [gone, comes] = [trainAt(44 + t).x, trainAt(19 - (all - t)).x];
+      if (t < 19) assert.ok(Math.abs(gone! - s) < 0.01);
+      if (all - t < 19 && t < all) assert.ok(Math.abs(comes! - (s - length)) < 0.01);
+    }
+    assert.equal(before, length);
+  }
+  // So short a run that it never gathers its full speed.
+  assert.ok(Math.abs(runAt(200, lasts(200) / 2).s - 100) < 0.01 && runAt(200, lasts(200) / 2).speed < TOP);
 });
 
 test('one walks on the platform and up the stairs, not onto the rails or through a column', () => {

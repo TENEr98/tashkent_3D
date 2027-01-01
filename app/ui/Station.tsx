@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { type Command, commandFor } from '../../engine/traffic/player.ts';
-import { buildStation, TRACKS, trainAt } from '../../engine/metro/station.ts';
+import { buildStation, loadStation, type Station as Hall } from '../../engine/metro/station.ts';
+import { TRACKS, trainAt } from '../../engine/metro/timetable.ts';
 import { designOf } from '../../tashkent/stations.ts';
 import './station.css';
 
@@ -18,6 +19,8 @@ export function Station({ name, line, colour, date, walked = false, onClose }: {
   close.current = onClose;
   const [waits, setWaits] = useState<number[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
+  /** A station with a file of its own is still on its way. */
+  const [coming, setComing] = useState(true);
   const design = designOf(name);
 
   useEffect(() => {
@@ -35,28 +38,45 @@ export function Station({ name, line, colour, date, walked = false, onClose }: {
     box.append(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const station = buildStation(designOf(name), colour, Number(date.slice(5, 7)) || undefined);
-    scene.add(station.group);
-    scene.background = new THREE.Color(station.above ? '#b9d3e4' : '#0a0a0b');
-    scene.fog = station.above ? new THREE.Fog('#b9d3e4', 120, 420) : new THREE.Fog('#0a0a0b', 70, 190);
+    let station: Hall | null = null;
+    let gone = false;
     const maker = new THREE.PMREMGenerator(renderer);
     const room = new RoomEnvironment();
     const around = maker.fromScene(room, 0.04);
     room.dispose();
     maker.dispose();
     scene.environment = around.texture;
-    scene.environmentIntensity = station.above ? 0.55 : 0.35;
-    station.trains.catch((error: unknown) => {
-      console.error(error);
-      setProblem('Поезда не загрузились, но по станции можно пройти.');
-    });
 
     const camera = new THREE.PerspectiveCamera(68, 1, 0.08, 500);
     camera.rotation.order = 'YXZ';
-    const at = { y: 0, ...((walked && station.top) || station.start) };
-    at.y = station.ground(at.x, at.z) ?? 0;
+    const at = { x: 0, y: 0, z: 0 };
     // Along the platform.
     let [yaw, pitch] = [-Math.PI / 2, 0.03];
+    const arrive = (next: Hall) => {
+      if (gone) return next.dispose();
+      station = next;
+      scene.add(next.group);
+      scene.background = new THREE.Color(next.above ? '#b9d3e4' : '#0a0a0b');
+      scene.fog = next.above ? new THREE.Fog('#b9d3e4', 120, 420) : new THREE.Fog('#0a0a0b', 70, 190);
+      scene.environmentIntensity = next.above ? 0.55 : 0.35;
+      next.trains.catch((error: unknown) => {
+        console.error(error);
+        setProblem('Поезда не загрузились, но по станции можно пройти.');
+      });
+      Object.assign(at, { y: 0 }, (walked && next.top) || next.start);
+      at.y = next.ground(at.x, at.z, at.y) ?? at.y;
+      // From the stairs one looks towards the platform.
+      if (walked && next.top) yaw = Math.atan2(at.x, at.z);
+      setComing(false);
+    };
+    const month = Number(date.slice(5, 7)) || undefined;
+    const usual = () => buildStation(designOf(name), colour, month);
+    if (design.model) void loadStation(design, colour, month).catch((error: unknown) => {
+      console.error(error);
+      setProblem('Модель станции не загрузилась, показан условный зал.');
+      return null;
+    }).then(own => arrive(own ?? usual()));
+    else arrive(usual());
 
     const resize = () => {
       const { clientWidth: w, clientHeight: h } = box;
@@ -75,6 +95,7 @@ export function Station({ name, line, colour, date, walked = false, onClose }: {
     renderer.setAnimationLoop(now => {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
+      if (!station) return;
       clock += dt;
       const on = (c: Command) => Number(held.current.has(c));
       const [ahead, aside] = [on('up') - on('down'), on('right') - on('left')];
@@ -83,11 +104,11 @@ export function Station({ name, line, colour, date, walked = false, onClose }: {
         const x = at.x + (-Math.sin(yaw) * ahead + Math.cos(yaw) * aside) * step;
         const z = at.z + (-Math.cos(yaw) * ahead - Math.sin(yaw) * aside) * step;
         // One axis at a time, so a wall met at an angle is followed.
-        if (station.ground(x, at.z) !== null) at.x = x;
-        if (station.ground(at.x, z) !== null) at.z = z;
+        if (station.ground(x, at.z, at.y) !== null) at.x = x;
+        if (station.ground(at.x, z, at.y) !== null) at.z = z;
       }
-      at.y += ((station.ground(at.x, at.z) ?? at.y) - at.y) * Math.min(1, dt * 12);
-      if (station.leaves(at.x)) return close.current();
+      at.y += ((station.ground(at.x, at.z, at.y) ?? at.y) - at.y) * Math.min(1, dt * 12);
+      if (station.leaves(at.x, at.y, at.z)) return close.current();
       camera.position.set(at.x, at.y + EYE, at.z);
       camera.rotation.set(pitch, yaw, 0);
       station.update(clock);
@@ -152,7 +173,8 @@ export function Station({ name, line, colour, date, walked = false, onClose }: {
       window.removeEventListener('blur', still);
       watch.disconnect();
       still();
-      station.dispose();
+      gone = true;
+      station?.dispose();
       around.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
@@ -164,6 +186,7 @@ export function Station({ name, line, colour, date, walked = false, onClose }: {
   return (
     <section className="station" role="dialog" aria-modal="true" aria-label={`Станция ${name}`}>
       <div ref={stage} style={{ position: 'absolute', inset: 0 }} />
+      {coming && <p className="coming" role="status">{name}</p>}
       <header style={{ borderColor: colour }}>
         <h2>{name}</h2>
         <p>{line} линия</p>
