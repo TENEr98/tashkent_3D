@@ -74,12 +74,12 @@ export function bench(kit: StationKit, room: Room, x: number, z: number, turn = 
   kit.post(x, z, c, s, 0, 0.5);
 }
 
-/** An inset of metal in the wall behind a track, as several stations of the first lines have: five cups one over another, a metre wide. `side` 1 or -1. */
-export function cups(kit: StationKit, x: number, side: 1 | -1, { wall, foot, top, plate, ring: rim = plate, back }: { wall: number; foot: number; top: number; plate: THREE.Material; ring?: THREE.Material; back: THREE.Material }, tones = ['#a8a49d', '#9b978f', '#8f8b84', '#b5b1aa']) {
-  const N = 16, round = ring(1, N), high = (top - foot) / 5, on = (shapes: THREE.BufferGeometry[]) => (side > 0 ? shapes : across(shapes)).map(g => g.translate(x, 0, 0)), front = (shapes: THREE.BufferGeometry[]) => on(toward(shapes, [0, 0, -1]));
+/** An inset of metal in the wall behind a track, as several stations of the first lines have: five cups one over another (or as many `rows`), a metre wide. `side` 1 or -1. */
+export function cups(kit: StationKit, x: number, side: 1 | -1, { wall, foot, top, rows = 5, plate, ring: rim = plate, back }: { wall: number; foot: number; top: number; rows?: number; plate: THREE.Material; ring?: THREE.Material; back: THREE.Material }, tones = ['#a8a49d', '#9b978f', '#8f8b84', '#b5b1aa']) {
+  const N = 16, round = ring(1, N), high = (top - foot) / rows, on = (shapes: THREE.BufferGeometry[]) => (side > 0 ? shapes : across(shapes)).map(g => g.translate(x, 0, 0)), front = (shapes: THREE.BufferGeometry[]) => on(toward(shapes, [0, 0, -1]));
   kit.add('hall', back, front(sheet([[wall + 0.1, top], [wall + 0.1, foot]], [-0.5, 0, 0.5], { fine: 1 })), '#2a2522');
   for (const e of [1, -1]) kit.add('hall', plate, on(block([e * 0.48 - 0.02, foot, wall - 0.04], [e * 0.48 + 0.02, top, wall + 0.1], { fine: 1, bare: 'z+y-y+' })), tones[2]);
-  for (let n = 0; n < 5; n++) {
+  for (let n = 0; n < rows; n++) {
     const y = foot + (n + 0.5) * high, square = (i: number) => { const [a, b] = round[i], m = Math.max(Math.abs(a), Math.abs(b)); return [(a / m) * 0.45, (b / m) * (high / 2 - 0.012)]; };
     kit.add('hall', plate, front([net(N, 3, (i, j) => { const t = j / 3, [a, b] = round[i], [p, q] = square(i), u = a * 0.3 * t + p * (1 - t), v = b * 0.3 * t + q * (1 - t), bend = (Math.abs(u) / 0.45) ** 2 * (Math.abs(v) / 0.43) ** 2; return [u, y + v, wall - 0.1 + bend * 0.09, u, v]; })]), tones[0]);
     for (let k = 0; k < 4; k++) {

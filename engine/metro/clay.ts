@@ -30,6 +30,12 @@ function beside(points: [number, number][], x: number, y: number) {
   return pair;
 }
 
+/** A soft line through places, or a closed one; `n` pieces between two of them. */
+export function curve(p: [number, number][], closed = false, n = 6): [number, number][] {
+  const at = (i: number) => p[closed ? (i + p.length) % p.length : Math.max(0, Math.min(p.length - 1, i))];
+  return Array.from({ length: (p.length - (closed ? 0 : 1)) * n + (closed ? 0 : 1) }, (_, k) => { const i = Math.floor(k / n), t = (k % n) / n, [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)]; return [0, 1].map(m => 0.5 * (2 * b[m] + (c[m] - a[m]) * t + (2 * a[m] - 5 * b[m] + 4 * c[m] - d[m]) * t * t + (3 * b[m] - a[m] - 3 * c[m] + d[m]) * t ** 3)) as [number, number]; });
+}
+
 export interface Head { /** Turned to a side, radians; leaning, radians. */ way?: number; lean?: number; /** Width against height, 1 is usual. */ wide?: number; smile?: number; stern?: number; /** 0 young, 1 old. */ age?: number; eyes?: 'open' | 'shut' }
 
 export class Clay {
@@ -68,6 +74,19 @@ export class Clay {
       const r = mix(3) * (folds ? 1 + deep * (Math.abs(Math.sin(at * folds * Math.PI + noise(x * 9, y * 9) * 0.9)) - 0.6) : 1), q = (away / r) ** 2;
       return q > 1.15 ? NaN : mix(2) + (q < 1 ? Math.sqrt(1 - q) : -(q - 1) * 2) * r;
     }, lump);
+  }
+  /** Cloth, hair, a wing: what lies within a soft closed line, rising from `z` at the line by `high` within `edge` of it. */
+  swell(line: [number, number][], z: number, high: number, { edge = high * 1.8, ...lump }: Lump & { edge?: number } = {}) {
+    const p = curve(line, true, 5), n = p.length, xs = Float64Array.from(p, q => q[0]), ys = Float64Array.from(p, q => q[1]), far = edge * edge;
+    return this.add([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], (x, y) => {
+      let inside = false, near = far;
+      for (let i = 0, j = n - 1; i < n; j = i++) {
+        const ax = xs[j], ay = ys[j], by = ys[i], ex = xs[i] - ax, ey = by - ay, dx = x - ax, dy = y - ay, t = Math.max(0, Math.min(1, (dx * ex + dy * ey) / (ex * ex + ey * ey || 1))), ox = dx - ex * t, oy = dy - ey * t, d = ox * ox + oy * oy;
+        if (ay > y !== by > y && x < (ex * (y - ay)) / ey + ax) inside = !inside;
+        if (d < near) near = d;
+      }
+      return inside ? z + high * Math.sqrt(1 - (1 - Math.sqrt(near) / edge) ** 2) : NaN;
+    }, { blend: 0, ...lump });
   }
   /** Presses a line into the clay, or with a depth below zero raises one. */
   cut(points: [number, number][], wide: number, deep: number, tone?: Tone) {

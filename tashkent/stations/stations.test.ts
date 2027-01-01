@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
+import type { Mesh } from 'three';
 import { StationKit } from '../../engine/metro/kit.ts';
 import { lit, shine } from '../../engine/metro/light.ts';
 import { readStation } from '../../engine/metro/model.ts';
@@ -23,6 +24,11 @@ for (const { name, build, model } of built) test(`${name}: every way out leads t
     const { min, max } = geometry.boundingBox!, y = heights.get(material) ?? heights.set(material, min.y).get(material)!;
     assert.ok(max.y - y < 0.01 && Math.abs(min.y - y) < 0.01, `зеркальный камень лежит на разной высоте: от ${min.y} до ${max.y}, начат с ${y}`);
   }
+  // The tunnels go on beside a low upper hall: one wider than they leave it would have them lie across its floor.
+  if (kit.upstairs !== null && kit.upstairs < 3.5) scene.getObjectByName('walk')!.traverse(part => {
+    const p = (part as Mesh).geometry?.getAttribute('position');
+    for (let i = 0; i < (p?.count ?? 0); i++) assert.ok(Math.abs(p.getY(i) - kit.upstairs!) > 0.01 || Math.abs(p.getZ(i)) < 5.3, `верхний зал в ${kit.upstairs} м над платформой стоит между тоннелями, wide не больше 5,2, а пол доходит до ${p.getZ(i).toFixed(1)}`);
+  });
   // Pictures are asked for by a name: a slip of the pen would leave a grey wall.
   const book = new URL(`./${model}-art.ts`, import.meta.url), pages = existsSync(book) ? Object.keys(await import(book.href) as object) : [];
   for (const { material } of lit(scene)) for (const make of Object.values(material.skin.pictures ?? {})) assert.ok(!make.page || pages.includes(make.page), `${model}-art.ts: нет ${make.page}`);

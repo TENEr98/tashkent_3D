@@ -16,10 +16,16 @@ export interface End {
   floor?: number; long?: number; wide?: number; high?: number;
   /** Height of the opening to the stairs; where beyond the platform the upper hall begins; the landing between two flights, 0 for stairs in one run. With `wide` no more than `stairs` they lie in a hall of their own width. */
   door?: number; from?: number; landing?: number;
-  /** Of the stairs to the platform: how high a step is and how deep, where that was measured. */
-  step?: [rise: number, goes: number];
-  /** The ceiling over them stays as high as the opening until the upper hall begins, and does not climb with them. */
+  /** The ceiling over the way to the stairs stays at the height of the opening as far as the upper hall, instead of rising with them. */
   level?: true;
+  /** How many ways through the turnstiles when the usual number leaves too much room beside them; an odd one, so that the middle is open. */
+  gates?: number;
+  /** How high over the floor the boards upstairs hang, lower under a low ceiling. */
+  boards?: number;
+  /** Flat floor between the end of the platform and the first step; how high the landing lies when not half-way. */
+  apron?: number; mid?: number;
+  /** How high a step of these stairs is and how deep, where that was measured. */
+  step?: [rise: number, goes: number];
   /** Tubes along the walls of the stairs, as bright as this: without them one sees a dark hole from the platform. */
   lit?: number;
   /** Numbers of the ways out, as on the map: stairs at the far end and at the sides. */
@@ -33,29 +39,29 @@ export interface End {
 export const pale = (kit: StationKit, room: Room, css: [number, number] = [0.6, 0.3]) => kit.skin('Stone', { rough: 0.3, code: slabs({ size: css, shift: 0.5, kind: 'limestone', seam: 0.003, dark: 0.7, vary: 0.05 }) }, room);
 
 /** `own`: looks and things that need the upper room to be there. */
-export function finish(kit: StationKit, hall: Room, { end, half, stairs, top, wall, track, floor = 4.8, long = 30, wide = 8.6, high = 3.3, door = 3.2, from = 5.6, landing = 1.4, step: [rise, goes] = [0.16, 0.31], level, lit = 0, exits, looks }: End, own: { floor?: (room: Room) => SkinMaterial; stone?: (room: Room) => SkinMaterial; more?: End['more']; /** false: something of its own hangs over the stairs. */ line?: false } = {}) {
+export function finish(kit: StationKit, hall: Room, { end, half, stairs, top, wall, track, floor = 4.8, long = 30, wide = 8.6, high = 3.3, door = 3.2, from = 5.6, landing = 1.4, apron = 0.9, mid: flat, step: [rise, goes] = [0.16, 0.31], lit = 0, level, gates: ways, boards = 2.3, exits, looks }: End, own: { floor?: (room: Room) => SkinMaterial; stone?: (room: Room) => SkinMaterial; more?: End['more']; /** false: something of its own hangs over the stairs. */ line?: false } = {}) {
   const { more } = own;
   kit.exits[end] = exits;
   kit.upstairs = floor;
-  const first = half + 0.9, risers = Math.round(floor / rise), run = (risers / 2) * goes, x0 = half + from, last = first + run * 2 + landing, x1 = x0 + long, ceiling = floor + high;
+  const first = half + apron, risers = Math.round(floor / rise), mid = flat ?? floor / 2, [low, high_] = flat === undefined ? [risers / 2, risers / 2] : [mid, floor - mid].map(h => Math.round(h / 0.155)), run = low * goes, x0 = half + from, last = first + run + high_ * goes + landing, x1 = x0 + long, ceiling = floor + high;
   const room = kit.room(end > 0 ? [x0, floor, -wide] : [-x1, floor, -wide], end > 0 ? [x1, ceiling, wide] : [-x0, ceiling, wide]);
   const put = (look: THREE.Material, shapes: THREE.BufferGeometry | THREE.BufferGeometry[], css = '#ffffff') => void kit.add('hall', look, end > 0 ? shapes : beyond(shapes), css);
-  const stone = own.stone?.(room) ?? looks.stone ?? pale(kit, room), low = looks.end ?? pale(kit, hall), dark = kit.skin('Plaster', { rough: 0.9, shine: 0.02 }, hall), white = looks.ceiling ?? kit.skin('Plaster', { rough: 0.6, code: 'tint *= 0.95 + 0.1 * grains(uv, 0.5).g;' }, room);
-  const tread = looks.steps ?? kit.skin('Stone', { rough: 0.3, code: slabs({ size: [1.1, 0.31], shift: 0.37, kind: 'granite', drawn: 0.7, seam: 0.003 }) + 'if (abs(n.y) > 0.5) { float nose = smoothstep(0.045, 0.03, fract((place.x - ' + float(first) + ') * sign(place.x) / 0.31) * 0.31); tint *= 1.0 - 0.35 * nose; }' }, room);
+  const stone = own.stone?.(room) ?? looks.stone ?? pale(kit, room), base = looks.end ?? pale(kit, hall), dark = kit.skin('Plaster', { rough: 0.9, shine: 0.02 }, hall), white = looks.ceiling ?? kit.skin('Plaster', { rough: 0.6, code: 'tint *= 0.95 + 0.1 * grains(uv, 0.5).g;' }, room);
+  const tread = looks.steps ?? kit.skin('Stone', { rough: 0.3, code: slabs({ size: [1.1, goes], shift: 0.37, kind: 'granite', drawn: 0.7, seam: 0.003 }) + `if (abs(n.y) > 0.5) { float nose = smoothstep(0.045, 0.03, fract((place.x - ${float(first)}) * sign(place.x) / ${float(goes)}) * ${float(goes)}); tint *= 1.0 - 0.35 * nose; }` }, room);
   const steel = kit.skin('Metal', { rough: 0.35, metal: 0.85 }, room), wood = looks.rail ?? kit.skin('Stone', { rough: 0.3, code: 'tint *= 0.75 + 0.45 * grains(uv * vec2(0.3, 3.0), 1.9).g;' }, room);
 
   // The end of the platform: mouths of the tunnels, the opening of the stairs.
   const mouth = [1, -1].map(s => ({ a: [Math.min(s * (track - 1.8), s * (track + 1.8)), Math.max(s * (track - 1.8), s * (track + 1.8))] as [number, number], b: [BED - 0.3, 2.95] as [number, number] }));
-  put(low, toward(framed([-wall, wall], [BED - 0.3, top + 0.8], [...mouth, { a: [-stairs, stairs], b: [0, door] }], (z, y) => [half, y, z]), [-1, 0, 0]), '#cbbd9f');
+  put(base, toward(framed([-wall, wall], [BED - 0.3, top + 0.8], [...mouth, { a: [-stairs, stairs], b: [0, door] }], (z, y) => [half, y, z]), [-1, 0, 0]), '#cbbd9f');
   for (const s of [1, -1]) {
     const [a, b] = [s * track - 1.8, s * track + 1.8];
     put(dark, toward(sheet([[a, 2.95], [b, 2.95]], [half, half + 0.4]), [0, -1, 0]), '#3a3630');
     for (const [z, to] of [[a, 1], [b, -1]] as const) put(dark, toward(net(2, 3, (i, j) => [half + i * 0.2, BED - 0.3 + j * 1.55, z, i * 0.2, j * 1.55]), [0, 0, to]), '#3a3630');
   }
   // Floor before the stairs, two flights with a landing, walls that go up with them, the slope over them.
-  const mid = floor / 2, turn = first + run;
-  put(tread, [steps(first, turn, 0, mid, -stairs, stairs, risers / 2), steps(turn + landing, last, mid, floor, -stairs, stairs, risers / 2), ...toward(sheet([[stairs, 0], [-stairs, 0]], lines(half, first, 0.5)), [0, 1, 0]), ...(landing ? toward(sheet([[stairs, mid], [-stairs, mid]], lines(turn, turn + landing, 0.5)), [0, 1, 0]) : [])], '#8f8b84');
-  const over = (x: number) => (level ? door : Math.max(door, door + (x - first - 0.5) * (mid / run) * 0.98)), under = (x: number) => (x < first ? 0 : x < turn ? ((x - first) / run) * mid : x < turn + landing ? mid : Math.min(floor, mid + ((x - turn - landing) / run) * mid));
+  const turn = first + run;
+  put(tread, [steps(first, turn, 0, mid, -stairs, stairs, low), steps(turn + landing, last, mid, floor, -stairs, stairs, high_), ...toward(sheet([[stairs, 0], [-stairs, 0]], lines(half, first, 0.5)), [0, 1, 0]), ...(landing ? toward(sheet([[stairs, mid], [-stairs, mid]], lines(turn, turn + landing, 0.5)), [0, 1, 0]) : [])], '#8f8b84');
+  const over = (x: number) => (level ? door : Math.min(Math.max(door, door + (x - first - 0.5) * (mid / run) * 0.98), Math.max(door, ceiling))), under = (x: number) => (x < first ? 0 : x < turn ? ((x - first) / run) * mid : x < turn + landing ? mid : Math.min(floor, mid + ((x - turn - landing) / (high_ * goes)) * (floor - mid)));
   // Walls and ceiling both bend where it begins to rise, and the walls keep up with it to its end. Halls with the usual opening were lit before
   // that was seen to: their shapes stay, with a dark corner over the stairs.
   const bend = door === 3.2 ? [] : [first + 0.5].filter(x => x < x0 - 0.01), end_ = door === 3.2 ? [] : [x0 - 0.001];
@@ -83,7 +89,8 @@ export function finish(kit: StationKit, hall: Room, { end, half, stairs, top, wa
     const lamp = kit.skin('Glow', { rough: 0.5, glow: lit }, room), count = Math.max(2, Math.round((last - first) / 2.2));
     for (const s of [1, -1]) for (let i = 0; i < count; i++) { const x = first + ((i + 0.5) / count) * (last - first), y = Math.min(under(x) + 2.35, x > x0 - 0.7 ? floor - 0.35 : 99); if (y > under(x) + 1.3) put(lamp, tube(x - 0.58, x + 0.58, y, s * (stairs - 0.05), 0.019), '#f4f6ff'); }
   }
-  const beside = wide > stairs + 0.3;
+  // Where the upper hall begins over the last step there is no well to go round.
+  const beside = wide > stairs + 0.3 && last > x0 + 0.5;
   if (beside) for (const s of [1, -1]) {
     put(stone, block([x0, floor, s > 0 ? stairs : -stairs - 0.16], [last - 0.3, floor + 0.92, s > 0 ? stairs + 0.16 : -stairs], { bare: 'y-x-' }), '#d6c9ad');
     put(wood, block([x0, floor + 0.92, s * (stairs + 0.08) - 0.1], [last - 0.25, floor + 0.98, s * (stairs + 0.08) + 0.1], { fine: 1 }), '#6d4326');
@@ -117,9 +124,10 @@ export function finish(kit: StationKit, hall: Room, { end, half, stairs, top, wa
 
   // Turnstiles: a row of cabinets across the hall, a pace apart.
   const line = x1 - 7.5, cabinet = kit.skin('Metal', { rough: 0.38, metal: 0.8, code: 'tint *= 0.92 + 0.14 * grains(uv * vec2(0.1, 2.0), 1.3).a;' }, room), panel = kit.skin('Glow', { rough: 0.3, glow: 1.2 }, room), glass = kit.skin('Glass', { rough: 0.05, clear: 0.82, both: true }, room);
-  const gates = Math.floor((wide * 2 - 0.6) / 0.95);
+  // An odd number of ways through: the middle of the hall is open.
+  const gates = ways ?? Math.floor((wide * 2 - 0.6) / 0.95 / 2 - 0.5) * 2 + 1, pace = ways ? Math.min(0.95, (wide * 2 - 0.3) / ways) : 0.95;
   for (let i = 0; i <= gates; i++) {
-    const z = (i - gates / 2) * 0.95;
+    const z = (i - gates / 2) * pace;
     put(cabinet, [...block([line - 0.75, floor, z - 0.11], [line + 0.75, floor + 0.94, z + 0.11], { bare: 'y-y+', fine: 1 }), ...block([line - 0.8, floor + 0.94, z - 0.13], [line + 0.8, floor + 0.99, z + 0.13], { fine: 1.7 })], '#b9bec2');
     put(panel, toward(net(1, 1, (a, b) => [line - 0.66 + a * 0.2, floor + 0.995, z + (b - 0.5) * 0.16, a, b]), [0, 1, 0]), i % 3 ? '#2f9d57' : '#3a78c8');
     if (i < gates) for (const s of [0, 1]) put(glass, net(1, 1, (a, b) => [line + 0.05, floor + 0.3 + b * 0.62, z + 0.12 + s * 0.38 + a * 0.33, a, b], () => [-1, 0, 0]), '#a9d4e6');
@@ -130,7 +138,7 @@ export function finish(kit: StationKit, hall: Room, { end, half, stairs, top, wa
   clock(kit, end, { x: half, z: track });
   const long_ = Math.min(wide * 2 - 1.2, 12);
   if (own.line !== false) strip(kit, { x: end * (x0 + 0.002), y: floor + 1.55, z: 0, turn: (end * Math.PI) / 2 }, { wide: long_, high: long_ * 0.06 });
-  upstairs(kit, end, out.map(({ number, side }) => ({ number, turn: !side ? 3 : side === end ? 0 : 2 })), { x: end * (line - 2.6), y: floor + 2.3, top: ceiling });
+  upstairs(kit, end, out.map(({ number, side }) => ({ number, turn: !side ? 3 : side === end ? 0 : 2 })), { x: end * (line - 2.6), y: floor + boards, top: ceiling });
 
   // Where one walks.
   kit.walk(end * half, end * first, -stairs, stairs).walk(end * first, end * turn, -stairs, stairs, 0, mid);
@@ -183,3 +191,17 @@ export function rounds(kit: StationKit, { put, room, x0, x1, floor, ceiling, wid
     }
   }
 }
+
+/** A black ceiling of open cells with square lamps in it, as halls got when they were rebuilt; `from`: lamps over the stairs too, from there on. */
+export function cells(kit: StationKit, { put, room, x0, x1, ceiling, wide }: ReturnType<typeof finish>, { from = x0, half = wide, pitch = 1.2, glow = 60 }: { from?: number; /** Half the width over the stairs. */ half?: number; pitch?: number; glow?: number } = {}) {
+  const black = cellSkin(kit, room), lamp = kit.once(`cell lamp ${glow}`, 'Glow', { rough: 0.5, glow }, room);
+  for (const [a, b, w] of [[x0, x1, wide], [from, x0, half]]) {
+    if (b - a < 0.1) continue;
+    // Over the stairs finish() lays the ceiling itself: give it cellSkin() among its looks.
+    if (a === x0) put(black, toward(sheet([[-w, ceiling], [w, ceiling]], lines(a, b, 0.9), { fine: 0.9 }), [0, -1, 0]), '#ffffff');
+    const [nx, nz] = [Math.max(1, Math.floor((b - a) / pitch)), Math.max(1, Math.floor((w * 2 - 0.6) / pitch))];
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const x = a + ((i + 0.5) * (b - a)) / nx, z = (j - (nz - 1) / 2) * pitch; put(lamp, toward(net(1, 1, (p, q) => [x + (p - 0.5) * 0.13, ceiling - 0.012, z + (q - 0.5) * 0.13, p, q]), [0, -1, 0]), '#f4f7ff'); }
+  }
+}
+/** What such a ceiling is made of: thin slats a hand apart, and the dark over them. */
+export const cellSkin = (kit: StationKit, room?: Room) => kit.once('cells', 'Plaster', { rough: 0.6, shine: 0.02, code: 'vec2 q = abs(fract(uv / 0.1) - 0.5) * 0.1; float slat = max(1.0 - smoothstep(0.004, 0.0055 + point * 0.6, 0.05 - q.x), 1.0 - smoothstep(0.004, 0.0055 + point * 0.6, 0.05 - q.y)); tint = mix(vec3(0.006, 0.0065, 0.008), vec3(0.16, 0.165, 0.18), slat * mix(0.35, 1.0, 1.0 - smoothstep(0.02, 0.08, point)));' }, room);
