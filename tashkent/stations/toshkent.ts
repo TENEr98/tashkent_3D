@@ -45,8 +45,8 @@ vec3 pied(vec2 at, vec3 mood) {
   vec2 r = vec2(q.x * c + q.y * s, q.y * c - q.x * s);
   float run = soft_(r * vec2(0.34, 1.25), 1.5), wisp = soft_(r * vec2(0.8, 2.6) + 0.37, 1.0), fine = grains(at, 1.9).g, dust = grains(at, 5.1).a, field = run + (wisp - 0.5) * 0.55 + (fine - 0.5) * 0.28;
   float dark_ = smoothstep(0.60, 0.88, field), pale_ = smoothstep(0.46, 0.16, field), vein = max(grains(q * vec2(0.8, 1.2), 0.5).b * 0.85, grains(r, 1.2).b * 0.6) * smoothstep(0.3, 0.6, fine + 0.08);
-  vec3 tone = mix(vec3(0.60, 0.475, 0.345), vec3(0.56, 0.405, 0.285), smoothstep(0.35, 0.7, wisp) * (0.4 + 0.6 * mood.x));
-  tone = mix(tone, vec3(0.71, 0.625, 0.50), pale_ * 0.75);
+  vec3 tone = mix(vec3(0.63, 0.49, 0.325), vec3(0.58, 0.41, 0.27), smoothstep(0.35, 0.7, wisp) * (0.4 + 0.6 * mood.x));
+  tone = mix(tone, vec3(0.75, 0.645, 0.48), pale_ * 0.75);
   tone = mix(tone, vec3(0.45, 0.25, 0.155), smoothstep(0.58, 0.86, soft_(q * 0.7 + 0.61, 1.6) + (fine - 0.5) * 0.2) * smoothstep(0.55, 0.95, mood.x) * 0.75);
   tone = mix(tone, vec3(0.17, 0.165, 0.12), dark_ * mood.z * 0.88);
   return tone * (1.0 - 0.42 * vein) * (0.76 + 0.36 * fine + 0.14 * dust);
@@ -68,7 +68,7 @@ export default function toshkent(k: StationKit) {
   const hall = k.room([-HALF, BED, -WALL], [HALF, 4.6, WALL], { step: STEP, heart: [3, 1.7, 0] });
   const both = (node: string, look: THREE.Material, shapes: THREE.BufferGeometry | THREE.BufferGeometry[], css = '#ffffff') => k.add(node, look, shapes, css).add(node, look, across(shapes), css);
   const marble = k.skin('Stone', { rough: 0.2, more: PIED, code: courses(PLINTH, 'vec2(floor(place.x / 6.0 + 0.5), sign(place.z))', 0) });
-  const plaster = k.skin('Plaster', { rough: 0.68, shine: 0.025, code: 'vec4 g = grains(uv, 0.37); tint *= 0.95 + 0.1 * g.g;' });
+  const plaster = k.skin('Plaster', { rough: 0.68, shine: 0.025, code: 'vec4 g = grains(uv, 0.37); tint *= (0.95 + 0.1 * g.g) * (own.y < -0.5 ? 0.88 : 1.28);' });
   const black = k.skin('Stone', { rough: 0.24, code: slabs({ size: [0.62, 0.5], shift: 0.5, kind: 'granite', drawn: 0.7, seam: 0.003 }) });
 
   // The floor: pale granite in strips across the hall, no two of one width, and a broad black strip of three rows under the columns.
@@ -99,7 +99,7 @@ export default function toshkent(k: StationKit) {
     tint = mix(tint * (1.0 - 0.34 * line * (1.0 - dark_)), vec3(0.11), line * dark_ * 0.7);
     lean += vec3(dice(id + 7.0) - 0.5, 0.0, dice(id + 8.0) - 0.5) * 0.004;
     // Worn by forty years of soles; the black stone keeps its polish longer.
-    rough = mix(mix(0.17, 0.25, grains(place.xz, 0.21).g), 0.12, dark_) + rim * 0.15;
+    rough = mix(mix(0.12, 0.19, grains(place.xz, 0.21).g), 0.10, dark_) + rim * 0.15;
     float yellow = smoothstep(4.40 - point, 4.40 + point, az) * (1.0 - smoothstep(4.46 - point, 4.46 + point, az));
     tint = mix(tint, vec3(0.62, 0.40, 0.05) * (0.8 + 0.35 * grains(place.xz, 1.3).a), yellow * 0.9);
     // On the axis: a grate in every other bay, two iron lids before the stairs.
@@ -154,9 +154,13 @@ export default function toshkent(k: StationKit) {
     // Two dark blue rosettes of ceramics side by side.
     if (!middle) for (const z of [5.89, 6.5]) pair(k.once('rosette', 'Stone', { rough: 0.16, shine: 0.05, thin: true, code: 'float a = atan(uv.y, uv.x), r = length(uv) / 0.155, small = smoothstep(0.004, 0.02, point); n += (across * cos(a) + up * sin(a)) * sin(r * 12.0) * 0.5 * (1.0 - small) + (across * -sin(a) + up * cos(a)) * sin(a * 8.0) * 0.6 * r * (1.0 - small); tint *= 0.5 + 0.9 * grains(uv, 2.3).g + 0.25 * sin(a * 8.0) * r;' }), rosette(cx, z), '#1c2c5c');
   }
+  const beam = (x: number, zs_: number[]) => [
+    ...[1, -1].flatMap(s => toward(net(zs_.length - 1, 1, (i, j) => [x + s * BEAM, j ? CORNICE[1][1] : LOW, zs_[i], zs_[i], j * 0.49]), [s, 0, 0])),
+    ...toward(net(1, zs_.length - 1, (i, j) => [x + (i * 2 - 1) * BEAM, LOW, zs_[j], i * 0.25, zs_[j]]), [0, -1, 0]),
+  ];
   for (const x of ACROSS) {
-    k.add('bay', plaster, block([x - BEAM, LOW, -INNER], [x + BEAM, CORNICE[1][1], INNER], { bare: 'y+z+z-', fine: 0.55 }), white);
-    both('bay', plaster, block([x - BEAM, LOW, OUTER], [x + BEAM, CORNICE[1][1], WALL], { bare: 'y+z+z-', fine: 0.85 }), white);
+    k.add('bay', plaster, beam(x, [-INNER, -2.1, -1.6, -1.2, -0.8, -0.4, 0, 0.4, 0.8, 1.2, 1.6, 2.1, INNER]), white);
+    both('bay', plaster, beam(x, [OUTER, 3.95, 4.5, 5.1, 5.8, 6.7, 7.6, WALL]), white);
   }
   both('bay', plaster, sheet([[INNER, H1], [INNER, LONG], [OUTER, LONG], [OUTER, H1]], lines(-3, 3, 0.75, ACROSS.flatMap(x => [x - BEAM, x + BEAM])), { fine: 0.8 }), white);
 
@@ -269,7 +273,7 @@ export default function toshkent(k: StationKit) {
   // In this order they fit on their sheet.
   hang(k, 15, { y: 2.98, top: LOW, high: 0.5 });
   for (const s of [1, -1]) for (const x of [-33, -3, 27]) board(k, x, { z: s * 2.97, y: 2.95, wide: 1.35, high: 0.5, hung: LONG, css: '#1b1d22' });
-  for (const s of [1, -1] as const) for (const x of [-18.2, 12]) notice(k, -s * x, s, { wall: WALL });
+  for (const s of [1, -1] as const) for (const x of [-18.2, 12]) notice(k, s * x, s, { wall: WALL });
   for (const end of [1, -1] as const) stairs(k, end, plaster);
   k.walk(-HALF, HALF, -EDGE, EDGE);
   for (let i = 0; i < COUNT; i++) for (const s of [1, -1]) k.post((i - (COUNT - 1) / 2) * STEP, s * ROW, 0.68);
@@ -374,7 +378,9 @@ function capital() {
   add(block([-core, BELT, -core], [core, SHELF, core], { bare: 'y+y-', fine: 0.7 }), DEEP);
   // The shelf on top, its corners cut off.
   const [w, cut] = [0.43, 0.08], eight: Point[] = [[w - cut, -w], [w, cut - w], [w, w - cut], [w - cut, w], [cut - w, w], [-w, w - cut], [-w, cut - w], [cut - w, -w], [w - cut, -w]];
-  add(column(eight.map(([x, z]): Point => [x, z]), [[SHELF - 0.03, 0.975], [SHELF - 0.01, 1], [PAD, 1]], { crease: 10, fine: 1 }), '#94b3cf');
+  const shelf = column(eight, [[SHELF - 0.03, 0.975], [SHELF - 0.01, 1], [PAD, 1]], { crease: 10, fine: 1 }), along = shelf.getAttribute('uv');
+  for (let i = 0; i < along.count; i++) along.setX(i, -1 - along.getX(i));
+  add(shelf, '#94b3cf');
   add(toward(net(8, 1, (i, j) => { const [x, z] = eight[i], q = j ? 0.5 : 0.975; return [x * q, SHELF - 0.03, z * q, x * q, z * q]; }, () => [0, -1, 0]), [0, -1, 0]), DEEP);
   for (let side = 0; side < 4; side++) {
     const turn = (g: THREE.BufferGeometry | THREE.BufferGeometry[]) => [g].flat().map(s => s.rotateY((side * Math.PI) / 2));
@@ -411,12 +417,12 @@ function capital() {
 /** One end: a short way under the beams of the hall, the relief over the stairs, and the hall where they climb. */
 function stairs(k: StationKit, end: 1 | -1, plaster: ReturnType<StationKit['skin']>) {
   const hall = k.rooms[0];
-  finish(k, hall, { end, half: HALF, stairs: STAIRS, top: LOW, wall: WALL, track: TRACK, door: CORNICE[0][1] + 0.1, level: true, from: FROM, landing: 2.7, floor: UP, long: 24, wide: STAIRS, high: SKY - UP, exits: end > 0 ? [5, 4, 3] : [1, 2], looks: { end: k.once('end wall', 'Stone', { rough: 0.3, shine: 0.04, code: blocks({ high: 0.335, short: 0.45, pair: 1.4, tones: ['0.60, 0.59, 0.54', '0.54, 0.54, 0.505', '0.60, 0.54, 0.45'], drawn: 0.5, vary: 0.06 }) + 'tint *= vec3(1.45, 1.7, 2.3);' }, hall), ceiling: plaster } }, {
+  finish(k, hall, { end, half: HALF, stairs: STAIRS, top: LOW, wall: WALL, track: TRACK, door: CORNICE[0][1] + 0.1, level: true, from: FROM, landing: 2.7, floor: UP, long: 24, wide: STAIRS, high: SKY - UP, exits: end > 0 ? [5, 4, 3] : [1, 2], looks: { end: k.once('end wall', 'Stone', { rough: 0.3, shine: 0.04, code: blocks({ high: 0.335, short: 0.45, pair: 1.4, tones: ['0.60, 0.59, 0.54', '0.54, 0.54, 0.505', '0.60, 0.54, 0.45'], drawn: 0.5, vary: 0.06 }) + 'tint *= vec3(1.45, 1.7, 2.3);' }, hall), ceiling: plaster, steps: k.once('steps', 'Stone', { rough: 0.3, code: slabs({ size: [1.1, 0.31], shift: 0.37, kind: 'granite', drawn: 0.5, seam: 0.003 }) + `tint *= vec3(1.9, 1.9, 1.85); if (abs(n.y) > 0.5) { float nose = smoothstep(0.045, 0.03, fract((place.x - ${float(HALF + 0.9)} * sign(place.x)) * sign(place.x) / 0.31) * 0.31); tint *= 1.0 - 0.4 * nose; }` }, hall) } }, {
     line: false,
-    stone: room => k.skin('Stone', { rough: 0.32, shine: 0.035, code: 'vec2 at = uv.yx; ' + slabs({ size: [0.62, 0.19], shift: 'wild', kind: 'limestone', drawn: 0.8, seam: 0.0028, dark: 0.6, vary: 0.12 }).replaceAll('uv.', 'at.') + 'tint *= vec3(0.42, 0.49, 0.58);' }, room),
+    stone: room => k.skin('Stone', { rough: 0.32, shine: 0.035, code: 'vec2 at = uv.yx; ' + slabs({ size: [0.62, 0.19], shift: 'wild', kind: 'limestone', drawn: 0.8, seam: 0.0028, dark: 0.6, vary: 0.12 }).replaceAll('uv.', 'at.') + 'tint *= vec3(0.30, 0.35, 0.41);' }, room),
     floor: room => k.skin('Stone', { rough: 0.2, mirror: true, code: slabs({ size: [0.6, 0.45], shift: 'wild', kind: 'granite', drawn: 0.5, seam: 0.003, vary: 0.1 }) + 'tint *= vec3(1.3, 1.28, 1.2);' }, room),
     more: (put, room, { x0, x1 }) => {
-      const white = '#dedcd6', chalk = k.skin('Plaster', { rough: 0.66, code: 'tint *= 0.95 + 0.1 * grains(uv, 0.4).g;' }, room), lamp = k.skin('Glow', { rough: 0.6, glow: 9 }, room), near = k.skin('Glow', { rough: 0.6, glow: 15 });
+      const white = '#dedcd6', chalk = k.skin('Plaster', { rough: 0.66, code: 'tint *= 0.95 + 0.1 * grains(uv, 0.4).g;' }, room), lamp = k.skin('Glow', { rough: 0.6, glow: 15 }, room), near = k.skin('Glow', { rough: 0.6, glow: 15 });
       // The beams of the hall go on to the wall with the relief, two lamps between them.
       for (const x of [HALF + 0.75, HALF + 2.25]) put(plaster, block([x - BEAM, LOW, -INNER], [x + BEAM, H, INNER], { bare: 'y+z+z-', fine: 0.6 }), white);
       for (const s of [1, -1]) {
