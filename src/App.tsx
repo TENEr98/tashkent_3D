@@ -38,6 +38,7 @@ const Station = lazy(() => import('./ui/Station.tsx').then(m => ({ default: m.St
 const People = lazy(() => import('./ui/People.tsx'));
 const Spots = lazy(() => import('./ui/Spots.tsx'));
 const State = lazy(() => import('./ui/State.tsx'));
+const Photo = lazy(() => import('./ui/Photo.tsx'));
 /** The developer's window, never offered to a visitor. */
 const developer = typeof location !== 'undefined' && new URLSearchParams(location.search).has('state');
 const TOOLS = [['tour', 'Экскурсии'], ['spots', 'Куда сходить'], ['lesson', 'Уроки'], ['history', 'Как рос город'], ['house', 'Новый дом и солнце'], ['access', 'Маршрут без ступенек'], ['people', 'Известные ташкентцы']] as const;
@@ -142,6 +143,14 @@ export function App() {
     if (date && (date !== now.date || Math.abs(hour - now.hour) > 0.05)) sessionStorage.setItem('again', JSON.stringify({ date, hour }));
   }
 
+  const [shooting, setShooting] = useState(false);
+  function photoMode() {
+    setMore(false);
+    open(null);
+    scene.current?.select(null);
+    toggleMetro(false);
+    setShooting(true);
+  }
   const closeWindow = useCallback(() => {
     scene.current?.unpeep();
     setPeep(null);
@@ -306,7 +315,7 @@ export function App() {
 
   return (
     <>
-      <div ref={container} className={peep ? 'city peeping' : 'city'} />
+      <div ref={container} className={peep ? 'city peeping' : shooting ? 'city shooting' : 'city'} />
       {!seat && <header className="top">
         <h1>Живой Ташкент</h1>
         {mode === 'fly' && (
@@ -340,6 +349,7 @@ export function App() {
               <button onClick={() => { setMore(false); startTaxi(); }}>Игра «Такси»</button>
               <button aria-pressed={heard} onClick={() => toggleSound(!heard)}>Звуки города</button>
               {heard && <input type="range" min="0" max="1" step="0.05" value={volume} aria-label="Громкость звуков города" onChange={e => { setVolume(e.target.valueAsNumber); localStorage.setItem('volume', e.target.value); }} />}
+              <button onClick={photoMode}>Фоторежим</button>
               <button onClick={share}>{copied ? 'Ссылка скопирована' : 'Поделиться видом'}</button>
             </div>
           )}
@@ -389,6 +399,7 @@ export function App() {
       {walker && !tool && mode === 'fly' && <WalkerCard walker={walker} onClose={() => scene.current?.follow(null)} />}
       {park && !tool && <ParkCard park={park} at={scene.current!.wherePicked()} onClose={() => setPark(null)} />}
       {picked && !site && (!tool || tool === 'sites' || tool === 'spots') && <BuildingCard building={picked} at={scene.current!.wherePicked()} onClose={() => scene.current?.select(null)} onFly={() => scene.current?.flyToPicked()} onWalk={() => { toggleMetro(false); open(null); scene.current?.walkToPicked(); }} onNear={name => { const at = scene.current!.wherePicked(); scene.current?.select(null); lookAround({ name, ...at }); }} onInside={() => { scene.current?.pause(true); setInside(picked); }} onWindow={scene.current!.houseOf() ? () => { open(null); setPeep(scene.current!.houseOf()); } : undefined} />}
+      {shooting && scene.current && <Suspense><Photo scene={scene.current} date={date} hour={hour} onMoment={setAsked} onClose={() => setShooting(false)} /></Suspense>}
       {peep && <WindowView house={peep} building={peep.building} onLook={view => scene.current?.peep(view)} onClose={closeWindow} />}
       {inside && <Suspense><Interior building={inside} onClose={() => { setInside(null); scene.current?.pause(false); }} /></Suspense>}
       {shut && !station && <p className="to-station" role="status">Станция «{shut.name}» закрыта. Откроют в {shut.opens}:00</p>}
