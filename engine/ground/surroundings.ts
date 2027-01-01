@@ -140,6 +140,13 @@ export class Surroundings {
   /** The same for the eye, see between() in sight.ts. */
   sights = (): Sight[] => (this.shown ? [...this.squares.values()] : []).flatMap(({ solid }) => (solid ? [{ corner: [solid.x, solid.z], houses: solid.list, trees: [] }] : []));
 
+  /** Is there the trunk of a tree within five metres? Those that the next square has beyond the border are not asked. */
+  shaded = (x: number, z: number) => {
+    const key = cellKey(x, z), [ox, oz] = cellOrigin(key), { trees } = this.squares.get(key)?.cell ?? { trees: [] };
+    for (let i = 0; i < trees.length; i += 2) if (Math.abs(trees[i] / 10 + ox - x) < 5 && Math.hypot(trees[i] / 10 + ox - x, trees[i + 1] / 10 + oz - z) < 5) return true;
+    return false;
+  };
+
   /** When walls and swings were put up nobody knows: in the city of past years there are none. */
   show(on: boolean) {
     this.plots.group.visible = this.yards.group.visible = on;

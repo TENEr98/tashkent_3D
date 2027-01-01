@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { loadModel, type ModelName } from './models/assets.ts';
 import { type Car, carOf, colourOf, isLorry, sizeFor } from './traffic/cars.ts';
-import { type Dropper, type Hit, type Parked, surfaceAt } from './ground/droppings.ts';
+import type { Dropper, Parked } from './ground/droppings.ts';
 import { planeAt } from './traffic/flights.ts';
 import { bridgeGeometry, deckGeometry, ribbonGeometry, siteGeometry } from './ground/geometry.ts';
 import { city } from './city.ts';
@@ -77,17 +77,6 @@ class Closeup {
       },
       error => console.error(`${name}: the simple model stays`, error),
     );
-  }
-  /** The top of the body above (x, z), null until it has loaded. */
-  surface(x: number, z: number) {
-    let best: Hit | null = null;
-    for (const { geometry, material } of this.meshes) {
-      // Racks and visors are fitted to some cars only, see variety.ts.
-      if (/^(Rack|Visors|Shades)$/.test((material as THREE.Material).name)) continue;
-      const hit = surfaceAt(geometry.getAttribute('position').array, x, z);
-      if (hit && (!best || hit.y > best.y)) best = hit;
-    }
-    return best;
   }
   /** Length, height and width; null until it has loaded. */
   get size() {
@@ -857,9 +846,6 @@ export class Actors {
       if (moving) car.own ? own[car.own].put(0, x, y, z, heading, pitch) : nearby.put(0, x, y, z, heading, pitch, sizeOf(car));
     } else cars.put(colour, x, y, z, heading, pitch, sizeOf(car));
   }
-
-  /** The top of a car already on the screen. */
-  surface = (model: string, x: number, z: number) => this.garage.get(model as ModelName)?.surface(x, z) ?? null;
 
   private model(name: ModelName) {
     let found = this.garage.get(name);
