@@ -33,6 +33,9 @@ button[aria-pressed='true'] { background: var(--accent); color: #fff; }
 .moment, .history { position: fixed; background: #fff; border-radius: 10px; padding: 12px 14px; display: grid; gap: 8px; }
 .moment { left: 12px; bottom: 14px; width: 270px; }
 .moment p, .history p { margin: 0; }
+/* A date or a slider would rather push the card open than get narrower. */
+.moment > * { min-width: 0; }
+.moment input[type='range'] { flex: 1; min-width: 0; }
 .moment input[type='date'] { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid #b9c7ca; border-radius: 6px; background: #fff; }
 .moment .row button, .history .row button { padding: 7px 10px; border: 1px solid #b9c7ca; border-radius: 6px; }
 .moment .row button[aria-pressed='false'], .history .row button { background: #fff; }
@@ -144,7 +147,8 @@ small { color: #4a5e64; font-size: 13px; }
   .search ul { left: auto; width: min(320px, calc(100vw - 78px)); }
   .hint { display: none; }
   .moment { bottom: 50px; }
-  .moment:not(.brief) { width: 230px; padding: 8px 10px; gap: 6px; font-size: 13px; }
+  .tip { bottom: auto; top: 118px; }
+  .moment:not(.brief) { width: 256px; padding: 8px 10px; gap: 6px; font-size: 13px; }
   .card, .history { left: 12px; right: 12px; width: auto; bottom: var(--shelf); }
   .card { max-height: 46vh; overflow-y: auto; }
   .site, .sites { right: 12px; max-height: 46vh; }
