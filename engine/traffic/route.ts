@@ -9,6 +9,8 @@ export interface Route {
   known: number;
   steps: number;
   ramps: number;
+  /** Numbers of the pieces walked. */
+  edges: number[];
 }
 
 /** How much longer a metre of this path feels; infinite when it cannot be passed. */
@@ -138,7 +140,8 @@ export class Walkways {
     return best;
   }
 
-  find(from: { x: number; z: number }, to: { x: number; z: number }, who: Walker): Route | null {
+  /** `price` makes a metre of a piece dearer, never cheaper than one: for those who would rather walk elsewhere. */
+  find(from: { x: number; z: number }, to: { x: number; z: number }, who: Walker, price?: (p: Points, edge: number) => number): Route | null {
     const [start, goal] = [this.nearest(from.x, from.z, who), this.nearest(to.x, to.z, who)];
     if (start < 0 || goal < 0) return null;
     const cost = new Float64Array(this.nodes.length).fill(Infinity);
@@ -154,7 +157,7 @@ export class Walkways {
       if (at === goal) break;
       if (estimate > cost[at] + ahead(at) + 1e-6) continue;
       for (const { edge, to: next } of this.ends[at]) {
-        const total = cost[at] + this.lengths[edge] * effort(this.edges[edge].f, who);
+        const total = cost[at] + this.lengths[edge] * effort(this.edges[edge].f, who) * (price?.(this.edges[edge].p, edge) ?? 1);
         if (total < cost[next]) {
           cost[next] = total;
           came.set(next, { edge, from: at });
@@ -164,6 +167,7 @@ export class Walkways {
     }
     if (cost[goal] === Infinity) return null;
     const pieces: Points[] = [];
+    const walked: number[] = [];
     let [length, known, steps, ramps] = [0, 0, 0, 0];
     for (let at = goal; at !== start; ) {
       const { edge, from: before } = came.get(at)!;
@@ -175,12 +179,13 @@ export class Walkways {
         line.push(p[k] / 10, p[k + 1] / 10);
       }
       pieces.unshift(line);
+      walked.unshift(edge);
       length += this.lengths[edge];
       if (f & WALK.known) known += this.lengths[edge];
       if (f & WALK.steps) f & WALK.ramp ? ramps++ : steps++;
       at = before;
     }
-    return { points: pieces.flat(), length, known: length ? known / length : 0, steps, ramps };
+    return { points: pieces.flat(), length, known: length ? known / length : 0, steps, ramps, edges: walked };
   }
 
   /** Which pieces cross every square of GRID metres: asked once for every place, and there are thousands. */

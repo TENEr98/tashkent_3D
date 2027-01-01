@@ -1,6 +1,7 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import react from '@vitejs/plugin-react';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, type Plugin, transformWithOxc } from 'vite';
 import { feeds } from './scripts/feeds.ts';
 import { pages, sitemap } from './scripts/pages.ts';
 
@@ -23,8 +24,22 @@ const siteFeeds: Plugin = {
   },
 };
 
+/** sw.js: the rules and the worker as one plain script, with the files of this build in front. The development server has none. */
+const offline: Plugin = {
+  name: 'offline',
+  apply: 'build',
+  enforce: 'post',
+  async generateBundle(_, bundle) {
+    const core = ['', 'icon.svg', 'manifest.webmanifest', ...Object.keys(bundle).filter(file => file.startsWith('assets/')).sort()];
+    const source = ['sw-rules', 'sw'].map(name => readFileSync(new URL(`./src/${name}.ts`, import.meta.url), 'utf8')).join('\n').replace(/^(import .*|export (?=(function|const|interface|type) ))/gm, '');
+    const { code } = await transformWithOxc(source, 'sw.ts');
+    const version = createHash('sha256').update(core.join() + code).digest('hex').slice(0, 12);
+    this.emitFile({ type: 'asset', fileName: 'sw.js', source: `const VERSION = '${version}';\nconst CORE = ${JSON.stringify(core)};\n${code}` });
+  },
+};
+
 export default defineConfig({
-  plugins: [react(), landmarkPages, siteFeeds],
+  plugins: [react(), landmarkPages, siteFeeds, offline],
   // Trial builds and the copies agents work in lie inside this folder: without this every one of them would reload the open page.
   server: { watch: { ignored: ['**/.studio/**', '**/.claude/**', '**/data-cache/**'] } },
   // three.js alone is about 700 kB before gzip.
