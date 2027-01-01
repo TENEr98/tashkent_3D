@@ -63,6 +63,10 @@ export async function work(scene: THREE.Object3D, { rays: many = 448, lamps: loo
   const { first, lead, met, mu, mv, shut } = await gather({ at, out, lamps: Float64Array.from(lamps), fan: bounce, looks }, rays, part => { if (Date.now() - told > 10_000) { told = Date.now(); say(`${Math.round(part * 100)} %`); } });
   say(`лучи: ${((Date.now() - started) / 1000).toFixed(0)} с`);
   // They take the light of their neighbours.
+  // A piece of which no corner sees anything, as a tile under a relief, takes it from whoever lies nearest and looks the same way.
+  const close = new Map<string, number[]>(), box = (i: number, a = 0, b = 0, c = 0) => `${Math.floor(at[i * 3] * 2) + a} ${Math.floor(at[i * 3 + 1] * 2) + b} ${Math.floor(at[i * 3 + 2] * 2) + c}`;
+  for (let i = 0; i < all; i++) if (!shut[i]) { const key = box(i), list = close.get(key); if (list) list.push(i); else close.set(key, [i]); }
+  const nearest = new Map<number, number>();
   const heal = (v: Float32Array) => {
     const left = Uint8Array.from(shut);
     for (let round = 0; round < 12; round++) {
@@ -71,6 +75,18 @@ export async function work(scene: THREE.Object3D, { rays: many = 448, lamps: loo
       let more = false;
       for (let i = 0; i < all; i++) if (left[i] && n[i]) { for (let c = 0; c < 3; c++) v[i * 3 + c] = sum[i * 3 + c] / n[i]; left[i] = 0; more = true; }
       if (!more) break;
+    }
+    for (let i = 0; i < all; i++) if (left[i]) {
+      if (!nearest.has(i)) {
+        let [best, found] = [0.36, -1];
+        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) for (const j of close.get(box(i, a, b, c)) ?? []) {
+          const d = (at[i * 3] - at[j * 3]) ** 2 + (at[i * 3 + 1] - at[j * 3 + 1]) ** 2 + (at[i * 3 + 2] - at[j * 3 + 2]) ** 2;
+          if (d < best && out[i * 3] * out[j * 3] + out[i * 3 + 1] * out[j * 3 + 1] + out[i * 3 + 2] * out[j * 3 + 2] > 0.7) [best, found] = [d, j];
+        }
+        nearest.set(i, found);
+      }
+      const j = nearest.get(i)!;
+      if (j >= 0) for (let c = 0; c < 3; c++) v[i * 3 + c] = v[j * 3 + c];
     }
   };
   heal(first);

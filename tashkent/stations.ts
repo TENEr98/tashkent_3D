@@ -145,11 +145,13 @@ export const DESIGNS: Record<string, Design> = {
   },
   Тинчлик: {
     latin: 'TINCHLIK',
+    model: 'tinchlik', build: () => import('./stations/tinchlik.ts'),
     columns: { sides: 4, step: 6.25, strip: '#c08a74', rings: [[0, 0.52, '#8a5a4a'], [0.25, 0.5, '#8f959a'], [4.3, 0.5, '#a4a9ac']] },
     ceiling: { kind: 'nave', css: '#e9eaea' },
     wall: { stone: SAND, plinth: '#6a4a40', letters: '#6a5030', motif: 'relief' },
     floor: { pattern: 'diamonds', colours: ['#b3b2ac', '#5a5d62', '#c2c1ba'] },
-    lamps: 'candles', source: commons('Tinchlik'), sure: true,
+    lamps: 'candles', light: 1.3, source: 'https://ru.wikipedia.org/wiki/Тинчлик_(станция_метро)', sure: true,
+    about: 'Открыта в 1991 году. Архитекторы Я. Мансуров и С. Козимов, керамика Р. Мухамаджонова и А. Каюмова, люстры А. Флита. Рельеф на стенах сложен по мотивам, рисунок и порядок свои. Верхние залы построены примерно.',
   },
   Чорсу: {
     latin: 'CHORSU',

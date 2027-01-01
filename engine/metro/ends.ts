@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BED } from './fittings.ts';
+import { BED, tube } from './fittings.ts';
 import { beyond, block, column, framed, lines, net, type Point, ring, sheet, type StationKit, steps, toward } from './kit.ts';
 import { clock, strip, upstairs } from './signs.ts';
 import { float, type Room, type SkinMaterial, slabs } from './skin.ts';
@@ -16,6 +16,8 @@ export interface End {
   floor?: number; long?: number; wide?: number; high?: number;
   /** Height of the opening to the stairs; where beyond the platform the upper hall begins; the landing between two flights, 0 for stairs in one run. With `wide` no more than `stairs` they lie in a hall of their own width. */
   door?: number; from?: number; landing?: number;
+  /** Tubes along the walls of the stairs, as bright as this: without them one sees a dark hole from the platform. */
+  lit?: number;
   /** Numbers of the ways out, as on the map: stairs at the far end and at the sides. */
   exits: number[];
   looks: Partial<Record<'stone' | 'steps' | 'floor' | 'ceiling' | 'pillar' | 'rail' | 'plinth' | /** the wall round the mouths of the tunnels */ 'end', SkinMaterial>>;
@@ -27,7 +29,7 @@ export interface End {
 export const pale = (kit: StationKit, room: Room, css: [number, number] = [0.6, 0.3]) => kit.skin('Stone', { rough: 0.3, code: slabs({ size: css, shift: 0.5, kind: 'limestone', seam: 0.003, dark: 0.7, vary: 0.05 }) }, room);
 
 /** `own`: looks and things that need the upper room to be there. */
-export function finish(kit: StationKit, hall: Room, { end, half, stairs, top, wall, track, floor = 4.8, long = 30, wide = 8.6, high = 3.3, door = 3.2, from = 5.6, landing = 1.4, exits, looks }: End, own: { floor?: (room: Room) => SkinMaterial; stone?: (room: Room) => SkinMaterial; more?: End['more']; /** false: something of its own hangs over the stairs. */ line?: false } = {}) {
+export function finish(kit: StationKit, hall: Room, { end, half, stairs, top, wall, track, floor = 4.8, long = 30, wide = 8.6, high = 3.3, door = 3.2, from = 5.6, landing = 1.4, lit = 0, exits, looks }: End, own: { floor?: (room: Room) => SkinMaterial; stone?: (room: Room) => SkinMaterial; more?: End['more']; /** false: something of its own hangs over the stairs. */ line?: false } = {}) {
   const { more } = own;
   kit.exits[end] = exits;
   kit.upstairs = floor;
@@ -73,6 +75,10 @@ export function finish(kit: StationKit, hall: Room, { end, half, stairs, top, wa
   const ground = own.floor?.(room) ?? looks.floor ?? kit.skin('Stone', { rough: 0.14, mirror: true, code: slabs({ size: [0.9, 0.45], shift: 0.5, kind: 'granite', seam: 0.003 }) }, room);
   put(ground, toward(framed([x0, x1], [-wide, wide], [{ a: [x0, last], b: [-stairs, stairs] }], (x, z) => [x, floor, z], 0.6), [0, 1, 0]), '#5a5a5c');
   // A parapet round the well of the stairs.
+  if (lit) {
+    const lamp = kit.skin('Glow', { rough: 0.5, glow: lit }, room), count = Math.max(2, Math.round((last - first) / 2.2));
+    for (const s of [1, -1]) for (let i = 0; i < count; i++) { const x = first + ((i + 0.5) / count) * (last - first), y = Math.min(under(x) + 2.35, x > x0 - 0.7 ? floor - 0.35 : 99); if (y > under(x) + 1.3) put(lamp, tube(x - 0.58, x + 0.58, y, s * (stairs - 0.05), 0.019), '#f4f6ff'); }
+  }
   const beside = wide > stairs + 0.3;
   if (beside) for (const s of [1, -1]) {
     put(stone, block([x0, floor, s > 0 ? stairs : -stairs - 0.16], [last - 0.3, floor + 0.92, s > 0 ? stairs + 0.16 : -stairs], { bare: 'y-x-' }), '#d6c9ad');
