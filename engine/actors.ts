@@ -265,6 +265,10 @@ export class Actors {
   private works: number[] = [];
   private lines: Service[] = [];
   private buses: Service[] = [];
+  /** Those that drive the buses, in the order of transport.buses: a board at a stop asks them when. */
+  get busServices(): readonly Service[] {
+    return this.buses;
+  }
   private street = new THREE.Group();
   private runways: Transport['runways'] = [];
   private solid = models.actorMaterial();

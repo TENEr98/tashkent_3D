@@ -416,6 +416,14 @@ export class Service {
     }
     this.duration = t;
   }
+  /** Seconds from `clock` till a vehicle comes to the stop `s` metres along, and 0 while one stands there. */
+  wait(s: number, clock: number) {
+    const i = this.marks.findIndex(m => Math.abs(m.s - s) < 0.01);
+    const [comes, leaves] = [this.marks[i].t, this.marks[i + 1].t];
+    const since = (((clock + this.shift - comes) % this.interval) + this.interval) % this.interval;
+    return since <= leaves - comes ? 0 : this.interval - since;
+  }
+
   /** Metres from the start for every vehicle on the line at `clock` seconds. */
   positions(clock: number) {
     const result: number[] = [];

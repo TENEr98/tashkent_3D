@@ -1219,7 +1219,7 @@ for (const e of extra) {
   else if (t.route === 'bus') {
     const line = route(e);
     const stops = e.members!.filter(m => m.type === 'node' && /^(stop|platform)/.test(m.role)).map(at);
-    if (line.length > 20) transport.buses.push({ ref: t.ref ?? '', p: flat(line), stops: stops.flatMap(p => p.map(Math.round)), ...heights(line) });
+    if (line.length > 20) transport.buses.push({ ref: t.ref ?? '', ...(t.to && { to: t.to }), p: flat(line), stops: stops.flatMap(p => p.map(Math.round)), ...heights(line) });
   } else if (t.aeroway === 'runway' || t.aeroway === 'taxiway') {
     const line = points(e.geometry!);
     surfaces.push({ p: line, w: metres(t.width) ?? (t.aeroway === 'runway' ? 45 : 20) });

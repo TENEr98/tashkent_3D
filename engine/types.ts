@@ -206,7 +206,8 @@ export interface Transport {
   }[];
   /** x, z, direction in which the stairs go down, degrees. */
   entrances: number[];
-  buses: { ref: string; p: Points; stops: Points; y?: number[] }[];
+  /** `to`: where the route goes, as the map writes it. */
+  buses: { ref: string; to?: string; p: Points; stops: Points; y?: number[] }[];
   /** x, z, direction towards the road in degrees. */
   busStops: number[];
   runways: Runway[];

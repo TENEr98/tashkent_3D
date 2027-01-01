@@ -18,6 +18,7 @@ import { pitch } from './ground/pitch.ts';
 import { porches } from './ground/porch.ts';
 import { Roofs } from './ground/roofs.ts';
 import { Leaves } from './ground/leaves.ts';
+import { StopBoards, stopsOf } from './ground/boards.ts';
 import { BOW, dusty, rainbow, type Rgb, SECOND, underlight } from './sky/evening.ts';
 import { type Command, commandFor, type Mode, Player } from './traffic/player.ts';
 import { ROOM_FUNCTIONS, ROOM_PIXEL } from './rooms/rooms.ts';
@@ -334,6 +335,7 @@ export class CityScene {
   private events: SceneEvents;
   private actors = new Actors(this.light);
   private roofs = new Roofs();
+  private boards = new StopBoards();
   private player = new Player();
   private mode: Mode = 'fly';
   private spoken = -1;
@@ -549,7 +551,7 @@ export class CityScene {
     this.dim.frustumCulled = false;
     this.dim.renderOrder = 50;
     this.dim.visible = false;
-    this.scene.add(plane, this.dome, this.sun, this.sun.target, this.wide, this.wide.target, this.sky, this.actors.group, this.roofs.group, this.falling, this.dim, this.stars.group, this.around.group, this.trees.group, this.leaves.group, this.droppings.group, this.company.group, this.newYear.group);
+    this.scene.add(plane, this.dome, this.sun, this.sun.target, this.wide, this.wide.target, this.sky, this.actors.group, this.roofs.group, this.boards.group, this.falling, this.dim, this.stars.group, this.around.group, this.trees.group, this.leaves.group, this.droppings.group, this.company.group, this.newYear.group);
     this.actors.absent = this.company.has;
     this.company.clink = () => this.events.onClink();
 
@@ -658,6 +660,7 @@ export class CityScene {
       clearThings(transport);
       this.around.learnTransport(transport);
       this.actors.setTransport(transport, cards);
+      this.boards.learn(stopsOf(transport, this.actors.busServices));
       this.metro = transport.metro.flatMap(line => line.stops.map(([name, x, z]) => ({ name, line: line.name, colour: line.colour, x, z })));
       this.metroDoors = Array.from({ length: transport.entrances.length / 3 }, (_, i) => {
         const [x, z, turn] = transport.entrances.slice(i * 3, i * 3 + 3);
@@ -1365,6 +1368,7 @@ export class CityScene {
     if (this.droppings.update(now, { x: view.x, z: view.z, clock, cars: this.actors.parked, light: this.light, own: visitor?.driving ? { ...visitor.body, car: this.actors.own } : null, birds: this.actors.droppers, rain: this.weather?.rain ?? 0, shaded: this.around.shaded }, this.camera)) this.dirty = true;
     if (this.fountains?.update(now, view, this.breeze.value)) this.dirty = true;
     if (this.leaves.update(this.camera, target, now / 1000, this.breeze.value)) this.dirty = true;
+    if (this.boards.update(this.camera.position, clock, this.hour)) this.dirty = true;
     if (this.parks?.update(now, view)) this.dirty = true;
     if (this.newYear.update(now, view)) this.dirty = true;
     // Moving shadows at a third of the frame rate look just as good.
