@@ -75,6 +75,8 @@ const petal = (long: number, wide: number): Path => c => { c.moveTo(0, 0); c.bez
 const round = (x: number, y: number, r: number): Path => c => { c.moveTo(x + r, y); c.arc(x, y, r, 0, Math.PI * 2); };
 /** A heart with its point at x = long. */
 const heart = (long: number, wide: number): Path => c => { c.moveTo(long * 0.12, 0); c.bezierCurveTo(-long * 0.16, wide * 0.3, long * 0.12, wide * 0.86, long * 0.52, wide * 0.4); c.quadraticCurveTo(long * 0.78, wide * 0.2, long, 0); c.quadraticCurveTo(long * 0.78, -wide * 0.2, long * 0.52, -wide * 0.4); c.bezierCurveTo(long * 0.12, -wide * 0.86, -long * 0.16, -wide * 0.3, long * 0.12, 0); c.closePath(); };
+/** A leaf whose tip curls back on itself, as on all the twigs of these domes. */
+const hook = (long: number, wide: number): Path => c => { c.moveTo(0, -wide * 0.1); c.bezierCurveTo(long * 0.12, wide * 0.5, long * 0.52, wide * 0.92, long * 0.86, wide * 0.5); c.bezierCurveTo(long * 1.06, wide * 0.24, long * 1.04, -wide * 0.3, long * 0.82, -wide * 0.28); c.bezierCurveTo(long * 0.68, -wide * 0.26, long * 0.7, wide * 0.02, long * 0.82, 0); c.bezierCurveTo(long * 0.74, wide * 0.24, long * 0.4, wide * 0.1, long * 0.1, -wide * 0.22); c.closePath(); };
 /** A tendril that winds itself up: from (x, y) heading `turn`, `long` metres. */
 function curl(x: number, y: number, turn: number, long: number, hand: number, thick = 0.014, times = 0.85): [number, number, number][] {
   let [px, py, a] = [x, y, turn];
@@ -89,8 +91,12 @@ function curl(x: number, y: number, turn: number, long: number, hand: number, th
 const both = (t: Tiles, draw: (t: Tiles) => unknown) => t.at(0, 0, 0, draw).at(0, 0, 0, draw, 1, -1);
 
 // What grows on the domes. All of it stands at x = 0 and looks along x; about a hand to two feet long.
-/** Two tendrils and a leaf between them. */
-const sprig = (t: Tiles, size = 1, tone = LEAF) => t.at(0, 0, 0, u => both(u.stem([[0, 0, 0.011], [0.05, 0, 0.011]], tone, 0.5), v => v.stem(curl(0.04, 0.004, 0.75, 0.2, -1, 0.014, 0.6), tone, 0.55).at(0.035, 0.008, 1.25, w => w.piece(leaf(0.06, 0.028, 0.012), tone, 0.5, { to: 0.06, wide: 0.005 }))).at(0.045, 0, 0, v => v.piece(petal(0.075, 0.034), tone, 0.6, { to: 0.075, wide: 0.005 })), size);
+/** A twig: a calyx, two curled leaves and a bud between them. */
+const sprig = (t: Tiles, size = 1, tone = LEAF) => t.at(0, 0, 0, u => {
+  u.stem([[0, 0, 0.012], [0.06, 0, 0.009]], tone, 0.5);
+  both(u, v => v.stem([[0.045, 0.002, 0.009], [0.075, 0.02, 0.009], [0.1, 0.052, 0.008]], tone, 0.52).at(0.088, 0.036, 0.62, w => w.piece(hook(0.13, 0.075), tone, 0.62, { to: 0.13, wide: 0.005 })).at(0.03, 0.006, 1.35, w => w.piece(petal(0.036, 0.026), tone, 0.55, { to: 0.036, wide: 0.004 })));
+  u.at(0.055, 0, 0, v => v.piece(petal(0.07, 0.034), tone, 0.64, { to: 0.07, wide: 0.005 }));
+}, size);
 /** A cross of small leaves, its ends of another colour. */
 const cross = (t: Tiles, size = 1, tip = RUST) => t.at(0, 0, 0, u => both(u, v => v.at(0.05, 0.01, 1.1, w => w.piece(leaf(0.09, 0.05, 0.03), LEAF, 0.55, { to: 0.09, wide: 0.005 }).ball(0.088, 0.03, 0.015, tip, 0.7))).stem([[0, 0, 0.012], [0.1, 0, 0.01]], LEAF, 0.5).at(0.07, 0, 0, v => v.piece(petal(0.09, 0.045), LEAF, 0.6, { to: 0.09, wide: 0.005 })), size);
 /** A flower seen from above: petals, a scalloped ring of gold, green within. */
@@ -143,11 +149,12 @@ const pomegranate = (t: Tiles, size = 1, skin = SAGE) => t.at(0, 0, 0, u => {
   for (let i = 0; i < 7; i++) u.ball(0.09 + (i % 3) * 0.04, ((i * 5) % 7) * 0.012 - 0.036, 0.011, skin, 1);
 }, size);
 
-/** A bough that winds itself up, leaves on its back and a bud at its end. */
+/** A bough that winds itself up, curled leaves to both its sides and a flower at its end. */
 const bough = (t: Tiles, turn: number, long: number, hand: number, tone = LEAF, bud = RUST) => {
-  const way = curl(0, 0, turn, long, hand, 0.015, 0.72);
-  for (const i of [3, 6, 9, 12]) { const [[x, y], [x1, y1]] = [way[i], way[i + 1]], a = Math.atan2(y1 - y, x1 - x), s = (long / 0.5) * (1 - i * 0.045); t.at(x, y, a - hand * 1.0, u => u.piece(leaf(0.11 * s, 0.062 * s, -hand * 0.03 * s), tone, 0.52, { to: 0.11 * s, wide: 0.005 })); if (i < 10) t.at(x, y, a + hand * 1.15, u => u.piece(leaf(0.06 * s, 0.035 * s, hand * 0.015 * s), tone, 0.5, { to: 0.06 * s, wide: 0.005 })); }
-  return t.stem(way, tone, 0.6).ball(way[16][0], way[16][1], 0.024, bud, 0.85);
+  const way = curl(0, 0, turn, long, hand, 0.017, 0.66);
+  for (const [i, side, size] of [[3, -1, 0.2], [6, 1, 0.15], [8, -1, 0.25], [12, -1, 0.17]]) { const [[x, y], [x1, y1]] = [way[i], way[i + 1]], a = Math.atan2(y1 - y, x1 - x), s = size * long * 1.7; t.at(x, y, a + side * hand * 0.55, u => u.at(0, 0, 0, v => v.piece(hook(s, s * 0.58), tone, 0.58, { to: s, wide: 0.005 }), 1, side * hand)); }
+  t.stem(way, tone, 0.66);
+  return t.at(way[16][0], way[16][1], turn, u => { for (let k = 0; k < 4; k++) u.at(0, 0, (k * Math.PI) / 2, v => v.piece(round(0.019, 0, 0.017), bud, 0.75, { from: 0, to: 0.036, wide: 0.003 })); u.ball(0, 0, 0.016, GOLD, 0.95); });
 };
 
 /** One dome: where its straps turn and cross, metres from the top along the shell, and what grows between them. */
@@ -191,7 +198,15 @@ function dome(t: Tiles, { net, strap, middle, star, kite, field, rim, accent }: 
   ][field]);
   for (const k of [-30, 0, 30]) slot(t, second + 0.42, k, [
     (u: Tiles) => { u.at(-0.13, 0, Math.PI, v => cross(v, 1.15, RUST)); both(u, v => v.at(0.08, 0.17, 1.5, w => sprig(w, 1.1)).at(-0.06, 0.16, 2.1, w => cross(w, 0.9, RUST))); u.at(0.06, 0, 0, v => rosette(v, 0.185, 8, NAVY, accent, LEAF)); },
-    (u: Tiles) => { both(u, v => v.at(0.17, 0.02, 0, w => bough(w, 1.15, 0.46, 1, DEEP, accent)).at(0.22, 0.01, 0, w => bough(w, 0.55, 0.4, -1, DEEP, RUST))); u.at(0.19, 0, Math.PI, v => palmette(v, 0.84, { leaves: DEEP, heartOf: LEAF, vein: RUST, bead: accent })); },
+    (u: Tiles) => {
+      both(u, v => v.at(0.19, 0.012, 0, w => bough(w, 1.15, 0.5, 1, DEEP, accent === GOLD ? RUST : accent)).at(0.21, 0.01, 0, w => bough(w, 0.3, 0.36, -1, DEEP, RUST)));
+      u.at(0.2, 0, Math.PI, v => {
+        both(v, w => { for (const [x, y] of [[0.05, 0.135], [0.16, 0.115]]) for (const a of [0, 2.1, 4.2]) w.at(x, y, a, q => q.piece(round(0.022, 0, 0.022), RUST, 0.55, { from: 0, to: 0.044, wide: 0.004 })); w.at(0.02, 0.03, 0.72, q => q.piece(petal(0.19, 0.075), GOLD, 0.66, { to: 0.19, rim: NAVY, wide: 0.011 })); });
+        v.piece(petal(0.34, 0.2), DEEP, 0.78, { to: 0.34, rim: NAVY, wide: 0.013 });
+        for (let i = 0; i < 5; i++) v.at(0.07 + i * 0.046, 0, 0, w => w.piece(petal(0.05, 0.05 - i * 0.005), LEAF, 0.86, { to: 0.05, wide: 0.003 }));
+        v.piece(c2 => { c2.moveTo(0.1, 0.13); c2.bezierCurveTo(-0.05, 0.14, -0.06, 0.02, 0, 0); c2.bezierCurveTo(-0.06, -0.02, -0.05, -0.14, 0.1, -0.13); c2.bezierCurveTo(0.0, -0.1, 0.03, -0.02, 0.05, 0); c2.bezierCurveTo(0.03, 0.02, 0, 0.1, 0.1, 0.13); c2.closePath(); }, LEAF, 0.85, { from: -0.05, to: 0.1, rim: NAVY, wide: 0.011 });
+      });
+    },
     (u: Tiles) => { both(u, v => v.at(0.2, 0.01, 0, w => bough(w, 1.3, 0.42, 1, LEAF, RUST)).at(0.27, 0.01, 0, w => bough(w, 0.9, 0.34, -1, LEAF, accent)).at(0.2, 0.27, 1.25, w => tulip(w, 0.62, NAVY, DEEP, accent)).at(0.05, 0.1, 1.9, w => rosette(w, 0.05, 6, RUST, null, [RUST[0], GOLD[1]]))); u.piece(c2 => { c2.moveTo(0.26, 0.05); c2.bezierCurveTo(0.2, 0.15, 0.1, 0.1, 0.06, 0.03); c2.lineTo(0.06, -0.03); c2.bezierCurveTo(0.1, -0.1, 0.2, -0.15, 0.26, -0.05); c2.closePath(); }, LEAF, 0.7, { to: 0.26, rim: DEEP, wide: 0.01 }); u.at(0.07, 0, Math.PI, v => tulip(v, 0.86, NAVY, DEEP, accent)).ball(0.27, 0, 0.026); },
     (u: Tiles) => { both(u, v => v.at(0.2, 0.03, 0, w => bough(w, 1.5, 0.44, 1, DEEP, accent)).at(0.26, 0.03, 1.0, w => cross(w, 1.25, accent))); u.at(0.24, 0, Math.PI, v => lotus(v, 0.82, { petals: PLUM, gold: accent })); },
   ][rim]);

@@ -50,11 +50,12 @@ export function finish(kit: StationKit, hall: Room, { end, half, stairs, top, wa
   const mid = floor / 2, turn = first + run;
   put(tread, [steps(first, turn, 0, mid, -stairs, stairs, risers / 2), steps(turn + landing, last, mid, floor, -stairs, stairs, risers / 2), ...toward(sheet([[stairs, 0], [-stairs, 0]], lines(half, first, 0.5)), [0, 1, 0]), ...(landing ? toward(sheet([[stairs, mid], [-stairs, mid]], lines(turn, turn + landing, 0.5)), [0, 1, 0]) : [])], '#8f8b84');
   const over = (x: number) => Math.max(door, door + (x - first - 0.5) * (mid / run) * 0.98), under = (x: number) => (x < first ? 0 : x < turn ? ((x - first) / run) * mid : x < turn + landing ? mid : Math.min(floor, mid + ((x - turn - landing) / run) * mid));
-  // Walls and ceiling both bend where it begins to rise. Halls with the usual opening were lit before that was seen to: their shapes stay.
-  const bend = door === 3.2 ? [] : [first + 0.5];
+  // Walls and ceiling both bend where it begins to rise, and the walls keep up with it to its end. Halls with the usual opening were lit before
+  // that was seen to: their shapes stay, with a dark corner over the stairs.
+  const bend = door === 3.2 ? [] : [first + 0.5].filter(x => x < x0 - 0.01), end_ = door === 3.2 ? [] : [x0 - 0.001];
   for (const s of [1, -1]) {
     // Beside the stairs: up to the slope, and beyond the edge of the upper floor only to that floor.
-    const xs = lines(half, last, 0.6, [...new Set([x0, first, turn, turn + landing, ...bend])]);
+    const xs = lines(half, last, 0.6, [...new Set([x0, first, turn, turn + landing, ...bend, ...end_])]);
     put(stone, toward(net(xs.length - 1, 5, (i, j) => { const x = xs[i], y0 = under(x) - 0.1, y1 = x < x0 - 1e-6 ? over(x) : floor; return [x, y0 + ((y1 - y0) * j) / 5, s * stairs, x, y0 + ((y1 - y0) * j) / 5]; }), [0, 0, -s]), '#d6c9ad');
     for (const [lift, r] of [[0.92, 0.036], [0.62, 0.022]] as const) for (const [a, b] of [[first - 0.1, turn], [turn + landing, last + 0.1]]) {
       const [p, q] = [under(a) + lift, under(b) + lift], angle = Math.atan2(q - p, b - a), rod = column(ring(r, 8), [[0], [Math.hypot(b - a, q - p)]], { crease: 60, fine: 0.8 }).rotateZ(-Math.PI / 2 + angle).translate(a, p, s * (stairs - 0.09));

@@ -26,8 +26,8 @@ const ARCH: Pointed = { half: ROW - THIN, rise: 2.072, r: 1.617, turn: (52 * Mat
 const SAILS: Sails = { half: ROW - THIN, proud: 0.05, arch: ARCH, foot: FOOT, band: BAND, border: 0.06, step: 0.055, apex: 6.295, cross: 6.175, top: 6.5, deep: [0.29, 0.05] };
 /** Over the track the square is a little narrower than over the middle. */
 const SIDE = { z: (ROW + THIN + FACE) / 2, squeeze: (FACE - ROW - THIN) / 2 / (ROW - THIN) };
-/** The dome is a part of a ball; its rim hides behind the cornice. */
-const BALL = { r: SHELL.r, y: 5.74, rim: 2.58 };
+/** The dome is a part of a ball that stands on the ledge behind the cornice. */
+const BALL = { r: SHELL.r, y: 5.74, rim: Math.sqrt(SHELL.r ** 2 - (7.03 - 5.74) ** 2) };
 /** Foot of the stone wall behind the track, under the level of the platform. */
 const SILL = -0.55;
 const MARBLE = '#cbc4b3', BLUE = '#cfdde5', WHITE = '#e4e4e6';
@@ -154,6 +154,8 @@ export default function navoiy(k: StationKit) {
         shade *= mix(0.9 - 0.6 * smoothstep(0.0, 0.34, deep), 0.7, small);
       } else line = 0.35 * max(seam(abs(t) * 0.065, 0.004), seam(abs(t - 1.0) * 0.065, 0.004));
     } else if (uv.x > 45.0) line = seam(abs(uv.y - 0.053), 0.0045);
+    // The ledge between the twelve sides and the circle lies in the shadow of both.
+    else if (uv.x > 35.0) tint *= 0.5;
     // Blue paint: paler in the shapes, for the light that goes about under the vault, than to the eye.
     if (vTint.b > vTint.r * 1.08) tint *= vec3(0.66, 0.735, 0.79);
     tint *= (0.95 + 0.1 * g.g) * (0.97 + 0.06 * f.a) * (1.0 - (uv.x > 595.0 ? 0.85 : 0.62) * line);
@@ -249,7 +251,10 @@ export default function navoiy(k: StationKit) {
       ...toward(net(1, 4, (i, j) => { const y = SILL + ((FOOT - SILL) * j) / 4; return [s * ARCH.half, y, FACE + i * (WALL - FACE), 10 + i * 0.07, y]; }), [-s, 0, 0]),
     ]),
   ], '#a89e82');
-  both('bay', granite, toward(net(8, 2, (i, j) => [-3 + i * 0.75, BED + ((SILL - BED) * j) / 2, FACE, -3 + i * 0.75, j * 0.5]), [0, 0, -1]), '#4b3523');
+  both('bay', granite, [
+    ...toward(net(8, 2, (i, j) => [-3 + i * 0.75, BED + ((SILL - BED) * j) / 2, FACE, -3 + i * 0.75, j * 0.5]), [0, 0, -1]),
+    ...toward(net(4, 1, (i, j) => [-3 + i * 1.5, SILL, FACE + j * (WALL - FACE), -3 + i * 1.5, 1 + j * 0.07]), [0, 1, 0]),
+  ], '#4b3523');
 
   tracks(k, hall, { z: TRACK, edge: EDGE, wall: FACE }, STEP);
 
@@ -333,9 +338,10 @@ export default function navoiy(k: StationKit) {
     const put = (shapes: THREE.BufferGeometry[], look: THREE.Material, css: string) => k.add('bay', look, shapes.map(at(z)), css);
     put([vault.blue, vault.under], plaster, BLUE);
     // The ring, the white cove with its lamps, two belts of carving, and the ledge behind which the dome begins.
-    put([turned([[r, 6.5], [r, 6.56]], n, { x: 600 }), turned([[r, 6.56], [2.59, 6.77]], n), turned([[2.59, 6.77], [2.533, 6.83]], n, { x: 200 }), turned([[2.533, 6.83], [2.313, 6.84]], n), turned([[2.313, 6.84], [2.292, 6.92]], n, { x: 400 }), turned([[2.292, 6.92], [2.27, 7.025]], n), ...toward(turned([[2.27, 7.025], [BALL.rim, 7.03]], n), [0, 1, 0])], plaster, WHITE);
+    put([turned([[r, 6.5], [r, 6.56]], n, { x: 600 }), turned([[2.59, 6.77], [2.533, 6.83]], n, { x: 200 }), turned([[2.533, 6.83], [2.313, 6.84]], n), turned([[2.313, 6.84], [2.292, 6.92]], n, { x: 400 }), turned([[2.292, 6.92], [2.27, 7.025]], n), ...toward(turned([[2.27, 7.025], [BALL.rim, 7.03]], n), [0, 1, 0])], plaster, WHITE);
     // The dark of the corner over the ledge stays in the first hand's breadth.
-    const rim = Math.asin(BALL.rim / BALL.r), down = (j: number) => (j ? (rim - 0.035) * (1 - (j - 1) / 5) : rim);
+    put([turned([[r, 6.56], [2.59, 6.77]], n)], plaster, '#bfc2ca');
+    const rim = Math.acos((7.03 - BALL.y) / BALL.r), down = (j: number) => (j ? (rim - 0.035) * (1 - (j - 1) / 5) : rim);
     put([net(n, 6, (i, j) => { const [a, t] = [(i / n) * Math.PI * 2, down(j)], far = BALL.r * Math.sin(t); return [Math.cos(a) * far, BALL.y + BALL.r * Math.cos(t), Math.sin(a) * far, Math.cos(a) * BALL.r * t, Math.sin(a) * BALL.r * t]; }, (i, j) => { const [a, t] = [(i / n) * Math.PI * 2, down(j)]; return [-Math.cos(a) * Math.sin(t), -Math.cos(t), -Math.sin(a) * Math.sin(t)]; })].map(facing), painted, '#a7aeb0');
     for (let q = 0; q < 4; q++) for (const s of [1, -1]) {
       // Over the tracks only one of the eight burns, on the side of the platform.
@@ -358,15 +364,19 @@ export default function navoiy(k: StationKit) {
     const out = z < 0, wide = out ? 1.4 : 1.94, [low, high] = [3.22, 0.52];
     k.add('hall', body, block([x - wide / 2 - 0.02, low - 0.02, z - 0.05], [x + wide / 2 + 0.02, low + high + 0.02, z + 0.05], { fine: 2 }), '#23272b');
     for (const s of [1, -1]) k.add('hall', body, column(ring(0.012, 5), [[low + high], [5.86]], { crease: 90, fine: 9 }).translate(x + s * wide * 0.36, 0, z), '#23272b');
-    for (const look of [1, -1] as const) k.add('hall', signs.look, signs.face(`arch ${out} ${look}`, wide, high, 330, (c, { stops, here }, w, h) => {
-      c.fillStyle = out ? '#f2c12e' : '#1767b0';
+    for (const look of [1, -1] as const) k.add('hall', signs.look, signs.face(`arch ${out} ${look}`, wide, high, 260, (c, { stops, here }, w, h) => {
+      c.fillStyle = out ? '#e0a100' : '#0d4f9e';
       c.fillRect(0, 0, w, h);
       const css = out ? '#14181d' : '#ffffff';
       if (out) {
-        write(c, 'Chiqish', w / 2, h * 0.36, 0.125, css, { align: 'center', weight: 700 });
-        write(c, 'Выход', w / 2, h * 0.7, 0.09, css, { align: 'center' });
         // Whoever reads the side that looks to +z has x growing to the right.
-        for (const right of [false, true]) { const ways = k.exits[right === (look > 0) ? 1 : -1].slice().sort((a, b) => a - b), px = right ? w - 0.14 : 0.14; arrow(c, px, h * 0.5, 0.16, right ? 0 : 2, css); ways.forEach((n, i) => { const at = right ? w - 0.3 - i * 0.105 : 0.3 + i * 0.105; write(c, String(right ? ways[ways.length - 1 - i] : n), at, h * 0.51, 0.16, css, { align: 'center', weight: 700 }); }); }
+        const sides = [-1, 1].map(s => k.exits[s === look ? 1 : -1].slice().sort((a, b) => a - b)), middle = w / 2 + (sides[0].length - sides[1].length) * 0.085;
+        write(c, 'Chiqish', middle, h * 0.36, 0.115, css, { align: 'center', weight: 700 });
+        write(c, 'Выход', middle, h * 0.7, 0.085, css, { align: 'center' });
+        sides.forEach((ways, right) => {
+          arrow(c, right ? w - 0.14 : 0.14, h / 2, 0.16, right ? 0 : 2, css);
+          ways.forEach((n, i) => { const px = right ? w - 0.32 - (ways.length - 1 - i) * 0.17 : 0.32 + i * 0.17; c.fillStyle = css; c.fillRect(px - 0.07, h / 2 - 0.075, 0.14, 0.15); write(c, String(n), px, h / 2 + 0.008, 0.12, '#f2c12e', { align: 'center', weight: 700 }); });
+        });
       } else {
         const to = stops[here].change[0], right = look < 0;
         write(c, to?.uz ?? '', w / 2, h * 0.34, 0.17, css, { align: 'center', wide: w - 0.7, weight: 700 });
@@ -377,31 +387,35 @@ export default function navoiy(k: StationKit) {
     }).rotateY(look > 0 ? 0 : Math.PI).translate(x, low + high / 2, z + look * 0.053), out ? '#7a6620' : '#2c4f72');
   }
   // The line on a plate with a pointed foot, on columns that one walks towards.
+  const [PW, PL] = [0.42, 0.9], foot: [number, number][] = [[-PW / 2, 0.11 - PL / 2], [0, -PL / 2], [PW / 2, 0.11 - PL / 2], [PW / 2, PL / 2 - 0.05], [PW / 2 - 0.08, PL / 2], [0.08 - PW / 2, PL / 2], [-PW / 2, PL / 2 - 0.05]], tablet = (size: number) => new THREE.ShapeGeometry(new THREE.Shape(foot.map(([a, b]) => new THREE.Vector2(a * size, b * size))));
   for (const [x, z] of [[-36, -ROW], [-18, -ROW], [18, ROW], [36, ROW]]) {
-    const e = Math.sign(x), [wide, high, low] = [0.5, 1.5, 1.72], face = x + e * (THICK - ((THICK - THIN) * 2.4) / FOOT + 0.012);
-    k.add('hall', body, block([Math.min(face, face + e * 0.014), low, z - wide / 2], [Math.max(face, face + e * 0.014), low + high, z + wide / 2], { bare: e > 0 ? 'x-' : 'x+', fine: 1 }), '#c9cbd0');
-    k.add('hall', signs.look, signs.face('line', wide - 0.02, high - 0.02, 300, (c, { stops, here, colour }, w, h) => {
-      c.fillStyle = '#eceef2';
+    const e = Math.sign(x), y = 1.68, face = x + e * (wide(y) + 0.02), hang = (g: THREE.BufferGeometry, out: number) => g.rotateY((e * Math.PI) / 2).translate(face + e * out, y, z);
+    k.add('hall', body, hang(tablet(1.035), 0), '#70757c');
+    // Its place on the sheet of signs is a rectangle: the plate is cut out of it.
+    const whole = signs.face('line', PW, PL, 430, (c, { stops, here }, w, h) => {
+      c.fillStyle = '#dfe2e8';
       c.fillRect(0, 0, w, h);
-      const from = 0.16, pitch = (h - 0.3) / (stops.length - 1), px = 0.075;
-      c.fillStyle = colour;
+      const from = 0.145, pitch = (h - 0.29) / (stops.length - 1), px = 0.06;
+      c.fillStyle = '#1559a8';
       c.fillRect(0, 0, w, 0.1);
-      write(c, 'O‘zbekiston yo‘li', w / 2, 0.052, 0.042, '#ffffff', { align: 'center', wide: w - 0.06, weight: 700 });
-      c.fillRect(px - 0.009, from, 0.018, h - 0.3);
+      write(c, 'O‘zbekiston yo‘li', w / 2, 0.06, 0.038, '#ffffff', { align: 'center', wide: w - 0.1, weight: 700 });
+      c.fillRect(px - 0.007, from, 0.014, h - 0.29);
       stops.forEach((stop, i) => {
-        const y = from + i * pitch, own = i === here;
-        if (own) { c.fillStyle = colour; c.fillRect(px + 0.03, y - pitch * 0.42, w - px - 0.05, pitch * 0.84); }
+        const at = from + i * pitch, own = i === here;
+        if (own) { c.fillStyle = '#1559a8'; c.fillRect(px + 0.024, at - pitch * 0.44, w - px - 0.04, pitch * 0.88); }
         c.beginPath();
-        c.arc(px, y, own ? 0.024 : 0.017, 0, 7);
-        c.fillStyle = own || stop.change.length ? '#ffffff' : colour;
+        c.arc(px, at, own ? 0.019 : 0.013, 0, 7);
+        c.fillStyle = own || stop.change.length ? '#ffffff' : '#1559a8';
         c.fill();
-        c.lineWidth = 0.008;
-        c.strokeStyle = colour;
+        c.lineWidth = 0.006;
+        c.strokeStyle = '#1559a8';
         c.stroke();
-        write(c, stop.uz, px + 0.045, y + 0.003, Math.min(0.05, pitch * 0.55), own ? '#ffffff' : '#1a2026', { wide: w - px - 0.07, weight: own ? 700 : 600 });
+        write(c, stop.uz, px + 0.036, at + 0.002, 0.034, own ? '#ffffff' : '#1a2026', { wide: w - px - 0.056, weight: own ? 700 : 600 });
       });
-      arrow(c, w / 2, h - 0.055, 0.07, 1, colour);
-    }).rotateY((e * Math.PI) / 2).translate(face + e * 0.016, low + high / 2, z), '#8a8a88');
+      arrow(c, w / 2, h - 0.05, 0.05, 1, '#1559a8');
+    }).getAttribute('uv'), plate = tablet(1), [p, uv] = [plate.getAttribute('position'), plate.getAttribute('uv')];
+    for (let i = 0; i < p.count; i++) uv.setXY(i, whole.getX(2) + (p.getX(i) / PW + 0.5) * (whole.getX(1) - whole.getX(2)), whole.getY(2) + (p.getY(i) / PL + 0.5) * (whole.getY(1) - whole.getY(2)));
+    k.add('hall', signs.look, hang(plate, 0.004), '#8a8a88');
   }
   for (const [x, z] of [[-37, -2.4], [-12.7, 2.35], [-1.7, 2.4], [1.7, -2.4], [12.7, -2.35], [37, 2.4]]) bench(k, hall, x, z, 0, 2.2, '#4c2c19');
   for (const s of [1, -1] as const) for (const x of [-15, 15]) notice(k, x, s, { wall: WALL, y: 1.45 });
@@ -410,9 +424,11 @@ export default function navoiy(k: StationKit) {
   const limewash = `if (uv.y > ${float(FOOT)}) { tint = vec3(0.72, 0.73, 0.75) * (0.95 + 0.1 * grains(uv, 0.5).g); rough = 0.6; shine = 0.03; lean = vec3(0.0); gloss = 1.0; }`;
   const last = k.skin('Stone', { rough: 0.24, code: slabs({ size: [0.62, 0.345], shift: 'wild', kind: 'marble', drawn: 0.6, seam: 0.004, vary: 0.1, dark: 0.6 }) + limewash });
   for (const end of [1, -1] as const) {
-    const at = end * (HALF - 0.16), [wide, low, high] = [3.9, 3.98, 1.02];
-    k.add('hall', body, block([Math.min(end * HALF, at), low, -wide / 2], [Math.max(end * HALF, at), low + high, wide / 2], { bare: end > 0 ? 'x+' : 'x-', fine: 1 }), '#191714');
-    k.add('hall', signs.look, signs.face('end', wide - 0.1, high - 0.1, 200, (c, { stops, here, colour }, w, h) => {
+    // The last columns are cut in half by the wall: what of them stands in the opening has a back.
+    for (const s of [1, -1]) k.add('hall', stone, toward(net(1, 4, (i, j) => { const y = ys[j], z = ROW - wide(y) + i * 0.1; return [end * HALF, y, s * z, z - ROW, y]; }), [end, 0, 0]), MARBLE);
+    const at = end * (HALF - 0.16), [broad, low, high] = [3.9, 3.98, 1.02];
+    k.add('hall', body, block([Math.min(end * HALF, at), low, -broad / 2], [Math.max(end * HALF, at), low + high, broad / 2], { bare: end > 0 ? 'x+' : 'x-', fine: 1 }), '#191714');
+    k.add('hall', signs.look, signs.face('end', broad - 0.1, high - 0.1, 200, (c, { stops, here, colour }, w, h) => {
       c.fillStyle = '#101317';
       c.fillRect(0, 0, w, h);
       c.fillStyle = colour;
@@ -462,6 +478,7 @@ function stairs(k: StationKit, hall: Room, last: ReturnType<StationKit['skin']>)
       // Its right half and the reflection of it; the corners are cut as the ceiling is.
       const vs = [...lines(low, cut[1][1], 0.42), cut[0][1], top], aside = (v: number) => (v > cut[0][1] - 1e-6 ? cut[0][0] : v > cut[1][1] ? cut[1][0] + ((cut[0][0] - cut[1][0]) * (v - cut[1][1])) / (cut[0][1] - cut[1][1]) : half);
       for (const e of [1, -1]) put(straps, toward(net(5, vs.length - 1, (i, j) => { const v = vs[j], u = (aside(v) * i) / 5; return [x0 + 0.03, MID + v * U, -e * u * U, (u * scale) / size[0], 1 - ((top - v) * scale) / size[1]]; }), [1, 0, 0]), '#ffffff');
+      put(straps, toward(net(2, 1, (i, j) => [x0 + j * 0.03, MID + low * U, (i - 1) * wide, 0.01, 0.01]), [0, -1, 0]), '#45402c');
       // The ceiling: a flat field between two beams, white slopes down to the walls.
       const white = k.skin('Plaster', { rough: 0.62, code: 'tint *= (0.92 + 0.14 * grains(uv, 0.5).g) * (1.0 - 0.25 * seam(abs(mod(uv.x, 3.0) - 1.5), 0.008));' }, room), grey = k.skin('Plaster', { rough: 0.6, code: 'vec4 g = grains(uv, 0.8); tint *= 0.72 + 0.5 * g.g - 0.3 * smoothstep(0.75, 0.95, g.b);' }, room), xs = lines(x0, x1, 0.9);
       const [edge, step, foot] = [cut[0][0] * U, MID + cut[0][1] * U, MID + cut[1][1] * U];

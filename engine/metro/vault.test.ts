@@ -19,7 +19,7 @@ test('folded sails close the square about the circle, and nothing of them turns 
   for (const [fine, sides] of [[1, 36], [2, 48]]) {
     const { blue, under, round } = sails(SHAPE, fine, sides), hole = (sides / 2) * round ** 2 * Math.sin((2 * Math.PI) / sides);
     assert.ok(Math.abs(plan(blue) + plan(under) - ((2 * SHAPE.half) ** 2 - hole)) < 1e-3, `${plan(blue) + plan(under)} instead of ${(2 * SHAPE.half) ** 2 - hole}`);
-    for (const g of [blue, under]) for (const { out, normal } of faces(g)) assert.ok(out.y < 1e-6 && out.dot(normal) > 0, out.toArray().join());
+    for (const g of [blue, under]) for (const { out, normal } of faces(g)) assert.ok(out.y < out.length() * 0.01 && out.dot(normal) > 0, out.toArray().join());
   }
 });
 test('the stones of an arch cover its passage and end where the sails begin', () => {

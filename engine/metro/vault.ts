@@ -106,7 +106,7 @@ export const sailStops = ({ half, proud, border }: Sails) => { const d = half - 
  * From four arches to a circle. Eight ribs, straight in plan, cross between the arches and mark a dodecagon; between them hang folded sails, a
  * large one in every corner and a small one at each side of it; above them stands a drum of twelve sides. `fine`: 2 for what is seen closely;
  * `sides`: of the circle over the drum.
- * uv of a border: 50 + metres along it, and metres from its lower edge; of all else metres.
+ * uv of a border: 50 + metres along it, and metres from its lower edge; of the ledge under the circle 40 + metres; of all else metres.
  */
 export function sails(shape: Sails, fine = 2, sides = 48) {
   const { half, proud, arch, foot, band, border, step, apex, cross, top, deep } = shape, d = half - proud, [c, s] = [Math.sqrt(3) / 2, 0.5], stops = sailStops(shape).map((z, i) => (i ? z : d));
@@ -128,7 +128,7 @@ export function sails(shape: Sails, fine = 2, sides = 48) {
   const blue: THREE.BufferGeometry[] = [], under: THREE.BufferGeometry[] = [], down: Place = [0, -1, 0];
   const [tip, head] = [inner[0], behind[0]], chord = [head[0] - tip[0], head[1] - tip[1]], long = Math.hypot(chord[0] * Math.SQRT2, chord[1]), sunk = [(chord[1] / long) * deep[0] / Math.SQRT2, (-chord[0] * Math.SQRT2 / long) * deep[0]], mid = tip[0] + chord[0] * 0.47 + sunk[0];
   const edge = [inner.slice(0, low + 1), [...behind].reverse()];
-  blue.push(...shell([...edge, ...edge.map(line => line.map(mirror).reverse()).reverse()], [mid, tip[1] + chord[1] * 0.47 + sunk[1], mid], [-1, -0.8, -1], { round: 1.9 }));
+  blue.push(...shell([...edge, ...edge.map(line => line.map(mirror).reverse()).reverse()], [mid, tip[1] + chord[1] * 0.47 + sunk[1], mid], [-1, -0.8, -1], { round: 1.9, rings: 5 }));
   const small = [0, 1, 2].map(i => (inner[near][i] + inner[leave][i] + corner[i]) / 3 + [0.7, 0.62, 0.36][i] * deep[1]) as Place;
   for (const turn of [(p: Place) => p, mirror]) {
     const all = (line: Place[]) => line.map(turn), look = turn([-1, -0.6, -0.4]), wall = turn([-c, 0, -s]), rail = lip.map(([x, y, z]): Place => [x, y + border, z]);
@@ -144,7 +144,7 @@ export function sails(shape: Sails, fine = 2, sides = 48) {
   // The ledge between the twelve sides of the drum and the circle that fits into them: two rims with different numbers of corners.
   const rims = [[24 * fine, (a: number) => d / Math.cos(((a + Math.PI / 12) % (Math.PI / 6)) - Math.PI / 12)], [sides, () => d - 0.012]] as [number, (a: number) => number][], spots = rims.map(([n, r]) => Array.from({ length: n + 1 }, (_, i) => { const a = (i / n) * Math.PI * 2; return [Math.cos(a) * r(a), top, Math.sin(a) * r(a)]; })), all = spots.flat(), index: number[] = [];
   for (let i = 0, j = 0, from = spots[0].length; i < rims[0][0] || j < sides;) { const wide = (i + 1) / rims[0][0] <= (j + 1) / sides; index.push(i, wide ? ++i : from + j, wide ? from + j : from + ++j); }
-  const ledge = facing(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(all.flat(), 3)).setAttribute('normal', new THREE.Float32BufferAttribute(all.flatMap(() => [0, -1, 0]), 3)).setAttribute('uv', new THREE.Float32BufferAttribute(all.flatMap(([x, , z]) => [x, z]), 2)).setIndex(index));
+  const ledge = facing(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(all.flat(), 3)).setAttribute('normal', new THREE.Float32BufferAttribute(all.flatMap(() => [0, -1, 0]), 3)).setAttribute('uv', new THREE.Float32BufferAttribute(all.flatMap(([x, , z]) => [40 + x, z]), 2)).setIndex(index));
   /** `blue`: what looks into the hall; `under`: the narrow undersides of its steps; the circle that they carry. */
   return { blue: four(blue), under: mergeGeometries([four(under), ledge]), round: d - 0.012 };
 }
