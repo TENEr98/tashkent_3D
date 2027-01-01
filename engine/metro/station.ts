@@ -578,7 +578,7 @@ export function furnished(model: StationModel, design: Design, colour: string, m
   // All that stands still, without people and trains.
   const shell = [...group.children], crowd = new People(dressed(month), 8);
   group.add(crowd.group);
-  const half = bay ? (bay.step * bay.count) / 2 : Math.max(...trains.map(({ at }) => Math.max(floor.box.max.x - at.x, at.x - floor.box.min.x)));
+  const half = bay ? bay.half : Math.max(...trains.map(({ at }) => Math.max(floor.box.max.x - at.x, at.x - floor.box.min.x)));
   const [{ at: door }] = exits, moves = lively(group, trains, crowd, people, [], half);
   return {
     group,

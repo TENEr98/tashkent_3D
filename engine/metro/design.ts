@@ -1,5 +1,5 @@
 // How the inside of a metro station is described, as data; station.ts builds it.
-import type { StationKit } from './kit.ts';
+import type { Bays, StationKit } from './kit.ts';
 
 export type Rings = [y: number, radius: number, css: string][];
 
@@ -28,7 +28,7 @@ export interface Design {
   /** File in public/models/metro/stations, when the station has one of its own: everything below only describes it then. A model, see model.ts, or with `build` the light of a station that is built in code. */
   model?: string;
   /** Builds it out of shapes, see kit.ts. */
-  build?: () => Promise<{ default: (kit: StationKit) => { step: number; count: number } }>;
+  build?: () => Promise<{ default: (kit: StationKit) => Bays }>;
   /** Tracks between two platforms instead of one platform between the tracks. */
   side?: true;
   columns?: { sides: number; step: number; rings: Rings; fluted?: true; strip?: string };

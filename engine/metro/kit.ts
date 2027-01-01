@@ -5,6 +5,7 @@ import type { Place, Signs } from './signs.ts';
 import { Room, type Skin, SkinMaterial, type SkinName } from './skin.ts';
 
 export type Point = [z: number, y: number];
+export interface Bays { step: number; count: number; half?: number }
 /** Colour of a place on a surface: one for all of it, or by where it is. */
 export type Paint = string | ((x: number, y: number, z: number) => THREE.Color);
 
@@ -81,8 +82,8 @@ export class StationKit {
     this.scene.add(Object.assign(new THREE.Object3D(), { name }).translateX(x).translateY(y).translateZ(z).rotateY(turn));
     return this;
   }
-  /** The scene, ready for readStation(). `bay`: how far apart its pieces are and how many there are. */
-  done(bay?: { step: number; count: number }) {
+  /** The scene, ready for readStation(). `bay`: how far apart its pieces are and how many there are; `half` the hall, when it goes on beyond them. */
+  done(bay?: Bays) {
     for (const [name, looks] of this.nodes) {
       const node = Object.assign(new THREE.Group(), { name });
       if (name === 'bay') Object.assign(node.userData, bay);

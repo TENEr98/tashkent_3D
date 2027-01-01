@@ -276,6 +276,30 @@ export function upstairs(kit: StationKit, end: 1 | -1, outs: { number: number; t
   for (const way of [1, -1] as const) kit.add('hall', signs.look, signs.face(way === end ? `ways ${end}` : `trains ${wide}`, wide, high, 300, way === end ? ways : trains).rotateY((-way * Math.PI) / 2).translate(x - way * 0.053, y + high / 2, 0), way === end ? '#8a7a30' : '#3a3a3a');
 }
 
+/** A lit board on two poles along the hall, over a bench in the middle: to both sides, where trains go. `foot` where the poles begin. */
+export function stand(kit: StationKit, x: number, { foot = 0.7, y = 2.72, wide = 1.5, high = 0.4, css = '#6a6f72' }: { foot?: number; y?: number; wide?: number; high?: number; css?: string } = {}) {
+  const signs = signsOf(kit), body = dark(kit);
+  for (const s of [1, -1]) kit.add('hall', body, column(ring(0.018, 6), [[foot], [y]], { crease: 80, fine: 1.2 }).translate(x + s * 0.42, 0, 0), css);
+  kit.add('hall', body, block([x - wide / 2 - 0.03, y - 0.03, -0.055], [x + wide / 2 + 0.03, y + high + 0.03, 0.055], { fine: 1.5 }), css);
+  for (const look of [1, -1] as const) {
+    // Whoever reads the side that looks to +z has the end of the line on the right.
+    const draw: Draw = (c, { stops, here, colour }, w, h) => {
+      c.fillStyle = PALE;
+      c.fillRect(0, 0, w, h);
+      c.fillStyle = colour;
+      c.fillRect(0, 0, w, 0.115);
+      write(c, stops[here].uz, w / 2, 0.062, 0.085, '#ffffff', { align: 'center', wide: w - 0.2, weight: 700 });
+      for (const right of [false, true]) {
+        const to = stops[right === (look > 0) ? stops.length - 1 : 0];
+        if (to === stops[here]) continue;
+        arrow(c, right ? w - 0.11 : 0.11, 0.255, 0.13, right ? 0 : 2, colour);
+        both(c, to, right ? w - 0.21 : 0.21, 0.255, 0.085, INK, w / 2 - 0.25, right ? 'right' : 'left');
+      }
+    };
+    kit.add('hall', signs.look, signs.face(`stand ${look}`, wide, high, 330, draw).rotateY(look > 0 ? 0 : Math.PI).translate(x, y + high / 2, look * 0.058), '#5a5a58');
+  }
+}
+
 /** The yellow plate behind the track that asks to keep away from the edge. `side` 1 or -1, `wall` how far from the axis. */
 export function notice(kit: StationKit, x: number, side: 1 | -1, { wall, y = 1.45 }: { wall: number; y?: number }) {
   const [wide, high] = [0.98, 0.3], draw: Draw = (c, _, w, h) => {

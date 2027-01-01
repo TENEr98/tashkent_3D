@@ -174,10 +174,12 @@ export const DESIGNS: Record<string, Design> = {
   },
   Узбекистан: {
     latin: "O'ZBEKISTON",
+    model: 'ozbekiston', build: () => import('./stations/ozbekiston.ts'),
     ceiling: { kind: 'vault', css: '#e2e0d8', ribs: { step: 7.5, width: 0.9, art: 'relief', css: '#f2f0ea' } },
     wall: { stone: ['#a9ada4', '#969c92', '#b9bcb2'], plinth: BLACK, letters: '#c9a24e', motif: 'frieze' },
     floor: { pattern: 'plain', colours: ['#aeada4', '#7d7d76', '#bab9b0'] },
-    lamps: 'cotton', source: commons('Oʻzbekiston'), sure: true,
+    lamps: 'cotton', light: 1.7, source: commons('Oʻzbekiston'), sure: true,
+    about: 'Открыта в 1984 году. Архитекторы Р. Файзуллаев, С. Адылов, А. Табибов и Ф. Музаффарова, светильники В. Дудина, керамика Р. Мухамаджанова, ганч А. Султанова. Мозаики Абдумалика Бухарбаева показаны по мотивам, рисунок свой. Верхние залы построены примерно.',
   },
   Космонавтов: {
     latin: 'KOSMONAVTLAR',

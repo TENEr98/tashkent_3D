@@ -4,7 +4,7 @@ import { Floor } from './floor.ts';
 // A station that comes as a file of its own, public/models/metro/stations/<name>.glb. Metres, x along the platform, its floor at y = 0, the first track where z > 0.
 //   hall       all that stands still and is not repeated
 //   up_1, up_2 the halls upstairs, where x grows and at the other end: they are drawn when the visitor is near
-//   bay        one piece of the hall; in its extras `step`, metres, and `count`
+//   bay        one piece of the hall; in its extras `step`, metres, and `count`, and `half` the hall when it goes on beyond them
 //   walk       a plain floor that is not seen, with stairs and vestibules; post_* are the things in the way
 //   exit_1 …   where one leaves for the street, numbered as the entrances on the map
 //   train_1, train_2   the middle of a train that stands there, on the rails
@@ -21,7 +21,7 @@ export interface StationModel {
   hall: THREE.Object3D | null;
   /** Upstairs: where x grows, and at the other end. */
   ups: (THREE.Object3D | null)[];
-  bay: { object: THREE.Object3D; step: number; count: number } | null;
+  bay: { object: THREE.Object3D; step: number; count: number; half: number } | null;
   floor: Floor;
   exits: { number: number; at: THREE.Vector3 }[];
   /** On the rails, and which way the train looks: 1 along x, -1 against it. */
@@ -57,7 +57,7 @@ export function readStation(scene: THREE.Object3D, bytes = 0): StationModel {
   for (const { name } of root.children) if (!NODES.test(name)) faults.push(`незнакомый узел «${name}»`);
   const [hall, bayNode, walk, ...ups] = [/^hall$/, /^bay$/, /^walk$/, /^up_1$/, /^up_2$/].map(t => named(t)[0] ?? null);
   if (!hall && !bayNode) faults.push('нет ни hall, ни bay');
-  const { step, count } = (bayNode?.userData ?? {}) as { step?: number; count?: number };
+  const { step, count, half } = (bayNode?.userData ?? {}) as { step?: number; count?: number; half?: number };
   if (bayNode && !(Number(step) > 0 && Number(count) >= 1)) faults.push('у bay в extras нужны step и count');
 
   const weights = [0, 0, 0];
@@ -77,7 +77,7 @@ export function readStation(scene: THREE.Object3D, bytes = 0): StationModel {
   if (!exits.length) faults.push('нет ни одного exit');
   if (trains.length !== 2) faults.push(`поездов ${trains.length}, нужны train_1 и train_2`);
   if (walk) faults.push(...holes(floor), ...lost(floor, exits, trains));
-  return { hall, ups, bay: bayNode && { object: bayNode, step: Number(step), count: Number(count) }, floor, exits, trains, boards: named(/^board_/), lamps: named(/^lamp_/).map(middle), triangles, faults };
+  return { hall, ups, bay: bayNode && { object: bayNode, step: Number(step), count: Number(count), half: half ?? (Number(step) * Number(count)) / 2 }, floor, exits, trains, boards: named(/^board_/), lamps: named(/^lamp_/).map(middle), triangles, faults };
 }
 
 const key = (i: number, j: number) => `${i},${j}`;
