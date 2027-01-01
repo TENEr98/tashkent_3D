@@ -40,7 +40,7 @@ const STREAK = `
   float ground = spot.y - aim.w, up = max(0.2, cameraPosition.y - ground), far = max(0.1, length(cameraPosition.xz - spot.xz));
   vec2 along = (cameraPosition.xz - spot.xz) / far;
   float mirrored = aim.w * far / (up + aim.w), at = mix(0.1, min(far * 0.9, mirrored * 2.4 + 0.4), position.y * 0.5 + 0.5);
-  vec2 off = along * at + vec2(-along.y, along.x) * position.x * (0.25 + 0.045 * at);
+  vec2 off = along * at + vec2(-along.y, along.x) * position.x * (0.16 + 0.022 * at);
   vAt.y = at / (mirrored + 0.15);
   // Water mirrors best what one sees at a low angle.
   bright *= 0.25 + 0.75 * pow(1.0 - up / length(vec2(up, far)), 2.0);
@@ -98,7 +98,7 @@ export class Glare extends THREE.Group {
   /** How dark it is and how wet the road, 0 to 1. */
   setNight(night: number, wet: number) {
     this.halos.material.uniforms.strength.value = night;
-    this.streaks.material.uniforms.strength.value = night * wet * 0.55;
+    this.streaks.material.uniforms.strength.value = night * wet * 0.4;
   }
   begin() {
     this.many = 0;
