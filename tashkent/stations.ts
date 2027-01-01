@@ -229,10 +229,12 @@ export const DESIGNS: Record<string, Design> = {
   },
   Дустлик: {
     latin: "DO'STLIK",
-    ceiling: { kind: 'vault', css: '#e6e8ee', ribs: { step: 6.25, width: 1.2, art: 'lattice', css: '#5a554e' } },
-    wall: { stone: ['#5a5550', '#6a635c', '#4c4844', '#77706a'], plinth: '#1f1e20', letters: '#d9d5c8' },
+    model: 'dostlik', build: () => import('./stations/dostlik.ts'),
+    ceiling: { kind: 'vault', css: '#d9dfe6', ribs: { step: 12, width: 4.7, art: 'lattice', css: '#8f887c' } },
+    wall: { stone: ['#857d76', '#77726f', '#94897e', '#6a6664'], plinth: '#1f1e20', letters: '#d9d5c8' },
     floor: { pattern: 'diamonds', colours: ['#b0afaa', '#5a5c60', '#9c9b96'] },
-    source: commons('Doʻstlik'), sure: true,
+    light: 1.2, source: 'https://ru.wikipedia.org/wiki/Дустлик_(станция_метро)', sure: true,
+    about: 'Открыта в 1987 году. Архитекторы О. Айдинова, А. Дашкевич и Б. Курбанходжаев. Восемь поясов из гнутого металла, в ячейках горят лампы. Афиши придуманы, верхние залы построены примерно.',
   },
 
   // Юнусабадская
