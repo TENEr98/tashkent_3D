@@ -1,7 +1,7 @@
 import { city } from '../city.ts';
 import { frontLights } from './geometry.ts';
 import { times } from './kit.ts';
-import { type Lot, lots, tuck, walls } from './lots.ts';
+import { type Lot, lots, passage, tuck, walls } from './lots.ts';
 import { dress, type Placed, PLACING, type StreetKind } from './street.ts';
 import { type Building, type Cell, cellOrigin, Kind, type Road, type Transport } from '../types.ts';
 import { rect, wall } from './walk.ts';
@@ -65,9 +65,14 @@ const SOLID: Partial<Record<StreetKind | YardKind, number[]>> = {
 };
 /** All that stops the visitor, in the shape of buildings, decimetres from the corner of the square. */
 export const solids = ({ lots, street, yard }: Furniture, ox: number, oz: number): Building[] => [
-  ...walls(shut(lots)).map(wall),
+  ...walls(lots, passage).map(wall),
   ...[...street, ...yard].flatMap(({ kind, x, z, angle }) => (SOLID[kind] ? [rect(x - ox, z - oz, angle, SOLID[kind])] : [])),
 ];
+/** The ways in beside the gates: one walks through them, but does not drive. */
+export const ways = ({ lots }: Furniture): Building[] => lots.flatMap(lot => {
+  const { ax, az, bx, bz, gate } = lot, size = Math.hypot(bx - ax, bz - az), [from, to] = passage(lot);
+  return gate.width ? [wall([from, to].flatMap(u => [ax + ((bx - ax) * u) / size, az + ((bz - az) * u) / size]))] : [];
+});
 
 /** What of it matters to those on foot, metres of the city. */
 export interface Dressed {
@@ -75,7 +80,7 @@ export interface Dressed {
   things: { x: number; z: number; angle: number; edges: [back: number, front: number, left: number, right: number] }[];
   /** From one end to the other. */
   walls: number[][];
-  /** Doors of the houses behind the walls: a place a step inside, and the way out to the street. */
+  /** Doors of the houses behind the walls, the open wickets: a place a step inside, and the way out to the street. */
   gates: [x: number, z: number, dx: number, dz: number][];
 }
 export function dressed({ lots, street, yard }: Furniture, ox: number, oz: number): Dressed {
@@ -88,11 +93,12 @@ export function dressed({ lots, street, yard }: Furniture, ox: number, oz: numbe
       ...yard.filter(t => t.kind !== 'pipe').map(t => around(t, ...roomOf(t.kind))),
     ],
     walls: walls(shut(lots)).map(w => w.map((v, i) => v + (i % 2 ? oz : ox))),
-    gates: lots.flatMap(({ ax, az, bx, bz, gate }) => {
+    gates: lots.flatMap(lot => {
+      const { ax, az, bx, bz, gate } = lot;
       if (!gate.width) return [];
-      const size = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / size, dz = (bz - az) / size;
+      const size = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / size, dz = (bz - az) / size, at = passage(lot)[0] + 0.8;
       // A step inside: whoever comes out is first seen before the gate and not in the road.
-      return [[ox + ax + dx * gate.at - dz * INSIDE, oz + az + dz * gate.at + dx * INSIDE, dz, -dx] as Dressed['gates'][number]];
+      return [[ox + ax + dx * at - dz * INSIDE, oz + az + dz * at + dx * INSIDE, dz, -dx] as Dressed['gates'][number]];
     }),
   };
 }

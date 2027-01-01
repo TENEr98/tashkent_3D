@@ -1454,7 +1454,7 @@ export class CityScene {
     if (this.seat) return this.rest(performance.now());
     const { x, z } = body;
     // Houses do not reach down into an underpass.
-    const walls = this.nearby(x, z).filter(o => this.mode === 'drive' || !this.fenced.has(o));
+    const walls = this.nearby(x, z).filter(o => this.mode === 'drive' || !(this.fenced.has(o) || this.around.doors.has(o)));
     player.step(this.mode as 'walk' | 'drive', dt, (body.y ?? 0) < -2.5 ? [] : walls, this.actors.cars.agents.filter(c => c.path)); // the others are not on the road now
     const stairs = this.mode === 'walk' ? this.descend({ x, z }) : null;
     // With the eyes at the level of the street it would be cut by the screen and leave a gap.

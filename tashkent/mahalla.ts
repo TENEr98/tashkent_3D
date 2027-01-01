@@ -102,9 +102,8 @@ function paintWall({ quad, tri, box, flat, ridge, rhombus }: Draw, look: number,
 const GOLD = '#d9ae45';
 const GATE_PAINT = ['#2f5c43', '#2b5f92', '#7a2c38', '#5f3e29', '#232528', '#3b7fae', '#4a7354', '#2a2a2e'];
 
-/** The two iron leaves. */
-function paintLeaves(on: Draw, look: number, l: number, r: number, H: number) {
-  const { box, flat, rhombus, bow } = on;
+/** The two iron leaves; the right one may stand open. */
+function paintLeaves(on: Draw, look: number, l: number, r: number, H: number, right: Draw) {
   const css = GATE_PAINT[look];
   const iron = paint(css), raised = paint(css, 1.45), sunk = paint(css, 0.6), gold = paint(GOLD);
   const middle = (l + r) / 2, arched = look === 1 || look === 6 || look === 7;
@@ -113,10 +112,11 @@ function paintLeaves(on: Draw, look: number, l: number, r: number, H: number) {
   /** The top edge at u: the two leaves make one arch. */
   const top = (u: number) => H - rise + rise * Math.sqrt(Math.max(0, 1 - ((u - middle) / ((r - l) / 2)) ** 2));
   // A lath behind the slit between them, or the sky would shine through.
-  box(middle - 0.03, middle + 0.03, 0.08, H - 0.02, -0.01, 0, sunk, FRONT | BACK);
+  if (right === on) on.box(middle - 0.03, middle + 0.03, 0.08, H - 0.02, -0.01, 0, sunk, FRONT | BACK);
   [[l, middle - 0.012], [middle + 0.012, r]].forEach(([a, b], leaf) => {
+    const { box, flat, rhombus, bow } = leaf ? right : on;
     const w = b - a, mid = (a + b) / 2;
-    box(a, b, 0.08, H - rise, 0, O, iron, FRONT | BACK | TOP);
+    box(a, b, 0.08, H - rise, 0, O, iron, FRONT | BACK | TOP | (right === on ? 0 : ENDS));
     if (arched) {
       const edge = (t: number) => top(a + w * t);
       bow(a, b, () => H - rise, edge, O, iron);
@@ -180,12 +180,12 @@ function paintLeaves(on: Draw, look: number, l: number, r: number, H: number) {
       on.tri(point(a + 0.11, 0.3), point(a, far), point(a - 0.11, 0.3), gold);
       on.quad(point(a + 0.22, 0), point(a + 0.22, 0.24), point(a - 0.22, 0.24), point(a - 0.22, 0), paint('#e8c66a'));
     }
-    flat(l + 0.06, r - 0.06, y - 0.07, y, O + 0.014, gold);
-    for (let i = 1; i < 8; i++) flat(l + ((r - l) * i) / 8 - 0.02, l + ((r - l) * i) / 8 + 0.02, 0.18, y - 0.14, O + 0.006, raised);
+    on.flat(l + 0.06, r - 0.06, y - 0.07, y, O + 0.014, gold);
+    for (let i = 1; i < 8; i++) on.flat(l + ((r - l) * i) / 8 - 0.02, l + ((r - l) * i) / 8 + 0.02, 0.18, y - 0.14, O + 0.006, raised);
   }
 }
 
 export const MAHALLA: Fencing = {
   walls: SHADES.map((shades, look) => ({ shades, thin: look === 4, brick: look === 2, paint: (on, stretch) => paintWall(on, look, stretch) })),
-  gates: GATE_PAINT.map((colour, look) => ({ colour, brick: look === 2 || look === 4, gilt: look === 7 ? GOLD : undefined, paint: (on, l, r, H) => paintLeaves(on, look, l, r, H) })),
+  gates: GATE_PAINT.map((colour, look) => ({ colour, brick: look === 2 || look === 4, gilt: look === 7 ? GOLD : undefined, paint: (on, l, r, H, right) => paintLeaves(on, look, l, r, H, right) })),
 };

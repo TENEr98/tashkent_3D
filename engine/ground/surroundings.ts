@@ -4,7 +4,7 @@ import { along, makePath } from '../traffic/net.ts';
 import { nearestOn } from '../traffic/traffic.ts';
 import { CELL, type Cell, cellKey, cellOrigin, type Transport } from '../types.ts';
 import { Dressing } from './dressing.ts';
-import { type Dressed, dressed, furnish, solids } from './furnish.ts';
+import { type Dressed, dressed, furnish, solids, ways } from './furnish.ts';
 import { KERB } from './geometry.ts';
 import { whole } from './kit.ts';
 import { gateLights, type Lot, lotsGeometry, vines, wallsAfar } from './lots.ts';
@@ -40,7 +40,9 @@ interface Square {
   /** To be furnished, or to be furnished anew: the roads of another neighbour are known now. */
   due: boolean;
   lots: Lot[];
+  /** What stops everybody, and the ways in that stop only wheels. */
   solid: Obstacles | null;
+  shut: Obstacles | null;
   /** The walls as they are seen from far off. */
   afar: THREE.InstancedMesh | null;
 }
@@ -112,7 +114,7 @@ export class Surroundings {
   clear = (key: string, cell: Cell) => clearWashes(key, cell, this.washes);
 
   arrive(key: string, cell: Cell) {
-    this.squares.set(key, { cell, parked: [...cell.parked], due: true, lots: [], solid: null, afar: null });
+    this.squares.set(key, { cell, parked: [...cell.parked], due: true, lots: [], solid: null, shut: null, afar: null });
     for (const near of around(key)) {
       const square = this.squares.get(near);
       if (square) square.due = true;
@@ -128,11 +130,13 @@ export class Surroundings {
 
   // ---------- what stands ----------
 
-  /** What of a square nobody walks or drives through. */
+  /** What of a square nobody drives through. On foot one passes through the `doors`. */
   solids(key: string): Obstacles[] {
-    const walls = this.shown ? this.squares.get(key)?.solid : null;
-    return [...(walls ? [walls] : []), ...(this.washed.get(key) ?? [])];
+    const { solid, shut } = (this.shown && this.squares.get(key)) || {};
+    return [...(solid ? [solid] : []), ...(shut ? [shut] : []), ...(this.washed.get(key) ?? [])];
   }
+  /** The open wickets. */
+  readonly doors = new WeakSet<Obstacles>();
   /** The same for the eye, see between() in sight.ts. */
   sights = (): Sight[] => (this.shown ? [...this.squares.values()] : []).flatMap(({ solid }) => (solid ? [{ corner: [solid.x, solid.z], houses: solid.list, trees: [] }] : []));
 
@@ -193,7 +197,8 @@ export class Surroundings {
       if (green) afar.add(Object.assign(new THREE.Mesh(green, this.scene.leaves), { castShadow: true, receiveShadow: true }));
     }
     yield;
-    const solid = obstacles(ox, oz, solids(made, ox, oz));
+    const solid = obstacles(ox, oz, solids(made, ox, oz)), shut = obstacles(ox, oz, ways(made));
+    this.doors.add(shut);
     yield;
     const what = dressed(made, ox, oz);
     yield;
@@ -203,7 +208,7 @@ export class Surroundings {
       afar.position.set(ox, 0, oz);
       this.group.add(afar);
     }
-    Object.assign(square, { lots: made.lots, solid, afar });
+    Object.assign(square, { lots: made.lots, solid, shut, afar });
     this.street.add(key, made.street);
     this.yards.add(key, made.yard);
     this.plots.set(key, plots);
@@ -272,8 +277,8 @@ export class Surroundings {
   lane(x: number, z: number, wanted: number): [x: number, z: number, heading: number] | null {
     const key = cellKey(x, z), [ox, oz] = cellOrigin(key);
     const { cell, lots = [] } = this.squares.get(key) ?? {};
-    if (!cell || !lots.some(l => Math.hypot(ox + l.ax - x, oz + l.az - z) < 40)) return null;
-    let least = 60, best: [number, number, number] | null = null;
+    if (!cell || !lots.some(l => Math.hypot(ox + l.ax - x, oz + l.az - z) < 80)) return null;
+    let least = 150, best: [number, number, number] | null = null;
     for (const near of [key, ...around(key)]) for (const { p, c, y } of this.squares.get(near)?.cell.roads ?? []) {
       if (c || y) continue;
       const path = makePath(p, cellOrigin(near), 0), { distance, s } = nearestOn(path, x, z);

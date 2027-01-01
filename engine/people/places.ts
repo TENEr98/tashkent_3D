@@ -50,7 +50,7 @@ export interface Atlas {
   known?: Map<Place, { x: number; z: number; name?: string }[]>;
 }
 
-type Door = [x: number, z: number, dx: number, dz: number];
+type Door = [x: number, z: number, dx: number, dz: number, /** An open wicket: behind it one is not out of sight yet. */ open?: true];
 interface House { b: Building; ox: number; oz: number; x: number; z: number; room: number; use: { place: Place; size: number } | null; doors?: Door[]; spots?: Spot[]; places: Place[] }
 
 /**
@@ -151,18 +151,21 @@ export class Neighbourhood {
   }
   /** Who lives behind a wall comes out of its gate. */
   private gate({ b, ox, oz, x, z }: House): Door[] | null {
-    let [best, least] = [null as Door | null, 25];
+    let [best, least] = [null as Dressed['gates'][number] | null, 25];
     if (b.k === Kind.house) for (const gate of this.atlas.things.get(cellKey(ox + 1, oz + 1))?.gates ?? []) {
       const away = Math.hypot(gate[0] - x, gate[1] - z);
       if (away < least) [best, least] = [gate, away];
     }
-    return best && [best];
+    return best && [[...best, true]];
   }
   private entrances(h: House) {
     if (h.spots) return h.spots;
     h.spots = [];
     // One goes in as far as the wall hides the whole of them.
-    for (const [x, z, dx, dz] of this.doors(h)) if (h.spots.length < 4) h.spots.push(...this.spot(x + dx * 1.1, z + dz * 1.1, { door: true, tail: [x - dx * 0.7, z - dz * 0.7, 0] }));
+    for (const [x, z, dx, dz, open] of this.doors(h)) if (h.spots.length < 4) {
+      const [ix, iz] = [x - dx * 0.7, z - dz * 0.7];
+      h.spots.push(...this.spot(x + dx * 1.1, z + dz * 1.1, { door: true, tail: [ix, iz, 0, ...(open ? [ix + dz * 2.4, iz - dx * 2.4, 0] : [])] }));
+    }
     return h.spots;
   }
 

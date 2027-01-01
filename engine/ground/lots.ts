@@ -36,22 +36,37 @@ export interface Stretch {
 export interface Fencing {
   /** `thin`: has no thickness, as sheet metal; `brick`: its gates stand between posts of brick. */
   walls: { shades: string[]; thin?: boolean; brick?: boolean; paint(on: Draw, stretch: Stretch): void }[];
-  /** The two leaves from l to r, H high. `gilt`: the colour of what is laid over the wicket. */
-  gates: { colour: string; brick?: boolean; gilt?: string; paint(on: Draw, l: number, r: number, H: number): void }[];
+  /** The two leaves from l to r, H high; `right` draws the one at r, which may stand open. `gilt`: the colour of what is laid over the wicket. */
+  gates: { colour: string; brick?: boolean; gilt?: string; paint(on: Draw, l: number, r: number, H: number, right: Draw): void }[];
 }
 
 export const WICKET = 1.1;
 /** The stretch of the wall that the gate takes, metres from a. No gate when its width is 0. */
 export const opening = ({ gate: { at, width, look } }: Lot): [number, number] => [at - width / 2, at + width / 2 + (width && look % 2 ? WICKET : 0)];
 
-/** The walls of a lot with its turns, without the gate: what a walker cannot pass. */
-export function walls(list: Lot[]) {
+/**
+ * A guest is always welcome: the wicket stands open into the yard, or the right leaf of a gate that has its wicket cut in it.
+ * Where its free edge and its hinge are along the wall, metres from a, and how far it is turned, radians.
+ */
+function ajar({ gate: { at, width, look } }: Lot) {
+  const r = at + width / 2;
+  return look % 2 ? { free: r + 0.18, hinge: r + WICKET - 0.18, angle: 1.5 } : { free: at + 0.012, hinge: r - 0.17, angle: 1.2 };
+}
+/** The way in beside it: as wide as the circle that stands for a person in walk.ts needs to pass without touching the posts. */
+export function passage(lot: Lot): [from: number, to: number] {
+  if (!lot.gate.width) return [0, 0];
+  const { free, hinge, angle } = ajar(lot), middle = free + ((hinge - free) * (1 - Math.cos(angle))) / 2;
+  return [middle - 0.8, middle + 0.8];
+}
+
+/** The walls of a lot with its turns, without the gate or whatever else is left out. */
+export function walls(list: Lot[], gap = opening) {
   const out: [ax: number, az: number, bx: number, bz: number][] = [];
   for (const lot of list) {
     const { ax, az, bx, bz, turn } = lot;
     const size = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / size, dz = (bz - az) / size;
     const piece = (from: number, to: number) => to - from > 0.05 && out.push([ax + dx * from, az + dz * from, ax + dx * to, az + dz * to]);
-    const [from, to] = opening(lot);
+    const [from, to] = gap(lot);
     if (lot.gate.width) {
       piece(0, from);
       piece(to, size);
@@ -429,8 +444,8 @@ const roofAt = (gate: Lot['gate']) => gate.height + 0.52;
 const seedOf = ({ ax, az }: Lot) => (Math.round(ax * 10) * 8191 + Math.round(az * 10)) >>> 0;
 
 /** The gate with its posts, wicket, plate, lamp and whatever stands by it. */
-function paintGate(on: Draw, lot: Lot, size: number, seed: number) {
-  const { quad, tri, box, flat, rhombus } = on;
+function paintGate(on: Draw, lot: Lot, size: number, seed: number, turned: (hinge: number, angle: number) => Draw) {
+  const { quad, tri, box, flat } = on;
   const { gate, h } = lot;
   const { look, height: H, width, at } = gate;
   const [from, to] = opening(lot);
@@ -441,7 +456,8 @@ function paintGate(on: Draw, lot: Lot, size: number, seed: number) {
   const pillar = brick ? '#c99c5c' : ['#ddd3bd', '#cbb79a'][look % 2];
   const tall = H + 0.22;
 
-  leaves(on, l + 0.17, r - (wicket ? 0.16 : 0.17), H);
+  const { hinge, angle } = ajar(lot), open = turned(hinge, angle);
+  leaves(on, l + 0.17, r - (wicket ? 0.16 : 0.17), H, wicket ? on : open);
   for (const u of wicket ? [l, r, to] : [l, r]) {
     box(u - 0.18, u + 0.18, 0, tall, -0.2, 0.2, paint(pillar), FRONT | BACK | ENDS, brick ? BRICK : PLASTER);
     // A low pyramid for a cap, a little wider than the post.
@@ -451,16 +467,16 @@ function paintGate(on: Draw, lot: Lot, size: number, seed: number) {
 
   if (wicket) { // A narrow door of its own, a panel of iron above it.
     const [a, b] = [r + 0.18, to - 0.18];
-    box(a, b, 0.08, 2.05, 0, 0.05, paint(css), FRONT | BACK);
+    open.box(a, b, 0.08, 2.05, 0, 0.05, paint(css), FRONT | BACK | TOP | ENDS);
     box(a, b, 2.09, H, 0, 0.04, paint(css, 0.75), FRONT | BACK | TOP);
-    rhombus((a + b) / 2, 1.35, 0.22, 0.42, 0.05, 0.05, paint(gilt ?? css, gilt ? 1 : 1.45));
-    flat(a + 0.08, b - 0.08, 0.25, 0.65, 0.056, paint(css, 1.45));
-    flat(a + 0.08, a + 0.13, 0.98, 1.14, 0.09, paint('#c9ccce'));
+    open.rhombus((a + b) / 2, 1.35, 0.22, 0.42, 0.05, 0.05, paint(gilt ?? css, gilt ? 1 : 1.45));
+    open.flat(a + 0.08, b - 0.08, 0.25, 0.65, 0.056, paint(css, 1.45));
+    open.flat(a + 0.08, a + 0.13, 0.98, 1.14, 0.09, paint('#c9ccce'));
   } else { // The wicket is cut in the right leaf.
     const [a, b] = [at + 0.2, at + 0.2 + Math.min(0.85, width / 2 - 0.45)];
-    for (const u of [a, b]) flat(u - 0.012, u + 0.012, 0.14, 1.95, 0.108, paint('#14171a'));
-    flat(a, b, 1.95, 1.975, 0.108, paint('#14171a'));
-    flat(a + 0.06, a + 0.1, 0.98, 1.12, 0.12, paint('#c9ccce'));
+    for (const u of [a, b]) open.flat(u - 0.012, u + 0.012, 0.14, 1.95, 0.108, paint('#14171a'));
+    open.flat(a, b, 1.95, 1.975, 0.108, paint('#14171a'));
+    open.flat(a + 0.06, a + 0.1, 0.98, 1.12, 0.12, paint('#c9ccce'));
   }
 
   if (gate.roof) { // A little gabled roof of sheet metal on brackets.
@@ -596,6 +612,9 @@ export function vines(list: Lot[]): BufferGeometry | null {
   return g;
 }
 
+/** The way along the wall, turned about a hinge so that what lies before it goes into the yard. */
+const swung = (dx: number, dz: number, angle: number) => [Math.cos(angle) * dx + Math.sin(angle) * dz, Math.cos(angle) * dz - Math.sin(angle) * dx];
+
 /** Walls and gates of these yards as one mesh with colours in the vertices; u of the uv is 0.3 on the lamps over the gates. */
 export function* lotsGeometry(list: Lot[]): Generator<void, BufferGeometry> {
   const mesh = new Mesher();
@@ -608,7 +627,10 @@ export function* lotsGeometry(list: Lot[]): Generator<void, BufferGeometry> {
       const [from, to] = opening(lot);
       paintWall(on, 0, from, h, look, tint, seed, true);
       paintWall(on, to, size, h, look, tint, seed + 1, true);
-      paintGate(on, lot, size, seed);
+      paintGate(on, lot, size, seed, (hinge, angle) => {
+        const [ux, uz] = swung(dx, dz, angle);
+        return draw(mesh, ax + (dx - ux) * hinge, az + (dz - uz) * hinge, ux, uz);
+      });
     } else paintWall(on, 0, size, h, look, tint, seed, true);
     // The turns face away from the yard.
     if (turn?.[0]) paintWall(draw(mesh, ax - dz * turn[0], az + dx * turn[0], dz, -dx), 0, turn[0], h, look, tint, seed + 2, false);
@@ -640,7 +662,12 @@ export function wallsAfar(list: Lot[], material: Material): InstancedMesh {
     const plaster = paint(shadeOf(look, tint), 0.9), top = h - 0.25;
     stand(ax, az, dx, dz, from, top, wall, plaster);
     stand(ax + dx * to, az + dz * to, dx, dz, size - to, top, wall, plaster);
-    if (gate.width) stand(ax + dx * from, az + dz * from, dx, dz, to - from, gate.height - 0.35, [0.03, 0.02], paint(city.walls!.gates[gate.look].colour));
+    if (gate.width) {
+      const { free, hinge, angle } = ajar(lot), [ux, uz] = swung(dx, dz, angle);
+      const wicket = gate.look % 2, colour = paint(city.walls!.gates[gate.look].colour), high = gate.height - 0.35;
+      stand(ax + dx * from, az + dz * from, dx, dz, (wicket ? gate.at + gate.width / 2 : free) - from, high, [0.03, 0.02], colour);
+      stand(ax + dx * hinge - ux * (hinge - free), az + dz * hinge - uz * (hinge - free), ux, uz, hinge - free, wicket ? 1.9 : high, [0.03, 0.02], colour);
+    }
     if (gate.roof) {
       const y = roofAt(gate), u = from - 0.3;
       boxes.push([new Matrix4().set(dx * (to - from + 0.6), 0, -dz * 0.7, ax + dx * u + dz * 0.06, 0, 0.1, 0, y + 0.01, dz * (to - from + 0.6), 0, dx * 0.7, az + dz * u - dx * 0.06, 0, 0, 0, 1), roofTint(seedOf(lot))]);
