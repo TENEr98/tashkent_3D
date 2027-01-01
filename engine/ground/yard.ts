@@ -536,6 +536,16 @@ export function* plan(cell: Cell, key: string, doors: number[], taken: Taken = {
     return { b, rings, box, yard: b.k === Kind.block && (b.l ?? Math.round(b.h / 30)) >= 3 };
   });
 
+  /** Houses by squares of 32 m: a door has to ask only those around it. */
+  const around32 = new Map<number, number[]>();
+  const place32 = (x: number, z: number) => Math.floor(x / 32) * 1000 + Math.floor(z / 32);
+  houses.forEach(({ box }, h) => {
+    for (let x = box[0] - 3; x < box[2] + 35; x += 32) for (let z = box[1] - 3; z < box[3] + 35; z += 32) {
+      const list = around32.get(place32(x, z));
+      if (list) list.push(h);
+      else around32.set(place32(x, z), [h]);
+    }
+  });
   // Which wall each door belongs to: the one it is 2 m in front of.
   const fronts = new Map<string, Front>();
   const before: Door[] = [];
@@ -544,7 +554,8 @@ export function* plan(cell: Cell, key: string, doors: number[], taken: Taken = {
     if (n % 64 === 0) yield;
     const x = near[n], z = near[n + 1];
     let found = false;
-    for (let h = 0; h < houses.length && !found; h++) {
+    for (const h of around32.get(place32(x, z)) ?? []) {
+      if (found) break;
       const { b, box, yard } = houses[h];
       if (b.k === Kind.house || x < box[0] - 3 || z < box[1] - 3 || x > box[2] + 3 || z > box[3] + 3) continue;
       const p = b.p;
