@@ -96,7 +96,13 @@ export function Stroll({ scene, ways, from, date, hour }: Props) {
     return { ring: stroll(ways, shade, from, long, thingsOf(cells, transport, from)), night: shade.night };
   }, [ways, from, long, date, hour]);
   useEffect(() => {
-    if (result?.ring) scene.showRoute('wheels', result.ring.points, '#2b6cff');
+    if (result?.ring) {
+      scene.showRoute('wheels', result.ring.points, '#2b6cff', 60);
+      // The ring goes far from the place that was clicked: it has to be seen whole.
+      const [xs, zs] = [0, 1].map(k => result.ring!.points.filter((_, i) => i % 2 === k));
+      const [west, east, north, south] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+      scene.flyTo((west + east) / 2, (north + south) / 2, Math.max(east - west, south - north) * 1.9);
+    }
     return () => scene.showRoute('wheels', null);
   }, [scene, result]);
 

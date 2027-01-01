@@ -90,7 +90,7 @@ export function Access({ scene, point, date, hour, onClose }: { scene: CityScene
       {failed && <div className="row" role="alert">Дорожки не загрузились. <button onClick={start}>Попробовать ещё раз</button></div>}
       {from && (
         <div className="row">
-          {to && <button onClick={() => { setFrom(to); setTo(from); }}>Поменять местами</button>}
+          {to && mode !== 'stroll' && <button onClick={() => { setFrom(to); setTo(from); }}>Поменять местами</button>}
           <button onClick={() => { setFrom(null); setTo(null); }}>Начать заново</button>
         </div>
       )}
