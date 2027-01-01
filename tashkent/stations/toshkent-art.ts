@@ -11,7 +11,7 @@ type Stop = [at: number, css: string, height: number];
 const random = (seed: number) => { let now = seed * 7919 + 13; return (a = 0, b = 1) => a + (b - a) * ((now = (now * 16807) % 2147483647) / 2147483647); };
 const grey = (v: number) => { const g = Math.round(255 * Math.max(0, Math.min(1, v))); return `rgb(${g},${g},${g})`; };
 
-const MILK = '#d6d7de', CREAM = '#c8c5c3', HAZE = '#9fabcd', SKY = '#6076bd', BLUE = '#3342a0', INK = '#22286f', TEAL = '#2f6376', SEA = '#4d8593', DEEP = '#143140', SLATE = '#3a4a6a', JOINT = '#15181f', RUST = '#5a4a3e';
+const MILK = '#dedde1', CREAM = '#d3cec9', HAZE = '#afb7d0', SKY = '#7888c2', BLUE = '#4a58a6', INK = '#343c80', TEAL = '#40717f', SEA = '#64969f', DEEP = '#20404c', SLATE = '#4d5b79', JOINT = '#1b1f2a', RUST = '#66564a';
 
 /** A pen that draws the same thing twice: in colours, and as greys that say how high it stands. */
 class Glaze {
@@ -80,7 +80,7 @@ export const STRIP = { count: 4, wide: 0.056 };
 /** Of a wide panel: the sides beside the middle [from, to], their top, the marble teeth between end here. */
 export const SIDE = { from: 1.24, top: 3.67, tooth: 2.55, middle: 1.015, post: [0.97, 1.13], field: [1.14, 2.08], edge: [2.155, 2.446], shelf: 2.8 };
 
-const towers = (x: number, y: number, n: number, seed: number, size = 1): Slab[] => { const dice = random(seed); return Array.from({ length: n }, (_, i): Slab => [x + i * 0.105 * size + dice(-0.015, 0.015), y + ((i * 2) % 3) * 0.07 * size + dice(0, 0.05), dice(0.12, 0.17) * size, dice(0.27, 0.44) * size, 0.05 + ((i * 2) % 3) * 0.028]); };
+const towers = (x: number, y: number, n: number, seed: number, size = 1): Slab[] => { const dice = random(seed); return Array.from({ length: n }, (_, i): Slab => [x + i * 0.135 * size + dice(-0.015, 0.015), y + ((i * 2) % 3) * 0.08 * size + dice(0, 0.05), dice(0.16, 0.22) * size, dice(0.36, 0.54) * size, 0.045 + ((i * 2) % 3) * 0.03]); };
 const bunch = (x: number, y: number, seed: number, n = 9, r = 0.05): Ball[] => { const dice = random(seed); return Array.from({ length: n }, (_, i): Ball => [x + ((i % 4) - 1.5 + (Math.floor(i / 4) % 2) * 0.5) * r * 2.25 + dice(-0.01, 0.01), y - Math.floor(i / 4) * r * 2 + dice(-0.012, 0.012), r * dice(0.85, 1.05)]); };
 const grove = (x0: number, x1: number, y: number, seed: number, rows = 2, r = 0.08): Ball[] => { const dice = random(seed), many = Math.round((x1 - x0) / (r * 1.5)); return Array.from({ length: many * rows }, (_, i): Ball => [x0 + ((i % many) + 0.5 + (Math.floor(i / many) % 2) * 0.4) * ((x1 - x0) / (many + 0.3)), y + Math.floor(i / many) * r * 1.25 + dice(-0.015, 0.015), r * dice(0.8, 1.1), 1]); };
 const mirrored = <T extends number[]>(list: T[], wide = false) => list.map(s => [wide ? -s[0] - s[2] : -s[0], ...s.slice(1)] as unknown as T);
@@ -89,23 +89,23 @@ export interface Panel { form: 'wide' | 'narrow'; slabs: Slab[]; balls: Ball[]; 
 export const PANELS: Record<'scroll' | 'branch' | 'wreath' | 'globe' | 'doves' | 'orchard', Panel> = {
   scroll: {
     form: 'wide', clay: [0, 1.56, 1.18],
-    slabs: [...towers(1.2, 1.98, 4, 3), ...towers(1.62, 1.62, 4, 5), ...towers(1.18, 1.16, 3, 8), ...towers(1.55, 0.5, 4, 2), ...towers(-2.02, 2.02, 4, 11), ...towers(-1.66, 1.5, 4, 4), ...towers(-2.04, 0.52, 3, 7)],
-    balls: [[1.42, 2.47, 0.065], [-1.72, 2.5, 0.06], [-1.28, 1.35, 0.055], ...grove(1.16, 2.06, 0.9, 5, 2, 0.085), ...grove(-2.06, -1.16, 0.92, 9, 2, 0.085)],
+    slabs: [...towers(1.2, 1.9, 3, 3), ...towers(1.62, 1.8, 3, 5), ...towers(1.17, 1.22, 2, 8), ...towers(1.56, 1.2, 3, 2), ...towers(1.2, 0.36, 2, 6, 0.9), ...towers(1.6, 0.34, 3, 9, 0.9), ...towers(-2.05, 1.86, 3, 11), ...towers(-1.62, 1.94, 3, 4), ...towers(-2.05, 1.24, 3, 7), ...towers(-1.5, 1.16, 2, 12), ...towers(-2.02, 0.36, 3, 13, 0.9), ...towers(-1.52, 0.34, 2, 14, 0.9)],
+    balls: [[1.42, 2.47, 0.065], [-1.72, 2.5, 0.06], [-1.28, 1.72, 0.055], ...grove(1.16, 2.06, 0.9, 5, 2, 0.08), ...grove(-2.06, -1.16, 0.92, 9, 2, 0.08)],
   },
   branch: {
     form: 'wide', clay: [0, 1.84, 1.46],
-    slabs: [...towers(1.2, 1.94, 4, 21), ...towers(1.6, 1.44, 4, 23), ...towers(1.2, 0.98, 3, 22), ...towers(-2.04, 1.96, 4, 24), ...towers(-1.7, 1.38, 5, 27), ...towers(-2.02, 1.0, 3, 29)],
-    balls: [[1.86, 2.44, 0.06], [-1.3, 2.46, 0.065], ...grove(1.16, 2.06, 0.42, 25, 4, 0.085), ...grove(-2.06, -1.16, 0.42, 26, 3, 0.1)],
+    slabs: [...towers(1.18, 1.86, 3, 21), ...towers(1.62, 1.92, 3, 23), ...towers(1.18, 1.14, 3, 22), ...towers(1.66, 1.22, 2, 28), ...towers(-2.05, 1.9, 3, 24), ...towers(-1.6, 1.84, 3, 27), ...towers(-2.05, 1.2, 2, 29), ...towers(-1.66, 1.12, 3, 30)],
+    balls: [[1.86, 2.5, 0.055], [-1.3, 2.48, 0.06], ...grove(1.16, 2.06, 0.42, 25, 4, 0.08), ...grove(-2.06, -1.16, 0.42, 26, 4, 0.08)],
   },
   wreath: {
     form: 'narrow', clay: [0, 1.46, 1.18],
-    slabs: [...towers(-1.09, 1.72, 4, 31, 0.95), ...towers(-1.1, 1.12, 4, 32, 0.95), ...towers(-1.06, 0.56, 3, 36, 0.95), ...towers(0.63, 1.68, 4, 33, 0.95), ...towers(0.7, 1.08, 4, 34, 0.95), ...towers(0.64, 0.54, 3, 35, 0.95)],
-    balls: [[-0.98, 1.56, 0.05], [-0.88, 1.53, 0.065], [0.98, 1.5, 0.055], [1.07, 1.46, 0.045], [-0.72, 0.96, 0.06], [0.72, 1.0, 0.05]],
+    slabs: [...towers(-1.1, 1.66, 3, 31), ...towers(-1.12, 1.06, 3, 32), ...towers(-1.08, 0.48, 3, 36, 0.95), ...towers(0.62, 1.62, 3, 33), ...towers(0.66, 1.02, 3, 34), ...towers(0.62, 0.46, 3, 35, 0.95)],
+    balls: [[-0.98, 1.58, 0.05], [-0.88, 1.55, 0.065], [0.98, 1.54, 0.055], [1.07, 1.5, 0.045], [-0.7, 0.98, 0.06], [0.72, 0.98, 0.05]],
   },
   globe: { form: 'narrow', clay: [0, 1.46, 1.18], slabs: [], balls: [...bunch(-0.86, 2.28, 41, 7, 0.045), ...bunch(0.86, 2.28, 42, 7, 0.045)] },
   doves: {
     form: 'narrow', clay: [0, 1.46, 1.18],
-    slabs: [...towers(-1.1, 1.22, 4, 51), ...towers(0.63, 1.24, 4, 52)],
+    slabs: [...towers(-1.12, 1.2, 3, 51), ...towers(0.62, 1.22, 3, 52)],
     balls: [...bunch(-0.86, 2.2, 53, 10), ...bunch(0.86, 2.2, 54, 10)],
   },
   orchard: {
@@ -127,7 +127,7 @@ export function onSheet(name: Name, x: number, y: number): [u: number, v: number
 
 // ---------- figures ----------
 
-const SKIN: Tone = [221, 221, 227], GOWN: Tone = [213, 213, 222], HAIR: Tone = [134, 124, 122], LINE: Tone = [92, 82, 80], CLOTH: Tone = [128, 142, 204], SHIRT: Tone = [196, 201, 220], PAPER: Tone = [222, 220, 216], BLOOM: Tone = [206, 206, 216], LEAVES: Tone = [150, 160, 196];
+const SKIN: Tone = [229, 225, 224], GOWN: Tone = [221, 217, 219], HAIR: Tone = [142, 131, 126], LINE: Tone = [104, 92, 88], CLOTH: Tone = [146, 158, 206], SHIRT: Tone = [206, 208, 220], PAPER: Tone = [222, 220, 216], BLOOM: Tone = [206, 206, 216], LEAVES: Tone = [150, 160, 196];
 /** Joints of an arm in parts of the height of who it belongs to: shoulder, elbow, wrist; where the fingers point, on which side the thumb is. */
 type Arm = [Spot, Spot, Spot, turn: number, thumb: 1 | -1, sleeve?: number, z?: number];
 interface Body { x: number; foot?: number; tall: number; /** Which way the head looks; leans. */ way?: number; lean?: number; /** How far it stands before the others. */ z?: number; dress: 'gown' | 'skirt' | 'trousers'; hair: 'long' | 'short' | 'plait'; arms: Arm[]; /** How far the hem flies aside. */ sway?: number; cap?: true }
@@ -168,16 +168,19 @@ function person(c: Clay, [cx, cy, half]: Panel['clay'], { x, foot = 0.34, tall: 
     scratch([[-0.072, 0.61], [0, 0.597], [0.072, 0.61]], 0.003, 0.01);
     scratch([[-0.032, 0.852], [0, 0.828], [0.032, 0.852]], 0.0035, 0.01);
   }
-  for (const [[sx, sy], [ex, ey], [hx, hy], turn, thumb, sleeve = man ? 1 : 0.55, up = 0] of arms) {
+  for (const [[sx, sy], [ex, ey], [hx, hy], turn, thumb, sleeve = man ? 1 : 0.42, up = 0] of arms) {
     const s = z + 0.035 + up, mid = (t: number): Spot => [sx + (ex - sx) * t, sy + (ey - sy) * t], [qx, qy] = mid(sleeve);
     c.hand(...P(hx, hy), s + 0.035, r(0.046), turn, thumb, 0.2, { tone: SKIN });
     c.limb([on(sx, sy, s - z, 0.03), on(ex, ey, s - z + 0.02, 0.0235), on(hx, hy, s - z + 0.035, 0.0165)], { tone: SKIN, blend: 0.006 });
-    c.limb([on(sx, sy, s - z + 0.004, 0.035), on(qx, qy, s - z + 0.012, man ? 0.03 : 0.037)], { tone: man ? SHIRT : GOWN, blend: 0.006 });
+    c.limb([on(sx, sy, s - z + 0.004, 0.035), on(qx, qy, s - z + 0.012, man ? 0.03 : 0.032)], { tone: man ? SHIRT : GOWN, blend: 0.006 });
     scratch([[qx - 0.02, qy - 0.012], [qx, qy - 0.016], [qx + 0.02, qy + 0.004]], 0.003, 0.01);
   }
   const [hx, hy] = [lean * 0.35, 0.93], s = r(0.0675), at = (a: number, b: number): Spot => [hx + (a * Math.cos(lean) - b * Math.sin(lean)) * 0.0675, hy + (a * Math.sin(lean) + b * Math.cos(lean)) * 0.0675];
   c.head(...P(hx, hy), z + 0.045, s, { way, lean, wide: man ? 0.98 : 0.9, smile: 0.12, stern: man ? 0.25 : 0, age: 0.05, tone: SKIN });
   for (const e of [1, -1]) if (Math.abs(way + e * 0.38) < 1.1) scratch([at(e * 0.1 + way * 0.5, 0.3), at(e * 0.28 + way * 0.5, 0.37), at(e * 0.48 + way * 0.45, 0.28)], 0.0028, 0.006, [96, 84, 82]);
+  // Eyes as a brush draws them: a dark almond under its lid.
+  for (const e of [1, -1]) { const aside = Math.asin((e * 0.275) / 0.74) + way; if (Math.abs(aside) > 1.15) continue; const [a, b] = [Math.sin(aside) * 0.74 * 0.9, 0.1], [px, py] = P(...at(a, b)); c.tint(px, py, s * 0.1, s * 0.062, SKIN).tint(px, py - s * 0.005, s * 0.085, s * 0.04, [112, 100, 98], 0.9).tint(px + s * 0.01 * Math.sign(way), py, s * 0.036, s * 0.038, [62, 54, 58]); scratch([at(a - 0.14, b + 0.01), at(a, b + 0.075), at(a + 0.14, b + 0.01)], 0.0024, 0.004, [84, 74, 74]); }
+  scratch([at(way * 0.5 - 0.13, -0.43), at(way * 0.5, -0.425), at(way * 0.5 + 0.13, -0.43)], 0.0022, 0.004, [120, 100, 98]);
   const k = Math.sign(way) || 1, turned = (list: Spot[]) => list.map(([a, b]) => at(a * k, b));
   if (hair === 'short') {
     c.swell(all(turned([[0.76, 0.22], [0.8, 0.62], [0.5, 1.0], [0, 1.16], [-0.55, 1.04], [-0.86, 0.66], [-0.86, 0.1], [-0.72, -0.16], [-0.62, 0.26], [-0.4, 0.58], [0.2, 0.7], [0.6, 0.58]])), z + 0.075, 0.04, { edge: r(0.03), tone: HAIR });
@@ -255,7 +258,7 @@ function ground(g: Glaze, x0: number, y0: number, x1: number, y1: number, [a, b]
   const dice = random(seed);
   g.run(box(x0, y0, x1 - x0, y1 - y0), [x0, y1, x0, y0], [[0, a, 0.16], [1, b, 0.16]]);
   g.within(box(x0, y0, x1 - x0, y1 - y0), () => {
-    for (let i = 0; i < (x1 - x0) * (y1 - y0) * 90; i++) { const [x, y, r] = [dice(x0, x1), dice(y0, y1), dice(0.006, 0.03)]; g.tint(c => c.ellipse(x, y, r, r * 0.7, dice(0, 3), 0, 7), dice() > 0.5 ? 'rgba(120,150,200,.10)' : 'rgba(5,8,26,.13)'); }
+    for (let i = 0; i < (x1 - x0) * (y1 - y0) * 90; i++) { const [x, y, r] = [dice(x0, x1), dice(y0, y1), dice(0.006, 0.03)]; g.tint(c => c.ellipse(x, y, r, r * 0.7, dice(0, 3), 0, 7), dice() > 0.5 ? 'rgba(150,172,214,.15)' : 'rgba(10,14,36,.16)'); }
     for (let y = y0 + tile * dice(0.3, 1); y < y1; y += tile) g.line([[x0, y], [x1, y]], 0.006, JOINT, 0.1);
     for (let x = x0 + tile * dice(0.3, 1); x < x1; x += tile * dice(0.8, 1.2)) g.line([[x, y0], [x, y1]], 0.006, JOINT, 0.1);
   });
@@ -343,7 +346,7 @@ function frame(g: Glaze, name: Name, tones: { sky: [string, string]; aside: [str
   if (wide) for (const e of [1, -1]) ground(g, Math.min(e * SIDE.from, e * half), SIDE.shelf, Math.max(e * SIDE.from, e * half), SIDE.top, tones.sky, seed + 2);
   // The steps: strips of half-round tiles, every one deeper than the last.
   const strips = (x0: number, x1: number, high: number, low: number[], open: number[]) => { for (let k = 0; k < STRIP.count; k++) {
-    const d = k * STRIP.wide, w = STRIP.wide, v = 0.62 - k * 0.11, round: Stop[] = [[0, '#22306a', v - 0.05], [0.3, '#8ea6c6', v + 0.05], [0.55, '#56719f', v + 0.06], [1, '#162348', v - 0.06]];
+    const d = k * STRIP.wide, w = STRIP.wide, v = 0.62 - k * 0.11, round: Stop[] = [[0, '#33406f', v - 0.05], [0.3, '#a3b4cc', v + 0.05], [0.55, '#6c83a8', v + 0.06], [1, '#222f52', v - 0.06]];
     for (const [i, x] of [x0 + d, x1 - d - w].entries()) if (open[i]) { const foot_ = low[i] + d; g.run(box(x, foot_, w, high - d - foot_), i ? [x + w, 0, x, 0] : [x, 0, x + w, 0], round); for (let y = foot_ + 0.33; y < high - d; y += 0.33) g.line([[x, y], [x + w, y]], 0.005, JOINT, v - 0.1); }
     g.run(c => { c.moveTo(x0 + d, high - d); c.lineTo(x1 - d, high - d); c.lineTo(x1 - d - w, high - d - w); c.lineTo(x0 + d + w, high - d - w); c.closePath(); }, [0, high - d, 0, high - d - w], round);
     for (let x = x0 + 0.4; x < x1 - 0.2; x += 0.34) g.line([[x, high - d], [x, high - d - w]], 0.005, JOINT, v - 0.1);
@@ -380,10 +383,10 @@ function cell(g: Glaze, x0: number, x1: number, y1: number, css: [string, string
 
 /** One panel, its figures laid in by `put` between what is behind them and what is before. */
 function panel(g: Glaze, name: Name, put: () => void) {
-  const { slabs, balls } = PANELS[name], NIGHT: [string, string] = ['#1d3a4c', '#16303f'], AIR: [string, string] = [SLATE, '#2c3c62'], VIOLET: [string, string] = ['#2b3590', '#1f2670'];
+  const { slabs, balls } = PANELS[name], NIGHT: [string, string] = ['#3c5f6c', '#31505b'], AIR: [string, string] = ['#5f6a83', '#505b74'], VIOLET: [string, string] = ['#5b6499', '#4a5388'];
   const city = () => { slabs.map((s, i) => [s, i] as const).sort(([p], [q]) => p[4] - q[4]).forEach(([s, i]) => slab(g, s, name.charCodeAt(0) * 9 + i * 17)); balls.filter(b => b[3]).forEach((b, i) => ball(g, b, i * 13 + 5)); }, beads = () => balls.filter(b => !b[3]).forEach((b, i) => ball(g, b, i * 29 + name.length));
   if (PANELS[name].form === 'wide') {
-    const scroll = name === 'scroll', f = frame(g, name, { sky: AIR, aside: NIGHT, niche: scroll ? ['#2f3aa0', '#3342a6', '#4a5cb4'] : ['#5a74b0', '#4f8797', '#3d6f86'] });
+    const scroll = name === 'scroll', f = frame(g, name, { sky: AIR, aside: NIGHT, niche: scroll ? ['#5a68a8', '#5f6eac', '#7c88bb'] : ['#7a90b8', '#75a0a6', '#5f8a98'] });
     for (const e of [1, -1]) {
       const at = (a: number, b: number): [number, number] => [Math.min(e * a, e * b), Math.max(e * a, e * b)], [x0, x1] = at(SIDE.field[0], SIDE.field[1]), [p0, p1] = at(SIDE.post[0], SIDE.post[1]), [q0, q1] = at(SIDE.field[1], SIDE.edge[0]), [r0, r1] = at(SIDE.edge[0], SIDE.edge[1]);
       pages(g, e * 0.57, f.foot + 0.06, 2.42, e);
@@ -423,7 +426,7 @@ function panel(g: Glaze, name: Name, put: () => void) {
     return;
   }
   const sea = name === 'globe' || name === 'orchard';
-  const f = frame(g, name, { sky: AIR, aside: name === 'globe' ? ['#1f4c62', '#17394c'] : NIGHT, niche: sea ? ['#3a7186', '#3f6f92', '#5a6cb4'] : ['#3a47a6', '#3b57a0', '#5c6cb8'] });
+  const f = frame(g, name, { sky: AIR, aside: name === 'globe' ? ['#2f6072', '#264b5b'] : NIGHT, niche: sea ? ['#5f8c99', '#628aa1', '#7b8abb'] : ['#5d69aa', '#5f74a9', '#7b88c0'] });
   if (name === 'globe') for (const e of [1, -1]) for (let k = 0; k < 4; k++) {
     // Flags that lean out, each behind the one before it.
     const x = e * (0.66 + k * 0.125), y = 2.08 - k * 0.07;
@@ -496,8 +499,8 @@ export function panels() {
       if (v <= -0.99) { for (let n = 0; n < 3; n++) d[k * 4 + n] *= 1 - 0.55 * dark; continue; }
       const s = (size * 0.25) as number, sx = ((at(i + 1, j) <= -0.99 ? v : at(i + 1, j)) - (at(i - 1, j) <= -0.99 ? v : at(i - 1, j))) * s, sy = ((at(i, j - 1) <= -0.99 ? v : at(i, j - 1)) - (at(i, j + 1) <= -0.99 ? v : at(i, j + 1))) * s, steep = Math.hypot(sx, sy);
       // White glaze, blue where it runs down and gathers, brown in the lines.
-      const [x, y] = [i * metre, low + (size - j) * metre], cloud = 0.5 * noise(x * 5, y * 4) + 0.35 * noise(x * 13, y * 11) + 0.15 * noise(x * 60, y * 60), blue = Math.min(0.72, ease(1.25, 0.45, y) * 0.5 * cloud * 1.5 + ease(0.5, 2.4, steep) * 0.3 * cloud * 1.6), deep = 1 - 0.45 * dark;
-      for (let n = 0; n < 3; n++) d[k * 4 + n] = (tones[k * 4 + n] * (0.9 + 0.16 * cloud) * (1 - blue) + [86, 100, 184][n] * blue) * deep;
+      const [x, y] = [i * metre, low + (size - j) * metre], cloud = 0.5 * noise(x * 5, y * 4) + 0.35 * noise(x * 13, y * 11) + 0.15 * noise(x * 60, y * 60), blue = Math.min(0.6, ease(1.2, 0.4, y) * 0.55 * cloud + ease(0.6, 2.6, steep) * 0.3 * cloud), deep = 1 - 0.35 * dark;
+      for (let n = 0; n < 3; n++) d[k * 4 + n] = (tones[k * 4 + n] * (0.9 + 0.16 * cloud) * (1 - blue) + [116, 126, 186][n] * blue) * deep;
       d[k * 4 + 3] = 255;
     }
     c.putImageData(sheet, x0, y0);
@@ -525,59 +528,60 @@ export function panelReliefs(): Slopes {
 // ---------- the relief over the stairs ----------
 
 /** Three rounds one on another and the field behind them: their radii and how far each stands out; the middle over the platform; the field, half its width, from and to. The shield on top. */
-export const SUN = { radii: [1.104, 1.875, 2.72], out: [0.36, 0.24, 0.13], field: 0.04, y: 4.896, half: 3.15, low: 3.69, high: 6.08, rim: 0.055, shield: { half: 0.546, top: 0.808, low: -0.804, out: 0.43 } };
+export const SUN = { radii: [1.114, 1.944, 2.809], out: [0.36, 0.18, 0.095], field: 0.03, y: 4.907, half: 3.24, low: 3.66, high: 6.13, rim: 0.055, shield: { half: 0.55, top: 0.8, low: -0.81, out: 0.43 } };
 /** A ray: where it points, from and to which radius, half its width, how high its ridge is. */
 export type Ray = [turn: number, from: number, to: number, half: number, ridge: number];
 export const RAYS: Ray[][] = (() => {
-  const dice = random(19), wave = (i: number) => [0.9, 0.62, 0.8, 0.55][i % 4];
+  const dice = random(19), wave = (i: number) => [0.9, 0.74, 0.84, 0.66][i % 4];
   const fan = (n: number, r0: number, r1: number, half: number, ridge: number, most = Math.PI / 2) => Array.from({ length: n }, (_, i): Ray => { const turn = -most + ((i + 0.5) / n) * most * 2, k = wave(i); return [turn + dice(-0.012, 0.012), r0, r0 + (r1 - r0) * k * dice(0.94, 1.03), half * (0.75 + k * 0.4), ridge]; });
-  return [fan(6, 0.62, 1.0, 0.05, 0.02), fan(17, 1.1, 1.86, 0.062, 0.05), fan(9, 1.88, 2.7, 0.062, 0.045, 0.66), fan(7, 2.72, 3.5, 0.06, 0.035, 0.45)];
+  return [fan(6, 0.62, 1.0, 0.05, 0.02), fan(18, 1.11, 1.93, 0.1, 0.045), fan(11, 1.94, 2.8, 0.1, 0.04, 0.72), fan(8, 2.8, 3.7, 0.095, 0.03, 0.48)];
 })();
 /** The sheet: the right half of the whole without the round in the middle, and under it that round twice, for the two ends. */
-export const ROUND = { scale: 330, size: [1456, 1520] as [number, number], middle: 728 };
+export const ROUND = { scale: 330, size: [1456, 1552] as [number, number], middle: 728, under: 822 };
 /** Where a place lies on it: `which` -1 for the field, 0 and 1 for the two rounds; (x, y) from the middle of the relief. */
 export function onRound(which: number, x: number, y: number): [number, number] {
-  const { scale, size, middle } = ROUND;
-  return which < 0 ? [(2 + Math.abs(x) * scale) / size[0], 1 - (2 + (SUN.high - SUN.y - y) * scale) / size[1]] : [(which * middle + (x / 1.104 + 1) * middle * 0.498 + 1.5) / size[0], 1 - (790 + (1 - y / 1.104) * middle * 0.498 + 1.5) / size[1]];
+  const { scale, size, middle, under } = ROUND;
+  return which < 0 ? [(2 + Math.abs(x) * scale) / size[0], 1 - (2 + (SUN.high - SUN.y - y) * scale) / size[1]] : [(which * middle + (x / SUN.radii[0] + 1) * middle * 0.498 + 1.5) / size[0], 1 - (under + (1 - y / SUN.radii[0]) * middle * 0.498 + 1.5) / size[1]];
 }
-const GOLD = '#b98f3e', HONEY = '#8a6a2e', STONE = '#8f887d', SHADE = '#6e675f';
-const flame = (long: number, half: number, seed: number): Path => c => { const k = Math.sin(seed * 2.7) * half * 0.7; c.moveTo(0, half * 0.55); c.bezierCurveTo(long * 0.25, half * 1.5 + k, long * 0.55, half * 0.3 - k, long, 0); c.bezierCurveTo(long * 0.6, -half * 1.1 - k, long * 0.3, -half * 0.5 + k * 0.5, 0, -half * 0.55); c.closePath(); };
+const GOLD = '#b7974f', HONEY = '#8b7140', STONE = '#9a938a', SHADE = '#827b73';
+/** A ribbon of gilt that waves and runs out to a point. */
+const flame = (long: number, half: number, seed: number): Path => c => { const k = Math.sin(seed * 2.7) * half * 0.35; c.moveTo(0, half * 0.85); c.bezierCurveTo(long * 0.2, half * 1.25 + k, long * 0.45, half * 0.75 - k, long * 0.62, half * 0.6 - k); c.quadraticCurveTo(long * 0.85, half * 0.34 - k, long, 0); c.quadraticCurveTo(long * 0.85, -half * 0.3 - k, long * 0.62, -half * 0.62 - k); c.bezierCurveTo(long * 0.45, -half * 0.8 - k, long * 0.2, -half * 1.2 + k, 0, -half * 0.85); c.closePath(); };
 function ray(g: Glaze, [turn, from, to, half]: Ray, i: number) {
   const long = to - from;
   g.at(Math.cos(turn) * from, Math.sin(turn) * from, turn, u => {
-    u.run(flame(long, half * 1.25, i), [0, half, 0, -half], [[0, HONEY, 0.34], [0.42, '#caa04a', 0.5], [0.5, '#e0ba66', 0.56], [0.58, '#a67f35', 0.48], [1, '#6e5426', 0.32]]);
-    u.line([[0, half * 0.1], [long * 0.35, half * 0.35 * Math.sin(i)], [long * 0.97, 0]], 0.009, '#d8b25c', 0.6, true);
+    u.run(flame(long, half * 1.1, i), [0, half, 0, -half], [[0, '#8d7443', 0.34], [0.4, '#c9ab68', 0.5], [0.5, '#dcc48a', 0.56], [0.58, '#a98c4f', 0.48], [1, '#7a6339', 0.32]]);
+    for (const [k, css, v] of [[0.45, '#8a7143', 0.38], [0, '#e0cb96', 0.6], [-0.5, '#6f5a34', 0.34]] as const) u.line([[0, half * k], [long * 0.35, half * (k + 0.3 * Math.sin(i * 1.7))], [long * 0.7, half * k * 0.5], [long * 0.97, 0]], 0.008, css, v, true);
   });
 }
 /** Rough stone mass, painted grey, with the strokes of the trowel. */
 function mass(g: Glaze, path: Path, [x0, y0, x1, y1]: number[], css: [string, string], v: number, seed: number) {
   const dice = random(seed);
   g.run(path, [x0, y1, x1, y0], [[0, css[0], v], [1, css[1], v]]);
-  g.within(path, () => { for (let i = 0; i < 1500; i++) { const [x, y, a, l] = [dice(x0, x1), dice(y0, y1), dice(0, 6.28), dice(0.01, 0.05)]; g.line([[x, y], [x + Math.cos(a) * l, y + Math.sin(a) * l]], dice(0.003, 0.009), dice() > 0.5 ? 'rgba(190,182,170,.16)' : 'rgba(58,52,48,.16)', v + dice(-0.03, 0.03)); } });
+  g.within(path, () => { for (let i = 0; i < 2600; i++) { const [x, y, a, l] = [dice(x0, x1), dice(y0, y1), dice(-0.5, 0.5), dice(0.02, 0.09)]; g.line([[x, y], [x + Math.cos(a) * l, y + Math.sin(a) * l]], dice(0.004, 0.014), dice() > 0.5 ? 'rgba(206,198,186,.13)' : 'rgba(70,64,58,.11)', v + dice(-0.008, 0.008)); } });
 }
-const edge = (r: number, wide = SUN.rim): [Path, number[], Stop[]] => [c => { c.arc(0, 0, r, 0, Math.PI * 2); c.moveTo(r - wide, 0); c.arc(0, 0, r - wide, 0, Math.PI * 2, true); }, [0, 0, r - wide, r], [[0, HONEY, 0.5], [0.3, GOLD, 0.66], [0.75, '#c8a256', 0.68], [1, '#8d6f35', 0.56]]];
+const edge = (r: number, wide = SUN.rim): [Path, number[], Stop[]] => [c => { c.arc(0, 0, r, 0, Math.PI * 2); c.moveTo(r - wide, 0); c.arc(0, 0, r - wide, 0, Math.PI * 2, true); }, [0, 0, r - wide, r], [[0, HONEY, 0.5], [0.3, GOLD, 0.66], [0.75, '#c6aa69', 0.68], [1, '#8f7546', 0.56]]];
 /** The round in the middle: a shield with the name; on it a sun over the city and what the city is proud of. Nothing of the arms of any state. */
 function heart(g: Glaze, which: number) {
-  mass(g, disc(0, 0, 1.104), [-1.1, -1.1, 1.1, 1.1], ['#958d83', '#7d766e'], 0.3, 5 + which);
-  g.glow(...edge(1.104));
-  for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2 + 0.196, long = i % 2 ? 0.3 : 0.4; g.at(Math.cos(a) * 0.6, Math.sin(a) * 0.6, a, u => { for (const s of [1, -1]) u.run(shape([[0, 0], [long, s * 0.055], [long * 0.86, 0]]), [0, s * 0.05, 0, 0], [[0, s > 0 ? '#c69c48' : '#775b29', 0.36], [1, s > 0 ? '#a58139' : '#a98339', 0.52]]); }); }
+  mass(g, disc(0, 0, 1.114), [-1.1, -1.1, 1.1, 1.1], ['#958d83', '#7d766e'], 0.3, 5 + which);
+  g.glow(...edge(1.114));
+  for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2 + 0.196, long = i % 2 ? 0.3 : 0.4; g.at(Math.cos(a) * 0.6, Math.sin(a) * 0.6, a, u => { for (const s of [1, -1]) u.run(shape([[0, 0], [long, s * 0.055], [long * 0.86, 0]]), [0, s * 0.05, 0, 0], [[0, s > 0 ? '#c2a466' : '#7b6540', 0.36], [1, s > 0 ? '#a78c54' : '#aa8d54', 0.52]]); }); }
   const { half: w, top, low } = SUN.shield, outline = (k: number): Path => c => { const [a, t, b] = [w - k, top - k, low + k], lip = b + 0.085; c.moveTo(-a, t); c.lineTo(a, t); c.lineTo(a, lip + 0.14); c.quadraticCurveTo(a, lip, a - 0.14, lip); c.quadraticCurveTo(0.12, lip, 0, b); c.quadraticCurveTo(-0.12, lip, 0.14 - a, lip); c.quadraticCurveTo(-a, lip, -a, lip + 0.14); c.closePath(); };
-  g.run(outline(0), [-w, top, w, low], [[0, '#c9a14c', 0.72], [0.5, '#a27d38', 0.7], [1, '#8b6b31', 0.66]]);
+  g.run(outline(0), [-w, top, w, low], [[0, '#c4a662', 0.72], [0.5, '#a3864e', 0.7], [1, '#8d7242', 0.66]]);
   g.run(outline(0.05), [0, top, 0, low], [[0, '#2b2724', 0.5], [1, '#2b2724', 0.5]]);
   const field: Path = c => { const a = w - 0.085, t = top - 0.285, b = low + 0.1, lip = b + 0.075; c.moveTo(-a, t - 0.02); c.quadraticCurveTo(-a * 0.6, t + 0.035, -0.2, t + 0.01); c.quadraticCurveTo(-0.06, t, 0, t - 0.03); c.quadraticCurveTo(0.06, t, 0.2, t + 0.01); c.quadraticCurveTo(a * 0.6, t + 0.035, a, t - 0.02); c.lineTo(a, lip + 0.1); c.quadraticCurveTo(a, lip, a - 0.1, lip); c.quadraticCurveTo(0.11, lip, 0, b); c.quadraticCurveTo(-0.11, lip, 0.1 - a, lip); c.quadraticCurveTo(-a, lip, -a, lip + 0.1); c.closePath(); };
-  g.run(field, [0, top, 0, low], [[0, '#a98d62', 0.6], [0.42, '#a5836c', 0.6], [0.62, '#9a6a62', 0.6], [1, '#a88078', 0.6]]);
+  g.run(field, [0, top, 0, low], [[0, '#a8926e', 0.6], [0.42, '#a48a76', 0.6], [0.62, '#97706a', 0.6], [1, '#a98c86', 0.6]]);
   g.within(field, () => {
     const sun = 0.1;
-    for (let i = 0; i < 13; i++) { const a = ((i + 0.5) / 13) * Math.PI; g.at(0, sun, a, u => { for (const s of [1, -1]) u.run(shape([[0.24, s * 0.012], [0.62, s * 0.05], [0.58, 0]]), [0, s * 0.05, 0, 0], [[0, s > 0 ? '#caa250' : '#7d602c', 0.56], [1, '#b18c41', 0.74]]); }); }
+    for (let i = 0; i < 13; i++) { const a = ((i + 0.5) / 13) * Math.PI; g.at(0, sun, a, u => { for (const s of [1, -1]) u.run(shape([[0.24, s * 0.012], [0.62, s * 0.05], [0.58, 0]]), [0, s * 0.05, 0, 0], [[0, s > 0 ? '#c5a765' : '#80693d', 0.56], [1, '#b0935a', 0.74]]); }); }
     // The city: houses of many heights, a portal, a dome; a canal runs before them.
     const dice = random(61);
     for (let i = 0; i < 12; i++) { const x = -0.46 + i * 0.078, h = (i > 3 && i < 8 ? 0.16 : 0.24) * dice(0.75, 1.25); g.run(box(x, -0.2, 0.07, h + 0.02), [x, 0, x + 0.07, 0], [[0, '#c3b9ac', 0.72 + (i % 2) * 0.06], [0.7, '#9b9187', 0.7 + (i % 2) * 0.06], [1, '#6f6760', 0.62]]); for (let y = -0.16; y < h - 0.22; y += 0.035) g.line([[x + 0.012, y], [x + 0.056, y]], 0.006, '#7c746c', 0.62); }
     for (const e of [1, -1]) g.run(box(e * 0.33 - 0.022, -0.2, 0.044, 0.36), [e * 0.33 - 0.022, 0, e * 0.33 + 0.022, 0], [[0, '#8d857a', 0.74], [0.4, '#cfc6b8', 0.86], [1, '#7b736b', 0.7]]);
-    for (const [k, css] of [[0, '#47617f'], [1, '#57718d'], [2, '#3e5674']] as const) g.run(c => { const y = -0.2 - k * 0.055; c.moveTo(-0.5, y); for (let i = 0; i <= 20; i++) c.lineTo(-0.5 + i * 0.05, y + Math.sin(i * 1.05 + k) * 0.01); c.lineTo(0.5, y - 0.07); c.lineTo(-0.5, y - 0.07); c.closePath(); }, [0, -0.2 - k * 0.055, 0, -0.27 - k * 0.055], [[0, '#a3b3c4', 0.72], [0.3, css, 0.66], [1, css, 0.6]]);
+    for (const [k, css] of [[0, '#5b6f86'], [1, '#6a7c8f'], [2, '#53677e']] as const) g.run(c => { const y = -0.2 - k * 0.055; c.moveTo(-0.5, y); for (let i = 0; i <= 20; i++) c.lineTo(-0.5 + i * 0.05, y + Math.sin(i * 1.05 + k) * 0.01); c.lineTo(0.5, y - 0.07); c.lineTo(-0.5, y - 0.07); c.closePath(); }, [0, -0.2 - k * 0.055, 0, -0.27 - k * 0.055], [[0, '#a3b3c4', 0.72], [0.3, css, 0.66], [1, css, 0.6]]);
     // A carnation, as craftsmen of this city have always drawn it, and its leaves.
     g.line([[0, -0.62], [0.01, -0.5], [0, -0.43]], 0.022, '#5d6b4a', 0.72, true);
     for (const e of [1, -1]) { g.at(0, -0.6, e > 0 ? 0.5 : Math.PI - 0.5, u => u.run(leaf(0.3, 0.07, e * 0.05), [0, 0, 0.3, 0], [[0, '#56634a', 0.66], [1, '#8b9778', 0.78]])); g.at(0, -0.53, e > 0 ? 0.95 : Math.PI - 0.95, u => u.run(leaf(0.17, 0.045), [0, 0, 0.17, 0], [[0, '#56634a', 0.66], [1, '#8b9778', 0.78]])); }
-    for (let i = 0; i < 7; i++) g.at(0, -0.46, Math.PI / 2 + (i - 3) * 0.36, u => { const long = 0.19 - Math.abs(i - 3) * 0.012; u.run(c => { c.moveTo(0, 0); c.lineTo(long * 0.82, 0.038); for (let k = 0; k < 4; k++) { c.lineTo(long * (k % 2 ? 0.88 : 1), 0.038 - (k + 0.5) * 0.019); } c.lineTo(long * 0.82, -0.038); c.closePath(); }, [0, 0, long, 0], [[0, '#6d211d', 0.68], [0.6, '#a83a31', 0.82], [1, '#c8655a', 0.9]]); });
+    for (let i = 0; i < 7; i++) g.at(0, -0.46, Math.PI / 2 + (i - 3) * 0.36, u => { const long = 0.19 - Math.abs(i - 3) * 0.012; u.run(c => { c.moveTo(0, 0); c.lineTo(long * 0.82, 0.038); for (let k = 0; k < 4; k++) { c.lineTo(long * (k % 2 ? 0.88 : 1), 0.038 - (k + 0.5) * 0.019); } c.lineTo(long * 0.82, -0.038); c.closePath(); }, [0, 0, long, 0], [[0, '#6b3430', 0.68], [0.6, '#96504a', 0.82], [1, '#b57d75', 0.9]]); });
     g.run(shape([[-0.035, -0.48], [0.035, -0.48], [0.045, -0.41], [-0.045, -0.41]]), [0, -0.41, 0, -0.48], [[0, '#7d8a66', 0.88], [1, '#4f5b40', 0.78]]);
     for (const e of [1, -1]) for (let i = 0; i < 2; i++) g.at(e * (0.24 + i * 0.13), -0.56 + i * 0.04, 0, u => { u.line([[0, -0.1], [0, 0]], 0.012, '#5d6b4a', 0.7); for (const a of [0, 2.094, 4.189]) u.glow(disc(Math.cos(a + Math.PI / 2) * 0.03, 0.02 + Math.sin(a + Math.PI / 2) * 0.03, 0.033), [Math.cos(a + Math.PI / 2) * 0.03, 0.03 + Math.sin(a + Math.PI / 2) * 0.03, 0, 0.036], [[0, '#e6e2da', 0.9], [1, '#9c948a', 0.68]]); });
     // The sun, and in it an open boll of cotton, at the other end a dove.
@@ -590,21 +594,21 @@ function heart(g: Glaze, which: number) {
   });
 }
 function wholeRound(c: Pen, high: boolean) {
-  const { scale, size, middle } = ROUND, part = (x: number, y: number, w: number, h: number, ox: number, oy: number, s: number, paint: (g: Glaze) => void) => { c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.translate(ox, oy); c.scale(s, -s); paint(new Glaze(c, high)); c.restore(); };
+  const { scale, size, middle, under } = ROUND, part = (x: number, y: number, w: number, h: number, ox: number, oy: number, s: number, paint: (g: Glaze) => void) => { c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.translate(ox, oy); c.scale(s, -s); paint(new Glaze(c, high)); c.restore(); };
   c.fillStyle = high ? grey(0.3) : STONE;
   c.fillRect(0, 0, ...size);
-  part(0, 0, size[0], 790, 2, 2 + (SUN.high - SUN.y) * scale, scale, g => {
+  part(0, 0, size[0], under, 2, 2 + (SUN.high - SUN.y) * scale, scale, g => {
     const [, r2, r3] = SUN.radii, all = [-0.1, -1.25, 4.4, 1.25];
-    mass(g, box(-0.1, -1.3, 4.6, 2.6), all, ['#857d73', SHADE], 0.26, 31);
+    mass(g, box(-0.1, -1.3, 4.6, 2.6), all, ['#a29a90', '#8d867d'], 0.26, 31);
     RAYS[3].forEach((r, i) => ray(g, r, i + 31));
-    mass(g, disc(0, 0, r3), all, ['#948b80', '#7b736a'], 0.28, 33);
+    mass(g, disc(0, 0, r3), all, ['#aaa299', '#958d84'], 0.28, 33);
     RAYS[2].forEach((r, i) => ray(g, r, i + 17));
     g.glow(...edge(r3));
-    mass(g, disc(0, 0, r2), all, ['#989086', '#80776d'], 0.28, 35);
+    mass(g, disc(0, 0, r2), all, ['#b0a89f', '#9b938a'], 0.28, 35);
     RAYS[1].forEach((r, i) => ray(g, r, i));
     g.glow(...edge(r2));
   });
-  for (const which of [0, 1]) part(which * middle, 790, middle, size[1] - 790, which * middle + middle * 0.498 + 1.5, 790 + middle * 0.498 + 1.5, (middle * 0.498) / 1.104, g => heart(g, which));
+  for (const which of [0, 1]) part(which * middle, 790, middle, size[1] - 790, which * middle + middle * 0.498 + 1.5, 790 + middle * 0.498 + 1.5, (middle * 0.498) / 1.114, g => heart(g, which));
 }
 export function round() {
   const { canvas, c } = paper(...ROUND.size);
