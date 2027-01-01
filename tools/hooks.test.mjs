@@ -11,8 +11,8 @@ const ask = (command, cwd = ROOT) => {
   return out ? JSON.parse(out).hookSpecificOutput.permissionDecision : 'pass';
 };
 test('heavy programs go through the queue, the data is not deleted, history is not rewritten', () => {
-  for (const command of ['blender --background --python a.py', '/Applications/Blender.app/Contents/MacOS/Blender -b x.blend', 'chrome --headless=new http://a', 'rm -rf data-cache', 'cd x && rm -r .studio/refs/onix', 'git push --force origin main']) assert.equal(ask(command), 'deny', command);
-  for (const command of ['tools/blender.sh a.py -- out', 'node tools/look/shots.mjs now', "git commit -m 'blender --background, --headless, rm -rf data-cache'", 'ls data-cache', 'rm -rf dist', 'git status']) assert.equal(ask(command), 'pass', command);
+  for (const command of ['blender --background --python a.py', '/Applications/Blender.app/Contents/MacOS/Blender -b x.blend', 'chrome --headless=new http://a', 'rm -rf data-cache', 'cd x && rm -r .studio/refs/onix', 'git push --force origin main', 'npm test', "node --test 'engine/**/*.test.ts'", 'node --test engine/**/*.test.ts', 'ffmpeg -i a.mp4 -c:v libx264 b.mp4', 'ffmpeg -i a.mkv b.webm']) assert.equal(ask(command), 'deny', command);
+  for (const command of ['tools/blender.sh a.py -- out', 'node tools/look/shots.mjs now', "git commit -m 'blender --background, --headless, rm -rf data-cache'", 'ls data-cache', 'rm -rf dist', 'git status', 'npm run ready', 'node --test engine/once.test.ts', 'node tools/queue.mjs -- npm test', 'node tools/queue.mjs -- ffmpeg -i a.mp4 -c:v libx264 b.mp4', 'ffmpeg -i a.mp4 -frames:v 1 a.jpg', 'ffprobe a.mp4']) assert.equal(ask(command), 'pass', command);
 });
 test('other projects are left alone', () => assert.equal(ask('chrome --headless; git push --force', tmpdir()), 'pass'));
 
