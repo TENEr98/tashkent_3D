@@ -18,6 +18,8 @@ export interface End {
   door?: number; from?: number; landing?: number;
   /** The ceiling over the way to the stairs stays at the height of the opening as far as the upper hall, instead of rising with them. */
   level?: true;
+  /** How many ways through the turnstiles; as many as there is room for. An odd number leaves the middle open for those who walk straight on. */
+  gates?: number;
   /** Numbers of the ways out, as on the map: stairs at the far end and at the sides. */
   exits: number[];
   looks: Partial<Record<'stone' | 'steps' | 'floor' | 'ceiling' | 'pillar' | 'rail' | 'plinth' | /** the wall round the mouths of the tunnels */ 'end', SkinMaterial>>;
@@ -29,7 +31,7 @@ export interface End {
 export const pale = (kit: StationKit, room: Room, css: [number, number] = [0.6, 0.3]) => kit.skin('Stone', { rough: 0.3, code: slabs({ size: css, shift: 0.5, kind: 'limestone', seam: 0.003, dark: 0.7, vary: 0.05 }) }, room);
 
 /** `own`: looks and things that need the upper room to be there. */
-export function finish(kit: StationKit, hall: Room, { end, half, stairs, top, wall, track, floor = 4.8, long = 30, wide = 8.6, high = 3.3, door = 3.2, from = 5.6, landing = 1.4, level, exits, looks }: End, own: { floor?: (room: Room) => SkinMaterial; stone?: (room: Room) => SkinMaterial; more?: End['more']; /** false: something of its own hangs over the stairs. */ line?: false } = {}) {
+export function finish(kit: StationKit, hall: Room, { end, half, stairs, top, wall, track, floor = 4.8, long = 30, wide = 8.6, high = 3.3, door = 3.2, from = 5.6, landing = 1.4, level, gates: ways, exits, looks }: End, own: { floor?: (room: Room) => SkinMaterial; stone?: (room: Room) => SkinMaterial; more?: End['more']; /** false: something of its own hangs over the stairs. */ line?: false } = {}) {
   const { more } = own;
   kit.exits[end] = exits;
   kit.upstairs = floor;
@@ -109,9 +111,9 @@ export function finish(kit: StationKit, hall: Room, { end, half, stairs, top, wa
 
   // Turnstiles: a row of cabinets across the hall, a pace apart.
   const line = x1 - 7.5, cabinet = kit.skin('Metal', { rough: 0.38, metal: 0.8, code: 'tint *= 0.92 + 0.14 * grains(uv * vec2(0.1, 2.0), 1.3).a;' }, room), panel = kit.skin('Glow', { rough: 0.3, glow: 1.2 }, room), glass = kit.skin('Glass', { rough: 0.05, clear: 0.82, both: true }, room);
-  const gates = Math.floor((wide * 2 - 0.6) / 0.95);
+  const gates = ways ?? Math.floor((wide * 2 - 0.6) / 0.95), pace = ways ? Math.min(0.95, (wide * 2 - 0.3) / ways) : 0.95;
   for (let i = 0; i <= gates; i++) {
-    const z = (i - gates / 2) * 0.95;
+    const z = (i - gates / 2) * pace;
     put(cabinet, [...block([line - 0.75, floor, z - 0.11], [line + 0.75, floor + 0.94, z + 0.11], { bare: 'y-y+', fine: 1 }), ...block([line - 0.8, floor + 0.94, z - 0.13], [line + 0.8, floor + 0.99, z + 0.13], { fine: 1.7 })], '#b9bec2');
     put(panel, toward(net(1, 1, (a, b) => [line - 0.66 + a * 0.2, floor + 0.995, z + (b - 0.5) * 0.16, a, b]), [0, 1, 0]), i % 3 ? '#2f9d57' : '#3a78c8');
     if (i < gates) for (const s of [0, 1]) put(glass, net(1, 1, (a, b) => [line + 0.05, floor + 0.3 + b * 0.62, z + 0.12 + s * 0.38 + a * 0.33, a, b], () => [-1, 0, 0]), '#a9d4e6');
