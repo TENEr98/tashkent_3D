@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { city } from '../city.ts';
 import { counted } from '../models/assets.ts';
+import { Salute } from './fireworks.ts';
 import { type Cell, cellOrigin } from '../types.ts';
 
-// New Year in the city: the main tree, strings of light over the avenues and the midnight fireworks.
+// New Year in the city: the main tree and strings of light over the avenues. The midnight fireworks are in fireworks.ts.
 
 /** Decorations stand from 20 December to 14 January. Dates are YYYY-MM-DD. */
 export const decorated = (date: string) => date.slice(5) >= '12-20' || date.slice(5) <= '01-14';
@@ -13,12 +14,6 @@ export const saluting = (date: string, hour: number) => date.slice(5) === '01-01
 
 /** Radius of the fence round the tree, metres. */
 export const FENCE = 11;
-
-const SHELLS = 20;
-/** Sparks of a burst, how many points draw the streak behind each, and behind the rocket. */
-const [ARMS, TRAIL, TAIL] = [150, 8, 24];
-const PER_SHELL = ARMS * TRAIL + TAIL;
-export const SPARKS = SHELLS * PER_SHELL;
 
 /** Repeatable noise, so the tree is the same on every visit. */
 const noise = (i: number) => {
@@ -195,130 +190,21 @@ function bulbs(at: number[], size: number, colours: string[], uniforms: Record<s
   return mesh;
 }
 
-/** Which shell, how long it has flown and what it will be: the same for the sparks and for the flash. */
-const shell = (sites: number) => `
-  uniform float time, calm; uniform vec3 launch[${sites}];
-  struct Shell { float u; vec3 from; vec3 top; float shape; vec3 colour; };
-  float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
-  Shell shellOf(float i) {
-    float s = time * mix(1.0, 0.45, calm) - i * ${(7.5 / SHELLS).toFixed(4)};
-    float n = mod(floor(s / 7.5), 512.0) * 31.0 + i;
-    Shell o;
-    o.u = mod(s, 7.5);
-    vec3 site = launch[int(hash(n) * ${sites}.0)];
-    o.from = site + vec3(hash(n + 0.1) - 0.5, 0.0, hash(n + 0.2) - 0.5) * 50.0;
-    o.top = o.from + vec3(hash(n + 0.3) - 0.5, 0.0, hash(n + 0.4) - 0.5) * 60.0;
-    o.top.y = 120.0 + hash(n + 0.5) * 100.0;
-    o.shape = max(floor(hash(n + 0.6) * 5.0) - 1.0, 0.0); // 0 and 1 a ball, 2 a willow, 3 a ring
-    int c = int(hash(n + 0.7) * 5.0);
-    o.colour = c == 0 ? vec3(1.0, 0.87, 0.66) : c == 1 ? vec3(1.0, 0.16, 0.13) : c == 2 ? vec3(0.2, 1.0, 0.34) : c == 3 ? vec3(0.25, 0.45, 1.0) : vec3(1.0, 0.66, 0.16);
-    if (o.shape == 2.0) o.colour = vec3(1.0, 0.68, 0.24);
-    return o;
-  }`;
-
-function fireworks(from: [x: number, z: number][]) {
-  const SHELL = shell(from.length);
-  const id = new Float32Array(SPARKS * 3);
-  for (let i = 0; i < SPARKS; i++) id.set([Math.floor(i / PER_SHELL), i % PER_SHELL, 0], i * 3);
-  const uniforms = { time: { value: 0 }, calm: { value: 0 }, tall: { value: 900 }, launch: { value: from.map(([x, z]) => new THREE.Vector3(x, 1, z)) } };
-  const blend = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
-  const material = new THREE.ShaderMaterial({
-    ...blend,
-    uniforms,
-    vertexShader: `#include <common>
-      #include <logdepthbuf_pars_vertex>
-      ${SHELL}
-      uniform float tall; varying vec4 spark;
-      void main() {
-        Shell s = shellOf(position.x);
-        float part = position.y, rise = 2.2, alpha = 0.0, size = 2.4;
-        vec3 p = s.top, colour = s.colour;
-        if (part >= ${ARMS * TRAIL}.0) {
-          float j = part - ${ARMS * TRAIL}.0, t = s.u - j * 0.03;
-          float f = clamp(t / rise, 0.0, 1.0);
-          p = mix(s.from, s.top, f * (2.0 - f));
-          p.x += sin(t * 17.0) * 0.6;
-          // Fades out near the top, or the whole tail piles up into one white blot.
-          alpha = step(0.0, t) * step(s.u, rise) * (1.0 - j / ${TAIL}.0) * (1.0 - smoothstep(0.6, 0.95, s.u / rise));
-          colour = vec3(1.0, 0.8, 0.5);
-          size = 1.5;
-        } else {
-          float arm = mod(part, ${ARMS}.0), trail = floor(part / ${ARMS}.0);
-          float willow = float(s.shape == 2.0);
-          float life = 3.0 + willow * 1.8;
-          float t = s.u - rise - trail * (0.028 + willow * 0.045);
-          float turn = arm * 2.39996 + s.top.x, up = 1.0 - 2.0 * (arm + 0.5) / ${ARMS}.0;
-          vec3 d = vec3(cos(turn) * sqrt(1.0 - up * up), up, sin(turn) * sqrt(1.0 - up * up));
-          float speed = mix(92.0, 66.0, willow) * (0.55 + 0.45 * sqrt(hash(arm + s.top.y)));
-          if (s.shape == 3.0) {
-            float a = arm / ${ARMS}.0 * 6.28318;
-            vec3 across = vec3(cos(s.top.z), 0.0, sin(s.top.z));
-            d = across * cos(a) + normalize(vec3(-across.z * 0.6, 0.8, across.x * 0.6)) * sin(a);
-            speed = 96.0;
-          }
-          p = s.top + d * speed * (1.0 - exp(-2.2 * max(t, 0.0)));
-          p.y -= (3.5 + willow * 3.5) * t * t;
-          alpha = step(0.0, t) * pow(clamp(1.0 - t / life, 0.0, 1.0), 1.3) * pow(1.0 - trail / ${TRAIL}.0, 1.5) * smoothstep(0.02, 0.25, t); // no white blot while all sparks are still in one point
-          colour = mix(vec3(1.0, 0.96, 0.9), colour, smoothstep(0.0, 0.3, t));
-          size = trail < 0.5 ? 6.5 : 4.2 - trail * 0.3;
-        }
-        spark = vec4(colour, alpha);
-        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
-        // The floor of two and a half pixels keeps a burst in sight from six kilometres.
-        gl_PointSize = alpha > 0.0 ? clamp(size * tall * projectionMatrix[1][1] * 0.5 / gl_Position.w, 2.8, 26.0) : 0.0;
-        #include <logdepthbuf_vertex>
-      }`,
-    fragmentShader: `#include <logdepthbuf_pars_fragment>
-      varying vec4 spark;
-      void main() {
-        #include <logdepthbuf_fragment>
-        float d = length(gl_PointCoord - 0.5) * 2.0;
-        // A small hot core in a wide soft glow.
-        float a = spark.a * (0.8 * smoothstep(0.55, 0.1, d) + 0.3 * pow(max(0.0, 1.0 - d), 2.0));
-        if (a < 0.01) discard;
-        gl_FragColor = vec4(mix(spark.rgb, vec3(1.0), smoothstep(0.35, 0.0, d) * 0.6), a);
-      }`,
-  });
-  const points = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(id, 3)), material);
-  points.onBeforeRender = renderer => { uniforms.tall.value = renderer.getDrawingBufferSize(new THREE.Vector2()).y; };
-
-  // A burst lights sky and ground for a blink: one faint triangle over the whole screen.
-  const flash = new THREE.Mesh(
-    new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)),
-    new THREE.ShaderMaterial({
-      ...blend,
-      depthTest: false,
-      uniforms,
-      vertexShader: `${SHELL}
-        varying vec3 glow;
-        void main() {
-          glow = vec3(0.0);
-          for (int i = 0; i < ${SHELLS}; i++) {
-            Shell s = shellOf(float(i));
-            if (s.u > 2.2) glow += s.colour * exp((2.2 - s.u) * 7.0);
-          }
-          gl_Position = vec4(position.xy, 0.0, 1.0);
-        }`,
-      fragmentShader: `varying vec3 glow;
-        void main() { gl_FragColor = vec4(min(glow, vec3(1.0)), 0.035); }`,
-    }),
-  );
-  for (const o of [points, flash]) {
-    o.frustumCulled = false;
-    o.renderOrder = 41;
-  }
-  return { points, flash, uniforms };
-}
-
 export class NewYear {
   group = new THREE.Group();
-  private built: { uniforms: Record<string, THREE.IUniform>; green: THREE.MeshStandardMaterial; glow: THREE.IUniform; salute: ReturnType<typeof fireworks> } | null = null;
+  /** How rich the fireworks are: 0 a shell now and then, 0.5 the usual show, 1 a finale that fills the sky. May be turned on any frame. */
+  power = 0.5;
+  private built: { uniforms: Record<string, THREE.IUniform>; green: THREE.MeshStandardMaterial; glow: THREE.IUniform; salute: Salute } | null = null;
   private still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   private night = 0;
   private drawn = 0;
   private fresh = false;
 
-  constructor() {
+  private light: boolean;
+
+  /** `light`: a phone, which gets fewer sparks. */
+  constructor(light = false) {
+    this.light = light;
     this.group.visible = false;
   }
 
@@ -331,7 +217,7 @@ export class NewYear {
     built.uniforms.shine.value = 0.6 + night * 0.9;
     built.green.emissiveIntensity = night * 0.5;
     built.glow.value = night * 0.35;
-    built.salute.points.visible = saluting(date, hour);
+    built.salute.mesh.visible = saluting(date, hour);
   }
 
   /** True when the picture has to be drawn again. */
@@ -341,10 +227,14 @@ export class NewYear {
     if (!this.built || !this.group.visible) return fresh;
     const calm = this.still?.matches ? 1 : 0;
     const { uniforms, salute } = this.built;
-    uniforms.calm.value = salute.uniforms.calm.value = calm;
-    uniforms.time.value = salute.uniforms.time.value = (now / 1000) % 3600;
-    salute.flash.visible = salute.points.visible && !calm;
-    if (salute.points.visible) return true;
+    const time = (now / 1000) % 3600;
+    uniforms.calm.value = calm;
+    uniforms.time.value = time;
+    if (salute.mesh.visible) {
+      // For those who asked for less motion the show is slow and sparse.
+      salute.update(calm ? time * 0.45 : time, calm ? Math.min(this.power, 0.3) : this.power, !!calm);
+      return true;
+    }
     // Twinkling alone is not worth sixty frames a second, nor any from far away.
     if (calm || this.night < 0.2 || view.distance > 2000 || Math.hypot(view.x, view.z) > 2500 || now - this.drawn < 80) return fresh;
     this.drawn = now;
@@ -371,8 +261,8 @@ export class NewYear {
       bulbs(parts.lights, 0.17, ['#ffd98a', '#fff3d6', '#ffd98a', '#ff6a55', '#fff3d6', '#6fd6ff'], uniforms),
     );
     tree.children[0].castShadow = true;
-    const salute = fireworks(rockets);
-    this.group.add(tree, salute.points, salute.flash);
+    const salute = new Salute(rockets, this.light);
+    this.group.add(tree, salute.mesh);
     void this.hang(uniforms);
     return { uniforms, green, glow, salute };
   }
