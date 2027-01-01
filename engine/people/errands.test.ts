@@ -31,15 +31,16 @@ test('the same hour and place give the same errand, another place another one', 
   assert.ok(Math.abs(Array.from({ length: 5000 }, (_, i) => chance(i, 3)).reduce((a, b) => a + b) / 5000 - 0.5) < 0.02);
 });
 
-test('nobody goes to a place that is shut, and the last ones are out soon after closing', () => {
+test('nobody goes to a place that is shut, and the last ones are out before it closes', () => {
   assert.ok(isOpen('school', at(9)) && !isOpen('school', at(23)) && !isOpen('school', at(9, { month: 7 })) && !isOpen('school', at(9, { rest: true })));
-  assert.ok(isOpen('pharmacy', at(3)));
+  // An ordinary pharmacy shuts at ten; those on duty are told by their own hours, see hours.ts.
+  assert.ok(isOpen('pharmacy', at(21)) && !isOpen('pharmacy', at(23)));
   assert.equal(share(homes(at(8, { rest: true })), e => e.to === 'school' || e.to === 'work'), 0);
   for (const place of PLACES) for (let hour = 0; hour < 24; hour += 0.25) for (let i = 0; i < 20; i++) {
     const e = errand(place, at(hour), i * 31 + hour * 100);
     if (!e) continue;
     assert.ok(e.out || isOpen(place, at(hour + 0.6)), `${place} at ${hour}: comes too late`);
-    assert.ok(!e.out || isOpen(place, at(hour)) || isOpen(place, at(hour - 0.5)), `${place} at ${hour}: leaves too late`);
+    assert.ok(!e.out || isOpen(place, at(hour)), `${place} at ${hour}: leaves after closing`);
   }
 });
 

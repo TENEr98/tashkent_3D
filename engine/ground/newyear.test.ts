@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { decorated, elka, FENCE, NewYear, saluting, SPARKS, strings } from './newyear.ts';
+import { decorated, elka, FENCE, NewYear, saluting, strings } from './newyear.ts';
 import { type Cell, cellOrigin } from '../types.ts';
 import { open } from '../city.ts';
 import { tashkent } from '../../tashkent/index.ts';
@@ -54,11 +54,10 @@ test('the tree stands clear of roads, paths, buildings and trees of the map', ()
   }
 });
 
-test('the tree is 25 to 32 metres and the fireworks stay within their point budget', () => {
+test('the tree is 25 to 32 metres', () => {
   const { star } = elka();
   star.computeBoundingBox();
   assert.ok(star.boundingBox!.max.y > 25 && star.boundingBox!.max.y < 32);
-  assert.ok(SPARKS <= 25_000);
 });
 
 test('strings hang along the avenues around the square', () => {

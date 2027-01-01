@@ -24,7 +24,8 @@ const osm = (path: string) => `https://www.openstreetmap.org/${path}`;
 const museum = (name: string, x: number, z: number, about: string, ...sources: string[]): Spot => ({ kind: 'museum', name, x, z, about, sources, checked: '2027-01-01' });
 
 export const SPOTS: Spot[] = [
-  ...LANDMARKS.filter(l => l.kind).map(({ kind, name, clear: [[x, z]], about, sources = [], checked, closed }) => ({ kind: kind!, name, x, z, about, sources, checked, closed })),
+  // Only those of which somebody has written; the others are found by the search of the map.
+  ...LANDMARKS.filter(l => l.kind && l.sources?.length).map(({ kind, name, clear: [[x, z]], about, sources = [], checked, closed }) => ({ kind: kind!, name, x, z, about, sources, checked, closed })),
   museum('Клуб-музей Анны Ахматовой «Мангалочий дворик»', -1386, 1569, 'Ахматова жила в Ташкенте в эвакуации с 1941 по 1944 год. Её домов уже нет, память о ней хранит этот клуб-музей: вечера, встречи и концерты.', 'https://www.orexca.com/rus/uzbekistan/tashkent/museum_akhmatova.htm'),
   museum('Вагон-музей', 901, 1790, 'Вагон с выставкой внутри, стоит в музее железнодорожной техники.', osm('way/192205777')),
   museum('Bonum Factum Gallery', 1194, 704, 'Частная галерея современного искусства.', 'https://www.afisha.uz/ru/places/bonum-factum-gallery', osm('node/5012624322')),

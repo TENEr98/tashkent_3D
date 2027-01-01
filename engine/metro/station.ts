@@ -2,13 +2,13 @@ import { cityNow } from '../sky/sun.ts';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { Model } from '../models/assets.ts';
 import { dressed, People } from '../people/people.ts';
 import { domeArt, floorArt, lettering, marble, PANELS, panelArt, ribArt, signArt, vaultArt, wallArt } from './stationArt.ts';
 import type { Ceiling, Design, Rings } from './design.ts';
 import { readStation, type StationModel } from './model.ts';
 import { type Finish, Kit, LAMPS } from './stationParts.ts';
-import { AWAY, TRACKS, trainAt } from './timetable.ts';
+import { AWAY, TRACKS } from './timetable.ts';
+import { PIECE, Tunnel } from './tunnel.ts';
 
 // x runs along the platform, its floor is at y = 0; metres.
 const HALF = 50;
@@ -59,7 +59,8 @@ function bent(line: (readonly [number, number])[], x0: number, x1: number, bay: 
   return g;
 }
 
-export function buildStation(design: Design, colour: string, month = Number(cityNow().date.slice(5, 7))) {
+/** `inCity`: the real city is seen around it, and a hall on the viaduct needs neither a picture of one nor the track beyond its ends. */
+export function buildStation(design: Design, colour: string, month = Number(cityNow().date.slice(5, 7)), inCity = false) {
   const group = new THREE.Group();
   const kit = new Kit();
   const { ceiling, wall, columns, floor } = design;
@@ -69,6 +70,10 @@ export function buildStation(design: Design, colour: string, month = Number(city
   const top = columns?.rings.at(-1)![0] ?? 4.6;
   const wallTop = ceiling.kind === 'vault' ? 2.9 : ceiling.kind === 'nave' ? 4.5 : ceiling.kind === 'beams' ? top + 0.7 : ceiling.kind === 'domes' ? ceiling.spring + ceiling.rise + 0.3 : above ? 1.1 : top;
   const posts: Post[] = [];
+  /** Two round tunnels begin at each end; between platforms at the sides there is no room for them, the tracks lie too near. */
+  const bored = !above && !design.side;
+  /** As far from the middle its rails and the walls beside them go. */
+  const reach = bored ? HALF : above && inCity ? HALF + 9 : AWAY;
 
   const both = { side: THREE.DoubleSide, vertexColors: true };
   const materials: Record<Finish, THREE.Material> = {
@@ -104,10 +109,11 @@ export function buildStation(design: Design, colour: string, month = Number(city
     kit.box('plaster', '#3a3836', HALF * 2, -BED, 0.2, 0, BED / 2 - 0.01, edge + inward * 0.1);
     // Track bed.
     const z = s * track;
-    kit.box('plaster', '#35322f', AWAY * 2, 0.1, 3.7, 0, BED, z);
-    for (const r of [-0.76, 0.76]) kit.box('metal', '#8d8a86', AWAY * 2, 0.16, 0.07, 0, RAIL - 0.08, z + r);
-    kit.box('plaster', '#8a5a34', AWAY * 2, 0.1, 0.16, 0, RAIL, z + (design.side ? -s : s) * 1.35);
-    for (let x = -64; x <= 64; x += 0.8) kit.box('plaster', '#4a4038', 0.24, 0.12, 2.5, x, RAIL - 0.2, z);
+    const long = reach * 2, end = Math.min(reach, 64);
+    kit.box('plaster', '#35322f', long, 0.1, 3.7, 0, BED, z);
+    for (const r of [-0.795, 0.795]) kit.box('metal', '#8d8a86', long, 0.16, 0.07, 0, RAIL - 0.08, z + r);
+    kit.box('plaster', '#8a5a34', long, 0.1, 0.16, 0, RAIL + 0.2, z + (design.side ? -s : s) * 1.46);
+    for (let x = -end; x <= end; x += 0.8) kit.box('plaster', '#4a4038', 0.24, 0.12, 2.5, x, RAIL - 0.2, z);
   }
 
   // Walls with the name of the station; names and panels stand in the middle of a bay.
@@ -379,7 +385,7 @@ export function buildStation(design: Design, colour: string, month = Number(city
     const rows = 12;
     for (const e of [1, -1]) {
       kit.add('stone', face.clone().rotateY(Math.PI / 2).scale(1, 1, -1).translate(e * HALF, 0, 0), stone);
-      for (const s of [1, -1]) {
+      if (!bored) for (const s of [1, -1]) {
         const x = (e * (HALF + AWAY)) / 2;
         for (const z of [-1.76, 1.76]) kit.box('plaster', '#24221f', AWAY - HALF, 4.4, 0.1, x, 0.7, s * track + z);
         kit.box('plaster', '#24221f', AWAY - HALF, 0.1, 3.6, x, 2.8, s * track);
@@ -437,10 +443,10 @@ export function buildStation(design: Design, colour: string, month = Number(city
       for (let x = 2.5 - HALF; x < HALF; x += 5) for (const z of [1.5, -1.5]) kit.box('glow', '#ffffff', 0.6, 0.03, 0.6, x, 6.4, z);
     }
     for (const s of [1, -1]) {
-      kit.box('stone', '#a8adb0', AWAY * 2, 2.4, 0.25, 0, -0.35, s * (WALL + 0.25));
+      kit.box('stone', '#a8adb0', reach * 2, 2.4, 0.25, 0, -0.35, s * (WALL + 0.25));
       for (const y of [1.05, 1.3, 1.55]) kit.box('metal', steel, HALF * 2, 0.09, 0.05, 0, y, s * (WALL + 0.05));
     }
-    kit.box('plaster', '#9a9d9e', AWAY * 2, 0.8, WALL * 2 + 0.7, 0, BED - 0.45, 0);
+    kit.box('plaster', '#9a9d9e', reach * 2, 0.8, WALL * 2 + 0.7, 0, BED - 0.45, 0);
     // Glass porches with doors at both ends; the lift and the stairs down are behind them.
     const board = lettering(design.latin, '#23408f', 0.6);
     for (const e of [1, -1]) for (const z of stairs) {
@@ -463,6 +469,7 @@ export function buildStation(design: Design, colour: string, month = Number(city
       for (let i = 0; i < 9; i++) kit.add('plaster', new THREE.IcosahedronGeometry(0.24).translate(x + 6 + Math.sin(i * 2.4) * 0.25, 1 + (i % 3) * 0.17, Math.cos(i * 2.4) * 0.25), ['#2f5a34', '#3d6d3e', '#28502f'][i % 3]);
       posts.push([x + 6, 0, 1.05]);
     }
+    if (inCity) return;
     // The city below, only as pale blocks.
     kit.box('plaster', '#8f9a80', 900, 0.1, 900, 0, -9, 0);
     for (let i = 0; i < 90; i++) {
@@ -506,12 +513,17 @@ export function buildStation(design: Design, colour: string, month = Number(city
   for (const { x, z } of passengers) posts.push([x, z, 0.2]);
   const crowd = new People(dressed(month), 8);
   group.add(...kit.meshes(materials), crowd.group);
-  const { hemisphere, spots } = lights(above, design.light ?? 1, design.side ? 6.4 : 0);
+  const { hemisphere, spots, sky } = lights(above, design.light ?? 1, design.side ? 6.4 : 0);
   group.add(hemisphere, ...spots);
 
   return {
     group,
     above,
+    sky(night: number, sun: THREE.Vector3) {
+      sky(night, sun);
+      // At night panes are only seen where a lamp is mirrored in them.
+      (materials.glass as THREE.MeshStandardMaterial).color.setScalar(1 - 0.82 * night);
+    },
     /** Height of the floor under somebody, or null where one cannot stand. */
     ground: (x: number, z: number, _y = 0) => groundAt(design, posts, x, z),
     start: { x: -44, z: design.side ? 6.6 : 1.7 },
@@ -519,7 +531,7 @@ export function buildStation(design: Design, colour: string, month = Number(city
     top: above ? null : { x: -(HALF + STAIRS.length + 0.3), z: stairs[0] },
     /** Has the visitor gone up the stairs and out? */
     leaves: (x: number, _y = 0, _z = 0) => !above && Math.abs(x) > HALF + STAIRS.length + 0.9,
-    ...lively(group, TRACKS.map(({ sign }) => ({ at: new THREE.Vector3(0, RAIL, sign * track), way: sign })), crowd, passengers.map(p => ({ ...p, y: 0 })), Object.values(materials)),
+    ...lively(group, TRACKS.map(({ sign }) => ({ at: new THREE.Vector3(0, RAIL, sign * track), way: sign })), crowd, passengers.map(p => ({ ...p, y: 0 })), Object.values(materials), bored ? HALF : 0),
   };
 }
 
@@ -540,7 +552,7 @@ export function furnished(model: StationModel, design: Design, colour: string, m
     const sign = new THREE.MeshBasicMaterial({ map: signArt(design.latin, colour), toneMapped: false });
     for (const board of boards) for (const turn of [0, Math.PI]) group.add(new THREE.Mesh(new THREE.PlaneGeometry(3, 0.6).rotateY(turn).translate(0, 0, turn ? -0.04 : 0.04).applyMatrix4(board.matrixWorld), sign));
   }
-  const { hemisphere, spots } = lights(false, design.light ?? 1, 0);
+  const { hemisphere, spots, sky } = lights(false, design.light ?? 1, 0);
   // Few lamps give light, or every stone would have to ask each of them.
   const chosen = lamps.filter((_, i) => i % Math.ceil(lamps.length / 6) === 0);
   for (const spot of spots) spot.visible = !chosen.length;
@@ -560,72 +572,52 @@ export function furnished(model: StationModel, design: Design, colour: string, m
   return {
     group,
     above: false,
+    sky,
     ground: (x: number, z: number, y = 0) => (people.some(p => Math.abs(p.y - y) < 1 && Math.hypot(x - p.x, z - p.z) < 0.5) ? null : floor.stand(x, z, y)),
     start: { x: trains[0].at.x - 40, z: trains[0].at.z > 0 ? trains[0].at.z - 3.4 : 0 },
     top: { x: door.x, y: door.y, z: door.z },
     leaves: (x: number, y = 0, z = 0) => exits.some(({ at }) => Math.abs(at.y - y) < 1 && Math.hypot(at.x - x, at.z - z) < 0.6),
-    ...lively(group, trains, crowd, people, []),
+    ...lively(group, trains, crowd, people, [], Math.max(...trains.map(({ at }) => Math.max(floor.box.max.x - at.x, at.x - floor.box.min.x)))),
   };
 }
 
-/** What moves on a station, and how all of it leaves the memory. */
-function lively(group: THREE.Group, tracks: { at: THREE.Vector3; way: number }[], crowd: People, passengers: { id: number; x: number; y: number; z: number; heading: number }[], materials: THREE.Material[]) {
-  const cars: THREE.InstancedMesh[] = [];
-  let gone = false;
-  const spot = new THREE.Matrix4();
-  const turned = new THREE.Matrix4().makeRotationY(Math.PI);
+/** What moves on a station, and how all of it leaves the memory. `tunnel`: where its tunnels begin, metres from the middle; 0 when it has none of its own. */
+function lively(group: THREE.Group, tracks: { at: THREE.Vector3; way: number }[], crowd: People, passengers: { id: number; x: number; y: number; z: number; heading: number }[], materials: THREE.Material[], tunnel: number) {
+  const pieces = Math.round((AWAY - tunnel) / PIECE), walls = tunnel ? new Tunnel(pieces * tracks.length * 2) : null;
+  if (walls) group.add(walls.group);
+  let seen = Infinity;
   return {
-    /** Resolves when the trains are there; without them the station still works. */
-    trains: loadCarriage().then(model => {
-      if (gone) return drop(model);
-      for (const { geometry, material } of model) {
-        const mesh = new THREE.InstancedMesh(geometry, material, 8);
-        mesh.frustumCulled = false;
-        cars.push(mesh);
-        group.add(mesh);
-      }
-    }),
-    /** `t` is seconds since one came in. */
-    update(t: number) {
-      crowd.begin(t * 1000);
+    tracks,
+    /** `now` in milliseconds; `eye`: where along the platform somebody looks from. */
+    update(now: number, eye: number) {
+      crowd.begin(now);
       for (const { id, x, y, z, heading } of passengers) crowd.put(id, x, y, z, heading);
       crowd.end();
-      tracks.forEach(({ at, way }, n) => {
-        const { x } = trainAt(t + TRACKS[n].late);
-        for (let i = 0; i < 4; i++) {
-          spot.makeTranslation(x === null ? 0 : at.x + way * (x + (1.5 - i) * 19.6), x === null ? -500 : at.y, at.z);
-          // The first car looks ahead, the last one back.
-          if ((i < 2) !== way > 0) spot.multiply(turned);
-          for (const mesh of cars) mesh.setMatrixAt(n * 4 + i, spot);
-        }
-      });
-      for (const mesh of cars) mesh.instanceMatrix.needsUpdate = true;
+      if (!walls || Math.abs(eye - seen) < 5) return;
+      seen = eye;
+      walls.begin();
+      const long = (AWAY - tunnel) / pieces;
+      for (const { at } of tracks) for (const end of [1, -1]) for (let i = 0; i < pieces; i++) {
+        const x = at.x + end * (tunnel + (i + 0.5) * long);
+        walls.put(x, at.y, at.z, Math.abs(x - eye), long / PIECE);
+      }
+      walls.end();
     },
     dispose() {
-      gone = true;
-      const seen = new Set<{ dispose(): void }>();
+      const waste = new Set<{ dispose(): void }>();
       group.traverse(o => {
-        if (o instanceof THREE.InstancedMesh) seen.add(o);
+        if (o instanceof THREE.InstancedMesh) waste.add(o);
         if (!(o instanceof THREE.Mesh)) return;
-        seen.add(o.geometry);
-        for (const material of [o.material].flat()) waste(material, seen);
+        waste.add(o.geometry);
+        for (const material of [o.material].flat()) thrown(material, waste);
       });
-      for (const material of materials) waste(material, seen);
-      for (const thing of seen) thing.dispose();
+      for (const material of materials) thrown(material, waste);
+      walls?.dispose();
+      for (const thing of waste) thing.dispose();
     },
   };
 }
 
-/** The same carriage as on the viaduct. */
-async function loadCarriage(): Promise<Model> {
-  const { scene } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/metro/carriage.glb`);
-  scene.updateMatrixWorld(true);
-  const parts: Model = [];
-  scene.traverse(o => {
-    if (o instanceof THREE.Mesh) parts.push({ geometry: o.geometry.applyMatrix4(o.matrixWorld), material: o.material });
-  });
-  return parts;
-}
 export interface Station extends Omit<ReturnType<typeof buildStation>, 'top'> {
   top: { x: number; y?: number; z: number } | null;
 }
@@ -641,25 +633,28 @@ export async function loadStation(design: Design, colour: string, month?: number
   return furnished(model, design, colour, month);
 }
 
-function waste(material: THREE.Material, seen: Set<{ dispose(): void }>) {
-  seen.add(material);
-  for (const value of Object.values(material)) if (value instanceof THREE.Texture) seen.add(value);
-}
-function drop(model: Model) {
-  const seen = new Set<{ dispose(): void }>();
-  for (const { geometry, material } of model) {
-    seen.add(geometry);
-    waste(material, seen);
-  }
-  for (const thing of seen) thing.dispose();
+function thrown(material: THREE.Material, waste: Set<{ dispose(): void }>) {
+  waste.add(material);
+  for (const value of Object.values(material)) if (value instanceof THREE.Texture) waste.add(value);
 }
 
 function lights(above: boolean, strength: number, z: number) {
   // Light from below stands for what the polished floor throws back at the ceiling.
   const hemisphere = above ? new THREE.HemisphereLight('#dcebf5', '#a8a49a', 1.5) : new THREE.HemisphereLight('#fff6e8', '#cfc4b4', 0.85 * strength);
   const spots: THREE.Light[] = [-36, -12, 12, 36].map(x => new THREE.PointLight('#fff0d6', (above ? 10 : 26) * strength, 34, 1.6).translateX(x).translateY(3.9).translateZ(z));
-  if (above) spots.push(new THREE.DirectionalLight('#fff3dc', 1.8).translateX(60).translateY(90).translateZ(50));
-  return { hemisphere, spots };
+  const sun = new THREE.DirectionalLight('#fff3dc', 1.8).translateX(60).translateY(90).translateZ(50), lamps = [...spots] as THREE.PointLight[], full = lamps[0].intensity;
+  if (above) spots.push(sun);
+  return {
+    hemisphere, spots,
+    /** In the open: how far the night has come, 0 to 1, and where the sun stands as seen from this hall. */
+    sky(night: number, to: THREE.Vector3) {
+      if (!above) return;
+      hemisphere.intensity = 1.5 - 1.38 * night;
+      sun.intensity = 2.4 * (1 - night) * THREE.MathUtils.smoothstep(to.y, 0, 0.25);
+      sun.position.copy(to).multiplyScalar(110);
+      for (const lamp of lamps) lamp.intensity = full * (0.4 + 1.9 * night);
+    },
+  };
 }
 
 /** A few passengers by the yellow line and on the way to it. They face their track, some look along it. */

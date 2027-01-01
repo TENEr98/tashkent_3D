@@ -44,15 +44,19 @@ export function along({ p, at, length, y }: Path, s: number) {
   return { x: ax + (bx - ax) * t, z: az + (bz - az) * t, dx: (bx - ax) / span, dz: (bz - az) / span, y: y ? y[low] + (y[high] - y[low]) * t : 0, climb: y ? (y[high] - y[low]) / span : 0 };
 }
 
-/** Distance along the path of the point nearest to x, z. */
-export function nearestOn(path: Path, x: number, z: number) {
+/** Nearest point along the path. Distance is Infinity if no point is closer than limit metres. */
+export function nearestOn(path: Path, x: number, z: number, limit = Infinity) {
+  const { p, at } = path;
+  const left = x - limit, right = x + limit, top = z - limit, bottom = z + limit;
   let best = { s: 0, distance: Infinity };
-  for (let i = 1; i < path.at.length; i++) {
-    const [ax, az, bx, bz] = path.p.subarray(i * 2 - 2, i * 2 + 2);
+  for (let i = 1; i < at.length; i++) {
+    const ax = p[i * 2 - 2], az = p[i * 2 - 1], bx = p[i * 2], bz = p[i * 2 + 1];
+    // Only skip a segment when both ends lie beyond the same side of the search square.
+    if ((ax < left && bx < left) || (ax > right && bx > right) || (az < top && bz < top) || (az > bottom && bz > bottom)) continue;
     const [dx, dz] = [bx - ax, bz - az];
     const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
     const distance = Math.hypot(x - ax - dx * t, z - az - dz * t);
-    if (distance < best.distance) best = { s: path.at[i - 1] + (path.at[i] - path.at[i - 1]) * t, distance };
+    if (distance < limit && distance < best.distance) best = { s: at[i - 1] + (at[i] - at[i - 1]) * t, distance };
   }
   return best;
 }

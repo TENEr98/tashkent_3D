@@ -19,10 +19,10 @@ const parts = (css: string) => [1, 3, 5].map(i => parseInt(css.slice(i, i + 2), 
 const apart = (a: string, b: string) => Math.hypot(...parts(a).map((v, i) => v - parts(b)[i]));
 export const colourName = (css: string) => WORDS.reduce((best, word) => (apart(css, word[0]) < apart(css, best[0]) ? word : best))[1];
 
-/** Every car with its own colours, each colour once. */
+/** Every car with its own colours, each colour once, and what it can do. */
 export const GARAGE = NAMES.map(([model, name]) => {
-  const { colours, colour } = CARS.find(c => c.model === model)!;
-  return { model, name, colours: colour ? [colour] : [...new Map((colours ?? USUAL).map(css => [colourName(css), css])).values()] };
+  const { colours, colour, top, brisk } = CARS.find(c => c.model === model)!;
+  return { model, name, top: top!, brisk: brisk!, colours: colour ? [colour] : [...new Map((colours ?? USUAL).map(css => [colourName(css), css])).values()] };
 });
 
 export const KEY = 'car';

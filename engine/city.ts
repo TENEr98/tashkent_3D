@@ -43,6 +43,12 @@ export interface City {
     hours?(line: string): [opens: number, shuts: number];
     /** What the plate on a shut gate says, and under it when it opens. */
     shut?: [text: string, opens: string];
+    /** Stations of different lines joined by a passage. */
+    changes?: [string, string][];
+    /** In the cars: the number on the wall, two lines on the glass of the doors, and four pictures for the frames on the walls, drawn on paper of this size. */
+    car?: { number: string; doors: [string, string]; poster?(paper: CanvasRenderingContext2D, width: number, height: number, n: number): void };
+    /** What is said aloud, in every language it is said in: the doors shut and this station is next, this station is there, this is the last one. */
+    says?(what: 'closing' | 'arrives' | 'last', station: string): { lang: string; text: string }[];
   };
   /** Feasts of that day in the places of the city, which call people together; asked once the city stands, and again when the date changes. */
   occasions?(date: string): Promise<Occasion[]>;

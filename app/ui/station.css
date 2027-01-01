@@ -1,4 +1,5 @@
 .station { position: fixed; inset: 0; z-index: 20; background: #101316; color: #fff; }
+.station.open { background: none; }
 .station canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
 .station canvas:active { cursor: grabbing; }
 /* One comes out of the dark of the passage. */
@@ -17,3 +18,28 @@
   .station .pad { bottom: 76px; }
 }
 .station .coming { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; padding: 24px; text-align: center; color: #fff; font-size: clamp(28px, 7vw, 64px); font-weight: 700; pointer-events: none; }
+
+.station .acts { position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); display: grid; gap: 10px; justify-items: center; width: min(760px, calc(100% - 24px)); pointer-events: none; }
+.station .acts > div { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.station .acts button { pointer-events: auto; min-height: 44px; padding: 8px 16px; border: 0; border-radius: 8px; background: #fff; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.station .acts kbd { margin-left: 8px; padding: 1px 6px; border-radius: 4px; background: #0d2b331a; font: inherit; font-size: 12px; }
+.station .said { display: grid; gap: 2px; margin: 0; padding: 10px 18px; border-radius: 8px; background: #0a1a20e0; text-align: center; font-size: 17px; }
+.station .said span + span { opacity: .8; font-size: 15px; }
+.station .route { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: flex; width: min(820px, calc(100% - 620px)); min-width: 420px; margin: 0; padding: 12px 8px 10px; border-radius: 8px; background: #0d2b33e6; list-style: none; }
+.station .route::before { content: ''; position: absolute; top: 19px; left: calc(var(--half) + 8px); right: calc(var(--half) + 8px); height: 4px; border-radius: 2px; background: var(--line); }
+.station .route li { position: relative; flex: 1 1 0; min-width: 0; padding: 0 3px; text-align: center; font-size: 12px; line-height: 1.15; overflow-wrap: break-word; }
+.station .route li.past { opacity: .6; }
+.station .route li[aria-current] { font-weight: 700; }
+.station .route i { display: block; width: 12px; height: 12px; margin: 3px auto 6px; border: 3px solid var(--line); border-radius: 50%; background: var(--line); }
+.station .route i.change { background: #fff; }
+.station .route b { position: absolute; top: 11px; width: 20px; height: 20px; margin-left: -10px; border: 3px solid #fff; border-radius: 6px; background: var(--line); transition: left .4s linear; }
+@media (max-width: 1100px) { .station .route { top: 108px; width: calc(100% - 24px); min-width: 0; } }
+@media (max-width: 700px) {
+  .station .hint { display: none; }
+}
+/* The thumbs have the lower corner, and there is no key to press. */
+@media (pointer: coarse), (max-width: 700px) {
+  .station .acts { bottom: 196px; }
+  .station .acts kbd { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .station .route b { transition: none; } }

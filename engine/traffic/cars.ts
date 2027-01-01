@@ -24,6 +24,9 @@ export interface Car {
   since?: number;
   /** Tickets back in 1985, for those that have grown rare. */
   once?: number;
+  /** Kilometres an hour at most, and seconds from standing to a hundred, for those a visitor may drive. */
+  top?: number;
+  brisk?: number;
 }
 /** Every ninth. */
 export const isLorry = (i: number) => i % 9 === 4;

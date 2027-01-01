@@ -12,7 +12,7 @@ const probe = `(async () => {
   const s = __s, gl = s.renderer.getContext(), pixel = new Uint8Array(4), [script, whole] = [[], []];
   s.renderer.setAnimationLoop(null);
   for (let i = 0, now = performance.now(); i < 46; i++) {
-    now += 16.7; s.dirty = true;
+    now += 16.7; s.dirty = true; s.touched = now; // as if somebody steered: a city left alone draws less often
     const start = performance.now(); s.frame(now);
     const drawn = performance.now(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); // waits for the picture
     if (i > 5) { script.push(drawn - start); whole.push(performance.now() - start); }

@@ -1,6 +1,7 @@
 // Who goes where and why. Rules only: no picture, no chance; the same hour and place give the same errands.
 // The times are assumed from the usual working day of the city, not taken from a timetable of any one place.
 import { city } from '../city.ts';
+import { hoursOf, openAt } from '../hours.ts';
 import { normalize } from '../words.ts';
 import { BUILDERS, type Name } from './people.ts';
 import { type Building, Kind } from '../types.ts';
@@ -20,18 +21,8 @@ export function chance(seed: number, salt = 0) {
 
 export const dayOff = (date: string) => (city.holidays ?? []).includes(date.slice(5)) || [0, 6].includes(new Date(`${date}T00:00:00Z`).getUTCDay());
 
-/** Assumed: open and close, o'clock. Whoever is not here is never shut. */
-const HOURS: Partial<Record<Place, [number, number]>> = {
-  work: [7.8, 19.5], plant: [6.5, 20], site: [7, 19], school: [7.3, 18.5], kindergarten: [7, 19], university: [8, 19], shop: [8, 22.5], bazaar: [5.5, 20], clinic: [8, 18], mosque: [4.5, 21.5], church: [7, 19],
-  teahouse: [10, 23], cafe: [9, 23], sight: [8, 20], park: [6, 23], bench: [6, 23], playground: [8, 21.5], stop: [6, 23], metro: [5, 24],
-};
-const RESTING: readonly Place[] = ['work', 'school', 'kindergarten', 'university', 'clinic', 'site'];
-export function isOpen(place: Place, { hour, rest, month }: When) {
-  if (rest && RESTING.includes(place)) return false;
-  if (month > 5 && month < 9 && (place === 'school' || place === 'university')) return false;
-  const hours = HOURS[place];
-  return !hours || (hour >= hours[0] && hour < hours[1]);
-}
+/** By the usual hours of such a place: see hours.ts. */
+export const isOpen = (place: Place, { hour, rest, month }: When) => openAt(hoursOf(place, { weekday: rest ? 6 : 0, rest, month }).spans, hour);
 
 /** From, peak and to o'clock, and how many go in an hour at the peak for one unit of the size of the place. */
 type Rush = [from: number, peak: number, to: number, most: number];
@@ -190,8 +181,8 @@ const BUSY = 2;
 function rate({ days, when, at, far, out }: Rule, now: When) {
   if (days && (days === 'rest') !== now.rest) return 0;
   const open = (place: Place, later: number) => isOpen(place, { ...now, hour: now.hour + later });
-  // Nobody sets out for a place that will be shut or about to shut; the last ones leave a little after closing.
-  if (out ? !open(far, 0.5) || !(open(at, 0) || open(at, -0.5)) : !open(at, 0.3) || !open(at, 0.6)) return 0;
+  // Nobody sets out for a place that will be shut or about to shut, and the last ones are out before it closes.
+  if (out ? !open(far, 0.5) || !open(at, 0) : !open(at, 0.3) || !open(at, 0.6)) return 0;
   let sum = 0;
   for (const [from, peak, to, most] of when) if (now.hour > from && now.hour < to) sum += most * (now.hour < peak ? (now.hour - from) / (peak - from) : (to - now.hour) / (to - peak));
   return sum * mild(at, now) * BUSY;

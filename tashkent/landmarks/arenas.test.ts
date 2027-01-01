@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { arch, facing, Model, walls, type XZ } from './kit.ts';
 import { card, clearThings, measured, plain } from '../../engine/ground/landmark.ts';
 import { LANDMARKS } from './index.ts';
-import { spans } from './soviet.ts';
+import { chimes, spans } from './soviet.ts';
 import type { Cell, Transport } from '../../engine/types.ts';
 import { open } from '../../engine/city.ts';
 import { tashkent } from '../index.ts';
@@ -20,7 +20,9 @@ test('every landmark stands on the ground, at its place and within a budget', ()
   for (const landmark of LANDMARKS) {
     const group = landmark.build();
     let triangles = 0;
-    for (const { geometry } of group.children as THREE.Mesh<THREE.BufferGeometry>[]) {
+    const meshes: THREE.Mesh<THREE.BufferGeometry>[] = [];
+    group.traverse(o => { if (o instanceof THREE.Mesh) meshes.push(o); });
+    for (const { geometry } of meshes) {
       const { array, count } = geometry.getAttribute('position');
       assert.ok(array.every(Number.isFinite), `${landmark.name}: broken geometry`);
       triangles += geometry.index ? geometry.index.count / 3 : count / 3;
@@ -83,4 +85,21 @@ test('a line is cut by an outline into the parts inside it', () => {
   assert.deepEqual(spans(horseshoe, 2), [[0, 10]]);
   assert.deepEqual(spans(horseshoe, 6), [[0, 3], [7, 10]]);
   assert.deepEqual(spans(horseshoe, 20), []);
+});
+
+test('the chimes have a pair of hands on each of four dials, upright at twelve, in front of the dial', () => {
+  const tower = chimes(), hands: THREE.Object3D[] = [];
+  tower.traverse(o => { if (o.name === 'hand') hands.push(o); });
+  assert.equal(hands.length, 8);
+  assert.deepEqual(hands.map(h => h.userData.hours).sort((a, b) => a - b), [1, 1, 1, 1, 12, 12, 12, 12]);
+  tower.updateMatrixWorld(true);
+  for (const hand of hands) {
+    const [pivot, tip] = [new THREE.Vector3(), new THREE.Vector3(0, 1, 0)].map(v => v.applyMatrix4(hand.matrixWorld));
+    assert.ok(tip.y - pivot.y > 0.99, 'points up at twelve');
+    // A quarter of a turn: three o'clock is to the right of whoever looks at the dial.
+    hand.rotation.z = -Math.PI / 2;
+    hand.updateMatrixWorld(true);
+    const three = new THREE.Vector3(0, 1, 0).applyMatrix4(hand.matrixWorld), out = new THREE.Vector3(0, 0, 1).transformDirection(hand.matrixWorld), right = new THREE.Vector3(0, 1, 0).cross(out);
+    assert.ok(three.sub(pivot).dot(right) > 0.99);
+  }
 });

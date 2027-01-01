@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { counted, firstView } from '../models/assets.ts';
 import { Many } from '../models/many.ts';
+import { once } from '../once.ts';
 import { bake, BONES, bytes, type Clips, FEET, type Motion, MOTIONS, ON_MAT, readClips, type Rig, RIGHT_HAND, skeleton } from './motions.ts';
 import { bowl, china } from '../tea/china.ts';
 
@@ -83,9 +84,8 @@ const SOCKS = `
   if (${ON_MAT.map(m => `abs(floor(gait.y / frames) - ${MOTIONS.indexOf(m as (typeof MOTIONS)[number]) + 1}.0) < 0.5`).join(' || ')})
     if (${FEET.map(b => `abs(skinIndex.x - ${b + 0.5}) < 0.75`).join(' || ')}) vColor.rgb = vec3(0.07, 0.07, 0.08);`;
 
-let movements: Promise<Clips> | undefined;
 /** Sitting, drinking tea and the like come when somebody first does it. */
-const learnt = () => (movements ??= counted(fetch(`${import.meta.env.BASE_URL}models/people/motions.json`).then(res => (res.ok ? res.json() : Promise.reject(new Error(`motions.json: HTTP ${res.status}`)))).then(readClips)));
+const learnt = once((): Promise<Clips> => counted(fetch(`${import.meta.env.BASE_URL}models/people/motions.json`).then(res => (res.ok ? res.json() : Promise.reject(new Error(`motions.json: HTTP ${res.status}`)))).then(readClips)));
 
 const table = (numbers: Uint16Array<ArrayBuffer>, bones: number) => {
   const texture = new THREE.DataTexture(numbers, bones * 3, numbers.length / (bones * 12), THREE.RGBAFormat, THREE.HalfFloatType);
@@ -151,7 +151,10 @@ class Look {
       poses.value.dispose();
       poses.value = table(all, BONES);
       this.rounds = MOTIONS.map(name => clips[name][rig.sex].seconds);
-    }).catch(error => console.error('people cannot sit down', error));
+    }).catch(error => {
+      console.error('people cannot sit down', error);
+      setTimeout(() => { this.asked = false; }, 5000);
+    });
   }
 }
 

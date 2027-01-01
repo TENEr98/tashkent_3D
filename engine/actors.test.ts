@@ -95,6 +95,8 @@ test('building sites are built round the viewer, the nearest first, and forgotte
   assert.deepEqual([built(), streets.grown], [[9], false], 'three kilometres away is too far');
   look(1800);
   assert.deepEqual(built(), [9, 5]);
+  look(1200);
+  assert.equal(streets.siteGroup.children[1].visible, false, 'returning to the previous view hides the newly loaded site');
   look(9000);
   assert.deepEqual(built(), [7], 'those left behind are gone');
 });

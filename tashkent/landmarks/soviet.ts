@@ -224,12 +224,12 @@ export function chimes() {
   m.box('cream', 6.4, 0.7, 6.4, 0, 20, 0);
   for (const turn of [0, 90, 180, 270]) m.within(0, 0, turn, () => {
     m.panel('dark', arch(1.7, 7, 5.6), 0.12, 0, 5.6, 2.5);
-    // The dial with twelve marks and two hands at five to twelve.
+    // The dial with twelve marks, and its hands.
     m.add('white', disc(1.75, 0.2, 16.7, 2.62));
     m.add('gold', disc(1.95, 0.12, 16.7, 2.6));
     for (let i = 0; i < 12; i++) m.box('dark', 0.12, 0.34, 0.06, Math.sin((i * Math.PI) / 6) * 1.45, 16.53 + Math.cos((i * Math.PI) / 6) * 1.45, 2.76);
-    m.bar('dark', [0, 16.7, 2.8], [-0.62, 17.8, 2.8], 0.06, 0.04, 4);
-    m.bar('dark', [0, 16.7, 2.82], [-0.08, 17.6, 2.82], 0.09, 0.06, 4);
+    m.hand(0, 16.7, 2.82, 1.5, 0.11, 1);
+    m.hand(0, 16.7, 2.76, 1.05, 0.17, 12);
     // Open bell storey.
     m.panel('cream', [[-2.7, 0], [2.7, 0], [2.7, 4.6], [-2.7, 4.6]], 0.6, 0, 20.7, 2.1, [arch(2.6, 3.9, 2.4)]);
   });

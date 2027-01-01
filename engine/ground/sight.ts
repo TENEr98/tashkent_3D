@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { type Building, CELL, Kind, type Points, type Site } from '../types.ts';
-import { YEAR_ZERO } from './geometry.ts';
+import { siteFloors, YEAR_ZERO } from './geometry.ts';
 import { type Grove, modelOf } from './planting.ts';
 
 interface Spot { x: number; y: number; z: number }
@@ -106,8 +106,8 @@ export function leafy({ spots, looks }: Grove, [ox, oz]: Corner, from: Spot, to:
   return false;
 }
 
-/** A building site as a house as high as it is meant to be by now. While the city lives it is often lower: it shows how it has grown. */
-export const rising = ({ p, floors, done }: Site): Building => ({ p, h: floors * 32 * (done ?? 0.5), k: Kind.block });
+/** Use the same completed slabs as the visible frame. */
+export const rising = (site: Site): Building => ({ p: site.p, h: siteFloors(site) * 32, k: Kind.block });
 
 /** Metres. */
 const SIDE = 4;

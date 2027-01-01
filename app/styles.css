@@ -58,10 +58,12 @@ small { color: #4a5e64; font-size: 13px; }
 .modes.out { justify-items: end; }
 .modes.out > button { padding: 10px 12px; border: 0; border-radius: 8px; background: #fffffff0; }
 .more, .garage { position: absolute; top: 0; right: 50px; border-radius: 10px; background: #fff; box-shadow: 0 6px 20px #0004; }
-.more { display: grid; gap: 2px; width: 200px; padding: 6px; }
+/* Two columns: all of it is seen at once in a low window and on a phone. */
+.more { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; width: min(380px, calc(100vw - 74px)); max-height: calc(100dvh - 56px); overflow-y: auto; padding: 6px; }
 .garage { width: 248px; padding: 12px; }
 .garage fieldset { margin: 0 0 10px; padding: 0; border: 0; }
 .garage legend { padding: 0 0 6px; font-weight: 600; }
+.garage p { margin: 0 0 10px; font-size: 13px; }
 .garage .cars { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
 .garage .cars legend { grid-column: 1 / -1; }
 .garage .cars label { display: flex; align-items: center; gap: 6px; min-height: 30px; font-size: 13px; line-height: 1.15; cursor: pointer; }
@@ -92,7 +94,7 @@ small { color: #4a5e64; font-size: 13px; }
 .film { display: flex; gap: 4px; margin-top: 6px; }
 .film button { flex: 1; padding: 5px 0; border: 1px solid #b9c7ca; border-radius: 6px; background: #fff; font-size: 13px; }
 .more button { padding: 8px 10px; border: 0; border-radius: 6px; background: #fff; text-align: left; font-size: 14px; }
-.more input { width: 100%; margin: 6px 0; accent-color: var(--accent); }
+.more input { grid-column: 1 / -1; width: 100%; margin: 6px 0; accent-color: var(--accent); }
 .more button[aria-pressed='true'] { background: var(--accent); color: #fff; }
 .more button:not([aria-pressed='true']):hover { background: #e3f0f1; }
 .moment.brief { width: auto; padding: 8px 12px; border: 0; background: #fffffff0; font-weight: 600; }
@@ -108,9 +110,10 @@ small { color: #4a5e64; font-size: 13px; }
 .tip button { padding: 7px 14px; border: 0; border-radius: 6px; background: #fff; color: var(--ink); }
 .garage button { width: 100%; min-height: 40px; border: 0; border-radius: 8px; background: #0b6b78; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
 .speed { padding: 10px 12px; border-radius: 8px; background: var(--ink); color: #fff; font-size: 20px; font-variant-numeric: tabular-nums; }
-.hint { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); margin: 0; padding: 8px 14px; border-radius: 8px; background: #0d2b33d9; color: #fff; }
-.pad { display: none; position: fixed; right: 16px; bottom: 60px; grid-template-areas: '. up .' 'left down right'; grid-template-columns: repeat(3, 60px); gap: 6px; }
-.pad button { height: 60px; border: 0; border-radius: 12px; background: #ffffffd9; font-size: 20px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.hint { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); width: max-content; max-width: min(820px, calc(100vw - 400px)); box-sizing: border-box; margin: 0; padding: 8px 14px; border-radius: 8px; background: #0d2b33d9; color: #fff; }
+.pad { display: none; position: fixed; right: 16px; bottom: 60px; grid-template-areas: 'brake up .' 'left down right'; grid-template-columns: repeat(3, 60px); gap: 6px; }
+.pad button { height: 60px; padding: 0; border: 0; border-radius: 12px; background: #ffffffd9; font-size: 20px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.pad .brake { grid-area: brake; background: #ffe3dfe6; color: #8c1d12; font-size: 12px; font-weight: 700; }
 .pad .up { grid-area: up; } .pad .down { grid-area: down; } .pad .left { grid-area: left; } .pad .right { grid-area: right; }
 @media (pointer: coarse) { .pad { display: grid; } .hint { display: none; } }
 
@@ -137,6 +140,8 @@ small { color: #4a5e64; font-size: 13px; }
 /* At a window nothing else is in the way but the clock and the sources. */
 .city.peeping ~ :not(.peep, .moment, .credit, .problem) { display: none; }
 .city.shooting ~ :not(.photo, .problem) { display: none; }
+/* Above the ground the city is seen through the windows of the train, its buttons are not. */
+.city.riding ~ :not(.station, .problem) { display: none; }
 .photo { position: fixed; right: 12px; bottom: 12px; z-index: 8; width: min(300px, calc(100% - 24px)); max-height: 60%; overflow: auto; box-sizing: border-box; display: grid; gap: 8px; padding: 10px; font-size: 13px; background: #fffffff0; border-radius: 10px; box-shadow: 0 6px 20px #0004; }
 .photo label { display: grid; gap: 2px; }
 .photo input { width: 100%; box-sizing: border-box; accent-color: var(--accent); }
@@ -187,13 +192,15 @@ small { color: #4a5e64; font-size: 13px; }
   .search ul { left: auto; width: min(320px, calc(100vw - 78px)); }
   .hint { display: none; }
   .moment { bottom: 50px; }
-  .tip { bottom: auto; top: 118px; }
+  .more { max-height: calc(100dvh - 20px - var(--shelf)); }
+  .tip { left: 12px; right: 66px; bottom: auto; top: 118px; width: auto; transform: none; }
   .moment:not(.brief) { width: 256px; padding: 8px 10px; gap: 6px; font-size: 13px; }
   .card, .history { left: 12px; right: 12px; width: auto; bottom: var(--shelf); }
   .card { max-height: 46vh; overflow-y: auto; }
   .site, .sites { right: 12px; max-height: 46vh; }
   .pad { right: 10px; bottom: 50px; grid-template-columns: repeat(3, 48px); }
   .pad button { height: 52px; }
+  .pad .brake { font-size: 11px; }
 }
 
 .report { position: fixed; inset: 0; z-index: 10; overflow-y: auto; padding: 16px; background: #fff; }

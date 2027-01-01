@@ -77,7 +77,8 @@ export class Walkways {
   private lengths: number[];
   /** The junction each piece starts at. */
   private tips: number[] = [];
-  private edges: WalkEdge[];
+  /** The pieces themselves, as walk.json has them: for the functions that look at what a piece is. */
+  readonly edges: WalkEdge[];
   /** Which island of connected paths a node belongs to, for each kind of walker. */
   private islands = new Map<Walker, { of: Int32Array; largest: number }>();
 
@@ -140,8 +141,8 @@ export class Walkways {
     return best;
   }
 
-  /** `price` makes a metre of a piece dearer, never cheaper than one: for those who would rather walk elsewhere. */
-  find(from: { x: number; z: number }, to: { x: number; z: number }, who: Walker, price?: (p: Points, edge: number) => number): Route | null {
+  /** `price` makes a metre of a piece dearer, never cheaper than one: for those who would rather walk elsewhere. `forward` says the piece is walked in the order of its points. */
+  find(from: { x: number; z: number }, to: { x: number; z: number }, who: Walker, price?: (p: Points, edge: number, forward: boolean) => number): Route | null {
     const [start, goal] = [this.nearest(from.x, from.z, who), this.nearest(to.x, to.z, who)];
     if (start < 0 || goal < 0) return null;
     const cost = new Float64Array(this.nodes.length).fill(Infinity);
@@ -157,7 +158,7 @@ export class Walkways {
       if (at === goal) break;
       if (estimate > cost[at] + ahead(at) + 1e-6) continue;
       for (const { edge, to: next } of this.ends[at]) {
-        const total = cost[at] + this.lengths[edge] * effort(this.edges[edge].f, who) * (price?.(this.edges[edge].p, edge) ?? 1);
+        const total = cost[at] + this.lengths[edge] * effort(this.edges[edge].f, who) * (price?.(this.edges[edge].p, edge, this.tips[edge] === at) ?? 1);
         if (total < cost[next]) {
           cost[next] = total;
           came.set(next, { edge, from: at });

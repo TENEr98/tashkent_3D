@@ -145,12 +145,16 @@ export class Many extends THREE.Object3D {
   /** The largest of them next to the one for which the copies were made. */
   private largest = 1;
   /** Triangles of the whole model in each copy; of one only, until the lighter ones are ready. */
-  private weights: number[] = [];
+  private weights = [0];
+  private counts = new Array<number>(ERRORS.length);
+  private joins = new Array<number>(ERRORS.length);
   /** For each copy, those who are drawn with it. */
   private ranks: (Rank | undefined)[] = [];
   /** Those whose shadows are being drawn. */
   private shade: Rank | null = null;
   private runs: Run[] = [];
+  /** Same precision as getMaxScaleOnAxis. Rebuilt with the bounds of stationary runs. */
+  private shadowRadii = new Float64Array(0);
   /** Those of them that are not too far. */
   private near: Run[] = [];
   /** How it was when they were last looked at. */
@@ -170,6 +174,7 @@ export class Many extends THREE.Object3D {
     if (parts === this.model) return;
     this.dispose();
     this.model = parts;
+    this.weights = [0];
     this.radius = 0;
     for (const { geometry, whole, shines, stretch } of parts) {
       // Later the numbers may be gone, see lighten() in scene.ts.
@@ -184,7 +189,7 @@ export class Many extends THREE.Object3D {
     }
   }
   private get ready() {
-    return this.model.length > 0 && this.model.every(p => p.shines || p.geometry.userData.starts);
+    return this.weights.length > 1 || (this.model.length > 0 && this.model.every(p => p.shines || p.geometry.userData.starts));
   }
 
   setMatrixAt(i: number, place: THREE.Matrix4) {
@@ -246,6 +251,7 @@ export class Many extends THREE.Object3D {
   /** Finds the squares in the list. */
   private survey() {
     this.runs = [];
+    if (this.shadowRadii.length < this.count) this.shadowRadii = new Float64Array(this.count);
     for (let i = 0; i < this.count; i++) {
       this.getMatrixAt(i, matrix);
       spot.setFromMatrixPosition(matrix);
@@ -253,19 +259,26 @@ export class Many extends THREE.Object3D {
       let run = this.runs.at(-1);
       if (run?.x !== x || run.z !== z) this.runs.push((run = { first: i, end: i, x, z, ball: new THREE.Sphere().makeEmpty() }));
       run.end = i + 1;
-      run.ball!.union(ball.set(spot, this.radius * matrix.getMaxScaleOnAxis()));
+      this.shadowRadii[i] = this.radius * matrix.getMaxScaleOnAxis();
+      run.ball!.union(ball.set(spot, this.shadowRadii[i]));
     }
   }
 
   private choose(runs: Run[]) {
     const { count, model, radius, instanceMatrix: { array: at }, last } = this;
-    const weights = this.ready ? ERRORS.map((_, r) => model.reduce((sum, { geometry: { userData: { starts } } }) => sum + (starts ? (starts[r + 1] - starts[r]) / 3 : 0), 0)) : [0];
-    if (weights.length !== this.weights.length) this.dispose();
-    this.weights = weights;
+    // The worker supplies the ranges once. Only replacing the model changes their costs.
+    if (this.weights.length === 1 && this.ready) {
+      this.dispose();
+      this.weights = ERRORS.map((_, r) => model.reduce((sum, { geometry: { userData: { starts } } }) => sum + (starts ? (starts[r + 1] - starts[r]) / 3 : 0), 0));
+    }
+    const { weights, counts: many, joins } = this;
+    for (let r = 0; r < weights.length; r++) {
+      many[r] = 0;
+      joins[r] = r;
+    }
     if (wanted.length < count) wanted = new Uint8Array(count * 2);
     const [sx, sy, sz] = model[0]?.stretch ?? AS_IS;
     this.updateWorldMatrix(true, false);
-    const many = weights.map(() => 0);
     const slack = this.watched ? eye.slack : 0;
     last.nearest = Infinity;
     this.largest = 0;
@@ -281,7 +294,6 @@ export class Many extends THREE.Object3D {
       if (wanted[i] !== NOT_SEEN) many[wanted[i]]++;
     }
     // A copy for a few things only is not worth a command of its own: they join those who are drawn finer.
-    const joins = many.map((_, r) => r);
     for (let r = weights.length - 1; r > 0; r--) {
       let finer = r - 1;
       while (finer >= 0 && !many[finer]) finer--;
@@ -310,10 +322,20 @@ export class Many extends THREE.Object3D {
     const all = suns.size < 2;
     suns.add(view);
     shade!.count = 0;
-    const falls = (place: THREE.Vector3, reach: number) => all || within(view, place.applyMatrix4(matrixWorld), reach);
-    for (const { first, end, ball } of this.near) if (!ball || falls(spot.copy(ball.center), ball.radius)) for (let i = first; i < end; i++) {
-      const reach = radius * matrix.fromArray(at, i * 16).getMaxScaleOnAxis();
-      if (reach && falls(spot.setFromMatrixPosition(matrix), reach)) enlist(shade!, i);
+    for (const { first, end, ball } of this.near) {
+      let inside = all;
+      if (ball && !all) {
+        spot.copy(ball.center).applyMatrix4(matrixWorld);
+        if (!within(view, spot, ball.radius)) continue;
+        // Only runs crossing the border need individual plane tests. A negative
+        // reach in within() moves each boundary *inwards* by the world radius.
+        inside = within(view, spot, -ball.radius * matrixWorld.getMaxScaleOnAxis());
+      }
+      for (let i = first; i < end; i++) {
+        const reach = ball ? this.shadowRadii[i] : radius * matrix.fromArray(at, i * 16).getMaxScaleOnAxis();
+        if (!reach) continue; // a parked car replaced by its detailed model
+        if (inside || within(view, spot.fromArray(at, i * 16 + 12).applyMatrix4(matrixWorld), reach)) enlist(shade!, i);
+      }
     }
     march(shade!);
     return shade!.count > 0;

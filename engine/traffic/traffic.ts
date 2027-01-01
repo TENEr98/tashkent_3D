@@ -139,6 +139,22 @@ function footOffset(path: Path, dir: 1 | -1, taste: number) {
 /** How far off cars come and go, as a share of the radius. */
 const EDGE = 0.86;
 
+/** A road every thirty metres, s, x and z by turns, and the box it lies in. Kept: the same roads are asked again wherever the viewer goes. */
+const samples = new WeakMap<Path, { points: number[]; box: [x0: number, z0: number, x1: number, z1: number] }>();
+export function sampled(path: Path) {
+  let found = samples.get(path);
+  if (!found) {
+    const points: number[] = [], box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let s = Math.min(15, path.length / 2); s < path.length; s += 30) {
+      const { x, z } = along(path, s);
+      points.push(s, x, z);
+      [box[0], box[1], box[2], box[3]] = [Math.min(box[0], x), Math.min(box[1], z), Math.max(box[2], x), Math.max(box[3], z)];
+    }
+    samples.set(path, (found = { points, box }));
+  }
+  return found;
+}
+
 /** Cars or pedestrians wandering over a network near the point of interest. */
 export class Crowd {
   agents: Agent[];
@@ -215,10 +231,11 @@ export class Crowd {
     const car = this.kind === 'car';
     if (car) this.net.survey(x, z, radius * 1.25 + 300);
     for (const path of this.net.paths) {
-      for (let s = Math.min(15, path.length / 2); s < path.length; s += 30) {
-        const at = along(path, s);
-        const distance = Math.hypot(at.x - x, at.z - z);
-        if (distance < radius) this.near.push({ path, s, far: distance > radius * EDGE });
+      const { box: [x0, z0, x1, z1], points } = sampled(path);
+      if (x0 > x + radius || z0 > z + radius || x1 < x - radius || z1 < z - radius) continue;
+      for (let i = 0; i < points.length; i += 3) {
+        const distance = Math.hypot(points[i + 1] - x, points[i + 2] - z);
+        if (distance < radius) this.near.push({ path, s: points[i], far: distance > radius * EDGE });
       }
     }
     if (!car) return;
@@ -269,6 +286,11 @@ export class Crowd {
       if (goal) return goal;
     }
     return null;
+  }
+
+  /** Takes away whoever is nearer than `reach` metres to a place. */
+  clear({ x, z }: { x: number; z: number }, reach: number) {
+    for (const a of this.agents) if (a.path && Math.hypot(a.x - x, a.z - z) < reach + (a.long ?? 0)) this.driving.vanish(a);
   }
 
   update(dt: number, x: number, z: number, radius: number, around?: Neighbours, stop?: (a: Look) => number) {
@@ -360,8 +382,9 @@ export class Crowd {
           } else if (this.fresh <= 0) continue; // where the viewer has just come the streets fill at once, and their drivers get an aim on the way
         }
         if (!this.driving.appear(a, spot.path, dir, s, goal)) continue;
-        // Somebody drives in the middle of this street and would not make room in time.
-        if (this.agents.some(b => b.path && b.aside > 0.05 && Math.hypot(b.x - a.x, b.z - a.z) < 60)) {
+        // Somebody drives in the middle of this street and would not make room in time; or the visitor or a bus is there, who take no part in this.
+        if (this.agents.some(b => b.path && b.aside > 0.05 && Math.hypot(b.x - a.x, b.z - a.z) < 60)
+          || around?.around(a.x, a.z).some(o => o.rank === undefined && !o.slim && Math.hypot(o.x - a.x, o.z - a.z) < 9 + (a.long ?? 0))) {
           this.driving.vanish(a);
           continue;
         }
@@ -416,6 +439,14 @@ export class Service {
     }
     this.duration = t;
   }
+  /** Seconds from `clock` till a vehicle comes to the stop `s` metres along, and 0 while one stands there. */
+  wait(s: number, clock: number) {
+    const i = this.marks.findIndex(m => Math.abs(m.s - s) < 0.01);
+    const [comes, leaves] = [this.marks[i].t, this.marks[i + 1].t];
+    const since = (((clock + this.shift - comes) % this.interval) + this.interval) % this.interval;
+    return since <= leaves - comes ? 0 : this.interval - since;
+  }
+
   /** Metres from the start for every vehicle on the line at `clock` seconds. */
   positions(clock: number) {
     const result: number[] = [];

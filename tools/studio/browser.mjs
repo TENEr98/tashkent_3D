@@ -86,8 +86,10 @@ export async function launch({ size: [width, height] = [1400, 900], nice = 0, fl
       waiting.get(message.id)?.done(message.result ?? message);
       waiting.delete(message.id);
     } else if (message.method === 'Inspector.targetCrashed') page.close();
+    // What a program writes as an error: the video card's complaints about shaders come this way.
+    else if (message.method === 'Runtime.consoleAPICalled') { if (message.params.type === 'error') hear(`страница: ${message.params.args.map(a => a.value ?? a.description).join(' ').slice(0, 1500)}`); }
     // What the page complains about, but not the noise of the tools.
-    else if (/exceptionThrown|entryAdded/.test(message.method) && !/favicon|DevTools/.test(data)) hear(`страница: ${JSON.stringify(message.params).slice(0, 400)}`);
+    else if (/exceptionThrown|entryAdded/.test(message.method) && !/favicon|DevTools/.test(data)) hear(`страница: ${message.params.entry?.text ?? message.params.exceptionDetails?.exception?.description ?? JSON.stringify(message.params).slice(0, 400)}`);
   };
   for (const domain of ['Runtime', 'Log', 'Page', 'Inspector']) await page.send(`${domain}.enable`);
   return page;

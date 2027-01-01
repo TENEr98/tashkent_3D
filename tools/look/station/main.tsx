@@ -1,7 +1,11 @@
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Station } from '../../../app/ui/Station.tsx';
+import { open } from '../../../engine/city.ts';
+import { tashkent } from '../../../tashkent/index.ts';
+
+open(tashkent);
 
 const root = createRoot(document.getElementById('root')!);
 /** The same screen that the site opens, without the city around it. */
-Object.assign(window, { enter: (name: string, line: string, colour: string) => root.render(createElement(Station, { key: name, name, line, colour, onClose() {} })) });
+Object.assign(window, { enter: (name: string, line: string, colour: string) => root.render(createElement(Station, { key: name, name, line, colour, date: '2026-06-15', onClose() {} })) });

@@ -3,7 +3,7 @@ import { BIRDS } from './birds.ts';
 import { CARS } from './cars.ts';
 import { ARENAS, LANDMARKS } from './landmarks/index.ts';
 import { MAHALLA } from './mahalla.ts';
-import { entrance, hours, INTERVALS } from './metro.ts';
+import { CAR, CHANGES, entrance, hours, INTERVALS, says } from './metro.ts';
 import { AT } from './place.ts';
 import { TREES } from './trees.ts';
 import { SWANS } from './yard.ts';
@@ -27,7 +27,7 @@ export const tashkent: City = {
   stadiums: ARENAS,
   cars: CARS,
   birds: BIRDS,
-  metro: { entrance, intervals: INTERVALS, exit: 'Chiqish · Выход · Exit', hours, shut: ['YOPIQ · ЗАКРЫТО', '5:00 dan · откроем в 5:00'] },
+  metro: { entrance, intervals: INTERVALS, exit: 'Chiqish · Выход · Exit', hours, shut: ['YOPIQ · ЗАКРЫТО', '5:00 dan · откроем в 5:00'], changes: CHANGES, car: CAR, says },
   /** Wedding parties: on which evenings, in which halls and for how many, see customs/weddings.ts. The rest of a wedding is not shown yet. */
   async occasions(date) {
     const [{ occasionOf, weddingsOn }, { WEDDING_HALLS }, quarters] = await Promise.all([import('./customs/weddings.ts'), import('./landmarks/weddingHalls.ts'), tashkent.load<[name: string, uz: string, x: number, z: number][]>('quarters.json', new AbortController().signal)]);

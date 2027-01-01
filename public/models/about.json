@@ -793,6 +793,13 @@
   "bytes": 2919904,
   "triangles": 35485
  },
+ "metro/salon": {
+  "title": "Салон вагона метро 81-717",
+  "author": "Живой Ташкент",
+  "licence": "CC BY",
+  "bytes": 821344,
+  "triangles": 20543
+ },
  "museums/bm13": {
   "title": "Katyusha BM13",
   "author": "TomattoNutshell",
