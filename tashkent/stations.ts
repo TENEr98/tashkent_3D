@@ -158,11 +158,13 @@ export const DESIGNS: Record<string, Design> = {
   },
   'Гафур Гулям': {
     latin: "G'AFUR G'ULOM",
+    model: 'gafur-gulom', build: () => import('./stations/gafur-gulom.ts'),
     columns: { sides: 20, step: 6.25, fluted: true, rings: [[0, 0.5, '#123c3a'], [3.3, 0.48, '#17504b'], [4, 0.6, '#1e6a5e'], [4.5, 0.95, '#174f58'], [4.6, 1, '#d9d9d2']] },
     ceiling: { kind: 'coffers', css: '#e6e4dc', sides: 24, r: 0.6, count: [4, 4], back: '#fff8e6', glow: true },
     wall: { stone: ['#d3c4a4', '#c4b08c', '#ddd2bc', '#b9a380'], plinth: '#5c322c', letters: '#e6d9b8', motif: 'band' },
     floor: { pattern: 'stripes', colours: ['#b4b2ac', '#2c2e34', '#a5664e'] },
-    source: 'https://www.pexels.com/photo/platform-of-gafur-gulom-station-in-tashkent-19227977/', sure: true,
+    light: 1.05, source: 'https://ru.wikipedia.org/wiki/Гафура_Гуляма_(станция_метро)', sure: true,
+    about: 'Открыта в 1989 году. Архитекторы А. Табибов и Ф. Музаффаров, керамика Сапарнияза Султанмуратова. Деревья на стенах показаны по мотивам, рисунок свой. Верхние залы построены примерно.',
   },
   'Алишер Навои': {
     latin: 'ALISHER NAVOIY',

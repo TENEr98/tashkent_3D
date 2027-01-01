@@ -16,6 +16,13 @@ for (const { name, build, model } of built) test(`${name}: every way out leads t
   assert.ok(existsSync(light(model)), `сначала: node tools/queue.mjs -- node tools/metro/light.ts ${model}`);
   const file = gunzipSync(readFileSync(light(model)));
   assert.equal(shine(scene, new Uint8Array(file).buffer), null, `посчитай свет заново: node tools/queue.mjs -- node tools/metro/light.ts ${model}`);
+  // All polished pieces of one stone lie at one height, or the picture in them would be that of another floor.
+  const heights = new Map<object, number>();
+  for (const { material, geometry } of lit(scene)) if (material.skin.mirror) {
+    geometry.computeBoundingBox();
+    const { min, max } = geometry.boundingBox!, y = heights.get(material) ?? heights.set(material, min.y).get(material)!;
+    assert.ok(max.y - y < 0.01 && Math.abs(min.y - y) < 0.01, `зеркальный камень лежит на разной высоте: от ${min.y} до ${max.y}, начат с ${y}`);
+  }
   // Pictures are asked for by a name: a slip of the pen would leave a grey wall.
   const book = new URL(`./${model}-art.ts`, import.meta.url), pages = existsSync(book) ? Object.keys(await import(book.href) as object) : [];
   for (const { material } of lit(scene)) for (const make of Object.values(material.skin.pictures ?? {})) assert.ok(!make.page || pages.includes(make.page), `${model}-art.ts: нет ${make.page}`);

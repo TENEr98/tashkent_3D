@@ -594,7 +594,7 @@ export function furnished(model: StationModel, design: Design, colour: string, m
       const hall = new THREE.Group().add(...shell);
       for (const room of rooms) room.reflect(renderer, hall, strong ? 512 : 256);
       group.add(...hall.children);
-      if (strong) for (const o of shell) if (o instanceof THREE.Mesh) still(o);
+      if (strong) still(...shell);
     },
     ...moves,
     update(now: number, eye: number, { y, hour, waits }: Around = { y: 0, hour: 0, waits: [] }) {

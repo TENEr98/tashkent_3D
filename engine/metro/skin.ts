@@ -355,3 +355,18 @@ export function slabs({ size: [w, h], shift = 0, seam = 0.003, dark = 0.45, kind
     gloss *= 1.0 - line;
   }`;
 }
+
+/** Blocks of stone in rows, two lengths by turns, as on most walls behind the tracks. `tones`: three colours as GLSL wants them, the third is rare. */
+export function blocks({ high = 0.3, short = 0.42, pair = 1.24, tones: [a, b, c], drawn = 0.55, vary = 0.1, seam = 0.003, kind = 'marble' }: { high?: number; short?: number; pair?: number; tones: [string, string, string]; drawn?: number; vary?: number; seam?: number; kind?: 'marble' | 'limestone' | 'granite' }) {
+  return `{
+    float row = floor(place.y / ${float(high)}), on = uv.x + dice(vec2(row, sign(place.z))) * ${float(pair)}, wide = ${float(short)} + ${float(pair - short * 2)} * dice(vec2(floor(on / ${float(pair)}), row));
+    float in_ = mod(on, ${float(pair)}), second = step(wide, in_);
+    vec2 id = vec2(floor(on / ${float(pair)}) * 2.0 + second, row + sign(place.z) * 40.0), at = vec2(in_ - second * wide, place.y - row * ${float(high)}), full = vec2(mix(wide, ${float(pair)} - wide, second), ${float(high)}), from = min(at, full - at);
+    float a = dice(id + 2.0), b = dice(id + 5.0);
+    tint *= mix(mix(vec3(${a}), vec3(${b}), smoothstep(0.3, 0.85, a)), vec3(${c}), smoothstep(0.8, 0.97, b) * 0.85) * mix(1.0, ${kind}(quarry(at, id)), ${float(drawn)}) * (1.0 + (dice(id + 9.0) - 0.5) * 2.0 * ${float(vary)});
+    lean += (across * (dice(id + 3.0) - 0.5) + up * (b - 0.5)) * 0.02;
+    float line = max(seam(from.x, ${float(seam)}), seam(from.y, ${float(seam)}));
+    tint *= 1.0 - 0.5 * line;
+    gloss *= 1.0 - line;
+  }`;
+}

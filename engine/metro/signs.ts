@@ -276,11 +276,11 @@ export function upstairs(kit: StationKit, end: 1 | -1, outs: { number: number; t
   for (const way of [1, -1] as const) kit.add('hall', signs.look, signs.face(way === end ? `ways ${end}` : `trains ${wide}`, wide, high, 300, way === end ? ways : trains).rotateY((-way * Math.PI) / 2).translate(x - way * 0.053, y + high / 2, 0), way === end ? '#8a7a30' : '#3a3a3a');
 }
 
-/** A lit board on two poles along the hall, over a bench in the middle: to both sides, where trains go. `foot` where the poles begin. */
-export function stand(kit: StationKit, x: number, { foot = 0.7, y = 2.72, wide = 1.5, high = 0.4, css = '#6a6f72' }: { foot?: number; y?: number; wide?: number; high?: number; css?: string } = {}) {
+/** A lit board along the hall that says to both sides where trains go: on two poles over a bench, from `foot` up, or `hung` from the ceiling at that height. */
+export function stand(kit: StationKit, x: number, { z = 0, foot = 0.7, hung, y = 2.72, wide = 1.5, high = 0.4, css = '#6a6f72' }: { z?: number; foot?: number; hung?: number; y?: number; wide?: number; high?: number; css?: string } = {}) {
   const signs = signsOf(kit), body = dark(kit);
-  for (const s of [1, -1]) kit.add('hall', body, column(ring(0.018, 6), [[foot], [y]], { crease: 80, fine: 1.2 }).translate(x + s * 0.42, 0, 0), css);
-  kit.add('hall', body, block([x - wide / 2 - 0.03, y - 0.03, -0.055], [x + wide / 2 + 0.03, y + high + 0.03, 0.055], { fine: 1.5 }), css);
+  for (const s of [1, -1]) kit.add('hall', body, column(ring(0.018, 6), hung ? [[y + high], [hung]] : [[foot], [y]], { crease: 80, fine: 1.2 }).translate(x + s * 0.42, 0, z), css);
+  kit.add('hall', body, block([x - wide / 2 - 0.03, y - 0.03, z - 0.055], [x + wide / 2 + 0.03, y + high + 0.03, z + 0.055], { fine: 1.5 }), css);
   for (const look of [1, -1] as const) {
     // Whoever reads the side that looks to +z has the end of the line on the right.
     const draw: Draw = (c, { stops, here, colour }, w, h) => {
@@ -296,7 +296,7 @@ export function stand(kit: StationKit, x: number, { foot = 0.7, y = 2.72, wide =
         both(c, to, right ? w - 0.21 : 0.21, 0.255, 0.085, INK, w / 2 - 0.25, right ? 'right' : 'left');
       }
     };
-    kit.add('hall', signs.look, signs.face(`stand ${look}`, wide, high, 330, draw).rotateY(look > 0 ? 0 : Math.PI).translate(x, y + high / 2, look * 0.058), '#5a5a58');
+    kit.add('hall', signs.look, signs.face(`stand ${look}`, wide, high, 330, draw).rotateY(look > 0 ? 0 : Math.PI).translate(x, y + high / 2, z + look * 0.058), '#5a5a58');
   }
 }
 
