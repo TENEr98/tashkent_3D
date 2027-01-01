@@ -359,6 +359,20 @@ export class Actors {
 
   constructor(light: boolean) {
     this.light = light;
+    // A cone of light has no edge: it melts where one looks along its side, and right before the eyes.
+    this.cones.onBeforeCompile = shader => {
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSide, vEye;').replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+        vSide = normal;
+        #ifdef USE_INSTANCING
+        vSide = mat3(instanceMatrix) * vSide;
+        #endif
+        vSide = normalMatrix * vSide;
+        vEye = -mvPosition.xyz;`,
+      );
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSide, vEye;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= pow(abs(dot(normalize(vSide), normalize(vEye))), 1.5) * smoothstep(5.0, 18.0, length(vEye));');
+    };
     this.cars = this.crowd();
     this.people = this.walkers();
     this.folk = new People([], 120);

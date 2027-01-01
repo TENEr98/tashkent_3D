@@ -42,8 +42,8 @@ const STREAK = `
   float mirrored = aim.w * far / (up + aim.w), at = mix(0.1, min(far * 0.9, mirrored * 2.4 + 0.4), position.y * 0.5 + 0.5);
   vec2 off = along * at + vec2(-along.y, along.x) * position.x * (0.16 + 0.022 * at);
   vAt.y = at / (mirrored + 0.15);
-  // Water mirrors best what one sees at a low angle.
-  bright *= 0.25 + 0.75 * pow(1.0 - up / length(vec2(up, far)), 2.0);
+  // Water mirrors best what one sees at a low angle, but nobody sees a road on a bridge from below.
+  bright *= step(0.3, cameraPosition.y - ground) * (0.25 + 0.75 * pow(1.0 - up / length(vec2(up, far)), 2.0));
   vec4 mvPosition = viewMatrix * vec4(spot.x + off.x, ground + 0.06, spot.z + off.y, 1.0);
 `;
 const END = `
