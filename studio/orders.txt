@@ -1,0 +1,22 @@
+# doors of three blocks, and one of them in the evening
+-7748.7,3764.6,-7760.8,2.2,3773.5 --size 640x420 --out door-1
+-7357.1,3967,-7348.2,2.2,3979 --size 640x420 --out door-2
+-7781.3,3297,-7790.2,2.2,3284.9 --size 640x420 --out door-3
+-7357.1,3967,-7348.2,2.2,3979 --time 21:30 --size 640x420 --out door-4
+# windows of one house in the evening and at night, and from close by
+104,-611 --view улица --time 21:30 --size 640x420 --out win-2130
+104,-611 --view улица --time 3:00 --size 640x420 --out win-0300
+-7357.1,3967,-7348.2,2.2,3979 --time 21:30 --lens 80 --size 640x420 --out win-close
+# shops open and shut
+-6800,4100 --view улица --lens 60 --time 20:45 --size 640x420 --out shop-2045
+-6800,4100 --view улица --lens 60 --time 2:00 --size 640x420 --out shop-0200
+# shadows must not swim: the same camera, looking a little further along the same line
+330,-760,372,12,-742 --size 900x600 --out swim-1
+323,-763,372,12,-742 --size 900x600 --out swim-2
+# the morning stream of people
+"станция Чорсу" --view улица --time 8:00 --size 640x420 --out folk-0800
+"станция Чорсу" --view улица --time 3:00 --size 640x420 --out folk-0300
+"станция Чорсу" --view улица --time 18:30 --size 640x420 --out folk-1830
+# dressed street
+4,25 --view вдоль --size 640x420 --out street-1
+-3900,-2700 --view вдоль --size 640x420 --out street-2
