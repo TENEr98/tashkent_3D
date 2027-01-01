@@ -37,6 +37,8 @@ export class Clay {
     this.h = new Float32Array(size * size).fill(-1);
     this.tones = new Float32Array(size * size * 4);
   }
+  /** Its colours, four numbers a point, the last how thick the paint lies: for those who glaze it in a way of their own. */
+  colours() { return this.tones; }
   /** Adds whatever \`height\` says for a place, NaN where there is nothing, within a box. */
   add([x0, y0, x1, y1]: [number, number, number, number], height: (x: number, y: number) => number, { tone = CHALK, blend = 0.04, thick = 1 }: Lump = {}) {
     const { size, h, tones } = this, [i0, i1] = [Math.max(0, Math.floor(((x0 + 1) / 2) * size)), Math.min(size - 1, Math.ceil(((x1 + 1) / 2) * size))], [j0, j1] = [Math.max(0, Math.floor(((1 - y1) / 2) * size)), Math.min(size - 1, Math.ceil(((1 - y0) / 2) * size))];

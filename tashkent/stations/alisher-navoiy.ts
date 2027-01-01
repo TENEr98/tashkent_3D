@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { finish } from '../../engine/metro/ends.ts';
 import { BED, tracks } from '../../engine/metro/fittings.ts';
-import { across, block, lines, net, type StationKit, toward } from '../../engine/metro/kit.ts';
+import { across, block, facing, lines, net, type StationKit, toward } from '../../engine/metro/kit.ts';
 import { float } from '../../engine/metro/skin.ts';
-import { archway, height, type Pointed, type Sails, sails, sailStops, turned, walk } from '../../engine/metro/vault.ts';
+import { art } from './art.ts';
+import { BALL as SHELL, SLICE } from './alisher-navoiy-art.ts';
+import { archway, height, type Pointed, type Sails, sails, sailStops, turned } from '../../engine/metro/vault.ts';
 
 // Alisher Navoiy, 1984. Architects V. Mahmudov and Ya. Mansurov, ceramics by A. Shaymuradov, panels by Chingiz Ahmarov, ornament by
 // R. Muhamadjonov and A. Rahimov: pictures and ornament here are drawings of our own on the same subjects. Measured from seven photographs
@@ -18,10 +20,10 @@ const SAILS: Sails = { half: ROW - THIN, proud: 0.05, arch: ARCH, foot: FOOT, ba
 /** Over the track the square is a little narrower than over the middle. */
 const SIDE = { z: (ROW + THIN + FACE) / 2, squeeze: (FACE - ROW - THIN) / 2 / (ROW - THIN) };
 /** The dome is a part of a ball; its rim hides behind the cornice. */
-const BALL = { r: 2.95, y: 5.74, rim: 2.58 };
+const BALL = { r: SHELL.r, y: 5.74, rim: 2.58 };
 /** Foot of the stone wall behind the track, under the level of the platform. */
 const SILL = -0.55;
-const MARBLE = '#cbc4b3', BLUE = '#bccdd8', WHITE = '#e4e4e6';
+const MARBLE = '#cbc4b3', BLUE = '#b0c6d3', WHITE = '#e4e4e6';
 /** What marble is multiplied by: clouds, and dark streaks that run aslant through some of the slabs, `many` of them from 0 to 1. */
 const VEINS = `
 float streaks(vec2 at, float many) {
@@ -57,9 +59,9 @@ export default function navoiy(k: StationKit) {
     vec2 slab = id * 7.3 + vec2(row * 3.1, row);
     float t = dice(slab), from = min(y - low_, high_ - y);
     vec2 in_ = vec2(uv.x + 0.35, y - low_);
-    tint *= mix(vec3(1.0, 0.985, 0.94), vec3(0.94, 0.96, 0.97), dice(slab + 4.0)) * (0.84 + 0.24 * dice(slab + 9.0)) * (t > 0.84 ? 0.66 : 1.0);
+    tint *= mix(vec3(1.0, 0.985, 0.94), vec3(0.94, 0.96, 0.97), dice(slab + 4.0)) * (0.9 + 0.16 * dice(slab + 9.0)) * (t > 0.86 ? (y < ${float(FOOT)} ? 0.72 : 0.84) : 1.0);
     tint *= streaks(quarry(in_, slab), dice(slab + 2.0));
-    n += (across * (dice(slab + 5.0) - 0.5) + up * (dice(slab + 6.0) - 0.5)) * 0.006;
+    lean += (across * (dice(slab + 5.0) - 0.5) + up * (dice(slab + 6.0) - 0.5)) * 0.006;
     float line = seam(from, 0.004);
     if (y < ${float(FOOT)}) {
       // The posts stand a little behind the slabs, which end over the block at the foot.
@@ -76,15 +78,18 @@ export default function navoiy(k: StationKit) {
     } else if (face < 0.5) {
       // Two dowels in every stone within reach of a ladder.
       float hole = length(vec2(abs(uv.x) - 0.13, y - (low_ + high_) * 0.5));
-      tint *= 1.0 - 0.8 * smoothstep(0.011 + point, 0.006, hole) * step(row, 25.5) * step(point, 0.03);
+      tint *= 1.0 - 0.75 * smoothstep(0.009 + point * 0.6, 0.004, hole) * step(row, 24.5) * smoothstep(0.016, 0.006, point);
     }
     line = max(line, seam(abs(y - ${float(FOOT)}), 0.016));
-    tint *= 1.0 - 0.52 * min(1.0, line) * vec3(0.85, 1.0, 1.15);
-    rough = mix(0.17, 0.24, grains(uv, 0.37).g) + 0.35 * min(1.0, line);`,
+    if (face < 0.5 && y > ${float(FOOT)}) tint *= vec3(0.80, 0.75, 0.66);
+    if (row < 0.5) tint *= vec3(0.70, 0.71, 0.72) * (0.85 + 0.3 * t);
+    tint *= 1.0 - 0.52 * min(1.0, line) * vec3(0.94, 1.0, 1.06);
+    rough = mix(0.17, 0.24, grains(uv, 0.37).g);
+    gloss *= 1.0 - min(1.0, line);`,
   });
   // The wall behind the track: courses of 30 cm, no two slabs of one length, rust and damp in the stone.
   const wall = k.skin('Stone', {
-    rough: 0.3, more: VEINS, code: `
+    rough: 0.36, shine: 0.03, more: VEINS, code: `
     float side = sign(place.z), row = floor((uv.y - ${float(SILL)}) / 0.3), y = uv.y - ${float(SILL)} - row * 0.3, flat_ = uv.x > 5.0 ? 1.0 : 0.0, x = place.x / 0.5 + dice(vec2(row, side)) * 9.0, cell = floor(x);
     vec2 slab, at;
     float from = min(y, 0.3 - y);
@@ -98,13 +103,14 @@ export default function navoiy(k: StationKit) {
     }
     float t = dice(slab + 1.0), big = grains(vec2(place.x + side * 31.0, uv.y * 0.7), 0.083).g, damp = grains(vec2(place.x + side * 17.0, uv.y * 0.35), 0.21).g;
     vec3 tone = t < 0.3 ? vec3(0.90, 0.95, 0.98) : t < 0.75 ? vec3(1.0, 0.97, 0.90) : vec3(1.08, 0.98, 0.76);
-    tint *= tone * (0.8 + 0.34 * dice(slab + 7.0)) * streaks(quarry(at, slab), dice(slab + 3.0));
+    tint *= mix(vec3(1.0), tone, 0.7) * (0.88 + 0.2 * dice(slab + 7.0)) * streaks(quarry(at, slab), dice(slab + 3.0));
     // Where water came through, iron has coloured the stone.
     tint *= mix(vec3(1.0), vec3(1.12, 0.78, 0.42), smoothstep(0.6, 0.78, big) * (0.35 + 0.65 * dice(slab + 11.0)) * (1.0 - flat_ * 0.7)) * (0.9 + 0.2 * damp);
     float line = seam(from, 0.004);
     tint *= 1.0 - 0.45 * line * vec3(0.9, 1.0, 1.1);
-    n += (across * (dice(slab + 5.0) - 0.5) + up * (dice(slab + 6.0) - 0.5)) * 0.012;
-    rough = mix(0.24, 0.36, grains(uv, 0.5).g) + 0.3 * line;`,
+    lean += (across * (dice(slab + 5.0) - 0.5) + up * (dice(slab + 6.0) - 0.5)) * 0.012;
+    rough = mix(0.32, 0.44, grains(uv, 0.5).g);
+    gloss *= 1.0 - line;`,
   });
   const granite = k.skin('Stone', {
     rough: 0.26, code: `
@@ -112,7 +118,7 @@ export default function navoiy(k: StationKit) {
     tint *= granite(quarry(at, id)) * (0.85 + 0.3 * dice(id)) * (0.75 + 0.5 * grains(uv * vec2(1.0, 0.3), 0.4).g);
     float line = seam(min(at.x, 0.9 - at.x), 0.004);
     tint *= 1.0 - 0.5 * line;
-    rough += 0.3 * line;`,
+    gloss *= 1.0 - line;`,
   });
   // Plaster. uv tells what it is: 50 and more a border with a line scratched into it, 200 and 400 the carved belts, 600 the ring.
   const plaster = k.skin('Plaster', {
@@ -128,12 +134,12 @@ export default function navoiy(k: StationKit) {
         float foot_ = up_ ? t : 1.0 - t, flank = up_ ? (1.0 - q - t) : (t - 1.0 + q), lean_ = up_ ? way : -way;
         vec2 cut = foot_ * 1.15 < flank ? vec2(0.0, up_ ? 1.0 : -1.0) : vec2(lean_ * -0.86, up_ ? -0.5 : 0.5);
         float deep = min(foot_ * 1.15, flank);
-        n += (across * cut.x + up * cut.y) * 0.75 * (1.0 - small) * smoothstep(0.0, 0.06, deep);
-        shade *= mix(1.0 - 0.45 * smoothstep(0.0, 0.34, deep), 0.84, small);
+        n += (across * cut.x + up * cut.y) * (1.0 - small) * smoothstep(0.0, 0.06, deep);
+        shade *= mix(0.9 - 0.6 * smoothstep(0.0, 0.34, deep), 0.7, small);
       } else line = 0.35 * max(seam(abs(t) * 0.065, 0.004), seam(abs(t - 1.0) * 0.065, 0.004));
     } else if (uv.x > 45.0) line = seam(abs(uv.y - 0.053), 0.0045);
-    tint *= (0.95 + 0.1 * g.g) * (0.97 + 0.06 * f.a) * (1.0 - 0.62 * line);
-    n += (across * (g.g - 0.5) + up * (g.a - 0.5)) * 0.05;`,
+    tint *= (0.95 + 0.1 * g.g) * (0.97 + 0.06 * f.a) * (1.0 - (uv.x > 595.0 ? 0.85 : 0.62) * line);
+    n += (across * (g.g - 0.5) + up * (g.a - 0.5)) * 0.03 * smoothstep(0.1, 0.5, dot(own, vLead));`,
   });
   // Terracotta granite; in every bay a large star of pale marble edged with dark granite, a small dark one under every column.
   const floor = k.skin('Stone', {
@@ -153,19 +159,41 @@ export default function navoiy(k: StationKit) {
     float line = max(seam(min(long_ - a, b - long_) * size.x, wide), seam(min(y, size.y - y), wide));
     line = max(line, max(seam(abs(big), wide), max(seam(abs(pale), wide), big > 0.0 ? 0.0 : max(seam(abs(plate), wide), plate > 0.0 ? seam(abs(small_), wide) : 0.0))));
     float speck = mix(granite(quarry(at, id)), 1.0, smoothstep(0.004, 0.02, point) * 0.5), t = dice(id + 2.0);
-    vec3 clay_ = mix(vec3(0.335, 0.205, 0.148), vec3(0.40, 0.29, 0.20), t * t) * (0.86 + 0.28 * dice(id + 5.0)) * speck, marble_ = vec3(0.47, 0.475, 0.44) * (0.92 + 0.14 * t) * mix(1.0, streaks(quarry(at, id), 0.3), 0.5), dark_ = vec3(0.088, 0.092, 0.102) * (0.8 + 0.4 * t) * speck;
-    tint = mix(kind < 0.5 ? clay_ : kind < 1.5 ? marble_ : dark_, vec3(0.27, 0.245, 0.225) * speck * (0.9 + 0.2 * t), rim);
-    n += vec3(dice(id + 7.0) - 0.5, 0.0, dice(id + 8.0) - 0.5) * 0.0035;
+    vec3 clay_ = mix(vec3(0.262, 0.158, 0.110), vec3(0.315, 0.225, 0.150), t * t) * (0.86 + 0.28 * dice(id + 5.0)) * speck, marble_ = vec3(0.44, 0.44, 0.395) * (0.92 + 0.14 * t) * mix(1.0, streaks(quarry(at, id), 0.3), 0.5), dark_ = vec3(0.052, 0.055, 0.060) * (0.8 + 0.4 * t) * speck;
+    tint = mix(kind < 0.5 ? clay_ : kind < 1.5 ? marble_ : dark_, vec3(0.215, 0.195, 0.175) * speck * (0.9 + 0.2 * t), rim);
+    lean += vec3(dice(id + 7.0) - 0.5, 0.0, dice(id + 8.0) - 0.5) * 0.0035;
     rough = mix(0.14, 0.2, grains(place.xz, 0.21).g) + rim * 0.22;
     tint *= 1.0 - 0.42 * line;
     float yellow = smoothstep(4.455 - point, 4.455 + point, az) * (1.0 - smoothstep(4.545 - point, 4.545 + point, az));
     tint = mix(tint, vec3(0.80, 0.55, 0.04) * (0.8 + 0.3 * grains(place.xz, 1.3).a), yellow);
-    rough = mix(rough, 0.5, max(line * 0.8, yellow));`,
+    rough = mix(rough, 0.5, yellow);
+    gloss *= 1.0 - line;`,
   });
   const lamp = k.skin('Glow', { rough: 1, glow: 150 });
+  // Glazed flowers and straps on the white shell of a dome. uv is the shell unrolled from its top; a slice of fifteen degrees and its
+  // reflections make the whole. Sixteen drawings: no two domes side by side are alike.
+  const painted = k.skin('Relief', {
+    rough: 0.6, pictures: { domes: art('alisher-navoiy', 'domes', '#b9bbc2'), reliefs: art('alisher-navoiy', 'domeReliefs') }, code: `
+    float turn = floor(atan(uv.y, uv.x) / 0.5235988 + 0.5) * 0.5235988, which = mod(floor(place.x / 6.0) * 5.0 + (abs(place.z) < 3.0 ? 7.0 : place.z < 0.0 ? 0.0 : 14.0) + 80.0, 16.0);
+    mat2 back_ = mat2(cos(turn), -sin(turn), sin(turn), cos(turn));
+    vec2 q = back_ * uv, qx = back_ * dx, qy = back_ * dy, flip = vec2(1.0, q.y < 0.0 ? -1.0 : 1.0);
+    vec2 cell = vec2(mod(which, ${float(SLICE.columns)}), floor(which / ${float(SLICE.columns)})), size = vec2(${float(SLICE.columns)}, ${float(SLICE.rows)}), scale = vec2(${(SLICE.wide / SHELL.long).toFixed(4)}) / vec2(${float(SLICE.wide)}, ${float(SLICE.high)});
+    vec2 at = clamp(q * flip * scale + vec2(0.0, ${(SLICE.spare / SLICE.high).toFixed(5)}), vec2(0.002), vec2(0.998));
+    // The first line of a sheet is its top.
+    vec2 spot = vec2(cell.x + at.x, size.y - cell.y - at.y) / size, down = vec2(1.0, -1.0);
+    vec4 paint = textureGrad(domes, spot, qx * flip * scale * down / size, qy * flip * scale * down / size), h = textureGrad(reliefs, spot, qx * flip * scale * down / size, qy * flip * scale * down / size);
+    vec2 slope = (h.xy * 2.0 - 1.0) * down * flip * back_;
+    // Where light only grazes the shell a slope would burn white.
+    n += (across * slope.x + up * slope.y) * mix(0.12, 0.95, smoothstep(0.05, 0.5, dot(own, vLead)));
+    float glaze = smoothstep(0.04, 0.16, h.a), g = grains(uv, 0.23).g;
+    tint *= mix(vec3(1.24, 1.20, 1.15) * (0.94 + 0.1 * g), mix(paint.rgb, vec3(dot(paint.rgb, vec3(0.3, 0.6, 0.1))), 0.15) * 1.5, glaze);
+    shade *= mix(1.0, h.z, mix(0.3, 0.6, glaze));
+    rough = mix(0.62, 0.2 + 0.1 * g, glaze);
+    shine = mix(0.04, 0.055, glaze);`,
+  });
 
   const xs = lines(-3, 3, 0.75), zs = lines(EDGE, -EDGE, 0.75, [3.34, 2.66, -2.66, -3.34]);
-  k.add('bay', floor, net(xs.length - 1, zs.length - 1, (i, j) => [xs[i], 0, zs[j], xs[i], zs[j]], () => [0, 1, 0]));
+  k.add('bay', floor, net(xs.length - 1, zs.length - 1, (i, j) => [xs[i], 0, zs[j], xs[i], zs[j]], () => [0, 1, 0]), '#866f60');
 
   // Columns, half of each in this bay and half in the next: a square that grows narrower, its corners set off by grooves.
   const wide = (y: number) => THICK - ((THICK - THIN) * y) / FOOT, ys = [0, BASE, 1.5, 2.7, FOOT];
@@ -192,26 +220,26 @@ export default function navoiy(k: StationKit) {
       ...toward(net(1, 4, (i, j) => { const x = s * (ARCH.half + i * THIN), y = SILL + ((FOOT - SILL) * j) / 4; return [x, y, FACE, 10 + x - s * 3, y]; }), [0, 0, -1]),
       ...toward(net(1, 4, (i, j) => { const y = SILL + ((FOOT - SILL) * j) / 4; return [s * ARCH.half, y, FACE + i * (WALL - FACE), 10 + i * 0.07, y]; }), [-s, 0, 0]),
     ]),
-  ], '#b9b09a');
+  ], '#a89e82');
   both('bay', granite, toward(net(8, 2, (i, j) => [-3 + i * 0.75, BED + ((SILL - BED) * j) / 2, FACE, -3 + i * 0.75, j * 0.5]), [0, 0, -1]), '#4b3523');
 
   tracks(k, hall, { z: TRACK, edge: EDGE, wall: FACE }, STEP);
 
   // Three domes on folded sails.
   const at = (z: number) => (g: THREE.BufferGeometry) => (z ? g.clone().scale(1, 1, SIDE.squeeze).translate(0, 0, z) : g);
-  const vault = sails(SAILS), r = vault.round, n = vault.sides;
   for (const z of [0, SIDE.z, -SIDE.z]) {
+    const n = z ? 36 : 48, vault = sails(SAILS, z ? 1 : 2, n), r = vault.round;
     const put = (shapes: THREE.BufferGeometry[], look: THREE.Material, css: string) => k.add('bay', look, shapes.map(at(z)), css);
     put([vault.blue, vault.under], plaster, BLUE);
     // The ring, the white cove with its lamps, two belts of carving, and the ledge behind which the dome begins.
     put([turned([[r, 6.5], [r, 6.56]], n, { x: 600 }), turned([[r, 6.56], [2.59, 6.77]], n), turned([[2.59, 6.77], [2.533, 6.83]], n, { x: 200 }), turned([[2.533, 6.83], [2.313, 6.84]], n), turned([[2.313, 6.84], [2.292, 6.92]], n, { x: 400 }), turned([[2.292, 6.92], [2.27, 7.025]], n), ...toward(turned([[2.27, 7.025], [BALL.rim, 7.03]], n), [0, 1, 0])], plaster, WHITE);
     const rim = Math.asin(BALL.rim / BALL.r);
-    put([turned(walk(rim, 0, 6).map(a => [BALL.r * Math.sin(a), BALL.y + BALL.r * Math.cos(a)]), n, { soft: true })], plaster, '#d9dade');
+    put([net(n, 6, (i, j) => { const [a, t] = [(i / n) * Math.PI * 2, rim * (1 - j / 6)], far = BALL.r * Math.sin(t); return [Math.cos(a) * far, BALL.y + BALL.r * Math.cos(t), Math.sin(a) * far, Math.cos(a) * BALL.r * t, Math.sin(a) * BALL.r * t]; }, (i, j) => { const [a, t] = [(i / n) * Math.PI * 2, rim * (1 - j / 6)]; return [-Math.cos(a) * Math.sin(t), -Math.cos(t), -Math.sin(a) * Math.sin(t)]; })].map(facing), painted, '#a7aeb0');
     for (let q = 0; q < 4; q++) for (const s of [1, -1]) {
       // Over the tracks only one of the eight burns, on the side of the platform.
       const a = (q * Math.PI) / 2 + s * 0.496, lit = !z || (q === (z > 0 ? 3 : 1) && s * z > 0), set = (g: THREE.BufferGeometry) => g.rotateY(-a);
-      put([set(new THREE.CylinderGeometry(0.016, 0.016, 1.2, 6, 1, true).rotateX(Math.PI / 2).translate(2.395, 6.752, 0))], lit ? lamp : plaster, lit ? '#eef3ff' : '#c9ccd0');
-      put([...block([2.305, 6.735, -0.6], [2.355, 6.832, 0.6], { bare: 'y+z-z+', fine: 0.7 }), ...[1, -1].flatMap(e => block([2.3, 6.725, e * 0.618 - 0.014], [2.42, 6.79, e * 0.618 + 0.014], { bare: 'y+', fine: 2 }))].map(set), plaster, '#dfd8c2');
+      put([set(new THREE.CylinderGeometry(0.016, 0.016, 1.2, 6, 1, true).rotateX(Math.PI / 2).translate(2.365, 6.708, 0))], lit ? lamp : plaster, lit ? (z ? '#8f95a3' : '#eef3ff') : '#c9ccd0');
+      put([...block([2.338, 6.742, -0.6], [2.392, 6.832, 0.6], { bare: 'y+z-z+', fine: 0.7 }), ...[1, -1].flatMap(e => block([2.325, 6.685, e * 0.618 - 0.014], [2.405, 6.8, e * 0.618 + 0.014], { bare: 'y+', fine: 2 }))].map(set), plaster, '#dfd8c2');
     }
   }
 
