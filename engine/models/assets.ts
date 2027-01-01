@@ -10,12 +10,16 @@ export type Model = { geometry: THREE.BufferGeometry; material: THREE.Material }
 interface Source {
   /** Which way the front points in the file. */
   front: '+x' | '-x' | '+z';
+  /** By how many degrees it stands askew there. */
+  askew?: number;
+  /** By how many metres the middle of the body is to the right of the middle of everything: a car with one mirror. */
+  aside?: number;
   /** Real length, metres; without it the model is made 1 x 1 x 1. */
   length?: number;
   /** Materials with thousands of triangles nobody can see. */
   skip?: string[];
 }
-const SOURCES = {
+export const SOURCES = {
   cobalt: { front: '+x', length: 4.495 },
   'cobalt-far': { front: '+x', length: 4.49 },
   'cobalt-ltz': { front: '+x', length: 4.495 },
@@ -48,11 +52,11 @@ const SOURCES = {
   police: { front: '+x', length: 4.48 },
   ambulance: { front: '+x', length: 6.6 },
   aveo: { front: '+x', length: 4.31 },
-  tico: { front: '+x', length: 3.34 },
+  tico: { front: '+x', askew: -3.7, length: 3.34 },
   k5: { front: '+x', length: 4.91 },
   tucson: { front: '+x', length: 4.47 },
   sportage: { front: '+x', length: 4.44 },
-  landcruiser: { front: '+x', length: 4.95 },
+  landcruiser: { front: '+x', askew: -3.8, length: 4.95 },
   v2107: { front: '+x', length: 4.13 },
   eclass: { front: '+x', length: 4.87 },
   x5: { front: '+x', length: 4.94 },
@@ -86,7 +90,7 @@ const SOURCES = {
   evoque: { front: '+x', length: 4.36 },
   passatb3: { front: '+x', length: 4.57 },
   uaz469: { front: '+x', length: 4.03 },
-  oka: { front: '+x', length: 3.2 },
+  oka: { front: '+x', aside: 0.058, length: 3.2 },
   mosk: { front: '+x', length: 4.12 },
   bus: { front: '+x', length: 9.4 },
   carriage: { front: '+x', length: 19.2 },
@@ -162,13 +166,13 @@ export async function loadModel(name: ModelName): Promise<Model> {
   await firstView;
   const source: Source = SOURCES[name];
   const { scene } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/${name}.glb`);
-  scene.rotation.y = { '+x': 0, '-x': Math.PI, '+z': Math.PI / 2 }[source.front];
+  scene.rotation.y = { '+x': 0, '-x': Math.PI, '+z': Math.PI / 2 }[source.front] + THREE.MathUtils.degToRad(source.askew ?? 0);
   scene.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(scene, true);
   const size = box.getSize(new THREE.Vector3());
   const centre = box.getCenter(new THREE.Vector3());
   const scale = source.length ? new THREE.Vector3().setScalar(source.length / size.x) : new THREE.Vector3(1 / size.x, 1 / size.y, 1 / size.z);
-  const fit = new THREE.Matrix4().makeScale(...scale.toArray()).multiply(new THREE.Matrix4().makeTranslation(-centre.x, -box.min.y, -centre.z));
+  const fit = new THREE.Matrix4().makeScale(...scale.toArray()).multiply(new THREE.Matrix4().makeTranslation(-centre.x, -box.min.y, -centre.z - (source.aside ?? 0) / scale.z));
 
   const groups = new Map<THREE.Material, THREE.BufferGeometry[]>();
   scene.traverse(o => {

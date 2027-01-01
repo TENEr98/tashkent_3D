@@ -2009,7 +2009,7 @@ export class CityScene {
     air.airLamps.value.w = THREE.MathUtils.smoothstep(evening, 0.45, 1) * 2.1;
     this.bulb.visible = evening > 0.45;
     this.dark = night > 0.6;
-    this.actors.setNight(Math.max(night, THREE.MathUtils.smoothstep(evening, 0.3, 0.9) * 0.6), shops, Math.max(smog, Math.min(1, (rain + snow) / 2)));
+    this.actors.setNight(Math.max(night, THREE.MathUtils.smoothstep(evening, 0.3, 0.9) * 0.6), shops, Math.max(smog, Math.min(1, (rain + snow) / 2)), Math.min(1, rain * 4));
 
     // Seasons: April to September green, October and November yellow, then bare branches.
     const month = Number(this.date.slice(5, 7));

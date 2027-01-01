@@ -1,6 +1,7 @@
 import { city } from '../city.ts';
 import type { ModelName } from '../models/assets.ts';
 import type { Own } from '../models/models.ts';
+import type { Glass } from './lamps.ts';
 
 export interface Car {
   model: ModelName;
@@ -16,6 +17,8 @@ export interface Car {
   far?: ModelName;
   /** Made for this city: has its own lamps in models.ts. */
   own?: Own;
+  /** Where the lamps of any other are: a headlight, a tail lamp and, when it stands apart from the headlight, the indicator. */
+  lamps?: [Glass, Glass, Glass?];
   /** First year it could be met here; without one, before 1985. Give or take a year for the imported. */
   since?: number;
   /** Tickets back in 1985, for those that have grown rare. */
