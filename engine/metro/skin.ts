@@ -7,6 +7,9 @@ import * as THREE from 'three';
 /** Looks that a station may be made of: the check of a station and the one who works out the light know them by these names. */
 export type SkinName = 'Stone' | 'Relief' | 'Plaster' | 'Metal' | 'Glass' | 'Glow';
 
+/** Makes a picture. `before`: its colour until it has come; without it a grey that has no slopes. */
+export type Picture = (() => THREE.Texture | Promise<THREE.Texture>) & { before?: string };
+
 export interface Skin {
   /** 0 a mirror, 1 chalk. */
   rough: number;
@@ -29,7 +32,7 @@ export interface Skin {
   /** Functions for it. */
   more?: string;
   /** Pictures for it, uniform sampler2D by the same name. They are made when they are first needed and may come later; until then it is an even grey without slopes. */
-  pictures?: Record<string, () => THREE.Texture | Promise<THREE.Texture>>;
+  pictures?: Record<string, Picture>;
   /** Both sides are seen. */
   both?: true;
 }
@@ -115,9 +118,13 @@ export function grains(size = 512) {
   return spots;
 }
 
-let nothing: THREE.DataTexture | null = null;
-/** Grey, level, open to the light: what is shown instead of a picture that has not come yet. */
-const even = () => (nothing ??= Object.assign(new THREE.DataTexture(new Uint8Array([128, 128, 255, 128]), 1, 1), { needsUpdate: true }));
+const nothing = new Map<string, THREE.DataTexture>();
+/** What is shown instead of a picture that has not come yet: one colour, or grey, level and open to the light. */
+function even(css = '') {
+  const [r, g, b] = css ? new THREE.Color(css).toArray().map(v => v * 255) : [128, 128, 255];
+  if (!nothing.has(css)) nothing.set(css, Object.assign(new THREE.DataTexture(new Uint8Array([r, g, b, 128]), 1, 1), { needsUpdate: true }));
+  return nothing.get(css)!;
+}
 
 const VERTEX = `
 attribute vec3 light;
@@ -291,7 +298,7 @@ export class SkinMaterial extends THREE.ShaderMaterial {
     if (this.uniforms.spots.value) return this;
     this.uniforms.spots.value = grains();
     for (const [key, make] of Object.entries(this.skin.pictures ?? {})) {
-      this.uniforms[key].value = even();
+      this.uniforms[key].value = even(make.before);
       const made = make(), hang = (texture: THREE.Texture) => { if (this.gone) texture.dispose(); else this.uniforms[key].value = texture; };
       if (made instanceof THREE.Texture) hang(made); else this.coming.push(made.then(hang, (error: unknown) => console.error(`no picture ${key}`, error)));
     }
@@ -302,7 +309,7 @@ export class SkinMaterial extends THREE.ShaderMaterial {
   private gone = false;
   override dispose() {
     this.gone = true;
-    for (const key of Object.keys(this.skin.pictures ?? {})) if (this.uniforms[key].value !== nothing) (this.uniforms[key].value as THREE.Texture | null)?.dispose();
+    for (const key of Object.keys(this.skin.pictures ?? {})) if (![...nothing.values()].includes(this.uniforms[key].value as THREE.DataTexture)) (this.uniforms[key].value as THREE.Texture | null)?.dispose();
     super.dispose();
   }
 }

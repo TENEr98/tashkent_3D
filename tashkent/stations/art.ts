@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import type { Slopes } from '../../engine/metro/relief.ts';
+import type { Picture } from '../../engine/metro/skin.ts';
 
 let painter: Worker | null = null;
 const asked = new Map<number, { done(texture: THREE.Texture): void; failed(error: Error): void }>();
-/** A page of a book of pictures, see atelier.ts: painted when it is first looked at. */
-export const art = (book: string, page: string) => () => new Promise<THREE.Texture>((done, failed) => {
+/** A page of a book of pictures, see atelier.ts: painted when it is first looked at. `before`: the colour that stands there until then. */
+export const art = (book: string, page: string, before?: string): Picture => Object.assign(() => new Promise<THREE.Texture>((done, failed) => {
   if (!painter) {
     painter = new Worker(new URL('./atelier.ts', import.meta.url), { type: 'module' });
     painter.onmessage = ({ data: { id, image, slopes, error } }: MessageEvent<{ id: number; image?: ImageBitmap; slopes?: Slopes; error?: string }>) => {
@@ -19,5 +20,5 @@ export const art = (book: string, page: string) => () => new Promise<THREE.Textu
   const id = count++;
   asked.set(id, { done, failed });
   painter.postMessage({ id, book, page });
-});
+}), { before });
 let count = 0;

@@ -164,7 +164,7 @@ export default function kosmonavtlar(k: StationKit) {
     vec2 lean = (g.xy * 2.0 - 1.0) * vec2(1.0 - 2.0 * flip, 1.0);
     n += (across * lean.x + up * lean.y) * 1.25;
     // Thick glass is darker; yellow-green where a lamp is near, blue-green in the shade.
-    vec3 cold = vec3(0.050, 0.095, 0.085), warm = vec3(0.17, 0.19, 0.075);
+    vec3 cold = vec3(0.072, 0.135, 0.115), warm = vec3(0.19, 0.215, 0.09);
     tint = mix(cold, warm, clamp(a * 0.5 + smoothstep(2.6, 4.0, place.y) * 0.7, 0.0, 1.0)) * (0.75 + 0.6 * g.a) * (0.75 + 0.5 * dice(id + 8.0));
     float from = min(at.y, 1.0 - at.y) * pane.y, line = smoothstep(0.011 + point, 0.006, from);
     tint *= 1.0 - 0.85 * line;
@@ -211,7 +211,7 @@ export default function kosmonavtlar(k: StationKit) {
     both('hall', ribs, sheet(flat, lines(a, b, 0.75), { fine: 0.42 }));
   }
   const dark = k.skin('Stone', { rough: 0.45, code: 'tint *= 0.8 + 0.5 * grains(uv, 0.9).g;' });
-  const board = k.skin('Plaster', { rough: 0.42, pictures: { medals: art('kosmonavtlar', 'medals') }, code: 'tint = texture2D(medals, uv).rgb;' });
+  const board = k.skin('Plaster', { rough: 0.42, pictures: { medals: art('kosmonavtlar', 'medals', '#3d261d') }, code: 'tint = texture2D(medals, uv).rgb;' });
   const bow = k.skin('Stone', {
     rough: 0.1, shine: 0.05, more: TILE, code: `
     // uv.x runs along the arc in metres, uv.y from -1 to 1 across the rib.

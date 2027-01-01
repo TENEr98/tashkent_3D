@@ -580,7 +580,7 @@ export function furnished(model: StationModel, design: Design, colour: string, m
     above: false,
     sky,
     ground: (x: number, z: number, y = 0) => (people.some(p => Math.abs(p.y - y) < 1 && Math.hypot(x - p.x, z - p.z) < 0.5) ? null : floor.stand(x, z, y)),
-    start: { x: trains[0].at.x - 40, z: trains[0].at.z > 0 ? trains[0].at.z - 3.4 : 0 },
+    start: { x: trains[0].at.x - 40, z: [1.7, 0.9, 0, trains[0].at.z - 2.4, trains[0].at.z - 3.4].find(z => clear(floor, trains[0].at.x - 40, z)) ?? 0 },
     top: { x: door.x, y: door.y, z: door.z },
     leaves: (x: number, y = 0, z = 0) => exits.some(({ at }) => Math.abs(at.y - y) < 1 && Math.hypot(at.x - x, at.z - z) < 0.6),
     reflect(renderer: THREE.WebGLRenderer, strong: boolean) {
@@ -593,6 +593,9 @@ export function furnished(model: StationModel, design: Design, colour: string, m
     ...lively(group, trains, crowd, people, [], bay ? (bay.step * bay.count) / 2 : Math.max(...trains.map(({ at }) => Math.max(floor.box.max.x - at.x, at.x - floor.box.min.x)))),
   };
 }
+
+/** Can one walk twenty metres along the platform from here without bumping into anything? */
+const clear = (floor: StationModel['floor'], x: number, z: number) => Array.from({ length: 40 }, (_, i) => floor.stand(x + i / 2, z, 0)).every(y => y !== null && Math.abs(y) < 0.1);
 
 /** What moves on a station, and how all of it leaves the memory. `tunnel`: where its tunnels begin, metres from the middle; 0 when it has none of its own. */
 function lively(group: THREE.Group, tracks: { at: THREE.Vector3; way: number }[], crowd: People, passengers: { id: number; x: number; y: number; z: number; heading: number }[], materials: THREE.Material[], tunnel: number) {
