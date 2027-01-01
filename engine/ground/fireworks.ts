@@ -219,8 +219,9 @@ const [KEEP, CLIMB] = [14, 2.1];
 const ROWS = 10;
 /** Smoke of a burst hangs for so many seconds, in so many puffs. */
 const [SMOKE, PUFFS] = [12, 3];
-/** A comet is a head, a tail of this many pieces and as many loose sparks. */
+/** A comet is a head, a tail of this many pieces less one, and loose sparks. */
 const [TAIL, LOOSE] = [10, 24];
+const COMET = TAIL + LOOSE;
 /** A light wind carries the whole burst, metres a second. */
 const WIND = [3.2, 0, 1.4];
 /** A shell lights the city: at this many metres it gives half its light. */
@@ -470,14 +471,19 @@ export class Salute {
   private seen = -1;
   private calm = { value: 0 };
   private firing = false;
+  private sparks: THREE.InstancedBufferGeometry;
+  /** Streaks of one broken shell. */
+  private stars: number;
 
   constructor(sites: Sites, light = false) {
     this.sites = sites;
     const [arms, segs] = light ? [64, 5] : [144, 10];
     const stars = arms * (segs + 1);
-    const id = new Float32Array((BURSTS * stars + COMETS * (1 + TAIL + LOOSE)) * 2);
-    for (let i = 0; i < BURSTS * stars; i++) id.set([Math.floor(i / stars), i % stars], i * 2);
-    for (let i = 0, per = 1 + TAIL + LOOSE; i < COMETS * per; i++) id.set([Math.floor(i / per), stars + (i % per)], (BURSTS * stars + i) * 2);
+    // Comets first, then shell after shell: only as many shells are drawn as are in the air.
+    const id = new Float32Array((COMETS * COMET + BURSTS * stars) * 2);
+    for (let i = 0; i < COMETS * COMET; i++) id.set([Math.floor(i / COMET), stars + (i % COMET)], i * 2);
+    for (let i = 0; i < BURSTS * stars; i++) id.set([Math.floor(i / stars), i % stars], (COMETS * COMET + i) * 2);
+    this.stars = stars;
     const geometry = new THREE.InstancedBufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute([0, -1, 0, 1, -1, 0, 0, 1, 0, 1, 1, 0], 3));
     geometry.setIndex([0, 1, 2, 2, 1, 3]);
@@ -486,6 +492,7 @@ export class Salute {
     const uniforms = { shells: { value: this.map }, screen: { value: new THREE.Vector2(1, 1) }, wind: { value: new THREE.Vector3(...WIND) }, calm: this.calm, airFire: air.airFire, airFireTint: air.airFireTint };
     const sparks = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader: VERTEX(arms, segs), fragmentShader: FRAGMENT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
     sparks.onBeforeRender = renderer => void renderer.getDrawingBufferSize(uniforms.screen.value);
+    this.sparks = geometry;
 
     // One square that faces the camera for the glow of every broken shell and for every puff of its smoke.
     const squares = new THREE.InstancedBufferGeometry();
@@ -562,6 +569,7 @@ export class Salute {
     for (let i = rising; i < COMETS; i++) data[(7 * BURSTS + i) * 4 + 3] = 0;
     for (let i = smoking; i < BURSTS; i++) data[(8 * BURSTS + i) * 4 + 3] = -1;
     this.map.needsUpdate = true;
+    if (this.firing) this.sparks.instanceCount = COMETS * COMET + broken * this.stars;
     return { broken, rising };
   }
 
