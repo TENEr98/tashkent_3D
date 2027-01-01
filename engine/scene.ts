@@ -39,6 +39,7 @@ import { Company } from './tea/company.ts';
 import { beside, bowlAt, eyes, look, outside, type Table } from './tea/seat.ts';
 import { cityNow, moonVector, sunVector } from './sky/sun.ts';
 import * as textures from './models/textures.ts';
+import { storeys } from './ground/window.ts';
 import { BARE, type Building, CELL, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Mark, NO_LINES, type Road, type SearchEntry, type Site, type SiteCard, type Transport } from './types.ts';
 import type { Walker } from './people/walkers.ts';
 import { freeSpot, type Obstacles, obstacles, openHeading } from './ground/walk.ts';
@@ -52,6 +53,8 @@ export interface MetroStop { name: string; line: string; colour: string; x: numb
 export type WalkerView = NonNullable<ReturnType<Actors['tell']>>;
 /** A building that does not exist yet. */
 export interface Plan { x: number; z: number; floors: number; length: number; width: number; angle: number }
+
+export interface Quality { shadows: boolean; people: number; cars: number; trees: boolean; far: number }
 
 export interface SceneEvents {
   onPick(building: Building | null): void;
@@ -599,10 +602,10 @@ export class CityScene {
       this.player.pitch = THREE.MathUtils.clamp(this.player.pitch + e.movementY * turn, -1.2, 1.3);
     });
     canvas.addEventListener('pointerup', e => {
-      if (e.button === 0 && this.mode === 'fly' && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 5) this.pick(e);
+      if (e.button === 0 && this.mode === 'fly' && this.looked === null && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 5) this.pick(e);
     });
     canvas.addEventListener('dblclick', e => {
-      if (this.mode !== 'fly') return;
+      if (this.mode !== 'fly' || this.looked !== null) return;
       const point = this.ray(e).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0)), new THREE.Vector3());
       if (point) this.flyTo(point.x, point.z, Math.max(120, this.camera.position.distanceTo(this.controls.target) * 0.4));
     });
@@ -1195,12 +1198,13 @@ export class CityScene {
       }
       if (group?.userData.lamps) (group.userData.lamps as THREE.Group).visible = distance(key) < (this.night > 0.3 ? 3000 : 1600);
       if (parked) {
-        parked.visible = this.camera.position.y < 900 && distance(key) < 2400;
+        parked.visible = this.graphics.cars > 0 && this.camera.position.y < 900 && distance(key) < 2400;
         // The full model only where one can stand next to it, or where a long lens brings it as near.
         parked.parts = this.camera.position.y < 60 * closer() && distance(key) < 720 * closer() ? this.shapes.parkedNear : this.shapes.parked;
         if (parked.visible) parked.settle();
       }
       if (trees) {
+        trees.visible = this.graphics.trees;
         const slack = this.stays(trees.geometry === this.shapes.tree) ? 1.3 : 1;
         trees.geometry = this.camera.position.y < 300 * slack && distance(key) < 800 * slack ? this.shapes.tree : this.shapes.farTree;
       }
@@ -1328,7 +1332,7 @@ export class CityScene {
       this.move(dt);
       this.ride(dt, now);
     }
-    else {
+    else if (this.looked === null) {
       if (this.flight) {
         const { from, to, start, length } = this.flight;
         const t = Math.min(1, (now - start) / length);
@@ -1399,7 +1403,7 @@ export class CityScene {
   private render(now: number) {
     const { distance, controls: { target } } = this;
     this.dirty = false;
-    this.camera.near = this.mode === 'fly' && !this.frozen ? Math.max(1, distance * 0.02) : this.seat ? 0.05 : 0.25;
+    this.camera.near = this.looked !== null ? 1.5 : this.mode === 'fly' && !this.frozen ? Math.max(1, distance * 0.02) : this.seat ? 0.05 : 0.25;
     this.camera.updateProjectionMatrix();
     this.dome.position.copy(this.camera.position);
     this.stars.group.position.copy(this.camera.position);
@@ -2079,6 +2083,7 @@ export class CityScene {
       const [c, s] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
       this.fenced.add(block([[-3.5, -2.1], [4.4, -2.1], [4.4, 2.1], [-3.5, 2.1]].flatMap(([u, v]) => [(x + c * u - s * v) * 10, (z + s * u + c * v) * 10])));
     }
+    this.plans = t.sites;
     for (const site of t.sites) block(site.p);
     for (const { outer } of t.stadiums) block(outer);
   }
@@ -2161,8 +2166,13 @@ export class CityScene {
 
   /** `width` in decimetres. */
   showRoute(name: string, points: number[] | null, colour = '#1fbf62', width = 34) {
-    if (!points || points.length < 4) return this.show(name, null);
-    const line = new THREE.Mesh(ribbonGeometry([{ p: points.map(v => v * 10), w: width }]), new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.85, depthTest: false, side: THREE.DoubleSide, toneMapped: false, fog: false }));
+    this.showPaths(name, points && points.length >= 4 ? [points] : null, colour, width);
+  }
+
+  /** Many pieces of path at once, as one mesh. */
+  showPaths(name: string, pieces: number[][] | null, colour = '#1fbf62', width = 34) {
+    if (!pieces?.length) return this.show(name, null);
+    const line = new THREE.Mesh(ribbonGeometry(pieces.map(points => ({ p: points.map(v => v * 10), w: width }))), new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.85, depthTest: false, side: THREE.DoubleSide, toneMapped: false, fog: false }));
     line.position.y = 0.3;
     line.renderOrder = 44;
     this.show(name, line);
@@ -2301,6 +2311,7 @@ export class CityScene {
       this.highlight.position.copy(origin);
       this.scene.add(this.highlight);
     }
+    this.chosen = building && origin ? { building, x: origin.x, z: origin.z } : null;
     this.dirty = true;
     this.events.onPick(building);
     this.events.onSite(null);
@@ -2333,6 +2344,111 @@ export class CityScene {
     const share = Math.min(1, Math.max(30, from.y * 6) / Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z));
     this.controls.target.set(from.x + (to.x - from.x) * share, 0, from.z + (to.z - from.z) * share);
     this.around.forget();
+  }
+
+  // ---------- a window of a house, a photograph, the visitor's settings ----------
+
+  private chosen: { building: Building; x: number; z: number } | null = null;
+  private plans: Site[] = [];
+  /** The view to come back to, while one looks out of a window. */
+  private looked: string | null = null;
+
+  /** The outline, metres, and the storeys of the clicked house, or of the highest block of a building site. */
+  houseOf(site?: SiteCard): { p: number[]; floors: number } | null {
+    if (site) {
+      const [top] = this.plans.filter(b => b.s !== undefined && this.cards[b.s]?.id === site.id).sort((a, b) => b.floors - a.floors);
+      return top ? { p: top.p.map(v => v / 10), floors: top.floors } : null;
+    }
+    if (!this.chosen) return null;
+    const { building: b, x, z } = this.chosen;
+    return { p: b.p.map((v, i) => v / 10 + (i % 2 ? z : x)), floors: b.l ?? storeys((b.h - (b.r ?? 0)) / 10) };
+  }
+
+  /** Looks out of a window; the camera is not moved by hand until unpeep(). */
+  peep({ eye, to }: { eye: Spot; to: Spot }) {
+    this.looked ??= this.view();
+    this.flight = null;
+    this.controls.enabled = false;
+    if (this.highlight) this.highlight.visible = false;
+    this.look(eye, to, 65);
+    this.redraw();
+  }
+
+  unpeep() {
+    if (this.looked === null) return;
+    const view = this.looked;
+    this.looked = null;
+    this.controls.enabled = true;
+    this.camera.fov = 45;
+    this.camera.updateProjectionMatrix();
+    if (this.highlight) this.highlight.visible = true;
+    this.restore(view);
+  }
+
+  /** What the camera sees from top to bottom, degrees. */
+  get fov() {
+    return this.camera.fov;
+  }
+  set fov(degrees: number) {
+    this.camera.fov = degrees;
+    this.camera.updateProjectionMatrix();
+    this.dirty = true;
+  }
+
+  /**
+   * The picture drawn once more at this size. With `near` set, twice more with the world cut off just behind what is in the middle,
+   * over black and over white: from the two the transparency of what is left is told.
+   */
+  photograph(width: number, height: number, near: boolean) {
+    const { renderer, camera } = this;
+    const [size, sharp, aspect, far, clear] = [renderer.getSize(new THREE.Vector2()), renderer.getPixelRatio(), camera.aspect, camera.far, renderer.getClearColor(new THREE.Color())];
+    const take = () => {
+      this.render(performance.now());
+      const copy = Object.assign(document.createElement('canvas'), { width, height });
+      copy.getContext('2d')!.drawImage(renderer.domElement, 0, 0);
+      return copy;
+    };
+    renderer.setPixelRatio(1);
+    renderer.setSize(width, height, false);
+    camera.aspect = width / height;
+    camera.clearViewOffset();
+    const whole = take();
+    let front: [black: HTMLCanvasElement, white: HTMLCanvasElement] | null = null;
+    if (near) {
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2(), camera);
+      const ground = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0)), new THREE.Vector3());
+      const distance = Math.min(ray.intersectObjects([...this.pickable, this.landmarks], true)[0]?.distance ?? Infinity, ground ? camera.position.distanceTo(ground) : Infinity, 20_000);
+      camera.far = distance * 1.15 + 15;
+      front = (['#000', '#fff'] as const).map(colour => {
+        renderer.setClearColor(colour);
+        return take();
+      }) as [HTMLCanvasElement, HTMLCanvasElement];
+      renderer.setClearColor(clear);
+      camera.far = far;
+    }
+    renderer.setPixelRatio(sharp);
+    renderer.setSize(size.x, size.y, false);
+    camera.aspect = aspect;
+    this.frameView();
+    return { whole, front };
+  }
+
+  private graphics: Quality = { shadows: true, people: 1, cars: 1, trees: true, far: 1 };
+
+  /** The visitor's settings, applied at once. */
+  quality(next: Quality) {
+    const was = this.graphics;
+    this.graphics = next;
+    if (was.shadows !== next.shadows) {
+      this.renderer.shadowMap.enabled = next.shadows;
+      this.scene.traverse(o => [(o as THREE.Mesh).material].flat().forEach(m => m && (m.needsUpdate = true)));
+      this.shaded = ['', ''];
+    }
+    if (was.people !== next.people) this.actors.people.crowd(next.people);
+    this.actors.cars.many = next.cars;
+    this.radius = (this.light ? 1600 : 3200) * next.far;
+    this.redraw();
   }
 
   /** One pass of putting everything in its place while nobody moves. True when nothing has changed and the city stands. */

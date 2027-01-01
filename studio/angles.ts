@@ -1,4 +1,5 @@
 // Where to put the camera. A word, a side and a lens become numbers; what stands in the way is asked of `between`. Knows nothing of the browser.
+import { EYE, eyeHeight, FLOOR, walls } from '../engine/ground/window.ts';
 import type { Found } from '../engine/actors.ts';
 import { type Obstacle, over, slope, walled } from '../engine/ground/sight.ts';
 import type { Spot } from '../engine/scene.ts';
@@ -57,9 +58,6 @@ const ANYWHERE = 'север, юг, восток, запад или градус
 export const SIDE_WORDS = `спереди, сзади, слева, справа, ${ANYWHERE}`;
 const IN_THE_WAY: Record<Obstacle, string> = { house: 'мешал дом', tree: 'мешало дерево', site: 'мешала стройка', place: 'мешало соседнее здание', ground: 'мешала земля' };
 
-const FLOOR = 3.1;
-/** Of somebody standing, metres. */
-const EYE = 1.6;
 /** No more than this may be hidden, and less than that is aimed at: another way of counting gives a little more. */
 export const HIDDEN = 0.3;
 const AIM = 0.2;
@@ -377,18 +375,13 @@ export function angle(wish: Wish, whole: Subject, between: Between): Shot {
   };
 
   /** Out of the windows of this very storey. */
-  const outOfWindow = (y: number) => ring.flatMap((a, i) => {
-    const b = ring[(i + 1) % ring.length];
-    const long = Math.hypot(b.x - a.x, b.z - a.z);
+  const outOfWindow = (y: number) => walls(subject.p).flatMap(({ a, b, long, out }) => {
     if (long < 3) return [];
     const wall = course(a, b);
-    // A step to the right of the wall is inside when the outline runs that way.
-    const middle = { ...step(a, wall, long / 2), y };
-    const out = wall + (over([subject.p], step(middle, wall, 0, 0.1), step(middle, wall, 0, 0.11)).length ? -90 : 90);
     return [0.5, 0.25, 0.75].flatMap(share => [0, 25, -25, 45, -45].map((turn): Try => ({
       cost: Math.abs(turned(out - base)) * dear + Math.abs(turn) / 2 + Math.abs(share - 0.5) * 8, wall: true,
       shot() {
-        const from = step({ ...step(a, wall, long * share), y }, out, 0.7);
+        const from = step({ ...step({ ...a, y: 0 }, wall, long * share), y }, out, 0.7);
         // Down into the street, but not into the grass from the ground floor.
         const to = { ...step(from, out + turn, 50), y: y - Math.min(6, y / 2) };
         const axes = facing(from, to);
@@ -406,7 +399,7 @@ export function angle(wish: Wish, whole: Subject, between: Between): Shot {
     },
   })));
 
-  const y = (floor - 1) * FLOOR + EYE;
+  const y = eyeHeight(floor);
   const windows = word === 'окно' && !!subject.floors && y < (subject.walls ?? subject.h);
   const tries = word === 'улица' ? onFoot() : word === 'снизу' ? fromBelow() : word === 'вдоль' ? along() : windows ? outOfWindow(y) : word === 'окно' ? fromStorey(y) : inTheAir();
   const cars = Array.from({ length: (subject.parked ?? []).length / 3 }, (_, i) => subject.parked!.slice(i * 3, i * 3 + 3)).map(([x, z, turn]) => solid({ name: 'car', at: { x, y: 0, z }, heading: turn * rad, size: { x: 4.5, y: 1.5, z: 1.8 } }));

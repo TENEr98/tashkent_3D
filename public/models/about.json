@@ -1,0 +1,1405 @@
+{
+ "a4": {
+  "title": "Audi A4 B5.5 Avant",
+  "author": "Tomaso",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/audi-a4-b55-avant-2f6aea1435bd4ad093146c019c8e0fb6",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 359840,
+  "triangles": 5596
+ },
+ "accord": {
+  "title": "Honda Accord 2008",
+  "author": "David_Holiday",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/honda-accord-2008-1e3be91c28104f6489b42248884327fe",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 305148,
+  "triangles": 5590
+ },
+ "ambulance": {
+  "title": "Скорая помощь",
+  "author": "Max",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/mercedes-benz-sprinter-2006-f69de1315bb049c8946d57f6006acd73",
+  "changes": "из модели «Mercedes Benz Sprinter 2006»: упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 322048,
+  "triangles": 5559
+ },
+ "arcbridge": {
+  "title": "Japanese Inspired Bridge",
+  "author": "Mizuchi Sensei",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/japanese-inspired-bridge-eba6c5315b604909992bf2b5424f19c8",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 172300,
+  "triangles": 4000
+ },
+ "autodrome": {
+  "title": "Lunapark - Bumper Cars",
+  "author": "Vetech82",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/lunapark-bumper-cars-ffa24effe07e470cb0a207cc46b215a5",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 499128,
+  "triangles": 8999
+ },
+ "aveo": {
+  "title": "2009_Chevrolet_Aveo",
+  "author": "creativelion",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/2009-chevrolet-aveo-0b2cf39c664043ccbdb5fa0261ae5644",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 329828,
+  "triangles": 5556
+ },
+ "bear": {
+  "title": "Bear",
+  "author": "SDPM Esare",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/bear-da9b588f7a7346519f391c3eb9532226",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 210080,
+  "triangles": 4000
+ },
+ "block4": {
+  "title": "Khrushchevka",
+  "author": "quizzes",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/khrushchevka-4c759da8b8914ec4924f68ee9cc3cbd5",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 367652,
+  "triangles": 1925
+ },
+ "block5": {
+  "title": "Building Soviet Post-Soviet | Здание Хрущевка",
+  "author": "SeffUwU",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/building-soviet-post-soviet-73344cf4255644bb90d939ef7f62021f",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 425380,
+  "triangles": 1312
+ },
+ "block6": {
+  "title": "LOW POLY - SOVIET  APARTMENT BUILDING 8K",
+  "author": "Colin.Greenall",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/low-poly-soviet-apartment-building-8k-05229ac1d1f94e6c8cacaad91110c602",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 1017232,
+  "triangles": 9944
+ },
+ "bm13": {
+  "title": "Katyusha BM13",
+  "author": "TomattoNutshell",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/katyusha-bm13-bb46c77dc61b46a0be797fe12aa9a36e",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 162092,
+  "triangles": 4968
+ },
+ "bmw7": {
+  "title": "BMW 7-series (F01)",
+  "author": "Savelliy 07",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/bmw-7-series-f01-6d4ca2cabcee4c6f9980a5b019b01448",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 309952,
+  "triangles": 5579
+ },
+ "bouncy": {
+  "title": "Bouncy castle from Poly by Google",
+  "author": "IronEqual",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/bouncy-castle-from-poly-by-google-f44524f4ad6142c1bbcd12c5bd553fa5",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 161960,
+  "triangles": 3996
+ },
+ "br52": {
+  "title": "BR52 Steam Locomotive Animation",
+  "author": "Ryan.Qin",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/br52-steam-locomotive-animation-852f498c26ee457d933f7fbeeb50c8ab",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 385324,
+  "triangles": 8809
+ },
+ "bumpercar": {
+  "title": "Lunapark - Bumper Cars",
+  "author": "Vetech82",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/lunapark-bumper-cars-ffa24effe07e470cb0a207cc46b215a5",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 111092,
+  "triangles": 1799
+ },
+ "bus": {
+  "title": "Isuzu Erga Mio bus",
+  "author": "own.guest",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/isuzu-erga-mio-bus-050e8acd0bbc4da0902a8a874ef10fca",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 213952,
+  "triangles": 3434
+ },
+ "cabin": {
+  "title": "Ferris wheel",
+  "author": "David Aganov",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/ferris-wheel-675ab80b477b40f280b7311f81fee730",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 197064,
+  "triangles": 854
+ },
+ "cafetable": {
+  "title": "Beach table",
+  "author": "Jayson Stauffer",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/beach-table-e559392994e04527b3f5ee35a8c3c418",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 133248,
+  "triangles": 1798
+ },
+ "carousel": {
+  "title": "Christmas Carousel",
+  "author": "SkyeSladeUT",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/christmas-carousel-fa6e353954f8424f9f466571d8ae949e",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "why": "Внутри остались неиспользуемые данные движения: файл можно облегчить пересборкой.",
+  "bytes": 2181532,
+  "triangles": 10883
+ },
+ "carriage": {
+  "title": "Metro Vagon Nomernoy 81-717/714",
+  "author": "deonis",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/metro-vagon-nomernoy-81-717714-7feaead4b429459aa15ebb07fb220e46",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "why": "Вагон метро с салоном: его видно вблизи на станции.",
+  "bytes": 2919904,
+  "triangles": 35485
+ },
+ "cobalt": {
+  "title": "Chevrolet Cobalt",
+  "author": "Живой Ташкент",
+  "licence": "CC BY",
+  "bytes": 494684,
+  "triangles": 13399
+ },
+ "cobalt-far": {
+  "title": "Chevrolet Cobalt, для дали",
+  "author": "Живой Ташкент",
+  "licence": "CC BY",
+  "bytes": 135208,
+  "triangles": 2170
+ },
+ "cobalt-ltz": {
+  "title": "Chevrolet Cobalt, дорогая комплектация",
+  "author": "Живой Ташкент",
+  "licence": "CC BY",
+  "bytes": 534716,
+  "triangles": 13899
+ },
+ "cobalt-taxi": {
+  "title": "Chevrolet Cobalt, такси",
+  "author": "Живой Ташкент",
+  "licence": "CC BY",
+  "bytes": 496484,
+  "triangles": 13429
+ },
+ "cobalt-taxi-far": {
+  "title": "Chevrolet Cobalt, такси, для дали",
+  "author": "Живой Ташкент",
+  "licence": "CC BY",
+  "bytes": 137872,
+  "triangles": 2252
+ },
+ "cx5": {
+  "title": "Mazda CX-5",
+  "author": "tnnv",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/mazda-cx-5-0ca0354c7b2a41bbb84c835ff046e8e5",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 526424,
+  "triangles": 8985
+ },
+ "damas": {
+  "title": "Chevrolet Damas",
+  "author": "own.guest",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/chevrolet-damas-70f8556e4b3840e7b975f0e000b54757",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 292220,
+  "triangles": 5572
+ },
+ "duster": {
+  "title": "2011 Dacia (Renault) Duster",
+  "author": "razor24",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/2011-dacia-renault-duster-30bc2e09de66426bb67be72c95fa2476",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 312456,
+  "triangles": 5540
+ },
+ "eclass": {
+  "title": "Mercedes E Class W212",
+  "author": "Peter_D",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/mercedes-e-class-w212-119c5e10733142b197aa53b86f6aeb04",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 518828,
+  "triangles": 8000
+ },
+ "elephant": {
+  "title": "Elephant Animation Idle",
+  "author": "GremorySaiyan",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/elephant-animation-idle-a8e7e10f005f4baab0a2f5079d759fcd",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 595416,
+  "triangles": 5998
+ },
+ "engine": {
+  "title": "Zil 131 AC 40",
+  "author": "Phobos",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/zil-131-ac-40-aac70737c4f5478ebf9e14387a123214",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 631400,
+  "triangles": 5651
+ },
+ "evoque": {
+  "title": "Range Rover Evoque",
+  "author": "minghauLoh",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/range-rover-evoque-e0bb09118ab84fe0a0530bd0df2fd74a",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 342032,
+  "triangles": 5589
+ },
+ "ferris": {
+  "title": "Ferris wheel",
+  "author": "David Aganov",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/ferris-wheel-675ab80b477b40f280b7311f81fee730",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 452988,
+  "triangles": 4868
+ },
+ "ferrisbase": {
+  "title": "Ferris wheel",
+  "author": "David Aganov",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/ferris-wheel-675ab80b477b40f280b7311f81fee730",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 398172,
+  "triangles": 3482
+ },
+ "gclass": {
+  "title": "Mercedes Benz G-class W263",
+  "author": "Lexyc16",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/mercedes-benz-g-class-w263-1a2a52b16cad4e618af347461817895c",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 246132,
+  "triangles": 5591
+ },
+ "gentra": {
+  "title": "Chevrolet Gentra",
+  "author": "Живой Ташкент",
+  "licence": "CC BY",
+  "bytes": 507396,
+  "triangles": 12932
+ },
+ "gentra-far": {
+  "title": "Chevrolet Gentra, для дали",
+  "author": "Живой Ташкент",
+  "licence": "CC BY",
+  "bytes": 102672,
+  "triangles": 1750
+ },
+ "gentra-ltz": {
+  "title": "Chevrolet Gentra, дорогая комплектация",
+  "author": "Живой Ташкент",
+  "licence": "CC BY",
+  "bytes": 527840,
+  "triangles": 13466
+ },
+ "gentra-taxi": {
+  "title": "Chevrolet Gentra, такси",
+  "author": "Живой Ташкент",
+  "licence": "CC BY",
+  "bytes": 508280,
+  "triangles": 12950
+ },
+ "gentra-taxi-far": {
+  "title": "Chevrolet Gentra, такси, для дали",
+  "author": "Живой Ташкент",
+  "licence": "CC BY",
+  "bytes": 103652,
+  "triangles": 1772
+ },
+ "giraffe": {
+  "title": "Giraffe",
+  "author": "BlueMesh",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/giraffe-522c042aad9f4348a74c2985ec3f99f9",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 245288,
+  "triangles": 3542
+ },
+ "gliding": {
+  "title": "Flying Crow - Blacksmith's workshop assets",
+  "author": "Kyan0s",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/flying-crow-blacksmiths-workshop-assets-3ecfc0834b5b4883b840d0426c267efe",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 24596,
+  "triangles": 124
+ },
+ "granta": {
+  "title": "Русский народный автомобиль 2010-х гг.",
+  "author": "dima051983",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/2010-3d16db288db34947b0c5ae9eeb13ff45",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 498872,
+  "triangles": 6479
+ },
+ "hippo": {
+  "title": "Hippopotamus",
+  "author": "Jérémie Louvetz",
+  "licence": "CC BY-NC",
+  "url": "https://sketchfab.com/3d-models/hippopotamus-b352356a4f394b25bc9c0bc37c52aee4",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 104352,
+  "triangles": 3008
+ },
+ "isuzu": {
+  "title": "LCT 3000 '95 - Low poly model",
+  "author": "Daniel Zhabotinsky",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/lct-3000-95-low-poly-model-663a0953c038434a918cb85725c88ffa",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 589296,
+  "triangles": 5472
+ },
+ "k5": {
+  "title": "Kia Optima K5 2021 3d Modele",
+  "author": "ua1k",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/kia-optima-k5-2021-3d-modele-98b27f2c284146b7b64698f094c0f7d5",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 298768,
+  "triangles": 5583
+ },
+ "kamaz": {
+  "title": "Kamaz 55111",
+  "author": "Lertys245",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/kamaz-55111-2bdbff4d6ac94fd4bce3435c7e77ace3",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 379408,
+  "triangles": 5083
+ },
+ "lancer": {
+  "title": "Mitsubishi Lancer",
+  "author": "Savelliy 07",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/mitsubishi-lancer-8d02638a33de4bbbb0b3be6b6d4e503e",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 324448,
+  "triangles": 5583
+ },
+ "landcruiser": {
+  "title": "Toyota Land Cruiser J200 2017",
+  "author": "David_Holiday",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/toyota-land-cruiser-j200-2017-374e85a6e18743429f6d9c0e7bbffb3c",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 309740,
+  "triangles": 5593
+ },
+ "logan": {
+  "title": "Renault Logan 2004",
+  "author": "Denis Petrushin",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/renault-logan-2004-e4f9463f6e004b90bb977d12f6375b9c",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 337504,
+  "triangles": 5599
+ },
+ "lounger": {
+  "title": "Sun lounger 3D",
+  "author": "rodestrela",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/sun-lounger-3d-974e74f55bbd4dc9a85c4a48fc987a18",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 60916,
+  "triangles": 1030
+ },
+ "matiz": {
+  "title": "Daewoo Matiz",
+  "author": "Живой Ташкент",
+  "licence": "CC BY",
+  "bytes": 507864,
+  "triangles": 13655
+ },
+ "matiz-best": {
+  "title": "Daewoo Matiz, лучшая комплектация",
+  "author": "Живой Ташкент",
+  "licence": "CC BY",
+  "bytes": 522720,
+  "triangles": 13759
+ },
+ "matiz-far": {
+  "title": "Daewoo Matiz, для дали",
+  "author": "Живой Ташкент",
+  "licence": "CC BY",
+  "bytes": 143544,
+  "triangles": 2356
+ },
+ "matiz-old": {
+  "title": "Daewoo Matiz, старая",
+  "author": "Живой Ташкент",
+  "licence": "CC BY",
+  "bytes": 519024,
+  "triangles": 13947
+ },
+ "matiz-taxi": {
+  "title": "Daewoo Matiz, такси",
+  "author": "Живой Ташкент",
+  "licence": "CC BY",
+  "bytes": 510576,
+  "triangles": 13737
+ },
+ "matiz-taxi-far": {
+  "title": "Daewoo Matiz, такси, для дали",
+  "author": "Живой Ташкент",
+  "licence": "CC BY",
+  "bytes": 145056,
+  "triangles": 2398
+ },
+ "mazda3": {
+  "title": "Mazda 3",
+  "author": "dakshrajput2020",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/mazda-3-8655b41265824913b45612cdd85090aa",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 362288,
+  "triangles": 5557
+ },
+ "mig15": {
+  "title": "Mig-15",
+  "author": "Vermishel",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/mig-15-db02d092b7a344339a3e60d2dc0f6f39",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 203736,
+  "triangles": 4995
+ },
+ "mig21": {
+  "title": "Mig21",
+  "author": "manilov.ap",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/mig21-4e2b33b33fcb43948c78783867e3b166",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 192596,
+  "triangles": 5995
+ },
+ "mosk": {
+  "title": "Moskvich 412",
+  "author": "Alexander Bakhtin",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/moskvich-412-b6eb96e28f184cf5a8098f68570f2314",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 301668,
+  "triangles": 5598
+ },
+ "myna": {
+  "title": "American Crow V1",
+  "author": "warrenblyth",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/american-crow-v1-99ed138bb3d64d67bc9ddc1400b211a9",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 183596,
+  "triangles": 620
+ },
+ "nexia": {
+  "title": "Daewoo - Nexia\\Cielo",
+  "author": "sMoKi",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/daewoo-nexiacielo-90006f59fd594d2b95f1469f651491f1",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 344236,
+  "triangles": 5589
+ },
+ "niva": {
+  "title": "Good Old Niva",
+  "author": "Ivaskiv Grigory",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/good-old-niva-93fc33be25e34b44b205c5b962d66e61",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 369028,
+  "triangles": 5593
+ },
+ "octavia": {
+  "title": "Skoda Octavia RS",
+  "author": "vershinin.nvkz",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/skoda-octavia-rs-852ea89f86e647998b11b7eb9cac6f8a",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 451988,
+  "triangles": 8995
+ },
+ "oka": {
+  "title": "Vaz-1111, \"OKA\"",
+  "author": "Anserkon",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/vaz-1111-oka-f11aeb6caa62470a942a89838da4df42",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 233484,
+  "triangles": 5600
+ },
+ "onix": {
+  "title": "Chevrolet Onix",
+  "author": "Живой Ташкент",
+  "licence": "CC BY",
+  "bytes": 510100,
+  "triangles": 13764
+ },
+ "onix-far": {
+  "title": "Chevrolet Onix, для дали",
+  "author": "Живой Ташкент",
+  "licence": "CC BY",
+  "bytes": 124188,
+  "triangles": 2290
+ },
+ "onix-premier": {
+  "title": "Chevrolet Onix, Premier",
+  "author": "Живой Ташкент",
+  "licence": "CC BY",
+  "bytes": 513776,
+  "triangles": 13838
+ },
+ "p911": {
+  "title": "Porsche 911 C4S 2020 Aerokit",
+  "author": "JK3Dstudios",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/porsche-911-c4s-2020-aerokit-ee69c474a1cc4085944cde4cb7ae87db",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 345772,
+  "triangles": 5591
+ },
+ "pajero": {
+  "title": "Mitsubishi Pajero 4WD [FREE / GAMEREADY]",
+  "author": "rileylane",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/mitsubishi-pajero-4wd-free-gameready-bec38f586d9349ee9c1f295b6f5569cb",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 347556,
+  "triangles": 5599
+ },
+ "passat": {
+  "title": "Volkswagen Passat",
+  "author": "I3D",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/volkswagen-passat-480c0793f02b43d78b0d0c4a0eb6acb6",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 286752,
+  "triangles": 5596
+ },
+ "passatb3": {
+  "title": "Volkswagen Passat B3 Sedan",
+  "author": "kuwalol93",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/volkswagen-passat-b3-sedan-fc814e8979fd4c7aa13c1217c362ada2",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 204376,
+  "triangles": 5600
+ },
+ "people/b01": {
+  "title": "Человек b01",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "библиотека Rocketbox: упрощена геометрия, уменьшены текстуры, движения переведены в таблицы поз",
+  "bytes": 143700,
+  "triangles": 1783
+ },
+ "people/b06": {
+  "title": "Человек b06",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "библиотека Rocketbox: упрощена геометрия, уменьшены текстуры, движения переведены в таблицы поз",
+  "bytes": 123952,
+  "triangles": 1668
+ },
+ "people/bf3": {
+  "title": "Человек bf3",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "библиотека Rocketbox: упрощена геометрия, уменьшены текстуры, движения переведены в таблицы поз",
+  "bytes": 164980,
+  "triangles": 2023
+ },
+ "people/f01": {
+  "title": "Человек f01",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "библиотека Rocketbox: упрощена геометрия, уменьшены текстуры, движения переведены в таблицы поз",
+  "bytes": 170832,
+  "triangles": 2092
+ },
+ "people/f02": {
+  "title": "Человек f02",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "библиотека Rocketbox: упрощена геометрия, уменьшены текстуры, движения переведены в таблицы поз",
+  "bytes": 167632,
+  "triangles": 2145
+ },
+ "people/f05": {
+  "title": "Человек f05",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "библиотека Rocketbox: упрощена геометрия, уменьшены текстуры, движения переведены в таблицы поз",
+  "bytes": 178144,
+  "triangles": 1989
+ },
+ "people/f06": {
+  "title": "Человек f06",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "библиотека Rocketbox: упрощена геометрия, уменьшены текстуры, движения переведены в таблицы поз",
+  "bytes": 146160,
+  "triangles": 1677
+ },
+ "people/f08": {
+  "title": "Человек f08",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "библиотека Rocketbox: упрощена геометрия, уменьшены текстуры, движения переведены в таблицы поз",
+  "bytes": 161696,
+  "triangles": 1985
+ },
+ "people/f11": {
+  "title": "Человек f11",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "библиотека Rocketbox: упрощена геометрия, уменьшены текстуры, движения переведены в таблицы поз",
+  "bytes": 227320,
+  "triangles": 2134
+ },
+ "people/f14": {
+  "title": "Человек f14",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "библиотека Rocketbox: упрощена геометрия, уменьшены текстуры, движения переведены в таблицы поз",
+  "bytes": 184632,
+  "triangles": 2093
+ },
+ "people/f15": {
+  "title": "Человек f15",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "библиотека Rocketbox: упрощена геометрия, уменьшены текстуры, движения переведены в таблицы поз",
+  "bytes": 188628,
+  "triangles": 2359
+ },
+ "people/g01": {
+  "title": "Человек g01",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "библиотека Rocketbox: упрощена геометрия, уменьшены текстуры, движения переведены в таблицы поз",
+  "bytes": 131816,
+  "triangles": 1704
+ },
+ "people/g02": {
+  "title": "Человек g02",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "библиотека Rocketbox: упрощена геометрия, уменьшены текстуры, движения переведены в таблицы поз",
+  "bytes": 125456,
+  "triangles": 1648
+ },
+ "people/k01": {
+  "title": "Человек k01",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "библиотека Rocketbox: упрощена геометрия, уменьшены текстуры, движения переведены в таблицы поз",
+  "bytes": 127556,
+  "triangles": 1597
+ },
+ "people/m02": {
+  "title": "Человек m02",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "библиотека Rocketbox: упрощена геометрия, уменьшены текстуры, движения переведены в таблицы поз",
+  "bytes": 145108,
+  "triangles": 1753
+ },
+ "people/m03": {
+  "title": "Человек m03",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "библиотека Rocketbox: упрощена геометрия, уменьшены текстуры, движения переведены в таблицы поз",
+  "bytes": 183084,
+  "triangles": 1775
+ },
+ "people/m05": {
+  "title": "Человек m05",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "библиотека Rocketbox: упрощена геометрия, уменьшены текстуры, движения переведены в таблицы поз",
+  "bytes": 170652,
+  "triangles": 1927
+ },
+ "people/m08": {
+  "title": "Человек m08",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "библиотека Rocketbox: упрощена геометрия, уменьшены текстуры, движения переведены в таблицы поз",
+  "bytes": 148348,
+  "triangles": 1766
+ },
+ "people/m10": {
+  "title": "Человек m10",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "библиотека Rocketbox: упрощена геометрия, уменьшены текстуры, движения переведены в таблицы поз",
+  "bytes": 138392,
+  "triangles": 1614
+ },
+ "people/m11": {
+  "title": "Человек m11",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "библиотека Rocketbox: упрощена геометрия, уменьшены текстуры, движения переведены в таблицы поз",
+  "bytes": 129712,
+  "triangles": 1616
+ },
+ "people/m14": {
+  "title": "Человек m14",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "библиотека Rocketbox: упрощена геометрия, уменьшены текстуры, движения переведены в таблицы поз",
+  "bytes": 129712,
+  "triangles": 1641
+ },
+ "people/m15": {
+  "title": "Человек m15",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "библиотека Rocketbox: упрощена геометрия, уменьшены текстуры, движения переведены в таблицы поз",
+  "bytes": 139380,
+  "triangles": 1749
+ },
+ "people/m17": {
+  "title": "Человек m17",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "библиотека Rocketbox: упрощена геометрия, уменьшены текстуры, движения переведены в таблицы поз",
+  "bytes": 135524,
+  "triangles": 1698
+ },
+ "people/near/b06": {
+  "title": "Человек b06, вблизи",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "библиотека Rocketbox: упрощена геометрия, уменьшены текстуры, движения переведены в таблицы поз",
+  "bytes": 273288,
+  "triangles": 6950
+ },
+ "people/near/guest": {
+  "title": "Человек guest, вблизи",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "библиотека Rocketbox: упрощена геометрия, уменьшены текстуры, движения переведены в таблицы поз",
+  "bytes": 424324,
+  "triangles": 9178
+ },
+ "people/near/m02": {
+  "title": "Человек m02, вблизи",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "библиотека Rocketbox: упрощена геометрия, уменьшены текстуры, движения переведены в таблицы поз",
+  "bytes": 358880,
+  "triangles": 7312
+ },
+ "people/near/m03": {
+  "title": "Человек m03, вблизи",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "библиотека Rocketbox: упрощена геометрия, уменьшены текстуры, движения переведены в таблицы поз",
+  "bytes": 578872,
+  "triangles": 8224
+ },
+ "people/near/m05": {
+  "title": "Человек m05, вблизи",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "библиотека Rocketbox: упрощена геометрия, уменьшены текстуры, движения переведены в таблицы поз",
+  "bytes": 452056,
+  "triangles": 8860
+ },
+ "people/near/m08": {
+  "title": "Человек m08, вблизи",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "библиотека Rocketbox: упрощена геометрия, уменьшены текстуры, движения переведены в таблицы поз",
+  "bytes": 372292,
+  "triangles": 7364
+ },
+ "people/near/m14": {
+  "title": "Человек m14, вблизи",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "библиотека Rocketbox: упрощена геометрия, уменьшены текстуры, движения переведены в таблицы поз",
+  "bytes": 306980,
+  "triangles": 6842
+ },
+ "people/w06": {
+  "title": "Человек w06",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "библиотека Rocketbox: упрощена геометрия, уменьшены текстуры, движения переведены в таблицы поз",
+  "bytes": 178556,
+  "triangles": 2275
+ },
+ "people/w07": {
+  "title": "Человек w07",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "библиотека Rocketbox: упрощена геометрия, уменьшены текстуры, движения переведены в таблицы поз",
+  "bytes": 148476,
+  "triangles": 1932
+ },
+ "people/w08": {
+  "title": "Человек w08",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "библиотека Rocketbox: упрощена геометрия, уменьшены текстуры, движения переведены в таблицы поз",
+  "bytes": 161900,
+  "triangles": 2031
+ },
+ "pigeon": {
+  "title": "Pigeon 3",
+  "author": "tomkranis",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/pigeon-3-4383b3f88d9646c7b2f336266eaad947",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 51320,
+  "triangles": 1202
+ },
+ "playslide": {
+  "title": "Slide PlayGround",
+  "author": "vaedskalw",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/slide-playground-e59c8559ba42463881732790dcbfbb3c",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 192512,
+  "triangles": 3099
+ },
+ "playtower": {
+  "title": "Playground",
+  "author": "Deshan",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/playground-0762f5f9fc244f5dbe86498172c50813",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 182772,
+  "triangles": 3999
+ },
+ "police": {
+  "title": "Милицейская машина",
+  "author": "sMoKi",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/daewoo-nexiacielo-90006f59fd594d2b95f1469f651491f1",
+  "changes": "из модели «Daewoo - Nexia\\Cielo»: упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 354760,
+  "triangles": 5589
+ },
+ "polo": {
+  "title": "Volkswagen Polo sedan",
+  "author": "poormancantaffordto3dmodels",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/volkswagen-polo-sedan-004bef020bb34445b2b31e97552cd421",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 288272,
+  "triangles": 5587
+ },
+ "popcorn": {
+  "title": "Popcorn Cart",
+  "author": "djcarson",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/popcorn-cart-3e85ddb0afc04930bf9574e944e05333",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 223168,
+  "triangles": 3907
+ },
+ "q7": {
+  "title": "2015 Audi Q7",
+  "author": "razor24",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/2015-audi-q7-65917c52e0b24f1289126128600ed7aa",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 312480,
+  "triangles": 5569
+ },
+ "rangerover": {
+  "title": "Range Rover SVAutobiography",
+  "author": "David_Holiday",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/range-rover-svautobiography-f8d011169e5140598e52a40d734c0421",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 324192,
+  "triangles": 5593
+ },
+ "rook": {
+  "title": "Low Poly Crow",
+  "author": "ClintonAbbott.Art",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/low-poly-crow-2e24c954890d4616adc990ba2fdf6c62",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 122040,
+  "triangles": 2822
+ },
+ "sclass": {
+  "title": "Mercedes S-class",
+  "author": "SipanBareyan",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/mercedes-s-class-8095e37cc664438d9e0995481280da97",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 319152,
+  "triangles": 5598
+ },
+ "seesaw": {
+  "title": "Seesaw \"Type-1\"",
+  "author": "targa",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/seesaw-type-1-9855438bf7d14f9b8a83e779c03e937f",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 93268,
+  "triangles": 996
+ },
+ "shoes": {
+  "title": "Обувь у топчанов",
+  "author": "Microsoft Corporation",
+  "licence": "MIT",
+  "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "changes": "снята с моделей людей Rocketbox",
+  "bytes": 91428,
+  "triangles": 2847
+ },
+ "spark": {
+  "title": "Chevrolet Spark",
+  "author": "Живой Ташкент",
+  "licence": "CC BY",
+  "bytes": 536564,
+  "triangles": 13834
+ },
+ "spark-far": {
+  "title": "Chevrolet Spark, для дали",
+  "author": "Живой Ташкент",
+  "licence": "CC BY",
+  "bytes": 124608,
+  "triangles": 2572
+ },
+ "spark-ltz": {
+  "title": "Chevrolet Spark, дорогая комплектация",
+  "author": "Живой Ташкент",
+  "licence": "CC BY",
+  "bytes": 538120,
+  "triangles": 13912
+ },
+ "sparrow": {
+  "title": "Sparrow",
+  "author": "hendrikReyneke",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/sparrow-fc347fa4d3b84a3c99df887a36c4e2fe",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 70180,
+  "triangles": 946
+ },
+ "sportage": {
+  "title": "Kia Sportage (SL 2011-2014)",
+  "author": "farhad.Guli",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/kia-sportage-sl-2011-2014-f15205a444fb42f7a2ebf6765a36026a",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 303852,
+  "triangles": 5584
+ },
+ "sprinter": {
+  "title": "Mercedes Benz Sprinter 2006",
+  "author": "Max",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/mercedes-benz-sprinter-2006-f69de1315bb049c8946d57f6006acd73",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 337168,
+  "triangles": 5599
+ },
+ "stonelantern": {
+  "title": "Japanese Stone Lantern",
+  "author": "Sahir Virmani",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/japanese-stone-lantern-e0417d1e05984727a50f9ab1451d162d",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 186288,
+  "triangles": 3140
+ },
+ "swanboat": {
+  "title": "Swanboat",
+  "author": "yuma727",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/swanboat-a80e756ed56e4df8a24800c349f1d878",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 199988,
+  "triangles": 5464
+ },
+ "swans": {
+  "title": "LunaPark - Swans - Roundabout - animated",
+  "author": "Vetech82",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/lunapark-swans-roundabout-animated-524a76594f7d4b7ca6d4173f1ad35e8d",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 960144,
+  "triangles": 6122
+ },
+ "swimring": {
+  "title": "Duck Ring",
+  "author": "Zainal Abd. Kahar",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/duck-ring-bdc9ff9778da47bdb04c61b7002d6672",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 37616,
+  "triangles": 899
+ },
+ "swings": {
+  "title": "Playground",
+  "author": "Deshan",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/playground-c5075f4e4a534969ab19fd49564f65d2",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 162848,
+  "triangles": 3498
+ },
+ "t34": {
+  "title": "Tank T-34",
+  "author": "RomanGurd",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/tank-t-34-01af3ca4a7bf41ebbd5f1986edeb77fd",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 274324,
+  "triangles": 6990
+ },
+ "t54": {
+  "title": "Tank t 54 b",
+  "author": "cosenkokir",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/tank-t-54-b-338b96a2dd7d456895fbdbba92e86416",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 467516,
+  "triangles": 8187
+ },
+ "tahoe": {
+  "title": "2021 Chevrolet Tahoe RST-Police",
+  "author": "David_Holiday",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/2021-chevrolet-tahoe-rst-police-c18bbb58fafa41f18b168f3a2d980850",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 340292,
+  "triangles": 5598
+ },
+ "tanker": {
+  "title": "Kamaz 55111 Kvass",
+  "author": "Lertys245",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/kamaz-55111-kvass-ab53993b628d4d06aa97157edb2a2be7",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 373280,
+  "triangles": 4923
+ },
+ "taycan": {
+  "title": "2020 Porsche Taycan",
+  "author": "martin002",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/2020-porsche-taycan-875072396ef541e3b106152e6dea6978",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 293300,
+  "triangles": 5588
+ },
+ "te1": {
+  "title": "Train | Locomotive, Low-poly locomotive",
+  "author": "Nikcore",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/train-locomotive-low-poly-locomotive-0eea1fa85cfa40769ce8e0cbb98e1d05",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 182968,
+  "triangles": 5990
+ },
+ "tesla3": {
+  "title": "Tesla Model 3",
+  "author": "David_Holiday",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/tesla-model-3-123c10f376ec4f18b93c73afc382808b",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 262484,
+  "triangles": 5578
+ },
+ "teslas": {
+  "title": "Tesla Model S(civ)",
+  "author": "David_Holiday",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/tesla-model-sciv-565ff2a0b1b64637bfafb7f6ef1a4085",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 271872,
+  "triangles": 5566
+ },
+ "ticketbooth": {
+  "title": "Ticket booth",
+  "author": "gemmaballesteros",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/ticket-booth-8ff9678d9c534855bd9ce70ed3591931",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 308692,
+  "triangles": 3555
+ },
+ "tico": {
+  "title": "Tico car",
+  "author": "Jamshidbek",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/tico-car-d9c29cddd29847b49682be539fa79cfc",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 366168,
+  "triangles": 5598
+ },
+ "tiger": {
+  "title": "Sumatran Tiger",
+  "author": "Jérémie Louvetz",
+  "licence": "CC BY-NC",
+  "url": "https://sketchfab.com/3d-models/sumatran-tiger-95c4008c4c764c078f679d4c320e7b18",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 102964,
+  "triangles": 2876
+ },
+ "timur": {
+  "title": "Tashkent Timur Statue, Uzbekistan",
+  "author": "Global Digital Heritage и GDH-Afrika",
+  "licence": "CC BY-NC",
+  "url": "https://sketchfab.com/3d-models/tashkent-timur-statue-uzbekistan-bec57b6b281645d6bb597823a5434878",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 1247976,
+  "triangles": 44354
+ },
+ "tipper": {
+  "title": "Kamaz dump truck (Low Poly)",
+  "author": "kuwalol93",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/kamaz-dump-truck-low-poly-a7793241073a48e08e92280f445a6a67",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 317952,
+  "triangles": 5712
+ },
+ "topchan": {
+  "title": "Топчан чайханы",
+  "author": "Живой Ташкент",
+  "licence": "CC BY",
+  "bytes": 801308,
+  "triangles": 26438
+ },
+ "topchan-mid": {
+  "title": "Топчан чайханы, проще, для среднего расстояния",
+  "author": "Живой Ташкент",
+  "licence": "CC BY",
+  "bytes": 355260,
+  "triangles": 9754
+ },
+ "tracker": {
+  "title": "Chevrolet Tracker",
+  "author": "Живой Ташкент",
+  "licence": "CC BY",
+  "bytes": 521656,
+  "triangles": 13106
+ },
+ "tracker-far": {
+  "title": "Chevrolet Tracker, для дали",
+  "author": "Живой Ташкент",
+  "licence": "CC BY",
+  "bytes": 144668,
+  "triangles": 2548
+ },
+ "tracker-premier": {
+  "title": "Chevrolet Tracker, Premier",
+  "author": "Живой Ташкент",
+  "licence": "CC BY",
+  "bytes": 555052,
+  "triangles": 13921
+ },
+ "tracker-redline": {
+  "title": "Chevrolet Tracker, Redline",
+  "author": "Живой Ташкент",
+  "licence": "CC BY",
+  "bytes": 542768,
+  "triangles": 13582
+ },
+ "tracker-redline-far": {
+  "title": "Chevrolet Tracker, Redline, для дали",
+  "author": "Живой Ташкент",
+  "licence": "CC BY",
+  "bytes": 146240,
+  "triangles": 2600
+ },
+ "trampoline": {
+  "title": "Trampoline",
+  "author": "321Blender",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/trampoline-fa137911ee274a5697d2573b93d588d1",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 41016,
+  "triangles": 1198
+ },
+ "tucson": {
+  "title": "2015 Hyundai Tucson",
+  "author": "razor24",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/2015-hyundai-tucson-7674a3bd168a451daf73fc0a33d39589",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 291516,
+  "triangles": 5589
+ },
+ "uaz452": {
+  "title": "Uaz 452",
+  "author": "Sergey Egelsky",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/uaz-452-4f45aa2e9180437b9687b3d567069ca9",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 258580,
+  "triangles": 5599
+ },
+ "uaz469": {
+  "title": "Uaz-469",
+  "author": "Yo.Ri",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/uaz-469-70c8691c6fb64b859fbfc16babfa2c5f",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 255252,
+  "triangles": 5598
+ },
+ "umbrella": {
+  "title": "Beach Umbrella",
+  "author": "stealth86",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/beach-umbrella-1014ad7c8a4c4aa8ba5e88fc6151aa4f",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 39936,
+  "triangles": 686
+ },
+ "v2104": {
+  "title": "VAZ-2104 FREE",
+  "author": "sMoKi",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/vaz-2104-free-ba563a31b4754a66a5f0e7f893145922",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 410284,
+  "triangles": 5596
+ },
+ "v2107": {
+  "title": "Old Car - VAZ 2107",
+  "author": "Arkady Gribachev",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/old-car-vaz-2107-91270dab9d1a47c7ba7ffaaf8c8b0beb",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 371796,
+  "triangles": 5599
+ },
+ "vl60": {
+  "title": "Train | Locomotive, Electric locomotive VL60",
+  "author": "Nikcore",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/train-locomotive-electric-locomotive-vl60-118aca55cbf34b0d9a41e4bbac7d9a47",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 200512,
+  "triangles": 5986
+ },
+ "w124": {
+  "title": "Mercedes-Benz E-class W124 (unfinished)",
+  "author": "OverLord",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/mercedes-benz-e-class-w124-unfinished-4b468dbe4b6d4ca994bc7066b90781e2",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 269092,
+  "triangles": 5577
+ },
+ "x5": {
+  "title": "2020 BMW X5 M Competition",
+  "author": "David_Holiday",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/2020-bmw-x5-m-competition-9b211d525797457e988c903f67d0b753",
+  "changes": "упрощена геометрия, уменьшены текстуры, салон и невидимые части убраны, кузов перекрашен",
+  "bytes": 379880,
+  "triangles": 5705
+ },
+ "zebra": {
+  "title": "Zebra+motions",
+  "author": "Kapi777",
+  "licence": "CC BY-NC",
+  "url": "https://sketchfab.com/3d-models/zebramotions-2546097d0ea94ba88452ce62c041fb87",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "why": "Внутри остались неиспользуемые данные движения: файл можно облегчить пересборкой.",
+  "bytes": 3090740,
+  "triangles": 4000
+ },
+ "zil": {
+  "title": "Zil130",
+  "author": "mickeleanjelo",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/zil130-97940ee2c7d648b7ad98ecdbe9631fe0",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 375916,
+  "triangles": 4605
+ },
+ "zis3": {
+  "title": "Pak 40 Zis 3 Anti- Tank Gun",
+  "author": "Pavluha",
+  "licence": "CC BY",
+  "url": "https://sketchfab.com/3d-models/pak-40-zis-3-anti-tank-gun-2c1247a637a247b3aae49e664646bc68",
+  "changes": "упрощена геометрия, уменьшены текстуры",
+  "bytes": 262624,
+  "triangles": 5122
+ }
+}

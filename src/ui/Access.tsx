@@ -1,21 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { type Route, Walkways } from '../../engine/traffic/route.ts';
+import type { Route, Walkways } from '../../engine/traffic/route.ts';
 import type { CityScene, Spot } from '../../engine/scene.ts';
 import { duration, metres, toLatLon } from './tools.ts';
 import './tools.css';
-
-let loaded: Promise<Walkways> | null = null;
-/** Nine megabytes, so they are kept when the panel is closed. */
-const load = () => (loaded ??= fetch(`${import.meta.env.BASE_URL}city/walk.json`)
-  .then(r => {
-    if (!r.ok) throw new Error(`walk.json: HTTP ${r.status}`);
-    return r.json();
-  })
-  .then(edges => new Walkways(edges))
-  .catch(error => {
-    loaded = null;
-    throw error;
-  }));
+import { loadWalkways as load } from './walkways.ts';
 
 const minutes = (length: number, kmh: number) => duration(Math.max(1, length / (kmh * 1000 / 60)));
 const gap = (a: Spot, x: number, z: number) => Math.hypot(a.x - x, a.z - z);

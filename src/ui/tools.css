@@ -24,3 +24,13 @@
   /* The column of buttons with the speedometer is on the right. */
   .taxi { top: 60px; left: 12px; transform: none; width: auto; max-width: calc(100vw - 206px); padding: 8px 10px; font-size: 13px; }
 }
+.nearby ul { margin: 0; padding: 0; list-style: none; }
+.nearby li { border-bottom: 1px solid #dde7e9; font-size: 14px; }
+.nearby li button, .nearby li p { display: block; width: 100%; margin: 0; padding: 7px 4px; border: 0; background: none; text-align: left; font-size: 14px; color: var(--ink); }
+.nearby li button[aria-pressed='true'] { background: #ffe8cf; }
+.nearby li span { display: block; color: #4a5e64; }
+.districts table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 13px; }
+.districts th, .districts td { padding: 6px 3px; border-bottom: 1px solid #dde7e9; vertical-align: top; text-align: left; overflow-wrap: anywhere; }
+.districts th { font-weight: 600; }
+.districts select { width: 100%; min-width: 0; padding: 4px 0; font-size: 13px; }
+.districts small { display: block; font-size: 11px; font-weight: 400; color: #4a5e64; }

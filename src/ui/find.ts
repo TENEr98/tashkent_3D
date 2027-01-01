@@ -54,20 +54,26 @@ export function find(places: Prepared, query: string, limit = 8, loose = true) {
   if (!found.length && words.includes('bazar')) found = ask(words.map(w => (w === 'bazar' ? 'rinok' : w)));
   const whole = plain(query);
   // "Yunusobod" is the very name of "Юнусабад", in another language.
-  const very = (p: { plain: string; words: string[] }) => (p.plain === whole ? 2 : p.words.includes(whole) && apart(p.plain, whole) <= forgiven(whole) ? 1 : 0);
+  const very = (p: { plain: string; words: string[] }) => (p.plain === whole ? 2 : p.words.includes(whole) && apart(p.plain, whole)[whole.length] <= forgiven(whole) ? 1 : 0);
   const sorted = found.sort((a, b) => very(b) - very(a) || Number(a.other) - Number(b.other) || a.entry[0].length - b.entry[0].length || Math.hypot(a.entry[1], a.entry[2]) - Math.hypot(b.entry[1], b.entry[2]));
   return once(sorted.slice(0, limit * 8).map(p => p.entry)).slice(0, limit);
 }
 
-/** How many letters have to be changed to get one word from another. */
+/** How many letters have to be changed to get `a` from each beginning of `b`: one table, and no new arrays, for this is asked of every word of the city. */
+let row = new Uint16Array(64);
 function apart(a: string, b: string) {
-  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  if (row.length <= b.length) row = new Uint16Array(b.length * 2);
+  for (let j = 0; j <= b.length; j++) row[j] = j;
   for (let i = 1; i <= a.length; i++) {
-    const next = [i];
-    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    row = next;
+    let corner = row[0];
+    row[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const over = row[j];
+      row[j] = Math.min(over + 1, row[j - 1] + 1, corner + (a.charCodeAt(i - 1) === b.charCodeAt(j - 1) ? 0 : 1));
+      corner = over;
+    }
   }
-  return row[b.length];
+  return row;
 }
 /** Slips that still leave a word recognisable. A number with another figure is another number. */
 const forgiven = (word: string) => (/\d/.test(word) || word.length < 4 ? 0 : word.length < 6 ? 1 : word.length < 10 ? 2 : 3);
@@ -83,7 +89,11 @@ export function similar(places: Prepared, query: string, limit = 3, close = fals
     let m = seen[i].get(word);
     if (m === undefined) {
       const typed = words[i];
-      const slips = Math.abs(word.length - typed.length) > 3 && word.length < typed.length ? typed.length : Math.min(apart(typed, word), apart(typed, word.slice(0, typed.length)) + 0.3);
+      let slips = typed.length;
+      if (typed.length - word.length <= 3) {
+        const to = apart(typed, word);
+        slips = Math.min(to[word.length], to[Math.min(word.length, typed.length)] + 0.3);
+      }
       seen[i].set(word, (m = close && slips > forgiven(typed) + 0.3 ? Infinity : slips / typed.length));
     }
     return m;

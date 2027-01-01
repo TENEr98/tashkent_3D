@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { Command, Mode } from '../engine/traffic/player.ts';
 import { CityScene, type MetroStop, type Spot, type TaxiView, type WalkerView } from '../engine/scene.ts';
 import { Sound } from '../engine/sound.ts';
@@ -18,7 +18,9 @@ import { NewHouse } from './ui/NewHouse.tsx';
 import { OldStreetCard } from './ui/OldNames.tsx';
 import { cityNow } from '../engine/sky/sun.ts';
 import { Search } from './ui/Search.tsx';
+import { KEY, parseGraphics } from './ui/graphics.ts';
 import { Trouble } from './ui/Trouble.tsx';
+import { WindowView } from './ui/WindowView.tsx';
 import { troubleOf, type Trouble as Kind } from './ui/trouble.ts';
 import { type Near, SitesPanel, SiteStory } from './ui/Sites.tsx';
 import { TaxiHud } from './ui/TaxiHud.tsx';
@@ -30,16 +32,20 @@ import { WalkerCard } from './ui/WalkerCard.tsx';
 import { Where } from './ui/Where.tsx';
 
 /** The one panel open on the right. */
-type Tool = 'sites' | 'history' | 'tour' | 'lesson' | 'house' | 'access' | 'people' | 'spots';
+type Tool = 'sites' | 'history' | 'tour' | 'lesson' | 'house' | 'access' | 'people' | 'spots' | 'graphics' | 'districts';
 
 const Interior = lazy(() => import('./ui/Interior.tsx').then(m => ({ default: m.Interior })));
 const Station = lazy(() => import('./ui/Station.tsx').then(m => ({ default: m.Station })));
 const People = lazy(() => import('./ui/People.tsx'));
 const Spots = lazy(() => import('./ui/Spots.tsx'));
 const State = lazy(() => import('./ui/State.tsx'));
+const Districts = lazy(() => import('./ui/Districts.tsx'));
+const Nearby = lazy(() => import('./ui/Nearby.tsx'));
+const Photo = lazy(() => import('./ui/Photo.tsx'));
+const Graphics = lazy(() => import('./ui/Graphics.tsx'));
 /** The developer's window, never offered to a visitor. */
 const developer = typeof location !== 'undefined' && new URLSearchParams(location.search).has('state');
-const TOOLS = [['tour', 'Экскурсии'], ['spots', 'Куда сходить'], ['lesson', 'Уроки'], ['history', 'Как рос город'], ['house', 'Новый дом и солнце'], ['access', 'Маршрут без ступенек'], ['people', 'Известные ташкентцы']] as const;
+const TOOLS = [['tour', 'Экскурсии'], ['spots', 'Куда сходить'], ['lesson', 'Уроки'], ['history', 'Как рос город'], ['house', 'Новый дом и солнце'], ['access', 'Маршрут без ступенек'], ['people', 'Известные ташкентцы'], ['districts', 'Сравнить районы'], ['graphics', 'Графика']] as const;
 const PAINTS: [name: string, css: string][] = [['Белая', '#f7f7f5'], ['Красная', '#d0241c'], ['Синяя', '#1d5fd0'], ['Жёлтая', '#f5b800'], ['Чёрная', '#1b1c1e']];
 const PAD: [Command, string, string][] = [['up', '▲', 'Вперёд'], ['left', '◀', 'Влево'], ['down', '▼', 'Назад'], ['right', '▶', 'Вправо']];
 
@@ -69,6 +75,8 @@ export function App() {
   const [date, setDate] = useState('');
   const lastColour = useRef(PAINTS[3][1]);
   const [site, setSite] = useState<SiteCard | null>(null);
+  /** The house whose window one looks out of. */
+  const [peep, setPeep] = useState<{ p: number[]; floors: number; building?: boolean } | null>(null);
   const [garage, setGarage] = useState(false);
   const [copied, setCopied] = useState(false);
   /** The topchan beside the visitor, and the one they sit on. */
@@ -107,6 +115,7 @@ export function App() {
         // The first failure is the one to tell of: the rest follow from it.
         onError: error => setTrouble(first => first ?? { kind: troubleOf(error), error }),
       });
+      scene.current.quality(parseGraphics(localStorage.getItem(KEY)));
       const linked = siteOfHash(location.hash);
       const tea = invitationOf(location.hash);
       if (tea) {
@@ -138,6 +147,21 @@ export function App() {
     const now = cityNow();
     if (date && (date !== now.date || Math.abs(hour - now.hour) > 0.05)) sessionStorage.setItem('again', JSON.stringify({ date, hour }));
   }
+
+  const [shooting, setShooting] = useState(false);
+  /** The house whose surroundings are being counted. */
+  const [around, setAround] = useState<{ x: number; z: number } | null>(null);
+  function photoMode() {
+    setMore(false);
+    open(null);
+    scene.current?.select(null);
+    toggleMetro(false);
+    setShooting(true);
+  }
+  const closeWindow = useCallback(() => {
+    scene.current?.unpeep();
+    setPeep(null);
+  }, []);
 
   function play() {
     sound.current ??= new Sound();
@@ -191,7 +215,7 @@ export function App() {
       setProblem('Стройка по ссылке не загрузилась, обновите страницу.');
     }
   }
-  const covered = mode === 'fly' && !!(tool || picked || park || site || street);
+  const covered = mode === 'fly' && !peep && !!(around || tool || picked || park || site || street);
   useEffect(() => scene.current?.lift(covered && innerWidth <= 700), [covered]);
 
   /** A link that brings a friend to this very table and minute. */
@@ -234,6 +258,7 @@ export function App() {
   }
   function open(next: Tool | null) {
     setTool(next);
+    setAround(null);
     setStreet(null);
     setPoint(null);
     setSite(null);
@@ -298,7 +323,7 @@ export function App() {
 
   return (
     <>
-      <div ref={container} className="city" />
+      <div ref={container} className={peep ? 'city peeping' : shooting ? 'city shooting' : 'city'} />
       {!seat && <header className="top">
         <h1>Живой Ташкент</h1>
         {mode === 'fly' && (
@@ -332,6 +357,7 @@ export function App() {
               <button onClick={() => { setMore(false); startTaxi(); }}>Игра «Такси»</button>
               <button aria-pressed={heard} onClick={() => toggleSound(!heard)}>Звуки города</button>
               {heard && <input type="range" min="0" max="1" step="0.05" value={volume} aria-label="Громкость звуков города" onChange={e => { setVolume(e.target.valueAsNumber); localStorage.setItem('volume', e.target.value); }} />}
+              <button onClick={photoMode}>Фоторежим</button>
               <button onClick={share}>{copied ? 'Ссылка скопирована' : 'Поделиться видом'}</button>
             </div>
           )}
@@ -377,12 +403,17 @@ export function App() {
       {tool === 'access' && scene.current && <Access scene={scene.current} point={point} onClose={() => open(null)} />}
       {tool === 'people' && <Suspense><People onPins={(spots, onPick) => scene.current?.showPeople(spots, onPick)} onFly={p => scene.current?.flyTo(p.x, p.z, 220)} onClose={() => open(null)} /></Suspense>}
       {tool === 'spots' && <Suspense><Spots hidden={!!picked} onPins={(spots, onPick) => scene.current?.showPeople(spots, onPick)} onFly={s => scene.current?.visit(s.x, s.z)} onClose={() => open(null)} /></Suspense>}
+      {tool === 'districts' && <Suspense><Districts onClose={() => open(null)} /></Suspense>}
+      {tool === 'graphics' && scene.current && <Suspense><Graphics scene={scene.current} onClose={() => open(null)} /></Suspense>}
       {tool === 'sites' && !site && <SitesPanel near={near} onAll={() => lookAround(null)} onClose={() => open(null)} onFly={showSite} />}
-      {site && (!tool || tool === 'sites') && <SiteStory site={site} onClose={() => setSite(null)} />}
+      {site && (!tool || tool === 'sites') && <SiteStory site={site} onClose={() => setSite(null)} onWindow={scene.current?.houseOf(site) ? () => { open(null); setPeep({ ...scene.current!.houseOf(site)!, building: site.status !== 'finished' }); } : undefined} />}
       {street && !tool && mode === 'fly' && <OldStreetCard street={street} onClose={() => setStreet(null)} />}
       {walker && !tool && mode === 'fly' && <WalkerCard walker={walker} onClose={() => scene.current?.follow(null)} />}
       {park && !tool && <ParkCard park={park} at={scene.current!.wherePicked()} onClose={() => setPark(null)} />}
-      {picked && !site && (!tool || tool === 'sites' || tool === 'spots') && <BuildingCard building={picked} at={scene.current!.wherePicked()} onClose={() => scene.current?.select(null)} onFly={() => scene.current?.flyToPicked()} onWalk={() => { toggleMetro(false); open(null); scene.current?.walkToPicked(); }} onNear={name => { const at = scene.current!.wherePicked(); scene.current?.select(null); lookAround({ name, ...at }); }} onInside={() => { scene.current?.pause(true); setInside(picked); }} />}
+      {picked && !site && (!tool || tool === 'sites' || tool === 'spots') && <BuildingCard building={picked} at={scene.current!.wherePicked()} onClose={() => scene.current?.select(null)} onFly={() => scene.current?.flyToPicked()} onWalk={() => { toggleMetro(false); open(null); scene.current?.walkToPicked(); }} onNear={name => { const at = scene.current!.wherePicked(); scene.current?.select(null); lookAround({ name, ...at }); }} onInside={() => { scene.current?.pause(true); setInside(picked); }} onNearby={() => { const from = scene.current!.wherePicked(); open(null); setAround(from); }} onWindow={scene.current!.houseOf() ? () => { const house = scene.current!.houseOf(); open(null); setPeep(house); } : undefined} />}
+      {shooting && scene.current && <Suspense><Photo scene={scene.current} date={date} hour={hour} onMoment={setAsked} onClose={() => setShooting(false)} /></Suspense>}
+      {around && !picked && scene.current && <Suspense><Nearby scene={scene.current} from={around} onClose={() => setAround(null)} /></Suspense>}
+      {peep && <WindowView house={peep} building={peep.building} onLook={view => scene.current?.peep(view)} onClose={closeWindow} />}
       {inside && <Suspense><Interior building={inside} onClose={() => { setInside(null); scene.current?.pause(false); }} /></Suspense>}
       {shut && !station && <p className="to-station" role="status">Станция «{shut.name}» закрыта. Откроют в {shut.opens}:00</p>}
       {stop && !station && !inside && <button className="to-station" style={{ borderColor: stop.colour }} onClick={goDown}>Войти на станцию «{stop.name}»{mode === 'walk' && <kbd>E</kbd>}</button>}
@@ -402,7 +433,8 @@ export function App() {
         <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>{' '}
         <a href="https://geoservice.dlr.de/web/maps/eoc:wsfevolution" target="_blank" rel="noreferrer">DLR WSF</a>{' '}
         <a href={`${import.meta.env.BASE_URL}places/`}>Места</a>{' '}
-        <a href={`${import.meta.env.BASE_URL}credits.html`} target="_blank">Авторы моделей</a>
+        <a href={`${import.meta.env.BASE_URL}credits.html`} target="_blank">Авторы моделей</a>{' '}
+        <a href={`${import.meta.env.BASE_URL}?models`}>Модели</a>
       </p>
     </>
   );
