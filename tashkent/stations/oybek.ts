@@ -119,11 +119,13 @@ export default function oybek(k: StationKit) {
   return { step: STEP, count: COUNT };
 }
 
-/** Grey granite; bands of black along both rows of columns and across from column to column, a black square under every column; in the middle of each bay squares within squares. */
+/** Grey granite; bands of black along both rows of columns and across from column to column, a black square under every column; in the middle of each bay squares within squares, but where the stairs go down. */
 function floor(k: StationKit) {
   const stone = k.skin('Stone', {
     rough: 0.14, mirror: true, code: `
-    float x = mod(place.x + 3.0, 6.0) - 3.0, side = sign(place.z), z = abs(place.z), row = z - ${float(ROW)}, mid = mod(place.x, 6.0) - 3.0, ring = max(abs(mid), z);
+    float x = mod(place.x + 3.0, 6.0) - 3.0, side = sign(place.z), z = abs(place.z), row = z - ${float(ROW)}, mid = mod(place.x, 6.0) - 3.0, ring = max(abs(mid), z), hem = -1.0;
+    // Where the stairs go down there are no squares, and along their kerb lies a narrow brown hem.
+    if (place.x > ${float(WELL.end)} && place.x < ${float(WELL.open)}) { ring = 9.0; hem = min(z - 1.25, 1.55 - z); }
     float band = min(0.205 - abs(x), ${float(ROW)} - z), rail = 0.2 - abs(row), foot = 0.675 - max(abs(x), abs(row)), outer = min(1.51 - ring, ring - 1.11), inner = 0.59 - ring;
     float deep = max(max(max(band, rail), foot), max(outer, inner)), pale = min(1.11 - ring, ring - 0.59);
     // Which slab: its size, and how far from its corner one is. Each part is laid in its own way.
@@ -132,6 +134,7 @@ function floor(k: StationKit) {
     if (foot > 0.0) { kind = 1.0; size = vec2(0.45); at = vec2(x, row) + 0.675; }
     else if (band > 0.0) { kind = 2.0; size = vec2(0.41, 0.6); at = vec2(x + 0.205, place.z); }
     else if (rail > 0.0) { kind = 3.0; size = vec2(0.6, 0.4); at = vec2(place.x, row + 0.2); }
+    else if (hem > 0.0) { kind = 10.0; size = vec2(0.62, 0.3); at = vec2(place.x, z - 1.25); }
     else if (ring < 1.51) {
       float from = ring < 0.59 ? 0.0 : ring < 1.11 ? 0.59 : 1.11, wide = ring < 0.59 ? 0.395 : ring < 1.11 ? 0.52 : 0.4;
       bool lies = z > from;
@@ -150,11 +153,12 @@ function floor(k: StationKit) {
     // White crystals as large as a nail lie about in the grey stone, in the black one grey clouds.
     vec4 big = grains(place.xz, 1.1), mist = grains(place.xz + 0.3, 0.9);
     vec3 light_ = mix(vec3(0.325, 0.33, 0.335), vec3(0.345, 0.325, 0.29), b) * (row > 0.2 ? vec3(0.73, 0.70, 0.64) : vec3(1.0)) * (0.1 + 0.9 * speck) * (1.0 + (smoothstep(0.84, 0.97, big.r) * 0.6 - smoothstep(0.2, 0.05, big.r) * 0.3 + smoothstep(0.7, 0.9, grains(place.xz, 2.1).a) * 0.35) * near_ + 0.16 * (mist.g - 0.5));
+    light_ *= mix(vec3(1.0), vec3(0.62, 0.56, 0.47), smoothstep(-point * 0.7, point * 0.7, hem));
     vec3 warm = vec3(0.325, 0.295, 0.235) * (0.6 + 0.4 * speck) * (0.92 + 0.16 * mist.g), dark = vec3(0.034, 0.036, 0.040) * (0.7 + 0.3 * speck) * (0.8 + 0.5 * mist.g);
     tint = mix(mix(mix(light_, light_ * vec3(0.88, 0.85, 0.80), rim), warm, beige), dark, black) * (0.76 + 0.48 * a);
     lean += vec3(b - 0.5, 0.0, c - 0.5) * 0.004;
     rough = mix(0.12, 0.2, grains(place.xz, 0.19).g) + rim * 0.14 + beige * 0.06 - 0.02 * black;
-    float line = max(max(seam(from.x, 0.0028), seam(from.y, 0.0028)), max(seam(abs(deep), 0.003), ring < 1.3 ? seam(abs(pale), 0.003) : 0.0));
+    float line = max(max(seam(from.x, 0.0028), seam(from.y, 0.0028)), max(seam(abs(deep), 0.003), max(ring < 1.3 ? seam(abs(pale), 0.003) : 0.0, seam(abs(hem), 0.003))));
     tint *= 1.0 - mix(0.36, -0.9, black) * line;
     gloss *= 1.0 - 0.9 * line;
     float yellow = smoothstep(4.44 - point, 4.44 + point, z) * (1.0 - smoothstep(4.51 - point, 4.51 + point, z));
