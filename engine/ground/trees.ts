@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { counted, firstView } from '../models/assets.ts';
 import { mayBeSeen, unseenFrom } from '../models/many.ts';
 import { air } from '../sky/air.ts';
+import { treeCards } from './treeCards.ts';
 import type { Grove } from './planting.ts';
 import { ACROSS, cardLooks, dryLeaves, fallen, filmLook, heapLook, modelLooks, season, SHARP, type Shared, SIDES, SLOPES } from './treeLooks.ts';
 import { type Model, treeGeometry, unpack } from './treeModels.ts';
@@ -46,7 +47,7 @@ const [STEP, TURN] = [4, 0.05];
 /** A bigger tree is a picture from further off. The same as in the shaders. */
 const span = (tall: number) => tall * 0.6 + 7;
 
-interface Plot extends Grove { x: number; z: number; count: number }
+interface Plot extends Grove { x: number; z: number; count: number; cards?: THREE.Mesh }
 interface Stand { x: number; z: number; tall: number; wide: number; high: number; turn: number; model: number; seed: number; away: number; share: number }
 
 /**
@@ -68,7 +69,7 @@ export class Trees {
   private size: number;
   private near: THREE.BatchedMesh | null = null;
   private middle: THREE.BatchedMesh | null = null;
-  private far: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Material> | null = null;
+  private far: (ReturnType<typeof cardLooks> & { card: THREE.InstancedBufferGeometry }) | null = null;
   private simple: THREE.BufferGeometry[] = [];
   private pictures = { value: null as THREE.Texture | null };
   private views: THREE.WebGLRenderTarget | null = null;
@@ -84,6 +85,7 @@ export class Trees {
   }
   /** Where the map lies: its middle and its side, metres. */
   readonly map = { value: new THREE.Vector3(0, 0, 1) };
+  private heapsDirty = false;
   private replant = false;
   private repaint = false;
   /** How the viewer stood when the trees were last chosen. */
@@ -111,10 +113,16 @@ export class Trees {
   }
 
   add(key: string, x: number, z: number, grove: Grove) {
+    this.remove(key);
     this.plots.set(key, { ...grove, x, z, count: grove.looks.length / 4 });
     this.replant = true;
   }
   remove(key: string) {
+    const cards = this.plots.get(key)?.cards;
+    if (cards) {
+      this.group.remove(cards);
+      cards.geometry.dispose();
+    }
     if (this.plots.delete(key)) this.replant = true;
   }
 
@@ -166,12 +174,7 @@ export class Trees {
     card.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
     card.setIndex([0, 1, 3, 0, 3, 2, 2, 3, 5, 2, 5, 4]);
     card.instanceCount = 0;
-    const looks = cardLooks(this.shared);
-    this.far = new THREE.Mesh(card, looks.material);
-    this.far.customDepthMaterial = looks.depth;
-    this.far.frustumCulled = false;
-    this.far.castShadow = this.far.receiveShadow = true;
-    this.group.add(this.far);
+    this.far = { card, ...cardLooks(this.shared) };
     this.replant = this.repaint = true;
   }
   private async loadFull(folder: string) {
@@ -243,7 +246,23 @@ export class Trees {
 
   /** Every tree of the loaded squares as a card; the shader takes out those that stand as models. */
   private lay() {
-    const card = this.far!.geometry;
+    const template = this.far!;
+    for (const plot of this.plots.values()) {
+      if (!plot.count || plot.cards) continue;
+      const mesh = new THREE.Mesh(template.card.clone(), template.material);
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.customDepthMaterial = template.depth;
+      mesh.intersectsFrustum = treeCards(mesh.geometry, plot, plot.x, plot.z, this.shared.shapes.value);
+      this.group.add(mesh);
+      plot.cards = mesh;
+    }
+    this.heapsDirty = true;
+    this.raked = '';
+  }
+
+  /** The ground map needs all plots, including those behind the viewer. Pack it only in leaf season. */
+  private packHeaps() {
+    const card = this.heaps.geometry;
     const count = [...this.plots.values()].reduce((sum, p) => sum + p.count, 0);
     let [spot, look] = [card.getAttribute('spot'), card.getAttribute('look')] as THREE.InstancedBufferAttribute[];
     if (!spot || spot.count < count) {
@@ -255,14 +274,11 @@ export class Trees {
       card.setAttribute('look', look);
     }
     let at = 0;
-    for (const { x, z, spots, looks, count: n } of this.plots.values()) {
-      spot.array.set(spots, at * 4);
+    for (const { cards, looks, count } of this.plots.values()) {
+      if (!cards) continue;
+      spot.array.set(cards.geometry.getAttribute('spot').array, at * 4);
       look.array.set(looks, at * 4);
-      for (let i = at * 4; i < (at + n) * 4; i += 4) {
-        spot.array[i] += x;
-        spot.array[i + 1] += z;
-      }
-      at += n;
+      at += count;
     }
     for (const a of [spot, look]) {
       a.clearUpdateRanges();
@@ -270,9 +286,7 @@ export class Trees {
       a.needsUpdate = true;
     }
     card.instanceCount = at;
-    for (const [name, a] of [['spot', spot], ['look', look]] as const) this.heaps.geometry.setAttribute(name, a);
-    this.heaps.geometry.instanceCount = at;
-    this.raked = '';
+    this.heapsDirty = false;
   }
 
   /** Draws the map of fallen leaves round the place looked at, in steps, so that it is not drawn on every move. */
@@ -282,6 +296,7 @@ export class Trees {
     const [x, z] = [ahead.x, ahead.z].map(v => Math.round(v / (size / 8)) * (size / 8));
     const key = `${size}_${x}_${z}`;
     if (key === this.raked) return;
+    if (this.heapsDirty) this.packHeaps();
     this.raked = key;
     Object.assign(air.airLeaves.value, { x, y: z, z: size });
     this.map.value.set(x, z, size);
@@ -397,7 +412,9 @@ export class Trees {
 
   dispose() {
     for (const mesh of [this.near, this.middle]) mesh?.dispose();
-    this.far?.geometry.dispose();
+    for (const plot of this.plots.values()) plot.cards?.geometry.dispose();
+    this.far?.card.dispose();
+    this.heaps.geometry.dispose();
     this.views?.dispose();
     this.yard.dispose();
   }

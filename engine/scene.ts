@@ -18,6 +18,7 @@ import type { Glance } from './metro/underground.ts';
 import { type Door, ENTRANCES, entranceKind, gate, isShut, plate, walkIn } from './metro/stationEntrances.ts';
 import { pitch } from './ground/pitch.ts';
 import { porches } from './ground/porch.ts';
+import { cellBounds } from './ground/cellBounds.ts';
 import { stationary } from './ground/stationary.ts';
 import { Roofs } from './ground/roofs.ts';
 import { Leaves } from './ground/leaves.ts';
@@ -28,6 +29,7 @@ import { placeOf } from './people/errands.ts';
 import { StopBoards, stopsOf } from './ground/boards.ts';
 import { BOW, dusty, rainbow, type Rgb, SECOND, underlight } from './sky/evening.ts';
 import { type Command, commandFor, type Mode, Player } from './traffic/player.ts';
+import { WallCover } from './ground/wallCover.ts';
 import { ROOM_FUNCTIONS, ROOM_PIXEL } from './rooms/rooms.ts';
 import { type Block, sunMinutes } from './ground/shade.ts';
 import { mainsAround, plant } from './ground/planting.ts';
@@ -273,6 +275,7 @@ type Add = (geometry: THREE.BufferGeometry, material: THREE.Material, order: num
 type Heard = Pick<Cell, 'trees' | 'areas' | 'waterways'>;
 
 export class CityScene {
+  private cover = new WallCover();
   private renderer: THREE.WebGLRenderer;
   // Rebuilding the identity at the root would force every child to update its world matrix.
   private scene = stationary(new THREE.Scene());
@@ -759,10 +762,11 @@ export class CityScene {
     group.position.set(x, 0, z);
     stationary(group);
     const add: Add = (geometry, material, order) => {
-      const mesh = stationary(new THREE.Mesh(geometry, material));
+      const mesh = cellBounds(stationary(new THREE.Mesh(geometry, material)), x, z);
       mesh.renderOrder = order;
       mesh.receiveShadow = true;
       group.add(mesh);
+      if (order < 0 && !material.depthWrite && !material.stencilWrite && !material.transparent && material instanceof THREE.MeshStandardMaterial) this.cover.ground(mesh, x, z);
       return mesh;
     };
     const areas = (kind: string, material: THREE.Material, order: number) => {
@@ -829,11 +833,11 @@ export class CityScene {
     for (const tower of [false, true]) {
       const list = ordinary.filter(b => (b.k === Kind.tower) === tower);
       if (!list.length) continue;
-      const { geometry, starts } = buildingGeometry(list);
+      const { geometry, starts, facades } = buildingGeometry(list);
       const mesh = add(geometry, tower ? this.glass : this.walls, 0);
       mesh.castShadow = true;
       mesh.customDepthMaterial = this.wallDepth;
-      mesh.userData = { list, starts };
+      mesh.userData = { list, starts, facades };
       this.pickable.push(mesh);
     }
     if (cell.parked.length) {
@@ -927,7 +931,7 @@ export class CityScene {
       const { solid, dashed } = markingGeometry(list);
       for (const [geometry, look] of [[solid, this.paint], [dashed, this.dashes]] as const) {
         if (!geometry.index!.count) continue;
-        const mesh = stationary(new THREE.Mesh(geometry, look));
+        const mesh = cellBounds(stationary(new THREE.Mesh(geometry, look)), x, z);
         mesh.renderOrder = order;
         mesh.receiveShadow = true;
         group.add(mesh);
@@ -1466,6 +1470,8 @@ export class CityScene {
     // Lamps stand only in the blocks that are loaded: from high up the avenues shine by themselves.
     this.avenue.emissiveIntensity = this.night * 0.035 * THREE.MathUtils.smoothstep(distance, 1200, 4000);
     if (this.bulb.visible) this.lampLight.update(this.renderer, target.x, target.z, distance, this.ticks(now), this.lampVersion, shared.shops.value, this.hour, [...this.lampCells.values(), ...this.around.lamps.values()]);
+    const eye = this.camera.position;
+    this.cover.update(this.camera, this.mode === 'fly' ? null : this.cells.get(cellKey(eye.x, eye.z)), shared.upTo.value);
     this.renderer.render(this.scene, this.camera);
     this.actors.shades(true);
   }
@@ -2219,8 +2225,8 @@ export class CityScene {
     if (pin) return { card: this.cards[pin.instanceId!], distance: 0 };
     const hit = ray.intersectObjects(this.actors.siteGroup.children.filter(m => m.visible), false)[0];
     if (!hit) return null;
-    const { list } = hit.object.userData as { list: Site[] };
-    const number = list[Math.floor((hit.object as THREE.Mesh).geometry.getAttribute('stage').getX(hit.face!.a))]?.s;
+    const { list, starts } = hit.object.userData as { list: Site[]; starts: number[] };
+    const number = list[starts.findLastIndex(start => start <= hit.face!.a)]?.s;
     return number === undefined ? null : { card: this.cards[number], distance: hit.distance };
   }
 

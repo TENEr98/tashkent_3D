@@ -5,7 +5,7 @@ import { placeOf } from '../people/errands.ts';
 import { closing } from '../sky/air.ts';
 import { doorway } from './doorways.ts';
 import { laneCount, laneLines } from '../traffic/lanes.ts';
-import { type Area, type Building, type Cell, Kind, type Mark, type Points, type Road } from '../types.ts';
+import { type Area, type Building, type Cell, Kind, type Mark, type Points, type Road, type Site } from '../types.ts';
 
 /** Windows per side of the facade texture. */
 export const TEXTURE_WINDOWS = 8;
@@ -117,6 +117,7 @@ export class Mesher {
 
 /** `starts[i]` is the first vertex of building i, so a picked vertex leads back to its building. */
 export function buildingGeometry(buildings: Building[]) {
+  const facades: number[] = [];
   const mesh = new Mesher();
   const starts: number[] = [];
   for (const b of buildings) {
@@ -136,6 +137,8 @@ export function buildingGeometry(buildings: Building[]) {
         for (let i = 0; i < ring.length; i++) {
           const a = ring[i];
           const c = ring[(i + 1) % ring.length];
+          // First vertex of a complete, wide pair of wall triangles, for ground occlusion.
+          if (ring === outer && bottom === 0 && top >= 7 && a.distanceToSquared(c) >= 20 * 20) facades.push(mesh.position.length / 3);
           const windows = Math.round(a.distanceTo(c) / WINDOW) / TEXTURE_WINDOWS;
           // A wall too short for a window samples the plain corner of the texture.
           // Whole repeats of the texture look the same but give every house and wall windows with numbers of their own.
@@ -155,7 +158,7 @@ export function buildingGeometry(buildings: Building[]) {
       if (!b.m && top > 11) rooftop(mesh, outer, holes, top, hash, wall, roof);
     }
   }
-  return { geometry: dated(mesh, buildings, starts), starts };
+  return { geometry: dated(mesh, buildings, starts), starts, facades };
 }
 
 /** Schools and offices empty in the evening and stand dark, told by their names; clinics may be on duty, so they are left alone. */
@@ -1285,21 +1288,23 @@ export function crossingGeometry(crossings: number[]) {
   return stripGeometry(stripes);
 }
 
-/**
- * Concrete frames of buildings under construction. The attribute `stage` is the share of the work at which
- * a piece appears, plus the number of the site, so that a shader can let every site grow at its own pace.
- */
-export function siteGeometry(sites: { p: Points; floors: number; done: number | null }[]) {
+/** A fixed snapshot of calendar progress. Show unregistered sites half built. */
+export function siteFloors({ floors, done }: Site) {
+  return Math.min(floors, Math.max(done === 0 ? 0 : 1, Math.round(floors * (done ?? 0.5))));
+}
+
+/** Fences and unfinished frames. Vertex offsets identify the site when picked. */
+export function siteGeometry(sites: Site[]) {
   const mesh = new Mesher();
-  const stage: number[] = [];
+  const starts: number[] = [];
   const slab = new Color('#b3aea4');
   const column = new Color('#9d988e');
   const fence = new Color('#3f7fae');
   const brick = new Color('#b5674a');
-  const mark = (value: number) => {
-    while (stage.length < mesh.position.length / 3) stage.push(value);
-  };
-  sites.forEach(({ p, floors }, number) => {
+  for (const site of sites) {
+    starts.push(mesh.position.length / 3);
+    const floors = siteFloors(site);
+    const { p } = site;
     const ring = wind(p, false);
     const centre = ring.reduce((sum, q) => sum.add(q), new Vector2()).divideScalar(ring.length);
     const inner = ring.map(q => q.clone().lerp(centre, 0.05));
@@ -1309,7 +1314,6 @@ export function siteGeometry(sites: { p: Points; floors: number; done: number | 
       const length = u.distanceTo(v);
       if (length > 1) post(mesh, (u.x + v.x) / 2, (u.y + v.y) / 2, 0, length, 2, 0.08, fence, v.clone().sub(u).divideScalar(length));
     });
-    mark(number);
     for (let f = 0; f < floors; f++) {
       const y = f * 3.2;
       ring.forEach((a, i) => {
@@ -1322,19 +1326,14 @@ export function siteGeometry(sites: { p: Points; floors: number; done: number | 
         mesh.triangle([b.x, y + 2.95, b.y], [a.x, y + 3.2, a.y], [b.x, y + 3.2, b.y], slab);
       });
       mesh.flat(ring, [], y + 3.2, slab);
-      mark(number + ((f + 1) / (floors + 1)) * 0.9);
       // Masonry follows the frame three floors behind.
+      if (f + 3 >= floors) continue;
       ring.forEach((_, i) => {
         const [c, d] = [inner[i], inner[(i + 1) % ring.length]];
         const length = c.distanceTo(d);
         if (length > 2) post(mesh, (c.x + d.x) / 2, (c.y + d.y) / 2, y, length, 1.3 + ((i + f) % 2) * 1.6, 0.25, brick, d.clone().sub(c).divideScalar(length));
       });
-      mark(number + Math.min(0.97, ((f + 4) / (floors + 1)) * 0.9));
     }
-  });
-  const g = mesh.build();
-  g.setAttribute('stage', new BufferAttribute(new Float32Array(stage), 1));
-  // How far the work has come; unknown sites are shown half built.
-  g.setAttribute('done', new BufferAttribute(new Float32Array(stage.map(v => sites[Math.floor(v)].done ?? 0.5)), 1));
-  return g;
+  }
+  return { geometry: mesh.build(), starts };
 }
