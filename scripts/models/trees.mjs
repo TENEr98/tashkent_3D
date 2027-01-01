@@ -9,8 +9,8 @@
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { TREES } from '../../src/city/planting.ts';
-import { treeGeometry, unpack } from '../../src/city/treeModels.ts';
+import { TREES } from '../../engine/ground/planting.ts';
+import { treeGeometry, unpack } from '../../engine/ground/treeModels.ts';
 import { dice, pictures } from './tree-tiles.mjs';
 
 const TOOLS = path.resolve(process.argv[2] ?? '.');

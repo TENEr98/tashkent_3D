@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { TaxiView } from '../city/scene.ts';
+import type { TaxiView } from '../../engine/scene.ts';
 import { metres, parseBest, side } from './tools.ts';
 import './tools.css';
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { sunVector, tashkentNow } from '../city/sun.ts';
+import { sunVector, tashkentNow } from '../../engine/sky/sun.ts';
 import { addDays, airQuality, loadDay, type Weather } from '../weather.ts';
 
 const clock = (h: number) => `${String(Math.floor(h) % 24).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;

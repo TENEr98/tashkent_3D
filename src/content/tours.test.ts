@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { inside, type Pt } from '../../scripts/geo.ts';
-import { LANDMARKS, plain } from '../city/landmarks/index.ts';
-import { type Cell, CELL, cellOrigin } from '../city/types.ts';
+import { LANDMARKS, plain } from '../../tashkent/landmarks/index.ts';
+import { type Cell, CELL, cellOrigin } from '../../engine/types.ts';
 import { TOURS } from './tours.ts';
 
 const stops = TOURS.flatMap(tour => tour.stops.map(stop => ({ ...stop, name: `${tour.id}: ${stop.title}` })));

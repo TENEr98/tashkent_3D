@@ -5,7 +5,7 @@
 //
 // Only sites of organisations are taken: the register also holds private houses with the names and addresses of their owners,
 // and those must not end up on a public page.
-import type { SiteCard } from '../src/city/types.ts';
+import type { SiteCard } from '../engine/types.ts';
 import { STATUS_WORDS } from '../src/ui/report.ts';
 import { project } from './geo.ts';
 

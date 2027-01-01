@@ -1,4 +1,4 @@
-import { type Building, Kind } from '../city/types.ts';
+import { type Building, Kind } from '../../engine/types.ts';
 import { Mistake } from './Mistake.tsx';
 
 const KIND = { [Kind.house]: 'Дом', [Kind.block]: 'Многоэтажное здание', [Kind.public]: 'Общественное здание', [Kind.tower]: 'Высотное здание' };

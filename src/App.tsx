@@ -1,12 +1,12 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import type { Command, Mode } from './city/player.ts';
-import { CityScene, type MetroStop, type Spot, type TaxiView } from './city/scene.ts';
-import type { Building, OldStreet, SiteCard } from './city/types.ts';
+import type { Command, Mode } from '../engine/traffic/player.ts';
+import { CityScene, type MetroStop, type Spot, type TaxiView } from '../engine/scene.ts';
+import type { Building, OldStreet, SiteCard } from '../engine/types.ts';
 import type { Stop } from './content/tours.ts';
 import { Access } from './ui/Access.tsx';
 import { BuildingCard } from './ui/BuildingCard.tsx';
 import { ParkCard } from './ui/ParkCard.tsx';
-import type { Park } from './city/parks-layout.ts';
+import type { Park } from '../engine/ground/parks-layout.ts';
 import { Icon } from './ui/Icon.tsx';
 import { Guide } from './ui/Guide.tsx';
 import { History } from './ui/History.tsx';
