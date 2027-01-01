@@ -88,6 +88,18 @@ export function turned(profile: [number, number][], n: number, { soft = false, x
   })));
 }
 
+/** A smooth vault along the hall: how high, the radius of its top as far as `turn` radians from the middle, and the radius of its sides below that. */
+export interface Barrel { top: number; wide: number; turn: number; sides: number }
+/**
+ * Places on such a vault: `s` metres along the arch from its top, towards z > 0 when more than 0, and `out` metres into the hall. `inwards`: where it
+ * looks there; `along`: which way the arch goes on.
+ */
+export const barrel = ({ top, wide, turn, sides }: Barrel) => (s: number, out = 0) => {
+  const a = Math.abs(s), side = s < 0 ? -1 : 1, upper = a < wide * turn, t = upper ? a / wide : turn + (a - wide * turn) / sides, r = (upper ? wide : sides) - out;
+  const [cz, cy] = upper ? [0, top - wide] : [(wide - sides) * Math.sin(turn), top - wide + (wide - sides) * Math.cos(turn)];
+  return { y: cy + r * Math.cos(t), z: side * (cz + r * Math.sin(t)), inwards: [0, -Math.cos(t), -side * Math.sin(t)] as Place, along: [0, -Math.sin(t) * side, Math.cos(t)] as Place };
+};
+
 export interface Sails {
   /** Half the square between the faces of the four arches, and how much nearer than they the painted layer stands. */
   half: number; proud: number;

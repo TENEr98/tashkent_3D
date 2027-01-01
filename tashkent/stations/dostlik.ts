@@ -4,7 +4,8 @@ import { BED, tracks, tube } from '../../engine/metro/fittings.ts';
 import { across, block, column, facing, lines, net, type Point, ring, sheet, type StationKit, toward } from '../../engine/metro/kit.ts';
 import { notice, signsOf, write } from '../../engine/metro/signs.ts';
 import { slabs } from '../../engine/metro/skin.ts';
-import { overStairs } from './boards.ts';
+import { barrel } from '../../engine/metro/vault.ts';
+import { mast, overStairs } from './boards.ts';
 import { poster } from './posters.ts';
 
 // Do'stlik, 1987: one smooth vault, and across it eight belts of stamped metal with lamps burning behind every other cell. Architects
@@ -24,12 +25,7 @@ const burns = (row: number, cell: number) => cell <= 10 && (cell + row) % 2 === 
 /** The cornice over the track: where it stands, from where to where it goes up. */
 const [SHELF, LOW, HIGH] = [8.33, 0.45, 0.93];
 
-/** A place on the vault: metres along the arch from its top, towards z > 0 when more than 0, and how far it stands out into the hall. */
-function lie(s: number, out = 0) {
-  const a = Math.abs(s), side = s < 0 ? -1 : 1, upper = a < WIDE * TURN, t = upper ? a / WIDE : TURN + (a - WIDE * TURN) / SIDES, r = (upper ? WIDE : SIDES) - out;
-  const [cz, cy] = upper ? [0, TOP - WIDE] : [(WIDE - SIDES) * Math.sin(TURN), TOP - WIDE + (WIDE - SIDES) * Math.cos(TURN)];
-  return { y: cy + r * Math.cos(t), z: side * (cz + r * Math.sin(t)), inwards: [0, -Math.cos(t), -side * Math.sin(t)] as [number, number, number], along: [0, -Math.sin(t) * side, Math.cos(t)] as [number, number, number] };
-}
+const lie = barrel({ top: TOP, wide: WIDE, turn: TURN, sides: SIDES });
 const LAST = CELL * CELLS;
 
 export default function dostlik(k: StationKit) {
@@ -193,30 +189,8 @@ function bench(k: StationKit, x: number, top?: 'mast' | 'board') {
   k.add('hall', wood, [drum(0.875, 0.47, 0.51), ...disc(0.3, 0.875, 0.51, 1), drum(0.32, 0.51, 0.99, 8, 0.235), ...disc(0, 0.235, 0.99, 1, 8)], '#8a5526');
   k.post(x, 0, 1.5);
   if (!top) return;
+  if (top === 'mast') return mast(k, x, 0.99);
   const turned = (g: THREE.BufferGeometry, way: number, y: number, off: number) => g.rotateY((way * Math.PI) / 2).translate(x + (way % 2 ? (way > 2 ? -off : off) : 0), y, way % 2 ? 0 : way ? -off : off);
-  if (top === 'mast') {
-    k.add('hall', steel, [drum(0.05, 0.99, 1.45, 8), ...block([x - 0.28, 1.45, -0.28], [x + 0.28, 2.69, 0.28], { fine: 0.7 }), ...block([x - 0.62, 2.69, -0.62], [x + 0.62, 3.24, 0.62], { fine: 0.7 })], '#b9bcc0');
-    for (const way of [0, 1, 2, 3]) {
-      k.add('hall', signs.look, turned(signs.face('mast', 0.52, 1.18, 260, (c, { stops, here, colour }, w, h) => {
-        c.fillStyle = '#f2f5f8'; c.fillRect(0, 0, w, h);
-        c.fillStyle = colour; c.fillRect(0, 0, w, 0.2);
-        write(c, stops[here].uz, w / 2, 0.105, 0.085, '#ffffff', { align: 'center', wide: w - 0.05, weight: 700 });
-        const near = stops.slice(Math.max(0, here - 8), here + 9).slice(-9), gap = (h - 0.3) / near.length;
-        c.fillRect(0.075, 0.28, 0.012, gap * (near.length - 1));
-        near.forEach((stop, i) => { const y = 0.28 + i * gap, mine = stop === stops[here]; c.fillStyle = colour; c.beginPath(); c.arc(0.081, y, mine ? 0.022 : 0.013, 0, 7); c.fill(); write(c, stop.uz, 0.125, y, mine ? 0.048 : 0.04, '#1c2733', { wide: w - 0.15, weight: mine ? 700 : 500 }); });
-      }), way, 2.07, 0.283), '#dfe4ea');
-      // Two sides greet, on the other two lines of light run by.
-      k.add('hall', signs.look, turned(signs.face(way % 2 ? 'mast board' : 'mast lines', 1.18, 0.49, 220, (c, { stops, here }, w, h) => {
-        c.fillStyle = '#0d1a2c'; c.fillRect(0, 0, w, h);
-        if (way % 2) {
-          c.strokeStyle = '#2b62b0'; c.lineWidth = 0.012; c.strokeRect(0.025, 0.025, w - 0.05, h - 0.05);
-          write(c, 'XUSH KELIBSIZ', w / 2, h * 0.34, 0.125, '#4aa6ff', { align: 'center', wide: w - 0.14, weight: 700 });
-          write(c, stops[here].uz.toUpperCase(), w / 2, h * 0.7, 0.125, '#4aa6ff', { align: 'center', wide: w - 0.14, weight: 700 });
-        } else [stops[0], stops.at(-1)!].forEach((stop, i) => { write(c, `${stop.uz}`, 0.06, h * (0.3 + i * 0.4), 0.1, '#ff9a3a', { wide: w - 0.4, weight: 600 }); write(c, i ? '5 min' : '2 min', w - 0.06, h * (0.3 + i * 0.4), 0.1, '#ff9a3a', { align: 'right', wide: 0.3, weight: 600 }); });
-      }), way, 2.965, 0.625), '#22406a');
-    }
-    return;
-  }
   k.add('hall', steel, [drum(0.045, 0.99, 2.9, 8), ...block([x - 0.07, 2.44, -0.68], [x + 0.07, 2.9, 0.68], { fine: 0.7 })], '#a8abb0');
   for (const way of [1, 3]) k.add('hall', signs.look, turned(signs.face('yellow line', 1.24, 0.38, 260, (c, { stops, here }, w, h) => {
     c.fillStyle = '#5a3d10'; c.fillRect(0, 0, w, h);
