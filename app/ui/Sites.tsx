@@ -1,3 +1,5 @@
+import type { Handlers } from './actions.ts';
+import { Card } from './Card.tsx';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DISTRICT_IDS } from '../../tashkent/districts.ts';
@@ -9,17 +11,25 @@ const COLOUR = { building: '#ff8a1f', stopped: '#e0352b', frozen: '#4aa3ff', fin
 const day = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateString('ru', { day: 'numeric', month: 'long', year: 'numeric' });
 
 /** The story of one site, from the state register. */
-export function SiteStory({ site: s, onClose, onWindow }: { site: SiteCard; onClose(): void; onWindow?(): void }) {
+export function SiteStory({ site: s, on, onClose }: { site: SiteCard; on: Handlers; onClose(): void }) {
   const [shown, setShown] = useState(s.photos.length - 1);
   useEffect(() => setShown(s.photos.length - 1), [s]);
   const photo = s.photos[Math.min(shown, s.photos.length - 1)];
   const late = s.deadline && s.status === 'building' && Date.parse(s.deadline) < Date.now();
   return (
-    <aside className="card site" aria-label="Стройка">
-      <button className="close" onClick={onClose} aria-label="Закрыть">×</button>
-      <p className="state" style={{ borderColor: COLOUR[s.status] }}>{STATUS_WORDS[s.status]}{late && ', срок по документам прошёл'}</p>
-      <h2>{s.name.length > 130 ? `${s.name.slice(0, 130)}…` : s.name}</h2>
-      {onWindow && <div className="row"><button onClick={onWindow}>Вид с будущего этажа</button></div>}
+    <Card
+      label="Стройка" className="site" title={s.name.length > 130 ? `${s.name.slice(0, 130)}…` : s.name} kind="site" on={on} onClose={onClose}
+      above={<p className="state" style={{ borderColor: COLOUR[s.status] }}>{STATUS_WORDS[s.status]}{late && ', срок по документам прошёл'}</p>}
+      facts={[
+        s.start && ['В реестре с', day(s.start)],
+        s.deadline && ['Срок', day(s.deadline)],
+        ['Блоков', `${s.blocks.length}, до ${s.blocks[0]} этажей`],
+        s.apartments > 0 && ['Квартир', s.apartments],
+        s.customer && ['Заказчик', s.customer],
+        s.contractor && ['Подрядчик', s.contractor],
+        s.designer && ['Проект', s.designer],
+      ]}
+      before={<>
       {s.changes?.map(c => <p key={c.date} className="news"><b>{day(c.date)}.</b> {c.what.join('. ')}</p>)}
       {photo && (
         <figure>
@@ -32,19 +42,12 @@ export function SiteStory({ site: s, onClose, onWindow }: { site: SiteCard; onCl
           )}
         </figure>
       )}
-      <dl>
-        {s.start && <><dt>В реестре с</dt><dd>{day(s.start)}</dd></>}
-        {s.deadline && <><dt>Срок</dt><dd>{day(s.deadline)}</dd></>}
-        <dt>Блоков</dt><dd>{s.blocks.length}, до {s.blocks[0]} этажей</dd>
-        {s.apartments > 0 && <><dt>Квартир</dt><dd>{s.apartments}</dd></>}
-        {s.customer && <><dt>Заказчик</dt><dd>{s.customer}</dd></>}
-        {s.contractor && <><dt>Подрядчик</dt><dd>{s.contractor}</dd></>}
-        {s.designer && <><dt>Проект</dt><dd>{s.designer}</dd></>}
-      </dl>
+      </>}
+    >
       {(s.district || s.changes?.length) && <p><a href={`${import.meta.env.BASE_URL}feeds/${s.changes?.length ? `site-${s.id}` : `district-${DISTRICT_IDS[s.district ?? '']}`}.xml`} target="_blank">{s.changes?.length ? 'RSS: изменения этой стройки' : 'RSS: изменения строек района'}</a></p>}
       {s.name.length > 130 && <details><summary>Полное название</summary>{s.name}</details>}
       <p>Данные и фото: <a href="https://dshk.shaffofqurilish.uz" target="_blank">реестр Минстроя «Shaffof qurilish»</a>.{s.task && <> <a href={`https://api-nazorat.mc.uz/object-info/${s.task}`} target="_blank" rel="noreferrer">Паспорт объекта</a></>} Форма и высота на модели приблизительные.</p>
-    </aside>
+    </Card>
   );
 }
 

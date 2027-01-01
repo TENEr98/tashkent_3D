@@ -1,3 +1,4 @@
+import { Card } from './Card.tsx';
 import { useEffect, useMemo, useState } from 'react';
 import type { OldStreet } from '../../engine/types.ts';
 import { oldIndex } from './find.ts';
@@ -10,9 +11,7 @@ export async function loadOld(): Promise<OldStreet[]> {
 
 export function OldStreetCard({ street, onClose }: { street: OldStreet; onClose(): void }) {
   return (
-    <aside className="card oldstreet" aria-label="Выбранная улица">
-      <button className="close" onClick={onClose} aria-label="Закрыть">×</button>
-      <h2>{street.n}</h2>
+    <Card label="Выбранная улица" className="oldstreet" title={street.n} kind="street" onClose={onClose}>
       <p>Раньше эта улица или её часть называлась так:</p>
       <ul>
         {street.old.map(([name, id, year, source]) => (
@@ -25,7 +24,7 @@ export function OldStreetCard({ street, onClose }: { street: OldStreet; onClose(
           </li>
         ))}
       </ul>
-    </aside>
+    </Card>
   );
 }
 

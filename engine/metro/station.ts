@@ -1,3 +1,4 @@
+import { cityNow } from '../sky/sun.ts';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -74,7 +75,7 @@ function bent(line: (readonly [number, number])[], x0: number, x1: number, bay: 
   return g;
 }
 
-export function buildStation(design: Design, colour: string) {
+export function buildStation(design: Design, colour: string, month = Number(cityNow().date.slice(5, 7))) {
   const group = new THREE.Group();
   const kit = new Kit();
   const { ceiling, wall, columns, floor } = design;
@@ -519,7 +520,7 @@ export function buildStation(design: Design, colour: string) {
 
   const passengers = waiting(design, posts);
   for (const { x, z } of passengers) posts.push([x, z, 0.2]);
-  const crowd = new People(dressed(new Date().getMonth() + 1), 8);
+  const crowd = new People(dressed(month), 8);
   group.add(...kit.meshes(materials), crowd.group);
   const { hemisphere, spots } = lights(above, design.light ?? 1, design.side ? 6.4 : 0);
   group.add(hemisphere, ...spots);

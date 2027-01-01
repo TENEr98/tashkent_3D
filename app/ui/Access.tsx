@@ -12,12 +12,12 @@ const gap = (a: Spot, x: number, z: number) => Math.hypot(a.x - x, a.z - z);
 const MODES = [['wheels', 'Без ступенек'], ['shade', 'По тени'], ['stroll', 'Прогулка']] as const;
 
 /** Ways on foot: without steps for prams and wheelchairs, in the shade, and a round walk. */
-export function Access({ scene, point, date, hour, onClose }: { scene: CityScene; point: Spot | null; date: string; hour: number; onClose(): void }) {
+export function Access({ scene, point, goal, date, hour, onClose }: { scene: CityScene; point: Spot | null; /** Where the way is to lead, when it was asked for from a card. */ goal?: Spot | null; date: string; hour: number; onClose(): void }) {
   const [mode, setMode] = useState<(typeof MODES)[number][0]>('wheels');
   const [ways, setWays] = useState<Walkways | null>(null);
   const [failed, setFailed] = useState(false);
   const [from, setFrom] = useState<Spot | null>(null);
-  const [to, setTo] = useState<Spot | null>(null);
+  const [to, setTo] = useState<Spot | null>(goal ?? null);
   const [found, setFound] = useState<{ wheels: Route | null; feet: Route | null } | null>(null);
   // A click made before this panel was opened is not an answer to it.
   const seen = useRef(point);

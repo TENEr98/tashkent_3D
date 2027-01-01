@@ -23,6 +23,7 @@ export default function State({ scene, onHour }: { scene: CityScene; onHour(hour
         <dt>Погода</dt><dd>{s.weather ? `${Math.round(s.weather.temperature)}°, облака ${Math.round(s.weather.cloud)}%, дождь ${s.weather.rain} мм, снег ${s.weather.snow} см` : 'неизвестна'}</dd>
         <dt>Машины</dt><dd>{s.cars}: едут {s.moving}, стоят {s.cars - s.moving}</dd>
         <dt>Люди</dt><dd>{s.people}: идут {s.walking}, стоят {s.people - s.walking}</dd>
+        <dt>Окна</dt><dd>горят {Math.round(s.lit * 100)}%, магазины открыты {Math.round(s.shops * 100)}%</dd>
         <dt>Кадр</dt><dd>{s.ms.toFixed(1)} мс, команд {s.calls}, треугольников {s.triangles.toLocaleString('ru')}</dd>
         {w && (
           <>

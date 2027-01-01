@@ -1,3 +1,4 @@
+import { cityNow } from '../sky/sun.ts';
 import { city } from '../city.ts';
 import type { ModelName } from '../models/assets.ts';
 import type { Own } from '../models/models.ts';
@@ -45,7 +46,7 @@ const PLAIN: Car[] = [{ model: 'nexia', often: 3, size: [4.48, 1.39, 1.66] }, { 
 const PRESENT = 2016;
 /** The cars of a past year: what came later is not there yet, and what has grown rare is still common. */
 const carsOf = (year: number) => {
-  const today = new Date().getFullYear();
+  const today = Number(cityNow().date.slice(0, 4));
   const back = (today - year) / (today - 1985);
   return (city.cars ?? PLAIN).filter(({ since = 0 }) => since <= year)
     .map(car => ({ ...car, often: Math.round(car.often + ((car.once ?? car.often) - car.often) * back) }))

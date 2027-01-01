@@ -1,16 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { KINDS, type Spot, SPOTS } from '../content/spots.ts';
+import { Card } from './Card.tsx';
 import { Mistake } from './Mistake.tsx';
 import { Sources } from './Sources.tsx';
 
 type Pins = (spots: Spot[] | null, onPick?: (index: number) => void) => void;
 
 /** Museums and other places to go to: the list with its pins on the map, or the card of one of them. Hidden, it leaves the pins. */
-export default function Spots({ hidden, onPins, onFly, onClose }: { hidden: boolean; onPins: Pins; onFly(spot: Spot): void; onClose(): void }) {
+export default function Spots({ hidden, onPins, onFly, onRoute, onNear, onClose }: { hidden: boolean; onPins: Pins; onFly(spot: Spot): void; onRoute(spot: Spot): void; onNear(spot: Spot): void; onClose(): void }) {
   const [kind, setKind] = useState(KINDS[0]);
   const [open, setOpen] = useState<Spot | null>(null);
   const [last, setLast] = useState<Spot | null>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
   const list = useMemo(() => SPOTS.filter(s => s.kind === kind.id).sort((a, b) => a.name.localeCompare(b.name, 'ru')), [kind]);
   function show(spot: Spot) {
     setOpen(spot);
@@ -21,20 +21,16 @@ export default function Spots({ hidden, onPins, onFly, onClose }: { hidden: bool
     onPins(list, i => show(list[i]));
     return () => onPins(null);
   }, [list]);
-  // The button that was pressed is gone, so focus goes to the card.
-  useEffect(() => heading.current?.focus(), [open]);
 
   if (hidden) return null;
   if (open) {
     return (
-      <aside className="card site" aria-label={open.name}>
-        <button className="close" onClick={() => setOpen(null)} aria-label="Вернуться к списку">×</button>
-        <h2 ref={heading} tabIndex={-1}>{open.name}</h2>
+      <Card label={open.name} className="site" title={open.name} kind="place" on={{ fly: () => onFly(open), route: () => onRoute(open), near: () => onNear(open) }} closeLabel="Вернуться к списку" onClose={() => setOpen(null)}>
         {open.closed && <p className="news">{open.closed}</p>}
         <p>{open.about}</p>
         <Sources urls={open.sources} checked={open.checked} />
         <Mistake name={open.name} at={open} />
-      </aside>
+      </Card>
     );
   }
   return (

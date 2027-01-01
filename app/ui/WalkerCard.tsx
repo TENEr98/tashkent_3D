@@ -1,16 +1,15 @@
 import type { WalkerView } from '../../engine/scene.ts';
+import type { Handlers } from './actions.ts';
+import { Card } from './Card.tsx';
 import { metres } from './tools.ts';
 
-export function WalkerCard({ walker: { role, text, left, name }, onClose }: { walker: WalkerView; onClose(): void }) {
+export function WalkerCard({ walker: { role, text, left, name }, on, onClose }: { walker: WalkerView; on: Handlers; onClose(): void }) {
   return (
-    <aside className="card" aria-label="Выбранный прохожий">
-      <button className="close" onClick={onClose} aria-label="Закрыть">×</button>
-      <h2>{role}</h2>
-      <dl>
-        <dt>Сейчас</dt><dd>{text}{left >= 10 && `, осталось ${metres(left)}`}</dd>
-        {name && <><dt>{left ? 'Куда' : 'Где'}</dt><dd>{name}</dd></>}
-      </dl>
+    <Card
+      label="Выбранный прохожий" title={role} kind="walker" on={on} onClose={onClose}
+      facts={[['Сейчас', `${text}${left >= 10 ? `, осталось ${metres(left)}` : ''}`], name && [left ? 'Куда' : 'Где', name]]}
+    >
       <p>Прохожий придуман, его путь идёт по настоящим улицам.</p>
-    </aside>
+    </Card>
   );
 }

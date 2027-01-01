@@ -77,6 +77,8 @@ export interface SceneEvents {
   onMetro(stop: MetroStop | null): void;
   /** The visitor has walked down the stairs into this station. */
   onDescend(stop: MetroStop): void;
+  /** A station has been clicked on the map of the metro. */
+  onStation(stop: MetroStop): void;
   /** One has come to a station that is shut till `opens` o'clock; null when one has left it. */
   onShut(at: { name: string; opens: number } | null): void;
   /** A topchan at hand where one can sit down. */
@@ -198,6 +200,7 @@ function withYears<T extends THREE.Material>(material: T, windows?: { value: num
 }
 
 /** Rain or snow in a box that travels with the camera. */
+/** Its `breeze` is given the one wind of the city, which also bends the trees and the jets. */
 function precipitation() {
   const count = 9000;
   const seeds = new Float32Array(count * 3).map(() => Math.random() * 80);
@@ -205,27 +208,34 @@ function precipitation() {
   const material = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    uniforms: { time: { value: 0 }, amount: { value: 0 }, flakes: { value: 0 }, eye: { value: new THREE.Vector3() } },
+    uniforms: { time: { value: 0 }, amount: { value: 0 }, flakes: { value: 0 }, eye: { value: new THREE.Vector3() }, breeze: { value: new THREE.Vector2() } },
     vertexShader: `#include <common>
       #include <logdepthbuf_pars_vertex>
-      uniform float time, flakes, amount; uniform vec3 eye; varying float show;
+      uniform float time, flakes, amount; uniform vec3 eye; uniform vec2 breeze; varying float show, slant;
       void main() {
         vec3 p = position;
         p.y -= time * mix(34.0, 3.5, flakes);
         p.x += flakes * sin(time + position.z) * 1.5;
+        // As fast sideways as the wind carries, metres a second.
+        vec2 drift = breeze * 150.0;
+        p.xz += time * drift;
         p = mod(p - eye, 80.0) - 40.0;
         show = step(position.x / 80.0, amount);
         vec4 view = viewMatrix * vec4(p + eye, 1.0);
         gl_PointSize = clamp(mix(260.0, 130.0, flakes) / -view.z, 1.5, 26.0);
         gl_Position = projectionMatrix * view;
+        // The streak of a drop lies along its fall as the camera sees it.
+        vec4 later = projectionMatrix * viewMatrix * vec4(p + eye + vec3(drift.x, -34.0, drift.y) * 0.03, 1.0);
+        vec2 fall = (later.xy / later.w - gl_Position.xy / gl_Position.w) * vec2(projectionMatrix[1][1] / projectionMatrix[0][0], 1.0);
+        slant = clamp(fall.x / min(fall.y, -0.0001), -1.0, 1.0);
         #include <logdepthbuf_vertex>
       }`,
     fragmentShader: `#include <logdepthbuf_pars_fragment>
-      uniform float flakes; varying float show;
+      uniform float flakes; varying float show, slant;
       void main() {
         #include <logdepthbuf_fragment>
         vec2 c = gl_PointCoord - 0.5;
-        float rain = step(abs(c.x), 0.045) * 0.4;
+        float rain = step(abs(c.x + c.y * slant), 0.045) * 0.4;
         float snow = smoothstep(0.5, 0.2, length(c)) * 0.9;
         float a = mix(rain, snow, flakes) * show;
         if (a < 0.02) discard;
@@ -440,6 +450,7 @@ export class CityScene {
     this.ballast.map!.repeat.set(1, 1 / 2.4);
     this.pavement.map!.repeat.set(1, 1 / PAVEMENT);
 
+    this.falling.material.uniforms.breeze = this.breeze;
     this.scene.fog = this.fog;
     // Leaves and snow lie here, see air.ts.
     for (const m of [this.ground, this.green, this.turf, this.pitch, this.court, this.plaza, this.path, this.pavement, this.kerb, this.street, this.apron, this.bank]) m.defines = { ...m.defines, UNDER_SKY: '' };
@@ -1291,16 +1302,18 @@ export class CityScene {
   }
 
   /** The city lives for `dt` seconds more, till `now` in milliseconds. In no time nobody moves, but all are shown where they are. */
-  live(dt: number, now: number) {
+  live(given: number, frame: number) {
     const { distance, controls: { target } } = this;
+    // Everything that lives moves by the clock of the city, which a pause stops; the visitor and the camera go by the frames.
+    const [now, dt] = [this.ticks(frame), this.halted === null ? given : 0];
     this.time.value = now / 1000;
     shared.now.value = (now / 1000) % 1000;
 
     const clock = this.hour * 3600 + (now - this.clockAt) / 1000;
     const view = { x: target.x, z: target.z, distance, hour: this.hour, clock, month: Number(this.date.slice(5, 7)), rest: dayOff(this.date), wind: this.weather?.windFrom ?? 90, night: this.night };
     const visitor = this.mode === 'fly' ? null : { body: this.player.body, driving: this.mode === 'drive' };
-    if (!dt || now - this.valetAt > 400) {
-      this.valetAt = now;
+    if (!given || frame - this.valetAt > 400) {
+      this.valetAt = frame;
       this.valet(target.x, target.z, distance < 260);
       this.findMetro(target.x, target.z);
     }
@@ -1309,7 +1322,7 @@ export class CityScene {
       this.actors.grown = false;
       this.redraw();
     }
-    if (this.followed && now - this.followedAt > 400) this.follow(this.followed, now);
+    if (this.followed && frame - this.followedAt > 400) this.follow(this.followed, frame);
     if (this.droppings.update(now, { x: view.x, z: view.z, clock, cars: this.actors.parked, light: this.light, own: visitor?.driving ? visitor.body : null, birds: this.actors.droppers, rain: this.weather?.rain ?? 0, shaded: this.around.shaded }, this.camera)) this.dirty = true;
     if (this.fountains?.update(now, view, this.breeze.value)) this.dirty = true;
     if (this.parks?.update(now, view)) this.dirty = true;
@@ -1345,7 +1358,7 @@ export class CityScene {
     this.shade(distance);
     // Lamps stand only in the blocks that are loaded: from high up the avenues shine by themselves.
     this.avenue.emissiveIntensity = this.night * 0.035 * THREE.MathUtils.smoothstep(distance, 1200, 4000);
-    if (this.bulb.visible) this.lampLight.update(this.renderer, target.x, target.z, distance, now, this.lampVersion, shared.shops.value, this.hour, [...this.lampCells.values(), ...this.around.lamps.values()]);
+    if (this.bulb.visible) this.lampLight.update(this.renderer, target.x, target.z, distance, this.ticks(now), this.lampVersion, shared.shops.value, this.hour, [...this.lampCells.values(), ...this.around.lamps.values()]);
     this.renderer.render(this.scene, this.camera);
     this.actors.shades(true);
   }
@@ -1487,7 +1500,7 @@ export class CityScene {
       this.camera.fov = 80;
       this.camera.updateProjectionMatrix();
     }
-    this.company.lay(table, performance.now() / 1000);
+    this.company.lay(table, this.ticks() / 1000);
     this.actors.guest = table;
     this.events.onTable((this.offered = null));
     this.events.onSeat(table);
@@ -1511,7 +1524,7 @@ export class CityScene {
 
   /** Drinks some tea; an empty bowl is filled again. */
   sip() {
-    this.company.sip(performance.now() / 1000);
+    this.company.sip(this.ticks() / 1000);
   }
 
   /** The view of somebody who sits: the head turns, the city goes on. */
@@ -1530,10 +1543,10 @@ export class CityScene {
     const [bx, by, bz] = bowlAt(table);
     const down = Math.atan2(by - y, Math.hypot(bx - x, bz - z)) * 0.72;
     const aside = Math.atan2(Math.sin(table.angle - heading), Math.cos(table.angle - heading));
-    const glance = this.company.glance(now / 1000);
+    const glance = this.company.glance(this.ticks(now) / 1000);
     camera.rotation.set(pitch + Math.min(0, down - pitch) * glance, -(heading + aside * 0.7 * glance) - Math.PI / 2, 0);
     camera.updateMatrixWorld();
-    this.company.update(now / 1000, camera, this.renderer.domElement.height, THREE.MathUtils.clamp((18 - (this.weather?.temperature ?? 18)) / 25, 0, 1), this.actors.company);
+    this.company.update(this.ticks(now) / 1000, camera, this.renderer.domElement.height, THREE.MathUtils.clamp((18 - (this.weather?.temperature ?? 18)) / 25, 0, 1), this.actors.company);
     this.dirty = true;
   }
 
@@ -1811,9 +1824,9 @@ export class CityScene {
   }
 
   setMoment(date: string, hour: number, weather: Weather | null) {
-    if (hour !== this.hour || date !== this.date) this.clockAt = performance.now();
+    if (hour !== this.hour || date !== this.date) this.clockAt = this.ticks();
     // The sky that windows and water mirror is that of this moment, with its clouds.
-    this.time.value = performance.now() / 1000;
+    this.time.value = this.ticks() / 1000;
     this.told = weather;
     Object.assign(this, { date, hour, weather: this.rain === undefined ? weather : { temperature: 18, cloud: 100, snow: 0, snowDepth: 0, wind: 6, windFrom: 90, pm25: null, aqi: null, ...weather, rain: this.rain } });
     this.relight();
@@ -1837,11 +1850,12 @@ export class CityScene {
   state() {
     const { cars, people } = this.actors;
     const out = cars.agents.filter((a, i) => a.path && i < cars.active);
-    const clock = this.hour * 3600 + (performance.now() - this.clockAt) / 1000;
+    const clock = this.hour * 3600 + (this.ticks() - this.clockAt) / 1000;
+    const [homes, , shops] = awake(this.hour);
     const w = this.followed;
     const told = w && this.actors.tell(w);
     return {
-      date: this.date, hour: (clock / 3600) % 24, weather: this.weather,
+      date: this.date, hour: (clock / 3600) % 24, weather: this.weather, lit: homes, shops,
       cars: out.length, moving: out.filter(a => a.speed > 0.5).length,
       people: people.agents.length, walking: people.agents.filter(a => a.doing === 'walk').length,
       ms: this.pace.ms, calls: this.renderer.info.render.calls, triangles: this.renderer.info.render.triangles,
@@ -1860,6 +1874,26 @@ export class CityScene {
   }
 
   /** Sun, sky, seasons and weather for the chosen moment. */
+  /** When the clock of the city was stopped, and how long it has stood altogether, ms of the page. */
+  private halted: number | null = null;
+  private lost = 0;
+
+  /** The clock of the city in milliseconds, at this moment of the page: it does not count what it stood. Only here is it made. */
+  private ticks(now = performance.now()) {
+    return (this.halted ?? now) - this.lost;
+  }
+
+  /** Pause: cars, people, trains, lights, birds, water and leaves stand still; one still flies about and turns the hours. */
+  halt(on: boolean) {
+    if (on === (this.halted !== null)) return;
+    if (on) this.halted = performance.now();
+    else {
+      this.lost += performance.now() - this.halted!;
+      this.halted = null;
+    }
+    this.redraw();
+  }
+
   /** Stops drawing while something covers the city. */
   pause(on: boolean) {
     this.player.held.clear();
@@ -1936,7 +1970,7 @@ export class CityScene {
     air.airLamps.value.w = THREE.MathUtils.smoothstep(evening, 0.45, 1) * 2.1;
     this.bulb.visible = evening > 0.45;
     this.dark = night > 0.6;
-    this.actors.setNight(Math.max(night, THREE.MathUtils.smoothstep(evening, 0.3, 0.9) * 0.6), shops, Math.max(smog, Math.min(1, (rain + snow) / 2)), Math.min(1, rain * 4));
+    this.actors.setNight(Math.max(night, THREE.MathUtils.smoothstep(evening, 0.3, 0.9) * 0.6), shops, Math.max(smog, Math.min(1, (rain + snow) / 2)), Math.max(Math.min(1, rain * 4), this.weather?.wet ?? 0));
 
     const month = Number(this.date.slice(5, 7));
     this.fountains?.setMoment(month, night);
@@ -1950,8 +1984,9 @@ export class CityScene {
     this.trees.setMoment(this.date, cover);
     shared.snow.value = cover * 0.92;
     air.airSnow.value.x = cover;
-    // Wet asphalt shines.
-    for (const m of [this.street, this.avenue, this.pavement]) m.roughness = rain > 0 ? 0.35 : 0.95;
+    // Wet asphalt shines, and goes on shining till it has dried.
+    const wet = this.weather?.wet ?? (rain > 0 ? 1 : 0);
+    for (const m of [this.street, this.avenue, this.pavement]) m.roughness = lerp(0.95, 0.35, wet);
 
     const falls = rain > 0.05 || snow > 0.02;
     this.falling.visible = falls;
@@ -2171,7 +2206,11 @@ export class CityScene {
       // On the map of the metro a click means a station, not the house under it.
       const ground = this.ray(e).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0)), new THREE.Vector3());
       const stop = ground && this.nearestStop(ground.x, ground.z);
-      if (stop && Math.hypot(stop.x - ground.x, stop.z - ground.z) < Math.max(60, this.camera.position.distanceTo(ground) * 0.03)) return this.flyTo(stop.x, stop.z, 700);
+      if (stop && Math.hypot(stop.x - ground.x, stop.z - ground.z) < Math.max(60, this.camera.position.distanceTo(ground) * 0.03)) {
+        this.select(null);
+        this.flyTo(stop.x, stop.z, 700);
+        return this.events.onStation(stop);
+      }
     }
     const people = this.extras.get('people');
     const person = people && this.ray(e).intersectObject(people, false)[0];

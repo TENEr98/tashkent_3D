@@ -61,15 +61,18 @@ class Copies {
             this.meshes.push(mesh);
             this.group.add(mesh);
           }
-          this.write(performance.now() / 1000);
+          this.write(this.at);
         },
         error => console.error('This thing stays out of the parks', error),
       );
     }
-    this.write(performance.now() / 1000);
+    this.write(this.at);
   }
+  /** The time of the city as it was last told, seconds. */
+  private at = 0;
   /** True when something is moving in sight. */
   move(time: number) {
+    this.at = time;
     if (!this.part.moves || !this.seen.length || !this.meshes.length) return false;
     this.write(time);
     return true;

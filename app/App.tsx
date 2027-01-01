@@ -8,6 +8,7 @@ import { PLACES } from './content/places.ts';
 import type { Stop } from './content/tours.ts';
 import { Access } from './ui/Access.tsx';
 import { BuildingCard } from './ui/BuildingCard.tsx';
+import { StationCard } from './ui/StationCard.tsx';
 import { ParkCard } from './ui/ParkCard.tsx';
 import type { Park } from '../engine/ground/parks-layout.ts';
 import { Icon } from './ui/Icon.tsx';
@@ -69,6 +70,9 @@ export function App() {
   const [metro, setMetro] = useState(false);
   const [shut, setShut] = useState<{ name: string; opens: number } | null>(null);
   const [stop, setStop] = useState<MetroStop | null>(null);
+  /** The station whose card is open, and where the card of a thing asked a way to. */
+  const [platform, setPlatform] = useState<MetroStop | null>(null);
+  const [goal, setGoal] = useState<Spot | null>(null);
   const [station, setStation] = useState<MetroStop & { walked?: boolean } | null>(null);
   const [tool, setTool] = useState<Tool | null>(null);
   const [more, setMore] = useState(false);
@@ -99,7 +103,7 @@ export function App() {
     try {
       scene.current = new CityScene(container.current!, {
         // Whatever is clicked on the map takes the place of the street card.
-        onPick: b => { setPicked(b); if (b) setStreet(null); },
+        onPick: b => { setPicked(b); setPlatform(null); if (b) setStreet(null); },
         onSite: s => { setSite(s); if (s) setStreet(null); },
         onPark: p => { setPark(p); if (p) setStreet(null); },
         onWalker: w => { setWalker(w); if (w) setStreet(null); },
@@ -110,6 +114,7 @@ export function App() {
         onPoint: setPoint,
         onTaxi: setTaxi,
         onMetro: setStop,
+        onStation: s => { setPlatform(s); setStreet(null); },
         onShut: setShut,
         onDescend: stop => { scene.current?.pause(true); setStation({ ...stop, walked: true }); },
         onTable: setTable,
@@ -163,6 +168,19 @@ export function App() {
       removeEventListener('offline', tell);
     };
   }, []);
+  const [paused, setPaused] = useState(false);
+  useEffect(() => scene.current?.halt(paused), [paused]);
+  // The space bar stops the city while one flies over it; on a button or in a field it does what it does there.
+  useEffect(() => {
+    if (mode !== 'fly') return;
+    const key = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || e.repeat || (e.target as Element).closest('button, input, select, textarea, a, summary')) return;
+      e.preventDefault();
+      setPaused(p => !p);
+    };
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+  }, [mode]);
   const [shooting, setShooting] = useState(false);
   /** The house whose surroundings are being counted. */
   const [around, setAround] = useState<{ x: number; z: number } | null>(null);
@@ -230,7 +248,7 @@ export function App() {
       setProblem('Стройка по ссылке не загрузилась, обновите страницу.');
     }
   }
-  const covered = mode === 'fly' && !peep && !!(around || tool || picked || park || site || street);
+  const covered = mode === 'fly' && !peep && !!(around || tool || picked || park || site || street || platform);
   useEffect(() => scene.current?.lift(covered && innerWidth <= 700), [covered]);
 
   /** A link that brings a friend to this very table and minute. */
@@ -274,6 +292,8 @@ export function App() {
   function open(next: Tool | null) {
     setTool(next);
     setAround(null);
+    setPlatform(null);
+    setGoal(null);
     setStreet(null);
     setPoint(null);
     setSite(null);
@@ -298,6 +318,30 @@ export function App() {
     setStreet(found);
     scene.current?.flyTo(found.x, found.z, 450);
   }
+  // What the cards of all things can do.
+  const flyTo = (p: { x: number; z: number }, distance = 170) => () => scene.current?.flyTo(p.x, p.z, distance);
+  const routeTo = ({ x, z }: { x: number; z: number }) => () => {
+    open('access');
+    setPark(null);
+    scene.current?.follow(null);
+    setGoal({ x, y: 0, z });
+  };
+  const nearTo = ({ x, z }: { x: number; z: number }) => () => {
+    open(null);
+    setPark(null);
+    scene.current?.follow(null);
+    setAround({ x, z });
+  };
+  /** The window of a house or of a site, when its outline is known. */
+  const windowOf = (card?: SiteCard) => {
+    const house = scene.current?.houseOf(card);
+    if (!house) return undefined;
+    return () => {
+      open(null);
+      setPeep({ ...house, building: !!card && card.status !== 'finished' });
+    };
+  };
+
   function enter(next: 'walk' | 'drive', colour?: string) {
     open(null);
     setGarage(false);
@@ -416,9 +460,9 @@ export function App() {
       {tool === 'history' && <History onYear={year => scene.current?.showYear(year)} onStreet={showStreet} onClose={() => open(null)} />}
       {(tool === 'tour' || tool === 'lesson') && <Guide key={tool} kind={tool} onStop={showStop} onView={view => scene.current?.restore(view)} onClose={() => open(null)} />}
       {tool === 'house' && scene.current && <NewHouse scene={scene.current} point={point} date={date} onClose={() => open(null)} />}
-      {tool === 'access' && scene.current && <Access scene={scene.current} point={point} date={date} hour={hour} onClose={() => open(null)} />}
+      {tool === 'access' && scene.current && <Access key={goal ? `${goal.x},${goal.z}` : ''} scene={scene.current} point={point} goal={goal} date={date} hour={hour} onClose={() => open(null)} />}
       {tool === 'people' && <Suspense><People onPins={(spots, onPick) => scene.current?.showPeople(spots, onPick)} onFly={p => scene.current?.flyTo(p.x, p.z, 220)} onClose={() => open(null)} /></Suspense>}
-      {tool === 'spots' && <Suspense><Spots hidden={!!picked} onPins={(spots, onPick) => scene.current?.showPeople(spots, onPick)} onFly={s => scene.current?.visit(s.x, s.z)} onClose={() => open(null)} /></Suspense>}
+      {tool === 'spots' && <Suspense><Spots hidden={!!picked} onPins={(spots, onPick) => scene.current?.showPeople(spots, onPick)} onFly={s => scene.current?.visit(s.x, s.z)} onRoute={s => routeTo(s)()} onNear={s => nearTo(s)()} onClose={() => open(null)} /></Suspense>}
       {tool === 'offline' && scene.current && <Suspense><Offline scene={scene.current} onClose={() => open(null)} /></Suspense>}
       {tool === 'embed' && scene.current && <Suspense><EmbedCode view={scene.current.view()} onClose={() => open(null)} /></Suspense>}
       {tool === 'fixes' && scene.current && <Suspense><Fixes scene={scene.current} onClose={() => open(null)} /></Suspense>}
@@ -426,19 +470,33 @@ export function App() {
       {tool === 'districts' && <Suspense><Districts onClose={() => open(null)} /></Suspense>}
       {tool === 'graphics' && scene.current && <Suspense><Graphics scene={scene.current} onClose={() => open(null)} /></Suspense>}
       {tool === 'sites' && !site && <SitesPanel near={near} onAll={() => lookAround(null)} onClose={() => open(null)} onFly={showSite} />}
-      {site && (!tool || tool === 'sites') && <SiteStory site={site} onClose={() => setSite(null)} onWindow={scene.current?.houseOf(site) ? () => { open(null); setPeep({ ...scene.current!.houseOf(site)!, building: site.status !== 'finished' }); } : undefined} />}
+      {site && (!tool || tool === 'sites') && <SiteStory site={site} on={{ fly: flyTo(site, 90 + site.blocks[0] * 7), route: routeTo(site), near: nearTo(site), window: windowOf(site) }} onClose={() => setSite(null)} />}
       {street && !tool && mode === 'fly' && <OldStreetCard street={street} onClose={() => setStreet(null)} />}
-      {walker && !tool && mode === 'fly' && <WalkerCard walker={walker} onClose={() => scene.current?.follow(null)} />}
-      {park && !tool && <ParkCard park={park} at={scene.current!.wherePicked()} onClose={() => setPark(null)} />}
-      {picked && !site && (!tool || tool === 'sites' || tool === 'spots') && <BuildingCard building={picked} at={scene.current!.wherePicked()} onClose={() => scene.current?.select(null)} onFly={() => scene.current?.flyToPicked()} onWalk={() => { toggleMetro(false); open(null); scene.current?.walkToPicked(); }} onNear={name => { const at = scene.current!.wherePicked(); scene.current?.select(null); lookAround({ name, ...at }); }} onInside={() => { scene.current?.pause(true); setInside(picked); }} onNearby={() => { const from = scene.current!.wherePicked(); open(null); setAround(from); }} onWindow={scene.current!.houseOf() ? () => { const house = scene.current!.houseOf(); open(null); setPeep(house); } : undefined} />}
+      {walker && !tool && mode === 'fly' && <WalkerCard walker={walker} on={{ fly: flyTo({ x: walker.points[0], z: walker.points[1] }, 60) }} onClose={() => scene.current?.follow(null)} />}
+      {park && !tool && <ParkCard park={park} at={scene.current!.wherePicked()} on={{ fly: flyTo(scene.current!.wherePicked(), 450), route: routeTo(scene.current!.wherePicked()), near: nearTo(scene.current!.wherePicked()) }} onClose={() => setPark(null)} />}
+      {platform && !tool && !station && <StationCard stop={platform} on={{ fly: flyTo(platform, 300), enter: () => { scene.current?.pause(true); setStation(platform); setPlatform(null); }, route: routeTo(platform), near: nearTo(platform) }} onClose={() => setPlatform(null)} />}
+      {picked && !site && (!tool || tool === 'sites' || tool === 'spots') && (
+        <BuildingCard
+          building={picked} at={scene.current!.wherePicked()} onClose={() => scene.current?.select(null)}
+          on={{
+            fly: () => scene.current?.flyToPicked(),
+            enter: () => { scene.current?.pause(true); setInside(picked); },
+            route: routeTo(scene.current!.wherePicked()),
+            near: nearTo(scene.current!.wherePicked()),
+            window: windowOf(),
+            stand: () => { toggleMetro(false); open(null); scene.current?.walkToPicked(); },
+            sites: () => { const at = scene.current!.wherePicked(); scene.current?.select(null); lookAround({ name: picked.a ?? picked.n ?? 'Выбранный дом', ...at }); },
+          }}
+        />
+      )}
       {shooting && scene.current && <Suspense><Photo scene={scene.current} date={date} hour={hour} onMoment={setAsked} onClose={() => setShooting(false)} /></Suspense>}
       {around && !picked && scene.current && <Suspense><Nearby scene={scene.current} from={around} onClose={() => setAround(null)} /></Suspense>}
       {peep && <WindowView house={peep} building={peep.building} onLook={view => scene.current?.peep(view)} onClose={closeWindow} />}
       {inside && <Suspense><Interior building={inside} onClose={() => { setInside(null); scene.current?.pause(false); }} /></Suspense>}
       {shut && !station && <p className="to-station" role="status">Станция «{shut.name}» закрыта. Откроют в {shut.opens}:00</p>}
       {stop && !station && !inside && <button className="to-station" style={{ borderColor: stop.colour }} onClick={goDown}>Войти на станцию «{stop.name}»{mode === 'walk' && <kbd>E</kbd>}</button>}
-      {station && <Suspense><Station name={station.name} line={station.line} colour={station.colour} walked={station.walked} onClose={() => { setStation(null); scene.current?.comeUp(); scene.current?.pause(false); }} /></Suspense>}
-      <Moment asked={asked} onChange={(day, hour, weather) => { setDate(day); setHour(hour); scene.current?.setMoment(day, hour, weather); }} onHaze={on => scene.current?.setHaze(on)} onConstellations={on => scene.current?.showConstellations(on)} />
+      {station && <Suspense><Station date={date} name={station.name} line={station.line} colour={station.colour} walked={station.walked} onClose={() => { setStation(null); scene.current?.comeUp(); scene.current?.pause(false); }} /></Suspense>}
+      <Moment asked={asked} paused={paused} onPause={setPaused} onChange={(day, hour, weather) => { setDate(day); setHour(hour); scene.current?.setMoment(day, hour, weather); }} onHaze={on => scene.current?.setHaze(on)} onConstellations={on => scene.current?.showConstellations(on)} />
       {!served && !problem && !trouble && <Tea share={built} onServed={() => setServed(true)} />}
       <div className={served ? 'status' : 'status unseen'} role="status">{loading && !problem && !trouble && 'Строим город…'}</div>
       {problem && (

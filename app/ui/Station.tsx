@@ -10,7 +10,7 @@ const PAD: [Command, string, string][] = [['up', '▲', 'Вперёд'], ['left'
 const EYE = 1.65;
 
 /** A walk inside one metro station, over the whole screen. Names come from transport.json. */
-export function Station({ name, line, colour, walked = false, onClose }: { name: string; line: string; colour: string; /** Came down the stairs from the street. */ walked?: boolean; onClose(): void }) {
+export function Station({ name, line, colour, date, walked = false, onClose }: { /** The day on the clock of the city: people are dressed for it. */ date: string; name: string; line: string; colour: string; /** Came down the stairs from the street. */ walked?: boolean; onClose(): void }) {
   const stage = useRef<HTMLDivElement>(null);
   const door = useRef<HTMLButtonElement>(null);
   const held = useRef(new Set<Command>());
@@ -35,7 +35,7 @@ export function Station({ name, line, colour, walked = false, onClose }: { name:
     box.append(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const station = buildStation(designOf(name), colour);
+    const station = buildStation(designOf(name), colour, Number(date.slice(5, 7)) || undefined);
     scene.add(station.group);
     scene.background = new THREE.Color(station.above ? '#b9d3e4' : '#0a0a0b');
     scene.fog = station.above ? new THREE.Fog('#b9d3e4', 120, 420) : new THREE.Fog('#0a0a0b', 70, 190);

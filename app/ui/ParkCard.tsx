@@ -1,16 +1,15 @@
 import type { Park } from '../../engine/ground/parks-layout.ts';
+import type { Handlers } from './actions.ts';
+import { Card } from './Card.tsx';
 import { Mistake } from './Mistake.tsx';
 
 const KIND = { park: 'Парк', fun: 'Парк с аттракционами', water: 'Аквапарк', zoo: 'Зоопарк', beach: 'Пляж' };
 
-export function ParkCard({ park, at, onClose }: { park: Park; at: { x: number; z: number }; onClose(): void }) {
+export function ParkCard({ park, at, on, onClose }: { park: Park; at: { x: number; z: number }; on: Handlers; onClose(): void }) {
   return (
-    <aside className="card" aria-label="Выбранный парк">
-      <button className="close" onClick={onClose} aria-label="Закрыть">×</button>
-      <h2>{park.n}</h2>
-      <dl><dt>Что это</dt><dd>{KIND[park.k]}</dd></dl>
+    <Card label="Выбранный парк" title={park.n} kind="park" on={on} onClose={onClose} facts={[['Что это', KIND[park.k]]]}>
       {park.f?.map(f => <p key={f}>{f}</p>)}
       <Mistake name={park.n} at={at} />
-    </aside>
+    </Card>
   );
 }
