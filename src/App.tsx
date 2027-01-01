@@ -102,7 +102,8 @@ export function App() {
         onSeat: setSeat,
         onClink: () => sound.current?.clink(),
         onNoTea: () => { setProblem('Здесь не нашлось свободного топчана. Попробуйте другую чайхану.'); setInvited(false); },
-        onError: error => setTrouble({ kind: troubleOf(error), error }),
+        // The first failure is the one to tell of: the rest follow from it.
+        onError: error => setTrouble(first => first ?? { kind: troubleOf(error), error }),
       });
       const linked = siteOfHash(location.hash);
       const tea = invitationOf(location.hash);
