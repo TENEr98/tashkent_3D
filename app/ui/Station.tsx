@@ -66,7 +66,8 @@ export function Station({ name, line, colour, date, hour = 12, outside = null, w
       setProblem(what === 'trains' ? 'Поезда не загрузились, но по станции можно пройти.' : 'Следующая станция не загрузилась: поезд ждёт в тоннеле.');
     }, outside);
     under.current = metro;
-    metro.hour = hour;
+    metro.moment = { date, hour };
+    metro.service = line => ({ rush: city.metro?.intervals?.[line] ?? 300, hours: day => city.metro?.hours?.(line, day) ?? [0, 24] });
     let { yaw, pitch } = metro.facing;
     const arrive = (stop: Stop, down: boolean) => metro.enter(stop, down).then(() => {
       ({ yaw, pitch } = metro.facing);
@@ -192,7 +193,7 @@ export function Station({ name, line, colour, date, hour = 12, outside = null, w
   const change = useRef<(stop: Stop) => void>(() => {});
 
   const ride = view?.ride, here = view?.stop, design = designOf(here?.name ?? name);
-  const wait = view && !ride ? Math.min(...view.waits.filter((_, i) => view.ends[i])) : 0;
+  const wait = view && !ride ? Math.min(...view.waits.filter((w, i): w is number => w !== null && !!view.ends[i])) : 0;
   return (
     <section ref={screen} className="station" role="dialog" aria-modal="true" aria-label={`Метро, станция ${here?.name ?? name}`}>
       <div ref={stage} style={{ position: 'absolute', inset: 0 }} />
@@ -206,7 +207,7 @@ export function Station({ name, line, colour, date, hour = 12, outside = null, w
         ) : <h2>{here?.name ?? name}</h2>}
         <p>{here?.line.name ?? line} линия</p>
         {view && !ride && view.waits.map((seconds, i) => view.ends[i] && (
-          <p key={i}>До «{view.ends[i].name}»: <output aria-live="off">{seconds ? `${seconds} с` : 'поезд стоит'}</output></p>
+          <p key={i}>До «{view.ends[i].name}»: <output aria-live="off">{seconds === null ? 'поездов сегодня больше нет' : !seconds ? 'поезд стоит' : seconds < 60 ? `${seconds} с` : `${Math.floor(seconds / 60)} мин ${seconds % 60} с`}</output></p>
         ))}
       </header>
       {view && ride && <Route view={view} />}
@@ -218,7 +219,7 @@ export function Station({ name, line, colour, date, hour = 12, outside = null, w
             {view.boards.map(track => <button key={track} onClick={() => under.current?.trip?.through(track)}>Войти в поезд до «{view.ends[track]!.name}»{track === view.boards[0] && <kbd>E</kbd>}</button>)}
             {ride?.open && <button onClick={() => act.current()}>Выйти из вагона<kbd>E</kbd></button>}
             {ride?.running && <button onClick={() => under.current?.trip?.skip()}>Пропустить перегон<kbd>N</kbd></button>}
-            {!ride && !view.boards.length && wait > 8 && <button onClick={() => under.current?.trip?.skip()}>Дождаться поезда<kbd>N</kbd></button>}
+            {!ride && !view.boards.length && wait > 8 && wait < Infinity && <button onClick={() => under.current?.trip?.skip()}>Дождаться поезда<kbd>N</kbd></button>}
             {!ride && here!.change.map(other => <button key={other.name} style={{ borderLeft: `5px solid ${other.line.colour}` }} onClick={() => change.current(other)}>Перейти на «{other.name}»</button>)}
           </div>
         )}

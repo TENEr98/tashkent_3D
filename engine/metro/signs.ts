@@ -112,11 +112,11 @@ export class Signs {
     this.digits = { c: canvas.getContext('2d')!, texture: Object.assign(new THREE.CanvasTexture(canvas), { colorSpace: THREE.SRGBColorSpace }), said: '' };
     return this.digits.texture;
   }
-  /** Once a frame: `hour` of the city, and how many seconds till a train stands at each platform, 0 while it does. */
-  tick(hour: number, waits: number[]) {
+  /** Once a frame: `hour` of the city, and how many seconds till a train stands at each platform, 0 while it does, null when none comes any more. */
+  tick(hour: number, waits: (number | null)[]) {
     if (!this.digits) return;
     const s = Math.floor((((hour % 24) + 24) % 24) * 3600), two = (v: number) => String(v).padStart(2, '0'), time = `${two(Math.floor(s / 3600))}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`;
-    const rows = waits.map(w => `${Math.floor(Math.ceil(w) / 60)}:${two(Math.ceil(w) % 60)}`), said = `${time} ${rows.join(' ')}`, { digits } = this;
+    const rows = waits.map(w => (w === null ? '-:--' : `${Math.floor(w / 60)}:${two(w % 60)}`)), said = `${time} ${rows.join(' ')}`, { digits } = this;
     if (said === digits.said) return;
     digits.said = said;
     const { c } = digits;
@@ -131,7 +131,7 @@ export class Signs {
   drop() { this.digits?.texture.dispose(); }
 }
 /** Numbers as rows of lamps show them: seven strokes each. */
-const STROKES: Record<string, string> = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcfgd' };
+const STROKES: Record<string, string> = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcfgd', '-': 'g' };
 function lamps(c: CanvasRenderingContext2D, text: string, x: number, y: number, high: number, css: string) {
   const w = high * 0.48, h = high / 2, t = high * 0.13;
   c.lineWidth = t;

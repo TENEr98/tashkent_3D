@@ -12,6 +12,8 @@ import { city } from './city.ts';
 import { placeOf, roleName } from './people/errands.ts';
 import * as models from './models/models.ts';
 import { closer, Many, type Part, standing } from './models/many.ts';
+import { linesOf } from './metro/line.ts';
+import { every, LineTimes, spanAt } from './metro/service.ts';
 import { entrance, ENTRANCES, entranceKind, PITS } from './metro/stationEntrances.ts';
 import { bowl, china, FOOT, teapot } from './tea/china.ts';
 import type { Neighbour } from './tea/company.ts';
@@ -49,7 +51,6 @@ const LAMPS: Record<Vehicle | (typeof SERVICES)[number], Lamps> = {
 /** How far before a stop a bus begins to brake, metres. */
 const SLOWS = 14;
 /** Seconds between the trains of a line. */
-const interval = (line: string) => city.metro?.intervals?.[line] ?? 300;
 /** Top of the rails. */
 const RAILHEAD = 0.24;
 
@@ -264,7 +265,7 @@ function label(text: string, colour: string) {
 /** Something in the streets: where it stands, which way it looks, radians from east to south, and how long, high and wide it is, metres. */
 export interface Found { name: string; at: { x: number; y: number; z: number }; heading: number; size: { x: number; y: number; z: number } }
 
-export interface View { x: number; z: number; distance: number; hour: number; clock: number; month: number; /** A weekend or a holiday. */ rest: boolean; wind: number; /** From 0 by day to 1 in the dark. */ night: number }
+export interface View { x: number; z: number; distance: number; hour: number; clock: number; /** The day, 2026-01-31; any when nobody says. */ date?: string; month: number; /** A weekend or a holiday. */ rest: boolean; wind: number; /** From 0 by day to 1 in the dark. */ night: number }
 
 /** Everything in the city that moves, plus stops and metro. */
 export class Actors {
@@ -281,7 +282,7 @@ export class Actors {
   private clock = 0;
   /** Places on the roads that are fenced off, x, z by turns. */
   private works: number[] = [];
-  private lines: Service[] = [];
+  private lines: LineTimes[] = [];
   private buses: Service[] = [];
   /** Those that drive the buses, in the order of transport.buses: a board at a stop asks them when. */
   get busServices(): readonly Service[] {
@@ -364,11 +365,10 @@ export class Actors {
   private lenses: { eastWest: boolean; place: 0 | 1 | 2; look: THREE.Material }[] = [];
   private spinners: { mesh: THREE.InstancedMesh; places: number[]; wheel: boolean }[] = [];
   private queues: number[] = [];
-  private viaduct: Service[] = [];
   /** Its stations, and which of them is not shown just now. */
   private platforms: { models: Many; places: { x: number; z: number; as: THREE.Matrix4 }[]; gone: number }[] = [];
   /** Somebody who looks out of the metro: where, which way their train goes, and the station that is drawn around them by others. */
-  rider: { x: number; z: number; heading: number | null; hall: { x: number; z: number } | null } | null = null;
+  rider: { x: number; z: number; heading: number | null; hall: { x: number; z: number } | null; /** Seconds by which their trains are ahead of the city. */ ahead?: number } | null = null;
   private elevated!: Fleet;
   private railways: Service[] = [];
   /** Level crossings on each of them: metres from its start, and the place. */
@@ -589,12 +589,8 @@ export class Actors {
         sign.position.set(x, 10, z);
         this.metro.add(sign);
       }
-      for (const points of [line.p, reversed(line.p)]) {
-        const path = makePath(points, [0, 0], 0);
-        const stops = line.stops.map(([, x, z]) => nearestOn(path, x, z).s).sort((a, b) => a - b);
-        this.lines.push(new Service(path, stops, 14, 25, interval(line.name)));
-      }
     }
+    this.lines = linesOf(t.metro).map(line => new LineTimes(line));
   }
 
   /** Monuments, benches, rides, posters and traffic lights. */
@@ -728,7 +724,7 @@ export class Actors {
   }
 
   /** The viaduct of a line, its stations and the trains on it, at their real size. */
-  private raise({ name, raised = [], halls = [] }: Transport['metro'][number], lifts: [number, number, number][]) {
+  private raise({ raised = [], halls = [] }: Transport['metro'][number], lifts: [number, number, number][]) {
     const roads = raised.map(piece => ({ ...piece, w: 95 }));
     const concrete = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide });
     const body = new THREE.Mesh(bridgeGeometry(roads), concrete);
@@ -743,8 +739,6 @@ export class Actors {
     for (const { p, y } of raised) {
       for (const back of [false, true]) {
         const path = makePath(back ? reversed(p) : p, [0, 0], 0, false, false, back ? [...y].reverse() : y);
-        const stops = stations.map(([x, z]) => nearestOn(path, x, z)).filter(near => near.distance < 20).map(near => near.s);
-        this.viaduct.push(new Service(path, stops.sort((a, b) => a - b), 14, 25, interval(name)));
         const at = along(path, 0);
         if (!at.y) mouths.push([at.x, at.z, (Math.atan2(at.dz, at.dx) * 180) / Math.PI]);
       }
@@ -1036,10 +1030,7 @@ export class Actors {
           const at = pose(service.path, s - 9.4, 6.6);
           add('engine', { ...at, y: at.y + RAILHEAD }, Math.atan2(at.dz, at.dx), [18.8, 4.6, 3.1]);
         }
-        if (hour >= 5) for (const service of this.viaduct) for (const s of service.positions(clock)) {
-          const at = pose(service.path, s, 8);
-          add('metro', { x: at.x - at.dz * 2.2, y: at.y + 0.06, z: at.z + at.dx * 2.2 }, Math.atan2(at.dz, at.dx), measured(real.metro));
-        }
+        for (const at of this.metroCars(clock, true)) if (!at.car) add('metro', { x: at.x - at.dz * 2.2, y: at.y + 0.06, z: at.z + at.dx * 2.2 }, Math.atan2(at.dz, at.dx), measured(real.metro));
         break;
       default: {
         const wanted = (name: string) => what === 'car' || name === what || name.startsWith(`${what}-`);
@@ -1226,21 +1217,13 @@ export class Actors {
         hall.models.instanceMatrix.needsUpdate = true;
         hall.gone = gone;
       }
-      if (view.hour >= 5 && view.hour < 24) {
-        for (const service of this.viaduct) {
-          for (const s of service.positions(view.clock)) {
-            for (let wagon = 0; wagon < 4; wagon++) {
-              const at = pose(service.path, s - wagon * 19.6, 8);
-              const [x, z] = [at.x - at.dz * 2.2, at.z + at.dx * 2.2];
-              const heading = Math.atan2(at.dz, at.dx);
-              const [y, pitch] = [at.y + ON_RAILS, Math.atan(at.climb)];
-              if (s - wagon * 19.6 < 0) continue; // still in the tunnel
-              // The train of the visitor is drawn by others, and so are those at their platform.
-              if (rider && ((rider.hall && Math.hypot(x - rider.hall.x, z - rider.hall.z) < 190) || (rider.heading !== null && Math.cos(heading - rider.heading) > 0 && Math.hypot(x - rider.x, z - rider.z) < 260))) continue;
-              if (!(Math.hypot(x - view.x, z - view.z) < 1200 * lens && metro.put(x, y, z, heading, pitch))) this.elevated.put(0, x, y, z, heading, pitch);
-            }
-          }
-        }
+      for (const at of this.metroCars(view.clock + (rider?.ahead ?? 0), true, view.date)) {
+        const [x, z] = [at.x - at.dz * 2.2, at.z + at.dx * 2.2];
+        const heading = Math.atan2(at.dz, at.dx);
+        const [y, pitch] = [at.y + ON_RAILS, Math.atan(at.climb)];
+        // The train of the visitor is drawn by others, and so are those at their platform.
+        if (rider && ((rider.hall && Math.hypot(x - rider.hall.x, z - rider.hall.z) < 190) || (rider.heading !== null && Math.cos(heading - rider.heading) > 0 && Math.hypot(x - rider.x, z - rider.z) < 260))) continue;
+        if (!(Math.hypot(x - view.x, z - view.z) < 1200 * lens && metro.put(x, y, z, heading, pitch))) this.elevated.put(0, x, y, z, heading, pitch);
       }
       this.elevated.end();
       metro.end();
@@ -1278,19 +1261,25 @@ export class Actors {
 
     if (this.metro.visible) {
       trains.begin();
-      if (view.hour >= 5 && view.hour < 24) {
-        for (const service of this.lines) {
-          for (const s of service.positions(view.clock)) {
-            for (let wagon = 0; wagon < 4; wagon++) {
-              const at = pose(service.path, s - wagon * 19.6, 8);
-              trains.put(0, at.x - at.dz * 4, 6, at.z + at.dx * 4, Math.atan2(at.dz, at.dx));
-            }
-          }
-        }
-      }
+      for (const at of this.metroCars(view.clock, false, view.date)) trains.put(0, at.x - at.dz * 4, 6, at.z + at.dx * 4, Math.atan2(at.dz, at.dx));
       trains.end();
     }
     return near || this.metro.visible;
+  }
+
+  /** Every car of the metro at a moment, four to a train: on the map all of them, or only those `raised` above the streets. Trains keep to the right of (dx, dz). */
+  private *metroCars(clock: number, raised: boolean, date = '2026-01-01') {
+    for (const times of this.lines) {
+      const { line } = times, { intervals, hours } = city.metro ?? {}, hour = clock / 3600;
+      if (raised && !line.open.length) continue;
+      const span = spanAt(day => hours?.(line.name, day) ?? [0, 24], date, hour);
+      for (const { s, way } of times.trains(clock, every(intervals?.[line.name] ?? 300, hour), span)) for (let car = 0; car < 4; car++) {
+        const here = s - way * car * 19.6, piece = raised ? line.open.find(({ from, to }) => here >= from && here <= to) : null;
+        if (raised ? !piece : here < 0 || here > line.path.length) continue;
+        const at = piece ? pose(piece.path, ((here - piece.from) * piece.path.length) / (piece.to - piece.from), 8) : pose(line.path, here, 8);
+        yield { ...at, dx: at.dx * way, dz: at.dz * way, climb: at.climb * way, car };
+      }
+    }
   }
 }
 

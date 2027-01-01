@@ -38,8 +38,8 @@ export interface City {
     intervals?: Record<string, number>;
     /** The words over the way out. */
     exit?: string;
-    /** O'clock when the stations of a line open and shut; always open otherwise. */
-    hours?(line: string): [opens: number, shuts: number];
+    /** O'clock when the stations of a line open and shut, more than 24 when the night goes on into the next day; always open otherwise. */
+    hours?(line: string, date?: string): [opens: number, shuts: number];
     /** What the plate on a shut gate says, and under it when it opens. */
     shut?: [text: string, opens: string];
     /** Stations of different lines joined by a passage. */

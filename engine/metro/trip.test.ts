@@ -94,8 +94,9 @@ test('one walks in by an open door and not through a shut one, and whoever stand
 test('what has to be waited for can be skipped, and nothing is left out by it', () => {
   const { trip } = start('Космонавтов');
   trip.skip();
-  assert.ok(Math.min(...trip.view().waits) <= 8);
-  board(trip, trip.view().waits.indexOf(Math.min(...trip.view().waits)));
+  const waits = trip.view().waits as number[];
+  assert.ok(Math.min(...waits) <= 8);
+  board(trip, waits.indexOf(Math.min(...waits)));
   const to = trip.view().ride!.next!;
   trip.skip();
   const said = new Set<string>();
