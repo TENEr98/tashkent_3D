@@ -59,15 +59,15 @@ vec3 pied(vec2 at, vec3 mood, float black_) {
   tone = mix(tone, vec3(0.090, 0.082, 0.070), torn * 0.84);
   return tone * (0.80 + 0.30 * fine + 0.14 * dust);
 }`;
-/** Slabs of it in courses of a foot; `post`: which column or frame, `cut`: how far along a course the slabs are cut, 0 for one slab to a course. */
-const courses = (from: number, post: string, cut: number) => `
+/** Slabs of it in courses of a foot; `post`: which column or frame, `cut`: how far along a course the slabs are cut, 0 for one slab to a course; `black`: how strong the black veins are. */
+const courses = (from: number, post: string, cut: number, black = 1) => `
     float row = floor((uv.y - ${from}) / 0.335), y = uv.y - ${from} - row * 0.335;
     vec2 post = ${post}, in_ = vec2(uv.x, y), slab = post * 7.0 + vec2(row * 3.1 + own.x * 1.3, row + own.z * 1.7);
     float line = seam(min(y, 0.335 - y), 0.0035);
     ${cut ? `float s = uv.x / ${float(cut)} + dice(vec2(row, post.x)) * 5.0, c = floor(s); in_.x = (s - c) * ${float(cut)}; slab += vec2(c * 2.3, c); line = max(line, seam(min(in_.x, ${float(cut)} - in_.x), 0.0035));` : ''}
     float t = dice(post + 3.0);
     vec3 mood = vec3(clamp(dice(post + 1.0) * 0.5 + dice(slab + 8.0) * 0.6, 0.0, 1.0), t > 0.72 ? 0.9 : 0.12, dice(slab + 9.0));
-    tint *= vec3(1.04, 0.985, 0.90) * pied((dice(slab) > 0.5 ? in_ : vec2(-in_.x, 0.335 - y)) + vec2(dice(slab + 2.0), dice(slab + 4.0)) * 19.0, mood, smoothstep(0.62, 0.9, dice(slab + 10.0) * 0.8 + 0.3 * dice(post + 5.0))) * (0.86 + 0.24 * dice(slab + 6.0));
+    tint *= vec3(1.04, 0.985, 0.90) * pied((dice(slab) > 0.5 ? in_ : vec2(-in_.x, 0.335 - y)) + vec2(dice(slab + 2.0), dice(slab + 4.0)) * 19.0, mood, ${float(black)} * smoothstep(0.62, 0.9, dice(slab + 10.0) * 0.8 + 0.3 * dice(post + 5.0))) * (0.86 + 0.24 * dice(slab + 6.0));
     tint *= 1.0 - 0.5 * line;
     lean += (across * (dice(slab + 5.0) - 0.5) + up * (dice(slab + 7.0) - 0.5)) * 0.008;
     gloss *= 1.0 - line;`;
@@ -276,7 +276,7 @@ export default function toshkent(k: StationKit) {
   }
   const tin = k.skin('Metal', { rough: 0.5, metal: 0.4, code: 'vec4 g = grains(uv, 0.7); tint *= 0.7 + 0.5 * g.g;' }), night = k.skin('Plaster', { rough: 0.9, shine: 0.02 });
   for (const side of [1, -1] as const) for (const a of INSETS) cups(k, -side * a, side, { wall: WALL, foot: FOOT, top: SHELF1[0], rows: 4, plate: tin, back: night }, ['#4a4640', '#423e39', '#37332f', '#56514a']);
-  const clad = k.skin('Stone', { rough: 0.24, more: PIED, code: courses(-1.55, 'vec2(floor(place.x / 12.0 + 0.5) + 31.0, sign(place.z))', 0.47) + 'tint *= vec3(1.0, 0.95, 0.98);' }), sheets = { sheet: shared(art('toshkent', 'panels', '#4a5a86')), slopes: shared(art('toshkent', 'panelReliefs')) };
+  const clad = k.skin('Stone', { rough: 0.24, more: PIED, code: courses(-1.55, 'vec2(floor(place.x / 12.0 + 0.5) + 31.0, sign(place.z))', 0.47, 0.35) + 'tint *= vec3(1.0, 0.95, 0.98);' }), sheets = { sheet: shared(art('toshkent', 'panels', '#4a5a86')), slopes: shared(art('toshkent', 'panelReliefs')) };
   const tiled = (thin: boolean) => k.skin('Relief', {
     rough: 0.2, shine: 0.055, ...(thin && { thin: true as const }), pictures: sheets, code: `
     vec4 paint = textureGrad(sheet, uv, dx, dy), g = grains(place.xy, 0.41), f = grains(place.xy, 2.9);
