@@ -60,7 +60,7 @@ import * as textures from './models/textures.ts';
 import { storeys } from './ground/window.ts';
 import { handOver, PICKED, WALLS } from './ground/handOver.ts';
 import { type Region, regionAway, regionOf, regionsAbout } from './ground/regions.ts';
-import { BARE, type Building, CELL, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Mark, NO_LINES, type Road, type SearchEntry, type Site, type SiteCard, type Transport } from './types.ts';
+import { BARE, type Board, type Building, CELL, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Mark, NO_LINES, type Road, type SearchEntry, type Site, type SiteCard, type Transport } from './types.ts';
 import type { Walker } from './people/walkers.ts';
 import { freeSpot, type Obstacles, obstacles, openHeading } from './ground/walk.ts';
 
@@ -351,6 +351,8 @@ export class CityScene {
   private afar = new Map<string, THREE.Group>();
   /** Lane lines by square, and the group they are drawn in while somebody is near. */
   private lanes = new Map<string, { marks: Mark[]; group?: THREE.Group }>();
+  /** Road signs with directions, each with what has to be written on it. */
+  private plates = new Set<THREE.Mesh>();
   private approaching = false;
   private horizonAt = 0;
   private failedUntil = 0;
@@ -771,7 +773,7 @@ export class CityScene {
 
   /** As one moves about: regions ahead come, those far behind are let go, and lane lines lie only where they can be seen. */
   private horizon(now: number) {
-    if (!this.standing || now - this.horizonAt < 500) return;
+    if (!this.standing || (!this.frozen && now - this.horizonAt < 500)) return;
     this.horizonAt = now;
     const { x, z } = this.controls.target, low = this.camera.position.y < 2500;
     if (!this.approaching && now >= this.failedUntil && this.reach < Infinity) this.approach().catch(error => { this.failedUntil = performance.now() + 5000; this.fail(error); });
@@ -790,6 +792,7 @@ export class CityScene {
       this.regions.delete(name);
       this.redraw();
     }
+    this.letter();
     let budget = this.frozen ? Infinity : 2;
     for (const [key, lane] of this.lanes) {
       const [a, b] = cellOrigin(key), near = Math.hypot(a + CELL / 2 - x, b + CELL / 2 - z) < 3000 * (this.stays(lane.group) ? 1.3 : 1) && low;
@@ -797,6 +800,21 @@ export class CityScene {
       if (near) this.scene.add((lane.group = this.paintLanes(key, lane.marks)));
       else { this.erase(lane.group!); lane.group = undefined; }
       this.redraw();
+    }
+  }
+  /** Boards over the roads are seen from a kilometre and read from less; their pictures would be sixty megabytes for the whole city. */
+  private letter() {
+    const { x, z } = this.controls.target;
+    for (const faces of this.plates) {
+      const { own, boards } = faces.userData as { own: THREE.MeshStandardMaterial; boards: Board[] }, { position } = faces.parent!;
+      const near = Math.hypot(position.x + CELL / 2 - x, position.z + CELL / 2 - z) < (faces.visible ? 2000 : 1600);
+      if (near === faces.visible) continue;
+      faces.visible = near;
+      if (near) own.map = textures.directions(boards);
+      else { own.map?.dispose(); own.map = null; }
+      own.needsUpdate = true;
+      this.redraw();
+      if (near && !this.frozen) return; // one at a time
     }
   }
   /** Everything a group holds of its own goes, and so does the group. */
@@ -814,6 +832,7 @@ export class CityScene {
   /** A built square goes with its walls, obstacles and bridges. */
   private demolish(key: string, group: THREE.Group) {
     const gone = new Set<THREE.Object3D>(group.children);
+    for (const faces of this.plates) if (gone.has(faces)) this.plates.delete(faces);
     for (const wall of this.pickable) if (gone.has(wall)) [wall.uuid, `${wall.uuid} own`].forEach(k => this.roofs.delete(k));
     this.pickable = this.pickable.filter(m => !gone.has(m));
     const left = this.walls3x3.get(key)!.filter(o => o !== group.userData.obstacles);
@@ -1045,8 +1064,10 @@ export class CityScene {
     if (cell.boards) {
       const boards = boardGeometry(cell.boards);
       posts.push(boards.posts);
-      const look = new THREE.MeshStandardMaterial({ map: textures.directions(cell.boards), roughness: 0.6 });
-      add(boards.faces, look, 0).userData.own = look;
+      const look = new THREE.MeshStandardMaterial({ roughness: 0.6 }), faces = add(boards.faces, look, 0);
+      // What is written on them is painted when somebody comes near enough to read it, see horizon().
+      Object.assign(faces, { visible: false }).userData = { own: look, boards: cell.boards };
+      this.plates.add(faces);
     }
     if (posts.length) add(mergeGeometries(posts), this.concrete, 0).castShadow = true;
   }
