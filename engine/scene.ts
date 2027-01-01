@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Weather } from './sky/weather.ts';
 import { air, awake, HAZE, health, LAMPS, LampLight, relate, skyAt, TRADING } from './sky/air.ts';
 import { Actors, type Found } from './actors.ts';
-import { counted, loadModel, loadModels, type Model, photo, type Stand, standIn } from './models/assets.ts';
+import { counted, loadModel, loadModels, type Model, photo, seenOutline, type Stand, standIn } from './models/assets.ts';
 import { carOf, colourOf, driveIn } from './traffic/cars.ts';
 import { worn } from './ground/asphalt.ts';
 import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, fenceGeometry, footGeometry, frontLights, frontOf, goreGeometry, holeGeometry, kerbGeometry, markingGeometry, middleGeometry, panelGeometry, pavementGeometry, PAVEMENT, pitGeometry, railGeometry, ribbonGeometry, roadGeometry, signGeometry, spanGeometry, stainGeometry, stopGeometry, trackGeometry, worksGeometry, YEAR_ZERO } from './ground/geometry.ts';
@@ -28,7 +28,7 @@ import { Fountains, season } from './ground/fountains.ts';
 import { NewYear } from './ground/newyear.ts';
 import { type Hearing, toLine } from './sound.ts';
 import { Parks } from './ground/parks.ts';
-import { type Park, parkAt, type ParksData } from './ground/parks-layout.ts';
+import { contains, type Park, parkAt, type ParksData } from './ground/parks-layout.ts';
 import { makePath } from './traffic/net.ts';
 import { type Deck, footing } from './traffic/traffic.ts';
 import { CLOUDS, Stars } from './sky/stars.ts';
@@ -58,6 +58,9 @@ export type WalkerView = NonNullable<ReturnType<Actors['tell']>>;
 export interface Plan { x: number; z: number; floors: number; length: number; width: number; angle: number }
 
 export interface Quality { shadows: boolean; people: number; cars: number; trees: boolean; far: number }
+
+/** A house one may look out of: its outline in metres, its storeys, and whether a place is inside a neighbour. */
+export interface House { p: number[]; floors: number; taken(x: number, z: number, y: number): boolean }
 
 export interface SceneEvents {
   onPick(building: Building | null): void;
@@ -2311,14 +2314,23 @@ export class CityScene {
   private looked: string | null = null;
 
   /** The outline, metres, and the storeys of the clicked house, or of the highest block of a building site. */
-  houseOf(site?: SiteCard): { p: number[]; floors: number } | null {
+  houseOf(site?: SiteCard): House | null {
     if (site) {
       const [top] = this.plans.filter(b => b.s !== undefined && this.cards[b.s]?.id === site.id).sort((a, b) => b.floors - a.floors);
-      return top ? { p: top.p.map(v => v / 10), floors: top.floors } : null;
+      return top ? { p: top.p.map(v => v / 10), floors: top.floors, taken: this.insideAnother() } : null;
     }
     if (!this.chosen) return null;
     const { building: b, x, z } = this.chosen;
-    return { p: b.p.map((v, i) => v / 10 + (i % 2 ? z : x)), floors: b.l ?? storeys((b.h - (b.r ?? 0)) / 10) };
+    return { p: seenOutline(b).map((v, i) => v / 10 + (i % 2 ? z : x)), floors: b.l ?? storeys((b.h - (b.r ?? 0)) / 10), taken: this.insideAnother(b) };
+  }
+
+  /** Whether a place at this height is inside a house of the city other than `own`. */
+  private insideAnother(own?: Building) {
+    // All the walls that stand: of the detailed squares and of the outline, where the big houses are. A famous place is skipped: its
+    // outline here is a square around it, not its walls.
+    const houses = this.pickable.map(wall => ({ x: wall.parent!.position.x, z: wall.parent!.position.z, list: wall.userData.list as Building[] }));
+    return (px: number, pz: number, y: number) =>
+      houses.some(({ x, z, list }) => list.some(b => b !== own && !b.about && y < b.h / 10 + 1 && y > (b.m ?? 0) / 10 && contains(seenOutline(b), (px - x) * 10, (pz - z) * 10)));
   }
 
   /** Looks out of a window; the camera is not moved by hand until unpeep(). */

@@ -280,3 +280,20 @@ export function standIn(b: Building): Stand | null {
     }),
   };
 }
+
+/** What one sees of a house from outside, decimetres of its square: of a photographed block the rectangle of its model, else its outline. */
+export function seenOutline(b: Building): number[] {
+  const stand = standIn(b);
+  if (!stand) return b.p;
+  const back = stand.matrices[0].clone().invert();
+  const box = new THREE.Box2();
+  for (const m of stand.matrices) for (const x of [-0.5, 0.5]) for (const z of [-0.5, 0.5]) {
+    const corner = new THREE.Vector3(x, 0, z).applyMatrix4(m).applyMatrix4(back);
+    box.expandByPoint(new THREE.Vector2(corner.x, corner.z));
+  }
+  const { min, max } = box;
+  return [[min.x, min.y], [max.x, min.y], [max.x, max.y], [min.x, max.y]].flatMap(([x, z]) => {
+    const at = new THREE.Vector3(x, 0, z).applyMatrix4(stand.matrices[0]);
+    return [at.x * 10, at.z * 10];
+  });
+}

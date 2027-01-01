@@ -1,16 +1,19 @@
 import { useEffect, useState } from 'react';
+import type { House } from '../../engine/scene.ts';
 import { windowView } from '../../engine/ground/window.ts';
 
 const SIDES = [['Север', 0], ['Восток', 90], ['Юг', 180], ['Запад', 270]] as const;
 
 /** At a window of a house: the storey and the side are chosen here, the time of day on the card of the clock. */
-export function WindowView({ house: { p, floors }, building, onLook, onClose }: { house: { p: number[]; floors: number }; /** The house is still being built. */ building?: boolean; onLook(view: NonNullable<ReturnType<typeof windowView>>): void; onClose(): void }) {
-  const open = SIDES.filter(([, side]) => windowView(p, 1, side));
+export function WindowView({ house: { p, floors, taken }, building, onLook, onClose }: { house: House; /** The house is still being built. */ building?: boolean; onLook(view: NonNullable<ReturnType<typeof windowView>>): void; onClose(): void }) {
   const [floor, setFloor] = useState(Math.min(5, floors));
+  // A neighbour wall to wall may shut a side on the lower floors only.
+  const open = SIDES.filter(([, side]) => windowView(p, floor, side, taken));
   const [side, setSide] = useState<number>(open.find(([, s]) => s === 180)?.[1] ?? open[0]?.[1] ?? 180);
 
   useEffect(() => {
-    const view = windowView(p, floor, side);
+    // Where this side is shut on this floor, another is looked out of.
+    const view = windowView(p, floor, side, taken) ?? (open[0] && windowView(p, floor, open[0][1], taken)) ?? windowView(p, floor, side);
     if (view) onLook(view);
   }, [p.join(), floor, side]);
 
@@ -28,7 +31,7 @@ export function WindowView({ house: { p, floors }, building, onLook, onClose }: 
     };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
-  }, [floors, open.length, onClose]);
+  }, [floors, floor, open.length, onClose]);
 
   return (
     <section className="peep" aria-label="Вид из окна">
