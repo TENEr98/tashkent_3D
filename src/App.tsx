@@ -36,6 +36,9 @@ const Interior = lazy(() => import('./ui/Interior.tsx').then(m => ({ default: m.
 const Station = lazy(() => import('./ui/Station.tsx').then(m => ({ default: m.Station })));
 const People = lazy(() => import('./ui/People.tsx'));
 const Spots = lazy(() => import('./ui/Spots.tsx'));
+const State = lazy(() => import('./ui/State.tsx'));
+/** The developer's window, never offered to a visitor. */
+const developer = typeof location !== 'undefined' && new URLSearchParams(location.search).has('state');
 const TOOLS = [['tour', 'Экскурсии'], ['spots', 'Куда сходить'], ['lesson', 'Уроки'], ['history', 'Как рос город'], ['house', 'Новый дом и солнце'], ['access', 'Маршрут без ступенек'], ['people', 'Известные ташкентцы']] as const;
 const PAINTS: [name: string, css: string][] = [['Белая', '#f7f7f5'], ['Красная', '#d0241c'], ['Синяя', '#1d5fd0'], ['Жёлтая', '#f5b800'], ['Чёрная', '#1b1c1e']];
 const PAD: [Command, string, string][] = [['up', '▲', 'Вперёд'], ['left', '◀', 'Влево'], ['down', '▼', 'Назад'], ['right', '▶', 'Вправо']];
@@ -383,6 +386,7 @@ export function App() {
           {problem} <button onClick={() => setProblem(null)}>Закрыть</button>
         </div>
       )}
+      {developer && scene.current && <Suspense><State scene={scene.current} onHour={hour => setAsked(a => ({ ...a, hour }))} /></Suspense>}
       {trouble && <Trouble {...trouble} keep={keep} onClose={() => setTrouble(null)} />}
       <p className="credit">
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a>{' '}

@@ -1,3 +1,4 @@
+import { nextStep } from './people/walkers.ts';
 import * as THREE from 'three';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -1820,8 +1821,49 @@ export class CityScene {
     if (hour !== this.hour || date !== this.date) this.clockAt = performance.now();
     // The sky that windows and water mirror is that of this moment, with its clouds.
     this.time.value = performance.now() / 1000;
-    Object.assign(this, { date, hour, weather });
+    this.told = weather;
+    Object.assign(this, { date, hour, weather: this.rain === undefined ? weather : { temperature: 18, cloud: 100, snow: 0, snowDepth: 0, wind: 6, windFrom: 90, pm25: null, aqi: null, ...weather, rain: this.rain } });
     this.relight();
+  }
+
+  /** The weather as it was told, under the developer's rain. */
+  private told: Weather | null = null;
+  private rain?: number;
+  /** The developer's own rain, cars and people instead of the real ones; what is not given is left as it is. */
+  force({ rain, cars, people }: { rain?: number | null; cars?: number | null; people?: number }) {
+    if (rain !== undefined) {
+      this.rain = rain ?? undefined;
+      this.setMoment(this.date, this.hour, this.told);
+    }
+    if (cars !== undefined) this.actors.cars.forced = cars ?? undefined;
+    if (people !== undefined) this.actors.people.crowd(people);
+    this.redraw();
+  }
+
+  /** What the city is doing just now, for the developer's window. */
+  state() {
+    const { cars, people } = this.actors;
+    const out = cars.agents.filter((a, i) => a.path && i < cars.active);
+    const clock = this.hour * 3600 + (performance.now() - this.clockAt) / 1000;
+    const w = this.followed;
+    const told = w && this.actors.tell(w);
+    return {
+      date: this.date, hour: (clock / 3600) % 24, weather: this.weather,
+      cars: out.length, moving: out.filter(a => a.speed > 0.5).length,
+      people: people.agents.length, walking: people.agents.filter(a => a.doing === 'walk').length,
+      ms: this.pace.ms, calls: this.renderer.info.render.calls, triangles: this.renderer.info.render.triangles,
+      walker: told && { id: w.id, role: told.role, text: told.text, from: w.errand.from, to: w.errand.to, place: told.name, next: nextStep(w, clock) },
+    };
+  }
+
+  /** Opens the card of whoever is nearest to the middle of the view: the keyboard has no finger to point with. */
+  followNearest() {
+    const { target } = this.controls;
+    const away = (w: Walker) => Math.hypot(w.x - target.x, w.z - target.z);
+    const [nearest] = [...this.actors.people.agents].sort((a, b) => away(a) - away(b));
+    if (!nearest) return;
+    this.select(null);
+    this.follow(nearest, performance.now());
   }
 
   /** Sun, sky, seasons and weather for the chosen moment. */

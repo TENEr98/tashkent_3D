@@ -63,6 +63,21 @@ const BUS_SPEED = 8.5;
 /** The operator publishes no open timetable for buses: an assumed one. */
 const BUS_INTERVAL = 720;
 
+/** What somebody will do next, in the words of the developer's window. */
+export function nextStep(w: Pick<Walker, 'doing' | 'until' | 's' | 'waited' | 'way' | 'spot' | 'end'>, clock: number) {
+  if (w.doing === 'wait' || w.doing === 'board') return 'остановка: ждёт автобус';
+  if (w.doing === 'stay' || w.doing === 'rise') return `пойдёт дальше или уйдёт через ${Math.max(0, Math.round(w.until - clock))} с`;
+  if (w.doing === 'talk') return 'договорит и пойдёт дальше';
+  const here = w.s - LEAD;
+  const crossing = w.way.crossings.find(c => c.to > here);
+  if (crossing) {
+    if (crossing.from <= here) return 'переходит дорогу';
+    return w.waited ? 'переход: ждёт у края' : `переход${crossing.main ? ' по зебре' : ' через проезд'} через ${Math.round(crossing.from - here)} м`;
+  }
+  const left = Math.max(0, Math.round(w.way.path.length - here));
+  return `${w.spot.door ? 'дверь' : w.end.place === 'stop' ? 'остановка' : 'конец пути'} через ${left} м`;
+}
+
 /** Bus routes as services, and the places where the buses stand. */
 export function busLines(t: Transport) {
   return t.buses.map((b, i) => {
@@ -199,6 +214,13 @@ export class Walkers {
     } while (performance.now() < until);
   }
 
+  /** So many times as many as there would be: for the developer. Everybody sets out anew. */
+  crowd(many: number) {
+    this.many = many;
+    this.day = '';
+  }
+  private many = 1;
+
   // ---------- who sets out ----------
 
   /** Gives out the errands of all places around up to this half-minute. */
@@ -213,7 +235,7 @@ export class Walkers {
     };
     // How many would be about at once, two minutes each. Only so many can be shown: the same share of every place.
     const about = near.reduce((sum, p) => sum + at(p.place, slot).people * p.size, 0) / 30;
-    const share = Math.min(1, (this.count * 0.85) / about);
+    const share = Math.min(1, (this.count * 0.85) / about) * this.many;
     const known = new Set(near.map(p => p.id));
     for (const id of this.told.keys()) if (!known.has(id)) this.told.delete(id);
     for (const p of near) {

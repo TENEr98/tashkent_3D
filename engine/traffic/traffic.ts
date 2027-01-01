@@ -144,6 +144,8 @@ export class Crowd {
   agents: Agent[];
   /** How many of them are out: fewer at night. */
   active = Infinity;
+  /** A developer's own share of them out on the streets, whatever the hour. */
+  forced?: number;
   private near: { path: Path; s: number; far: boolean }[] = [];
   private edge: typeof this.near = [];
   private nearAt = [Infinity, Infinity, 0];
