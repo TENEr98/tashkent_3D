@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Route, Walkways } from '../../engine/traffic/route.ts';
 import type { CityScene, Spot } from '../../engine/scene.ts';
+import { Shady, Stroll } from './Cool.tsx';
 import { duration, metres, toLatLon } from './tools.ts';
 import './tools.css';
 import { loadWalkways as load } from './walkways.ts';
@@ -8,8 +9,11 @@ import { loadWalkways as load } from './walkways.ts';
 const minutes = (length: number, kmh: number) => duration(Math.max(1, length / (kmh * 1000 / 60)));
 const gap = (a: Spot, x: number, z: number) => Math.hypot(a.x - x, a.z - z);
 
-/** A way for wheelchairs and prams, next to the ordinary one. */
-export function Access({ scene, point, onClose }: { scene: CityScene; point: Spot | null; onClose(): void }) {
+const MODES = [['wheels', 'Без ступенек'], ['shade', 'По тени'], ['stroll', 'Прогулка']] as const;
+
+/** Ways on foot: without steps for prams and wheelchairs, in the shade, and a round walk. */
+export function Access({ scene, point, date, hour, onClose }: { scene: CityScene; point: Spot | null; date: string; hour: number; onClose(): void }) {
+  const [mode, setMode] = useState<(typeof MODES)[number][0]>('wheels');
   const [ways, setWays] = useState<Walkways | null>(null);
   const [failed, setFailed] = useState(false);
   const [from, setFrom] = useState<Spot | null>(null);
@@ -36,25 +40,25 @@ export function Access({ scene, point, onClose }: { scene: CityScene; point: Spo
       for (const name of ['feet', 'wheels']) scene.showRoute(name, null);
     };
   }, [scene]);
-  useEffect(() => scene.ask(!from || !to), [scene, from, to]);
+  useEffect(() => scene.ask(!from || (!to && mode !== 'stroll')), [scene, from, to, mode]);
 
   useEffect(() => {
     if (!point || point === seen.current) return;
     seen.current = point;
     if (!from) setFrom(point);
-    else if (!to) setTo(point);
+    else if (!to && mode !== 'stroll') setTo(point);
   }, [point]);
 
   useEffect(() => {
     scene.mark('from', from && { x: from.x, z: from.z }, '#0b6b78');
-    scene.mark('to', to && { x: to.x, z: to.z }, '#ff8a1f');
-  }, [scene, from, to]);
+    scene.mark('to', to && mode !== 'stroll' ? { x: to.x, z: to.z } : null, '#ff8a1f');
+  }, [scene, from, to, mode]);
 
   useEffect(() => {
     setFound(null);
     scene.showRoute('feet', null);
     scene.showRoute('wheels', null);
-    if (!ways || !from || !to) return;
+    if (!ways || !from || !to || mode !== 'wheels') return;
     // The search holds the page for a moment: let "Ищем дорогу" appear first.
     const timer = setTimeout(() => {
       const [wheels, feet] = [ways.find(from, to, 'wheels'), ways.find(from, to, 'feet')];
@@ -64,19 +68,24 @@ export function Access({ scene, point, onClose }: { scene: CityScene; point: Spo
       setFound({ wheels, feet });
     }, 50);
     return () => clearTimeout(timer);
-  }, [scene, ways, from, to]);
+  }, [scene, ways, from, to, mode]);
 
   const end = to && toLatLon(to.x, to.z);
   return (
-    <section className="history tool" aria-label="Маршрут без ступенек">
+    <section className="history tool" aria-label="Пешие маршруты">
       <button className="close" onClick={onClose} aria-label="Закрыть маршрут">×</button>
-      <h2>Маршрут без ступенек</h2>
-      <p>Для колясок, детских и инвалидных.</p>
+      <h2>Пешие маршруты</h2>
+      <div className="row modes-of-way" role="group" aria-label="Какой путь">
+        {MODES.map(([id, name]) => <button key={id} aria-pressed={id === mode} onClick={() => setMode(id)}>{name}</button>)}
+      </div>
+      {mode === 'wheels' && <p>Для колясок, детских и инвалидных.</p>}
       <div role="status">
-        {!from ? <p className="ask">Щёлкните по карте: откуда идём?</p> : !to && <p className="ask">Теперь щёлкните, куда.</p>}
+        {!from ? <p className="ask">Щёлкните по карте: откуда идём?</p> : !to && mode !== 'stroll' && <p className="ask">Теперь щёлкните, куда.</p>}
         {!ways && !failed && <p>Загружаем дорожки города, около 9 МБ…</p>}
-        {ways && from && to && !found && <p>Ищем дорогу…</p>}
-        {found && from && to && <Found {...found} from={from} to={to} />}
+        {mode === 'wheels' && ways && from && to && !found && <p>Ищем дорогу…</p>}
+        {mode === 'wheels' && found && from && to && <Found {...found} from={from} to={to} />}
+        {mode === 'shade' && ways && from && to && <Shady scene={scene} ways={ways} from={from} to={to} date={date} hour={hour} />}
+        {mode === 'stroll' && ways && from && <Stroll scene={scene} ways={ways} from={from} date={date} hour={hour} />}
       </div>
       {failed && <div className="row" role="alert">Дорожки не загрузились. <button onClick={start}>Попробовать ещё раз</button></div>}
       {from && (
@@ -85,8 +94,8 @@ export function Access({ scene, point, onClose }: { scene: CityScene; point: Spo
           <button onClick={() => { setFrom(null); setTo(null); }}>Начать заново</button>
         </div>
       )}
-      <p><small>Бордюры и пандусы на карте почти не отмечены: на весь город 6 бордюров. Маршрут обходит известные ступени, но не обещает пути без препятствий.</small></p>
-      {end && <p><a href={`https://www.openstreetmap.org/note/new#map=19/${end.lat.toFixed(6)}/${end.lon.toFixed(6)}`} target="_blank" rel="noreferrer">Отметить ступени, пандус или бордюр на карте</a></p>}
+      {mode === 'wheels' && <p><small>Бордюры и пандусы на карте почти не отмечены: на весь город 6 бордюров. Маршрут обходит известные ступени, но не обещает пути без препятствий.</small></p>}
+      {mode === 'wheels' && end && <p><a href={`https://www.openstreetmap.org/note/new#map=19/${end.lat.toFixed(6)}/${end.lon.toFixed(6)}`} target="_blank" rel="noreferrer">Отметить ступени, пандус или бордюр на карте</a></p>}
     </section>
   );
 }
