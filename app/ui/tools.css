@@ -35,3 +35,13 @@
 .districts select { width: 100%; min-width: 0; padding: 4px 0; font-size: 13px; }
 .districts small { display: block; font-size: 11px; font-weight: 400; color: #4a5e64; }
 .modes-of-way button[aria-pressed='true'], .tool .row button[aria-pressed='true'] { background: var(--accent); color: #fff; }
+
+.riddle-options {
+  display: grid;
+  gap: 0.5rem;
+}
+.riddle-options button:disabled {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+.fixes a.button { display: inline-block; padding: 8px 14px; border-radius: 6px; background: var(--accent); color: #fff; text-decoration: none; }

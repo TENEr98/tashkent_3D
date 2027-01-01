@@ -9,7 +9,8 @@ test('whatever the first screen shows is styled by the sheets that come with it'
   // A button once was invisible until the part its sheet belonged to had been opened.
   const seen = new Set<string>();
   let sheets = '';
-  for (const todo = ['app/main.tsx']; todo.length; ) {
+  // The city is loaded by main.tsx with import(), which this walk does not follow: it starts from the city itself too.
+  for (const todo = ['app/main.tsx', 'app/city.tsx']; todo.length; ) {
     const file = todo.pop()!;
     if (seen.has(file)) continue;
     seen.add(file);

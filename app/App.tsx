@@ -32,7 +32,7 @@ import { WalkerCard } from './ui/WalkerCard.tsx';
 import { Where } from './ui/Where.tsx';
 
 /** The one panel open on the right. */
-type Tool = 'sites' | 'history' | 'tour' | 'lesson' | 'house' | 'access' | 'people' | 'spots' | 'graphics' | 'districts' | 'offline';
+type Tool = 'sites' | 'history' | 'tour' | 'lesson' | 'house' | 'access' | 'people' | 'spots' | 'graphics' | 'districts' | 'offline' | 'riddle' | 'embed' | 'fixes';
 
 const Interior = lazy(() => import('./ui/Interior.tsx').then(m => ({ default: m.Interior })));
 const Station = lazy(() => import('./ui/Station.tsx').then(m => ({ default: m.Station })));
@@ -44,9 +44,12 @@ const Offline = lazy(() => import('./ui/Offline.tsx'));
 const Nearby = lazy(() => import('./ui/Nearby.tsx'));
 const Photo = lazy(() => import('./ui/Photo.tsx'));
 const Graphics = lazy(() => import('./ui/Graphics.tsx'));
+const Riddle = lazy(() => import('./ui/Riddle.tsx'));
+const Fixes = lazy(() => import('./ui/Fixes.tsx'));
+const EmbedCode = lazy(() => import('./ui/Embed.tsx').then(m => ({ default: m.EmbedCode })));
 /** The developer's window, never offered to a visitor. */
 const developer = typeof location !== 'undefined' && new URLSearchParams(location.search).has('state');
-const TOOLS = [['tour', 'Экскурсии'], ['spots', 'Куда сходить'], ['lesson', 'Уроки'], ['history', 'Как рос город'], ['house', 'Новый дом и солнце'], ['access', 'Пешие маршруты'], ['people', 'Известные ташкентцы'], ['districts', 'Сравнить районы'], ['graphics', 'Графика'], ['offline', 'Без интернета']] as const;
+const TOOLS = [['tour', 'Экскурсии'], ['spots', 'Куда сходить'], ['lesson', 'Уроки'], ['history', 'Как рос город'], ['house', 'Новый дом и солнце'], ['access', 'Пешие маршруты'], ['people', 'Известные ташкентцы'], ['districts', 'Сравнить районы'], ['graphics', 'Графика'], ['offline', 'Без интернета'], ['riddle', 'Загадка дня'], ['fixes', 'Что исправили благодаря вам']] as const;
 const PAINTS: [name: string, css: string][] = [['Белая', '#f7f7f5'], ['Красная', '#d0241c'], ['Синяя', '#1d5fd0'], ['Жёлтая', '#f5b800'], ['Чёрная', '#1b1c1e']];
 const PAD: [Command, string, string][] = [['up', '▲', 'Вперёд'], ['left', '◀', 'Влево'], ['down', '▼', 'Назад'], ['right', '▶', 'Вправо']];
 
@@ -338,13 +341,13 @@ export function App() {
       <div ref={container} className={peep ? 'city peeping' : shooting ? 'city shooting' : 'city'} />
       {!seat && <header className="top">
         <h1>Живой Ташкент</h1>
-        {mode === 'fly' && (
+        {mode === 'fly' && tool !== 'riddle' && (
           <>
             <Search places={PLACES} onStreet={showStreet} onSelect={(name, x, z, distance) => { scene.current?.flyTo(x, z, distance ?? 450); if (!distance) lookAround({ name, x, z }); }} />
           </>
         )}
       </header>}
-      <Where scene={scene} quiet={!served || !!seat || tool === 'tour' || tool === 'lesson' || metro || !!taxi || !!station || !!inside} />
+      <Where scene={scene} quiet={!served || !!seat || tool === 'tour' || tool === 'lesson' || tool === 'riddle' || metro || !!taxi || !!station || !!inside} />
 
       {seat ? (
         <Seat place={seat.name} invited={invited} onSip={() => scene.current?.sip()} onInvite={invite} onRise={() => { setInvited(false); scene.current?.rise(); }} />
@@ -371,6 +374,7 @@ export function App() {
               {heard && <input type="range" min="0" max="1" step="0.05" value={volume} aria-label="Громкость звуков города" onChange={e => { setVolume(e.target.valueAsNumber); localStorage.setItem('volume', e.target.value); }} />}
               <button onClick={photoMode}>Фоторежим</button>
               <button onClick={share}>{copied ? 'Ссылка скопирована' : 'Поделиться видом'}</button>
+              <button aria-pressed={tool === 'embed'} onClick={() => { setMore(false); toggle('embed'); }}>Вставить на свой сайт</button>
             </div>
           )}
           <div className="zoom" role="group" aria-label="Камера">
@@ -416,6 +420,9 @@ export function App() {
       {tool === 'people' && <Suspense><People onPins={(spots, onPick) => scene.current?.showPeople(spots, onPick)} onFly={p => scene.current?.flyTo(p.x, p.z, 220)} onClose={() => open(null)} /></Suspense>}
       {tool === 'spots' && <Suspense><Spots hidden={!!picked} onPins={(spots, onPick) => scene.current?.showPeople(spots, onPick)} onFly={s => scene.current?.visit(s.x, s.z)} onClose={() => open(null)} /></Suspense>}
       {tool === 'offline' && scene.current && <Suspense><Offline scene={scene.current} onClose={() => open(null)} /></Suspense>}
+      {tool === 'embed' && scene.current && <Suspense><EmbedCode view={scene.current.view()} onClose={() => open(null)} /></Suspense>}
+      {tool === 'fixes' && scene.current && <Suspense><Fixes scene={scene.current} onClose={() => open(null)} /></Suspense>}
+      {tool === 'riddle' && scene.current && <Suspense><Riddle scene={scene.current} onClose={() => open(null)} /></Suspense>}
       {tool === 'districts' && <Suspense><Districts onClose={() => open(null)} /></Suspense>}
       {tool === 'graphics' && scene.current && <Suspense><Graphics scene={scene.current} onClose={() => open(null)} /></Suspense>}
       {tool === 'sites' && !site && <SitesPanel near={near} onAll={() => lookAround(null)} onClose={() => open(null)} onFly={showSite} />}

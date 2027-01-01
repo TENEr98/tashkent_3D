@@ -15,7 +15,8 @@
     "city:fetch": "node tools/map/fetch-osm.ts",
     "city:sites": "node tools/map/update-sites.ts && node tools/map/district-facts.ts",
     "city:build": "node tools/map/build-city.ts && node tools/map/parks.ts && node tools/map/old-names.ts && node tools/map/quarters.ts && node tools/map/districts.ts && node tools/map/washes.ts && node tools/map/district-facts.ts",
-    "city:names": "node tools/map/old-names.ts"
+    "city:names": "node tools/map/old-names.ts",
+    "fixes": "node tools/site/fixes.ts"
   },
   "dependencies": {
     "react": "^19.3.1",
