@@ -447,9 +447,10 @@ export class Salute {
         put(3, broken, s.figure, s.trail, s.fall, calm ? s.flags & ~(CRACKLE | STROBE) : s.flags);
         put(4, broken++, s.seed, s.lasts, 0, 0);
         // The light it gives: a flash at the break, then steady while the stars burn; the embers of charcoal glow on a little.
-        const flash = calm ? 0 : 2.5 * Math.exp(-age / 0.09);
-        const glow = (s.size / 100) ** 2 * (flash + smooth(age, 0, 0.1) * (1 - smooth(age / s.life, 0.75, 1.05)) + (s.trail > 0.3 ? 0.3 * Math.exp(-Math.max(age - s.life, 0) / s.trail) : 0));
-        if (glow > 0.01) lit.push({ glow, flash: flash * (s.size / 100) ** 2, s });
+        const big = (s.size / 100) ** 2;
+        const flash = calm ? 0 : big * 2.5 * Math.exp(-age / 0.09);
+        const glow = big * (smooth(age, 0, 0.1) * (1 - smooth(age / s.life, 0.75, 1.05)) + (s.trail > 0.3 ? 0.3 * Math.exp(-Math.max(age - s.life, 0) / s.trail) : 0));
+        if (glow + flash > 0.01) lit.push({ glow, flash, s });
       } else if (age < 0 && time >= s.launched && s.comet && rising < COMETS) {
         put(5, rising, ...s.from, time - s.launched);
         put(6, rising, ...s.at, s.t - s.launched);
@@ -466,22 +467,26 @@ export class Salute {
   /** Every square lights the city as one lamp, hung where its shells burn; the shader has room for four, so the nearest ones. */
   private light(lit: { glow: number; flash: number; s: Shell }[], eye: { x: number; z: number }) {
     this.dark();
-    const squares = this.sites.map(([x, z]) => ({ far: Math.hypot(x - eye.x, z - eye.z), glow: 0, at: [0, 0, 0], tint: [0, 0, 0] }));
+    const squares = this.sites.map(([x, z]) => ({ far: Math.hypot(x - eye.x, z - eye.z), glow: 0, flash: 0, at: [0, 0, 0], steady: [0, 0, 0], white: [0, 0, 0] }));
     for (const { glow, flash, s } of lit) {
-      const [square, white] = [squares[s.site], (0.6 * flash) / glow];
+      const square = squares[s.site];
       const colour = s.flags & CHANGE && this.seen - s.t > s.life * 0.46 ? s.second : s.colour;
       square.glow += glow;
+      square.flash += flash;
       for (let k = 0; k < 3; k++) {
-        square.at[k] += s.at[k] * glow;
+        square.at[k] += s.at[k] * (glow + flash);
+        square.steady[k] += colour[k] * glow;
         // The flash of the break is nearly white.
-        square.tint[k] += (colour[k] + ([1, 0.95, 0.85][k] - colour[k]) * white) * glow;
+        square.white[k] += (colour[k] + ([1, 0.95, 0.85][k] - colour[k]) * 0.6) * flash;
       }
     }
-    squares.filter(q => q.glow > 0).sort((a, b) => a.far - b.far).slice(0, 4).forEach((q, i) => {
-      // The eye gets used to a sky full of fire: a volley is brighter than one shell, but not twenty times.
-      const each = 1.3 / (1 + 0.12 * q.glow);
-      air.airFire.value.set([...q.at.map(v => v / q.glow), REACH ** 2], i * 4);
-      air.airFireTint.value.set(q.tint.map(v => v * each), i * 3);
+    // One shell lights the city in full, but a sky full of fire not much more: the eye gets used to it, and the night stays a night.
+    // The flashes have a limit of their own, higher up, so that every break is still seen to flash over a volley.
+    const most = (x: number, limit: number) => (x ? 1 / (x ** 4 + limit ** 4) ** 0.25 : 0) * limit;
+    squares.filter(q => q.glow + q.flash > 0).sort((a, b) => a.far - b.far).slice(0, 4).forEach((q, i) => {
+      const [steady, flash] = [1.3 * most(1.3 * q.glow, 1.8), 1.15 * most(1.15 * q.flash, 3.4)];
+      air.airFire.value.set([...q.at.map(v => v / (q.glow + q.flash)), REACH ** 2], i * 4);
+      air.airFireTint.value.set(q.steady.map((v, k) => v * steady + q.white[k] * flash), i * 3);
     });
   }
 
