@@ -1972,8 +1972,8 @@ export class CityScene {
   /** How the city was looked at before somebody took the metro. */
   private aside: { position: THREE.Vector3; quaternion: THREE.Quaternion; target: THREE.Vector3; fov: number } | null = null;
   /** The city as seen from the metro above the ground: one picture, see underground.ts. Otherwise it stands still, see pause(). */
-  through({ eye, fov, drawn, hall, heading }: Glance) {
-    const now = performance.now(), dt = Math.min(0.1, (now - this.last) / 1000), { camera, controls: { target } } = this;
+  through({ now, eye, fov, drawn, hall, heading }: Glance) {
+    const dt = Math.min(0.1, (now - this.last) / 1000), { camera, controls: { target } } = this;
     this.last = now;
     this.aside ??= { position: camera.position.clone(), quaternion: camera.quaternion.clone(), target: target.clone(), fov: camera.fov };
     camera.position.setFromMatrixPosition(eye);

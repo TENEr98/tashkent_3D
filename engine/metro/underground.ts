@@ -18,7 +18,7 @@ const SIGHT = 120;
 
 export interface Look { yaw: number; pitch: number }
 /** What is seen of a city out of the metro: from this eye, `fov` degrees from top to bottom. Not `drawn`, it only gets ready for the place. */
-export interface Glance { eye: THREE.Matrix4; fov: number; drawn: boolean; /** The hall that is drawn here and not there. */ hall: { x: number; z: number } | null; /** Which way the train goes there, radians from the east to the south; null without one. */ heading: number | null }
+export interface Glance { /** Milliseconds on the clock of the frames. */ now: number; eye: THREE.Matrix4; fov: number; drawn: boolean; /** The hall that is drawn here and not there. */ hall: { x: number; z: number } | null; /** Which way the train goes there, radians from the east to the south; null without one. */ heading: number | null }
 /** The city around the line, see CityScene.through(). Tells how far the night has come, 0 to 1, and where the sun is. */
 export interface Outside { through(glance: Glance): { night: number; sun: THREE.Vector3 } }
 /** This long before the train comes out into the open the city begins to get ready, metres. */
@@ -167,7 +167,7 @@ export class Underground {
     }
     trains?.end();
     this.walls();
-    this.look();
+    this.look(now);
     const picture = this.pictures.shift();
     if (picture) this.renderer.initTexture(picture);
     this.renderer.render(this.scene, camera);
@@ -182,7 +182,7 @@ export class Underground {
     return Math.min(...way.open.map(([from, to]) => Math.max(from - here, here - to, 0)), Infinity);
   }
   /** The city in the windows and around a platform on the viaduct. */
-  private look() {
+  private look(now: number) {
     const { outside, trip, hall, camera } = this;
     if (!outside) return;
     const away = this.cover(), seen = away < SIGHT, here = !hall!.above || Math.abs(camera.position.x) < GONE;
@@ -194,7 +194,7 @@ export class Underground {
     const on = hall!.tracks[trip!.track ?? (camera.position.z > 0 === hall!.tracks[0].at.z > 0 ? 0 : 1)], { stop } = trip!;
     const { place, turn } = placeIn(stop, camera.position, on.at);
     eye.makeRotationY(-turn).multiply(spin.makeRotationFromEuler(camera.rotation)).setPosition(place);
-    const { night, sun } = outside.through({ eye, fov: camera.fov, drawn: seen, hall: here ? stop : null, heading: trip!.track === null ? null : turn + (on.way > 0 ? 0 : Math.PI) });
+    const { night, sun } = outside.through({ now, eye, fov: camera.fov, drawn: seen, hall: here ? stop : null, heading: trip!.track === null ? null : turn + (on.way > 0 ? 0 : Math.PI) });
     if (!seen) return;
     this.scene.environmentIntensity = 0.55 - 0.42 * night;
     hall!.sky(night, toSun.copy(sun).applyAxisAngle(camera.up, turn));
