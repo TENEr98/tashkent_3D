@@ -18,6 +18,7 @@ import { NewHouse } from './ui/NewHouse.tsx';
 import { OldStreetCard } from './ui/OldNames.tsx';
 import { cityNow } from '../engine/sky/sun.ts';
 import { Search } from './ui/Search.tsx';
+import { KEY, parseGraphics } from './ui/graphics.ts';
 import { Trouble } from './ui/Trouble.tsx';
 import { WindowView } from './ui/WindowView.tsx';
 import { troubleOf, type Trouble as Kind } from './ui/trouble.ts';
@@ -31,7 +32,7 @@ import { WalkerCard } from './ui/WalkerCard.tsx';
 import { Where } from './ui/Where.tsx';
 
 /** The one panel open on the right. */
-type Tool = 'sites' | 'history' | 'tour' | 'lesson' | 'house' | 'access' | 'people' | 'spots';
+type Tool = 'sites' | 'history' | 'tour' | 'lesson' | 'house' | 'access' | 'people' | 'spots' | 'graphics';
 
 const Interior = lazy(() => import('./ui/Interior.tsx').then(m => ({ default: m.Interior })));
 const Station = lazy(() => import('./ui/Station.tsx').then(m => ({ default: m.Station })));
@@ -39,9 +40,10 @@ const People = lazy(() => import('./ui/People.tsx'));
 const Spots = lazy(() => import('./ui/Spots.tsx'));
 const State = lazy(() => import('./ui/State.tsx'));
 const Photo = lazy(() => import('./ui/Photo.tsx'));
+const Graphics = lazy(() => import('./ui/Graphics.tsx'));
 /** The developer's window, never offered to a visitor. */
 const developer = typeof location !== 'undefined' && new URLSearchParams(location.search).has('state');
-const TOOLS = [['tour', 'Экскурсии'], ['spots', 'Куда сходить'], ['lesson', 'Уроки'], ['history', 'Как рос город'], ['house', 'Новый дом и солнце'], ['access', 'Маршрут без ступенек'], ['people', 'Известные ташкентцы']] as const;
+const TOOLS = [['tour', 'Экскурсии'], ['spots', 'Куда сходить'], ['lesson', 'Уроки'], ['history', 'Как рос город'], ['house', 'Новый дом и солнце'], ['access', 'Маршрут без ступенек'], ['people', 'Известные ташкентцы'], ['graphics', 'Графика']] as const;
 const PAINTS: [name: string, css: string][] = [['Белая', '#f7f7f5'], ['Красная', '#d0241c'], ['Синяя', '#1d5fd0'], ['Жёлтая', '#f5b800'], ['Чёрная', '#1b1c1e']];
 const PAD: [Command, string, string][] = [['up', '▲', 'Вперёд'], ['left', '◀', 'Влево'], ['down', '▼', 'Назад'], ['right', '▶', 'Вправо']];
 
@@ -111,6 +113,7 @@ export function App() {
         // The first failure is the one to tell of: the rest follow from it.
         onError: error => setTrouble(first => first ?? { kind: troubleOf(error), error }),
       });
+      scene.current.quality(parseGraphics(localStorage.getItem(KEY)));
       const linked = siteOfHash(location.hash);
       const tea = invitationOf(location.hash);
       if (tea) {
@@ -393,6 +396,7 @@ export function App() {
       {tool === 'access' && scene.current && <Access scene={scene.current} point={point} onClose={() => open(null)} />}
       {tool === 'people' && <Suspense><People onPins={(spots, onPick) => scene.current?.showPeople(spots, onPick)} onFly={p => scene.current?.flyTo(p.x, p.z, 220)} onClose={() => open(null)} /></Suspense>}
       {tool === 'spots' && <Suspense><Spots hidden={!!picked} onPins={(spots, onPick) => scene.current?.showPeople(spots, onPick)} onFly={s => scene.current?.visit(s.x, s.z)} onClose={() => open(null)} /></Suspense>}
+      {tool === 'graphics' && scene.current && <Suspense><Graphics scene={scene.current} onClose={() => open(null)} /></Suspense>}
       {tool === 'sites' && !site && <SitesPanel near={near} onAll={() => lookAround(null)} onClose={() => open(null)} onFly={showSite} />}
       {site && (!tool || tool === 'sites') && <SiteStory site={site} onClose={() => setSite(null)} onWindow={scene.current?.houseOf(site) ? () => { open(null); setPeep({ ...scene.current!.houseOf(site)!, building: site.status !== 'finished' }); } : undefined} />}
       {street && !tool && mode === 'fly' && <OldStreetCard street={street} onClose={() => setStreet(null)} />}
