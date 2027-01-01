@@ -260,10 +260,10 @@ export default function navoiy(k: StationKit) {
 
   // The panels. Their shadows are worked out here: the light of a bay is the same in all of them, whether a panel hangs there or not.
   const tiles = { sheet: shared(art('alisher-navoiy', 'panel', '#63a896')), slopes: shared(art('alisher-navoiy', 'panelRelief')) }, book = { book: shared(art('alisher-navoiy', 'scenes', '#a5c2c6')), slopes: shared(art('alisher-navoiy', 'sceneReliefs')) };
-  const tiled = (room: Room) => k.skin('Relief', {
+  const tiled = (room: Room, tone = 'vec3(1.0)') => k.skin('Relief', {
     rough: 0.2, shine: 0.055, thin: true, pictures: tiles, code: `
     vec4 paint = textureGrad(sheet, uv, dx, dy), g = grains(place.xy, 0.41);
-    tint *= paint.rgb * (0.86 + 0.28 * g.g);
+    tint *= paint.rgb * ${tone} * (0.86 + 0.28 * g.g);
     carve(slopes, uv, dx, dy, 1.0, n, shade);
     // Glaze never lies quite even.
     lean += (across * (g.g - 0.5) + up * (g.a - 0.5)) * 0.05;
@@ -452,7 +452,9 @@ const BROWN = (x: string) => `
     if (x < a) { b = a; cell -= 1.0; a = cell; } else if (x > b) { a = b; cell += 1.0; b = cell + 1.0; }
     vec2 slab = vec2(cell, row + side * 50.0), at = vec2((x - cell) * 0.62, y);
     float t = dice(slab + 1.0), run = grains(vec2(${x} * 1.7 + side * 3.0, uv.y * 0.05), 0.5).g;
-    tint *= mix(vec3(0.66, 0.56, 0.50), vec3(0.86, 0.66, 0.44), t) * (0.78 + 0.36 * dice(slab + 7.0)) * streaks(quarry(at, slab), dice(slab + 3.0)) * (0.86 + 0.34 * smoothstep(0.45, 0.8, run));
+    vec4 cloud = grains(quarry(at, slab), 0.7);
+    tint *= mix(vec3(0.62, 0.53, 0.47), vec3(0.80, 0.60, 0.40), t) * (0.74 + 0.4 * dice(slab + 7.0)) * streaks(quarry(at, slab), dice(slab + 3.0)) * (0.95 + 0.13 * smoothstep(0.5, 0.85, run));
+    tint *= mix(vec3(1.0), vec3(1.06, 0.78, 0.58), smoothstep(0.45, 0.8, cloud.g) * dice(slab + 11.0)) * (0.84 + 0.32 * cloud.a);
     float line = seam(min(min(y, 0.345 - y), min(x - a, b - x) * 0.62), 0.004);
     tint *= 1.0 - 0.35 * line;
     lean += (across * (dice(slab + 5.0) - 0.5) + up * (dice(slab + 6.0) - 0.5)) * 0.01;
@@ -488,15 +490,15 @@ function stairs(k: StationKit, hall: Room, last: ReturnType<StationKit['skin']>)
         put(white, toward(sheet([[s * edge, step], [s * wide, foot]], xs), [0, -1, -s]), '#d9d8d2');
       }
       // Shelves of carved stone climb beside the stairs, a lamp on each that is turned to the star.
-      const carved = k.skin('Plaster', { rough: 0.6, code: 'float p = abs(fract(uv.x / 0.11) - 0.5) * 2.0, t = (uv.y - 0.03) / 0.08, small = smoothstep(0.006, 0.03, point); if (t > 0.0 && t < 1.0) { float deep = min(1.0 - p - t, 0.4); tint *= 1.0 - 0.45 * smoothstep(0.0, 0.25, deep) * (1.0 - 0.5 * small); } tint *= 0.9 + 0.2 * grains(uv, 1.1).g;' }, room), iron = k.skin('Metal', { rough: 0.5, metal: 0.4 }, room), beam = k.skin('Glow', { rough: 0.4, glow: 190 }, room), faint = k.skin('Glow', { rough: 0.4, glow: 8 }, room);
+      const carved = k.skin('Plaster', { rough: 0.6, code: 'float p = abs(fract(uv.x / 0.11) - 0.5) * 2.0, t = (uv.y - 0.03) / 0.08, small = smoothstep(0.006, 0.03, point); if (t > 0.0 && t < 1.0) { float deep = min(1.0 - p - t, 0.4); tint *= 1.0 - 0.45 * smoothstep(0.0, 0.25, deep) * (1.0 - 0.5 * small); } tint *= 0.9 + 0.2 * grains(uv, 1.1).g;' }, room), iron = k.skin('Metal', { rough: 0.5, metal: 0.4 }, room), beam = k.skin('Glow', { rough: 0.4, glow: 350 }, room), faint = k.skin('Glow', { rough: 0.4, glow: 8 }, room);
       for (const s of [1, -1]) for (const [far, up] of [[1.72, 4.54], [4.6, 5.97], [7.48, 7.4]]) {
         const x = x0 + far, plan: Point[] = [[-0.43, 0], [-0.3, 0.42], [0.3, 0.42], [0.43, 0]], at = ([a, b]: Point, h: number): [number, number, number] => [x + a, up + h, s * (wide - b)];
-        plan.slice(1).forEach((q, i) => { const p = plan[i], long = Math.hypot(q[0] - p[0], q[1] - p[1]); put(carved, toward(net(1, 1, (u, v) => [...at(u ? q : p, (v - 1) * 0.15), i * 0.44 + u * long, v * 0.15] as [number, number, number, number, number]), [i - 1, 0, i === 1 ? -s : 0]), '#b4aca0'); });
-        for (const [h, n] of [[0, 1], [-0.15, -1]]) put(carved, toward(net(1, 1, (u, v) => [...at([(u - 0.5) * (v ? 0.6 : 0.86), v * 0.42], h), u, 0.2] as [number, number, number, number, number]), [0, n, 0]), '#b4aca0');
+        plan.slice(1).forEach((q, i) => { const p = plan[i], long = Math.hypot(q[0] - p[0], q[1] - p[1]); put(carved, toward(net(1, 1, (u, v) => [...at(u ? q : p, (v - 1) * 0.15), i * 0.44 + u * long, v * 0.15] as [number, number, number, number, number]), [i - 1, 0, i === 1 ? -s : 0]), '#8f887d'); });
+        for (const [h, n] of [[0, 1], [-0.15, -1]]) put(carved, toward(net(1, 1, (u, v) => [...at([(u - 0.5) * (v ? 0.6 : 0.86), v * 0.42], h), u, 0.2] as [number, number, number, number, number]), [0, n, 0]), '#8f887d');
         // A flat floodlight on a bow, and a small lamp under the shelf.
-        const lean = (g: THREE.BufferGeometry) => g.rotateZ(0.5).translate(x - 0.02, up + 0.13, s * (wide - 0.24));
-        put(iron, block([-0.025, -0.075, -0.11], [0.025, 0.075, 0.11], { fine: 1 }).map(lean), '#15161a');
-        put(beam, lean(toward(net(1, 1, (u, v) => [-0.027, (v - 0.5) * 0.13, (u - 0.5) * 0.19, u, v]), [-1, 0, 0])[0]), '#f6f7ff');
+        const lean = (g: THREE.BufferGeometry) => g.rotateZ(0.5).translate(x - 0.02, up + 0.1, s * (wide - 0.24));
+        put(iron, block([-0.02, -0.055, -0.08], [0.02, 0.055, 0.08], { fine: 1 }).map(lean), '#15161a');
+        put(beam, lean(toward(net(1, 1, (u, v) => [-0.022, (v - 0.5) * 0.095, (u - 0.5) * 0.14, u, v]), [-1, 0, 0])[0]), '#f6f7ff');
         put(faint, toward(net(1, 1, (u, v) => [x + (u - 0.5) * 0.4, up - 0.16, s * (wide - 0.3 + v * 0.05), u, v]), [0, -1, 0]), '#f2f4ff');
       }
       // Over the hall with the turnstiles.
@@ -507,8 +509,8 @@ function stairs(k: StationKit, hall: Room, last: ReturnType<StationKit['skin']>)
 }
 
 /** Where x falls: the passage to the other line, a gallery of ceramics under beams of light. Proportions from one photograph. */
-function passage(k: StationKit, hall: Room, last: ReturnType<StationKit['skin']>, tiled: (room: Room) => ReturnType<StationKit['skin']>, drawn: (room: Room) => ReturnType<StationKit['skin']>) {
-  const WIDE = 4.4, HIGH = 3.95, [W, H, FROM, PITCH] = [4.1, 2.0, 1.38, 5.4];
+function passage(k: StationKit, hall: Room, last: ReturnType<StationKit['skin']>, tiled: (room: Room, tone?: string) => ReturnType<StationKit['skin']>, drawn: (room: Room) => ReturnType<StationKit['skin']>) {
+  const WIDE = 4.6, HIGH = 3.95, [W, H, FROM, PITCH] = [4.1, 2.0, 1.38, 5.4];
   finish(k, hall, { end: -1, half: HALF, stairs: 2.7, top: 6, wall: WALL, track: TRACK, door: 3.9, wide: WIDE, high: HIGH, exits: [1], looks: { end: last } }, {
     // Ivory and rust, a dark strip at the foot.
     stone: room => k.skin('Stone', {
@@ -527,7 +529,8 @@ function passage(k: StationKit, hall: Room, last: ReturnType<StationKit['skin']>
     }, room),
     floor: room => k.skin('Stone', { rough: 0.15, mirror: true, code: slabs({ size: [0.62, 0.31], shift: 'wild', kind: 'granite', drawn: 0.5, seam: 0.003, vary: 0.16, lean: 0.002 }) + 'tint *= mix(vec3(0.95, 0.86, 0.74), vec3(0.72, 0.72, 0.72), grains(uv, 0.11).g);' }, room),
     more: (put, room, { x0, x1, y }) => {
-      const glaze = tiled(room), scene = drawn(room), plaster = k.skin('Plaster', { rough: 0.6, code: 'tint *= 0.93 + 0.12 * grains(uv, 0.5).g;' }, room), lamp = k.skin('Glow', { rough: 0.5, glow: 46 }, room), ceiling = y + HIGH;
+      // The tiles up here are bluer.
+      const glaze = tiled(room, 'vec3(0.74, 0.96, 1.22)'), scene = drawn(room), plaster = k.skin('Plaster', { rough: 0.6, code: 'tint *= 0.93 + 0.12 * grains(uv, 0.5).g;' }, room), lamp = k.skin('Glow', { rough: 0.5, glow: 32 }, room), ceiling = y + HIGH;
       // Beams across; a tube behind each of them lights the next one.
       const n = Math.round((x1 - x0) / 2), step = (x1 - x0) / n;
       for (let i = 0; i < n; i++) {

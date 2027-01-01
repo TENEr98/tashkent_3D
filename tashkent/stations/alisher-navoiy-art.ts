@@ -388,7 +388,7 @@ function title(t: Tiles, text: string) {
   const { c } = t;
   c.lineJoin = 'miter';
   c.miterLimit = 3;
-  for (const [css, wide, height, dx] of [['#4a9280', 0.03, 0.34, 0.004], [WHITE[0], 0.0255, 0.52, 0], [WHITE[1], 0.018, 0.55, 0]] as [string, number, number, number][]) {
+  for (const [css, wide, height, dx] of [['#4a9280', 0.034, 0.34, 0.004], [WHITE[0], 0.0295, 0.52, 0], [WHITE[1], 0.022, 0.55, 0]] as [string, number, number, number][]) {
     c.lineCap = 'butt';
     c.strokeStyle = t.grey(height) ?? css;
     c.fillStyle = c.strokeStyle;
@@ -814,7 +814,7 @@ export const sceneReliefs = () => relief(c => gather(c, true), BOOK, { depth: 0.
 // The wall over the stairs: a star of twelve rays that grows into a square of straps with flowers between them, and hexagons about it. The
 // right half of it, the left one is its reflection. The unit is the way from its middle to where two straps first cross, 1.1416 m.
 export const GIRIH = { unit: 1.1416, half: 2.365, low: -2.14, top: 2.065, /** The corners are cut: [aside, up], from the top down. */ cut: [[2.1, 1.85], [2.365, 1.55]] as [Spot, Spot], field: 1.73, scale: 460, size: [1088, 1936] as [number, number] };
-const STRAP: Glaze = ['#43353d', '#83707a'], SNOW: Glaze = ['#b9bdca', '#d8dbe4'], BRONZE: Glaze = ['#45402c', '#8b8766'], FIELD: Glaze = ['#20283f', '#3c4a70'], FERN: Glaze = ['#3b5340', '#8aa584'], MINT: Glaze = ['#5f8f76', '#a9cdb0'], BRICK: Glaze = ['#5a2413', '#a9572f'];
+const STRAP: Glaze = ['#43353d', '#83707a'], SNOW: Glaze = ['#bcc3d2', '#dbe1ec'], BRONZE: Glaze = ['#5b563f', '#a5a182'], FIELD: Glaze = ['#2c3753', '#56698f'], FERN: Glaze = ['#3b5340', '#8aa584'], MINT: Glaze = ['#5f8f76', '#a9cdb0'], BRICK: Glaze = ['#5a2413', '#a9572f'];
 function girihSheet(c: Pen, high: boolean) {
   const t = new Tiles(c, high), { half, low, top, cut, field, scale, size } = GIRIH, polar = (r: number, degrees: number): Spot => [Math.cos((degrees * Math.PI) / 180) * r, Math.sin((degrees * Math.PI) / 180) * r];
   c.fillStyle = high ? '#606060' : BRONZE[0];
