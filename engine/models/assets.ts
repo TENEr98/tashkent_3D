@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { handOverPictures } from '../ground/handOver.ts';
 import type { Building } from '../types.ts';
@@ -184,10 +184,45 @@ export const firstView = new Promise<void>(resolve => (loadModels = resolve));
 /** Told of every model that comes, while it is as it came: later its numbers may have been scaled, or have left the memory for the video card. */
 export const onModel = new Set<(name: ModelName, model: Model) => void>();
 
+/** Every picture of every model that has come, by what is in its file and how it is laid on. */
+const skins = new Map<string, THREE.Texture>();
+/**
+ * Versions of one car bring the same pictures, each in its own file, and the light copy for afar brings them once more: fourteen megabytes on the
+ * video card every time. Whoever comes later gets those that are there already.
+ */
+async function shareSkins({ scene, parser }: GLTF) {
+  const { textures = [], images = [] } = parser.json as { textures?: { source?: number; extensions?: Record<string, { source: number }> }[]; images?: { bufferView?: number }[] };
+  const looks = new Set<THREE.Material>();
+  scene.traverse(o => { if (o instanceof THREE.Mesh) for (const m of [o.material].flat()) looks.add(m); });
+  for (const look of looks) for (const [slot, texture] of Object.entries(look)) {
+    if (!(texture instanceof THREE.Texture)) continue;
+    const made = textures[parser.associations.get(texture)?.textures ?? -1], image = images[Object.values(made?.extensions ?? {}).find(e => e.source !== undefined)?.source ?? made?.source ?? -1];
+    if (image?.bufferView === undefined) continue;
+    const bytes = new Uint8Array(await parser.getDependency('bufferView', image.bufferView) as ArrayBuffer);
+    const key = [fingerprint(bytes), bytes.length, texture.colorSpace, texture.channel, texture.wrapS, texture.wrapT, texture.minFilter, texture.magFilter, ...texture.repeat.toArray(), ...texture.offset.toArray(), texture.rotation].join();
+    const first = skins.get(key);
+    if (!first) skins.set(key, texture);
+    else if (first !== texture) {
+      Object.assign(look, { [slot]: first });
+      (texture.image as ImageBitmap | undefined)?.close?.();
+      texture.dispose();
+    }
+  }
+}
+export function fingerprint(bytes: Uint8Array) {
+  let [a, b] = [0x811c9dc5, 0x1000193];
+  for (let i = 0; i < bytes.length; i++) {
+    a = Math.imul(a ^ bytes[i], 0x01000193);
+    b = Math.imul(b ^ bytes[i], 0x85ebca6b) ^ (a >>> 13);
+  }
+  return `${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}`;
+}
+
 export async function loadModel(name: ModelName): Promise<Model> {
   await firstView;
   const source: Source = SOURCES[name];
-  const { scene } = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/${source.folder}/${name}.glb`);
+  const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/${source.folder}/${name}.glb`), { scene } = gltf;
+  await shareSkins(gltf);
   scene.rotation.y = { '+x': 0, '-x': Math.PI, '+z': Math.PI / 2 }[source.front] + THREE.MathUtils.degToRad(source.askew ?? 0);
   scene.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(scene, true);
