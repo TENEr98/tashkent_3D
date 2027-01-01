@@ -7,3 +7,4 @@ data-cache
 .claude/worktrees/
 .claude/settings.local.json
 .claude/agent-memory-local/
+__pycache__/

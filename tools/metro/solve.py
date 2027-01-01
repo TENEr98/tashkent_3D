@@ -80,7 +80,7 @@ def solve(data):
         cam, mine = v[len(loose) + n * 9:][:9], [i for i, q in enumerate(points) if q[0] == n]
         worst = sorted(mine, key=lambda i: -error[i])[:3]
         print(f'{name}: глаз {cam[:3].round(3)}, поворот {cam[3]:.3f}, наклон {cam[4]:.3f}, крен {cam[5]:.3f}, f {math.exp(cam[6]):.0f}, середина {cam[7]:.3f}, кривизна {cam[8]:.3f}, ошибка {error[mine].mean():.2f}; хуже всех', '; '.join(f'{p["points"][i - mine[0]]} {error[i]:.1f}' for i in worst))
-        views[name] = {'photo': p.get('file'), 'eye': [round(float(x), 3) for x in cam[:3]], 'yaw': round(-float(cam[3]), 4), 'pitch': round(float(cam[4]), 4), 'f': round(math.exp(cam[6])), 'at': [p['size'][0] / 2, round(p['size'][1] / 2 + float(cam[7]) * p['size'][0], 1)], 'size': p['size']}
+        views[name] = {'photo': p.get('file'), 'eye': [round(float(x), 3) for x in cam[:3]], 'yaw': round(-float(cam[3]), 4), 'pitch': round(float(cam[4]), 4), 'f': round(math.exp(cam[6])), 'roll': round(float(cam[5]), 4), 'bend': round(float(cam[8]), 4), 'at': [p['size'][0] / 2, round(p['size'][1] / 2 + float(cam[7]) * p['size'][0], 1)], 'size': p['size']}
     print(f'в среднем {error.mean():.2f} точки при ширине 1500')
     return views
 
