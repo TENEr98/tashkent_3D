@@ -116,10 +116,12 @@ export const DESIGNS: Record<string, Design> = {
   },
   'Хамид Алимджан': {
     latin: 'HAMID OLIMJON',
-    ceiling: { kind: 'vault', css: '#eceae6', ribs: { step: 10, width: 1.1, art: 'ceramic', css: '#2f7a5a' } },
+    model: 'hamid-olimjon', build: () => import('./stations/hamid-olimjon.ts'),
+    ceiling: { kind: 'vault', css: '#eceae6', ribs: { step: 12, width: 2.9, art: 'ceramic', css: '#2f7a5a' } },
     wall: { stone: SAND, plinth: '#33241e', letters: '#6a5030', motif: 'frieze' },
     floor: { pattern: 'plain', colours: ['#8f918f', '#5c5e5e', '#a2a4a2'] },
-    lamps: 'torch', source: commons('Hamid Olimjon (Tashkent Metro)'), sure: true,
+    lamps: 'torch', light: 1.4, source: 'https://ru.wikipedia.org/wiki/Хамида_Алимджана_(станция_метро)', sure: true,
+    about: 'Открыта 18 августа 1980 года.',
   },
   Пушкин: {
     latin: 'PUSHKIN',
