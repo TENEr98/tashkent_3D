@@ -184,7 +184,8 @@ export const DESIGNS: Record<string, Design> = {
     ceiling: { kind: 'coffers', css: '#a3a29b', sides: 28, r: 0.95, count: [2, 1], back: '#fff3d6', glow: true, middle: 'milkyway' },
     wall: { stone: ['#0c1030'], plinth: '#15161a', letters: '#1b1d22', motif: 'cosmos', panels: 'cosmos' },
     floor: { pattern: 'frames', colours: ['#c4c1b4', '#2b3036', '#9b9a90'] },
-    light: 1.7, source: commons('Kosmonavtlar'), sure: true,
+    light: 1.7, source: 'https://ru.wikipedia.org/wiki/Космонавтлар', sure: true,
+    about: 'Открыта в 1984 году. Архитекторы С. Сутягин и С. Соколов, оформление Н. Ситнековой. Медальоны Арнольда Гана показаны по мотивам, рисунок свой. Верхние залы построены примерно.',
   },
   Айбек: {
     latin: 'OYBEK',

@@ -4,6 +4,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import { StationKit } from '../../engine/metro/kit.ts';
 import { lit, pack } from '../../engine/metro/light.ts';
@@ -161,7 +162,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const quick = process.argv.includes('--quick');
   for (const name of process.argv.slice(2).filter(a => !a.startsWith('--'))) {
     const { scene } = await built(name), { counts, light, lead } = work(scene, { ...(quick && { rays: 64, lamps: 24 }), say: text => console.log(`${name}: ${text}`) });
-    const file = join(dirname(fileURLToPath(import.meta.url)), '../../public/models/metro/stations', `${name}.light`), bytes = pack(counts, light, lead);
+    const file = join(dirname(fileURLToPath(import.meta.url)), '../../public/models/metro/stations', `${name}.light`), bytes = gzipSync(pack(counts, light, lead), { level: 9 });
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, bytes);
     console.log(`${file}: ${(bytes.length / 1024).toFixed(0)} КБ`);

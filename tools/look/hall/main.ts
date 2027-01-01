@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { StationKit } from '../../../engine/metro/kit.ts';
-import { lit, shine } from '../../../engine/metro/light.ts';
+import { fetchLight, lit, shine } from '../../../engine/metro/light.ts';
 import { still } from '../../../engine/metro/mirror.ts';
 import type { Room } from '../../../engine/metro/skin.ts';
 
@@ -21,7 +21,7 @@ Object.assign(window, {
     const key = Object.keys(stations).find(k => k.endsWith(`/${name}.ts`));
     if (!key) throw new Error(`нет станции ${name}: ${Object.keys(stations)}`);
     const started = performance.now(), kit = new StationKit(), bay = (await stations[key]()).default(kit), model = kit.done(bay);
-    const file = await fetch(`/models/metro/stations/${name}.light`), fault = file.ok ? shine(model, await file.arrayBuffer()) : 'света ещё нет';
+    const file = await fetchLight(`/models/metro/stations/${name}.light`).catch(() => null), fault = file ? shine(model, file) : 'света ещё нет';
     kit.bright.value *= bright;
     for (const mesh of lit(model)) mesh.material.ready();
     const painted = Promise.all(lit(model).flatMap(mesh => mesh.material.coming)).then(() => performance.now() - started);

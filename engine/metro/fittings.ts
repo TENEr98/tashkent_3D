@@ -38,7 +38,7 @@ export function tube(x0: number, x1: number, y: number, z: number, r = 0.013) {
 
 /** A wooden bench on bent tubes: its middle, and which way it lies, radians. */
 export function bench(kit: StationKit, room: Room, x: number, z: number, turn = 0, long = 1.5) {
-  const wood = kit.skin('Stone', { rough: 0.35, code: 'vec4 g = grains(uv * vec2(0.25, 3.0), 1.7); tint *= 0.72 + g.g * 0.5; float gap = abs(fract(uv.y / 0.11) - 0.5) * 0.11; tint *= 1.0 - 0.7 * seam(0.055 - gap, 0.006);' }, room), iron = kit.skin('Metal', { rough: 0.4, metal: 1 }, room);
+  const wood = kit.once('bench wood', 'Stone', { rough: 0.35, code: 'vec4 g = grains(uv * vec2(0.25, 3.0), 1.7); tint *= 0.72 + g.g * 0.5; float gap = abs(fract(uv.y / 0.11) - 0.5) * 0.11; tint *= 1.0 - 0.7 * seam(0.055 - gap, 0.006);' }, room), iron = kit.once('bench iron', 'Metal', { rough: 0.4, metal: 1 }, room);
   const stand = (shapes: THREE.BufferGeometry[]) => shapes.map(g => g.rotateY(turn).translate(x, 0, z));
   kit.add('hall', wood, stand(block([-long / 2, 0.41, -0.22], [long / 2, 0.47, 0.22], { fine: 0.25 })), '#8a5a33');
   for (const u of [-1, 1]) for (const v of [-0.14, 0.14]) {

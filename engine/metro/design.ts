@@ -47,6 +47,8 @@ export interface Design {
   /** Brightness of the hall, 1 is usual. */
   light?: number;
   source: string;
+  /** When it was opened and who made it, in a sentence or two for the visitor; what is drawn after motifs and what is a guess. */
+  about?: string;
   /** Made after photographs of this very station; false: only the usual look of its line. */
   sure: boolean;
 }

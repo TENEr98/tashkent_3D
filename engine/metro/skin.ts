@@ -8,7 +8,7 @@ import * as THREE from 'three';
 export type SkinName = 'Stone' | 'Relief' | 'Plaster' | 'Metal' | 'Glass' | 'Glow';
 
 /** Makes a picture. `before`: its colour until it has come; without it a grey that has no slopes. */
-export type Picture = (() => THREE.Texture | Promise<THREE.Texture>) & { before?: string };
+export type Picture = (() => THREE.Texture | Promise<THREE.Texture>) & { before?: string; /** Its name among the pictures of the station. */ page?: string };
 
 export interface Skin {
   /** 0 a mirror, 1 chalk. */

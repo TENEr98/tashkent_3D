@@ -20,5 +20,5 @@ export const art = (book: string, page: string, before?: string): Picture => Obj
   const id = count++;
   asked.set(id, { done, failed });
   painter.postMessage({ id, book, page });
-}), { before });
+}), { before, page });
 let count = 0;

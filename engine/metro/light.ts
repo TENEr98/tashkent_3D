@@ -18,16 +18,26 @@ export function pack(counts: number[], light: Float32Array, lead: Float32Array) 
   const head = new DataView(new ArrayBuffer(12 + counts.length * 4)), body = new Uint8Array(all * 6);
   [MARK, 0, counts.length, ...counts].forEach((v, i) => head.setUint32(i * 4, v, true));
   head.setFloat32(4, bright, true);
-  for (let i = 0; i < all * 3; i++) {
-    // Colours one after another, not corner by corner: they are packed tighter so.
-    const k = (i % 3) * all + Math.floor(i / 3);
-    body[k] = Math.round(Math.sqrt(Math.min(1, Math.max(0, light[i]) / bright)) * 255);
-    body[all * 3 + k] = Math.round(THREE.MathUtils.clamp(lead[i], -1, 1) * 127) & 255;
+  // Green, what red and blue have more or less than it, and the way of the light in steps of a thirtieth; of everything only how it differs
+  // from the corner before: a file of almost nothing but small numbers can be packed to half its size.
+  const [now, was] = [new Uint8Array(6), new Uint8Array(6)];
+  for (let i = 0; i < all; i++) {
+    const [r, g, b] = [0, 1, 2].map(k => Math.round(Math.sqrt(Math.min(1, Math.max(0, light[i * 3 + k]) / bright)) * 255));
+    now.set([g, r - g, b - g, ...[0, 1, 2].map(k => Math.round(THREE.MathUtils.clamp(lead[i * 3 + k], -1, 1) * 31))]);
+    for (let k = 0; k < 6; k++) body[k * all + i] = now[k] - was[k];
+    was.set(now);
   }
   const out = new Uint8Array(head.byteLength + body.length);
   out.set(new Uint8Array(head.buffer));
   out.set(body, head.byteLength);
   return out;
+}
+
+/** The light of a station from its address. */
+export async function fetchLight(url: string) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+  return new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 }
 
 /** Puts the light onto a station. What is wrong, in words, or null. */
@@ -38,11 +48,14 @@ export function shine(scene: THREE.Object3D, file: ArrayBuffer): string | null {
   if (counts.join() !== now.join()) return `свет посчитан для другой формы станции: было ${counts.join(', ')}, стало ${now.join(', ')}`;
   const all = counts.reduce((a, b) => a + b, 0), body = new Uint8Array(file, 12 + counts.length * 4);
   let from = 0;
+  // Bytes that go round after 255: nothing is lost by cutting the differences to one.
+  const at = new Uint8Array(6);
   for (const { geometry } of meshes) {
     const { count } = geometry.getAttribute('position'), [light, lead] = [new Uint8Array(count * 3), new Int8Array(count * 3)];
-    for (let i = 0; i < count; i++) for (let k = 0; k < 3; k++) {
-      light[i * 3 + k] = body[k * all + from + i];
-      lead[i * 3 + k] = body[(k + 3) * all + from + i];
+    for (let i = 0; i < count; i++) {
+      for (let k = 0; k < 6; k++) at[k] += body[k * all + from + i];
+      light.set([at[0] + at[1], at[0], at[0] + at[2]], i * 3);
+      lead.set([at[3] * 4, at[4] * 4, at[5] * 4], i * 3);
     }
     geometry.setAttribute('light', new THREE.BufferAttribute(light, 3, true)).setAttribute('lead', new THREE.BufferAttribute(lead, 3, true));
     from += count;

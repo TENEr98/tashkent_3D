@@ -26,6 +26,12 @@ export class StationKit {
     return room;
   }
   skin = (name: SkinName, skin: Skin, room = this.rooms[0]) => new SkinMaterial(name, skin, room, this.bright);
+  private made = new Map<string, SkinMaterial>();
+  /** The same look for all things of one kind in a room: fewer of them are quicker to draw. */
+  once(key: string, name: SkinName, skin: Skin, room = this.rooms[0]) {
+    const id = `${this.rooms.indexOf(room)} ${key}`;
+    return this.made.get(id) ?? this.made.set(id, this.skin(name, skin, room)).get(id)!;
+  }
 
   add(node: string, look: THREE.Material, shape: THREE.BufferGeometry | THREE.BufferGeometry[], paint: Paint = '#ffffff') {
     for (const g of [shape].flat()) {

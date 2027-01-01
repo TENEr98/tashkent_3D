@@ -225,7 +225,7 @@ export function Station({ name, line, colour, date, outside = null, walked = fal
       <p className="note">
         {problem && <>{problem}<br /></>}
         {design.sure
-          ? <>Станция смоделирована по фотографиям, размеры приблизительные. <a href={design.source} target="_blank" rel="noreferrer">Источник</a></>
+          ? <>{design.about ?? 'Станция смоделирована по фотографиям, размеры приблизительные.'} <a href={design.source} target="_blank" rel="noreferrer">Источник</a></>
           : 'Условный вид: эту станцию мы ещё не моделировали' + (design.source ? ', показан обычный павильон её линии.' : '.')}
         {' '}Интервалы поездов примерные.
       </p>

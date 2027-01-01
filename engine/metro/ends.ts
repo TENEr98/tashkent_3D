@@ -85,9 +85,9 @@ export function finish(kit: StationKit, hall: Room, { end, half, stairs, top, wa
     put(tread, [...flight, ...toward(net(2, 2, (i, j) => { const [x, z] = at(far + n * goes + i * 0.6, (j - 1) * w); return [x, topmost, z, x, z]; }), [0, 1, 0])], '#8f8b84');
     for (const s of [1, -1]) put(stone, toward(net(14, 4, (i, j) => { const a = (all * i) / 14, [x, z] = at(a, s * w), y = Math.min(topmost, lift(a)) - 0.1 + ((roof(a) - lift(a) + 0.1) * j) / 4; return [x, y, z, side ? z : x, y]; }), side ? [s * side, 0, 0] : [0, 0, -s]), '#d6c9ad');
     put(white, toward(net(14, 3, (i, j) => { const a = (all * i) / 14, [x, z] = at(a, ((j * 2) / 3 - 1) * w); return [x, roof(a), z, x, z]; }), [0, -1, 0]), '#dcdad4');
-    const sky = kit.skin('Glow', { rough: 1, glow: 1.1 }, room), [sx, sz] = at(all, 0);
+    const sky = kit.once('daylight', 'Glow', { rough: 1, glow: 1.1 }, room), [sx, sz] = at(all, 0);
     put(sky, toward(net(1, 1, (i, j) => { const [x, z] = at(all, (i * 2 - 1) * w); return [x, topmost + j * (roof(all) - topmost), z, i, j]; }), side ? [0, 0, -side] : [-1, 0, 0]), '#dfeaf5');
-    const lamp = kit.skin('Glow', { rough: 1, glow: 22 }, room);
+    const lamp = kit.once('stair lamp', 'Glow', { rough: 1, glow: 22 }, room);
     for (const a of [1.2, 4, 6.6]) put(lamp, toward(net(1, 1, (i, j) => { const [x, z] = at(a + i * 0.3, (j - 0.5) * 1.3); return [x, roof(a + i * 0.3) - 0.03, z, i, j]; }), [0, -1, 0]), '#fff3df');
     const walk = (a0: number, a1: number, y0: number, y1: number) => { const [p, q] = [at(a0, -w), at(a1, w)]; if (side) kit.climb(end * Math.min(p[0], q[0]), end * Math.max(p[0], q[0]), p[1], q[1], y0, y1); else kit.walk(end * p[0], end * q[0], -w, w, y0, y1); };
     walk(-0.02, far, floor, floor);

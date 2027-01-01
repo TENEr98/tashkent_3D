@@ -6,7 +6,7 @@ import { dressed, People } from '../people/people.ts';
 import { domeArt, floorArt, lettering, marble, PANELS, panelArt, ribArt, signArt, vaultArt, wallArt } from './stationArt.ts';
 import type { Ceiling, Design, Rings } from './design.ts';
 import { StationKit } from './kit.ts';
-import { lit, shine } from './light.ts';
+import { fetchLight, lit, shine } from './light.ts';
 import { still } from './mirror.ts';
 import { readStation, type StationModel } from './model.ts';
 import type { Room } from './skin.ts';
@@ -644,7 +644,7 @@ export interface Station extends Omit<ReturnType<typeof buildStation>, 'top'> {
 export async function loadStation(design: Design, colour: string, month?: number): Promise<Station | null> {
   if (!design.model) return null;
   if (design.build) {
-    const [{ default: build }, light] = await Promise.all([design.build(), fetch(`${import.meta.env.BASE_URL}models/metro/stations/${design.model}.light`).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`HTTP ${r.status}`)))).catch((error: unknown) => void console.error(`${design.model}: no light`, error))]);
+    const [{ default: build }, light] = await Promise.all([design.build(), fetchLight(`${import.meta.env.BASE_URL}models/metro/stations/${design.model}.light`).catch((error: unknown) => void console.error(`${design.model}: no light`, error))]);
     const kit = new StationKit(), scene = kit.done(build(kit)), fault = light && shine(scene, light);
     if (fault) console.error(`${design.model}: ${fault}`);
     kit.bright.value *= design.light ?? 1;
