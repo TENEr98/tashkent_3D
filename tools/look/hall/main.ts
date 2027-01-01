@@ -54,6 +54,12 @@ Object.assign(window, {
     renderer.render(scene, camera);
     return renderer.domElement.toDataURL('image/jpeg', quality);
   },
+  /** Pictures that the station has painted for itself. */
+  pictures() {
+    const found = new Set<HTMLCanvasElement>();
+    hall?.traverse(o => { if (o instanceof THREE.Mesh) for (const u of Object.values((o.material as THREE.ShaderMaterial).uniforms ?? {})) if ((u as THREE.IUniform).value instanceof THREE.CanvasTexture) found.add((u as THREE.IUniform).value.image as HTMLCanvasElement); });
+    return [...found].map(c => c.toDataURL('image/jpeg', 0.9));
+  },
   /** Milliseconds a picture takes, waited for. */
   cost(times = 30) {
     const gl = renderer.getContext(), pixel = new Uint8Array(4), list: number[] = [];

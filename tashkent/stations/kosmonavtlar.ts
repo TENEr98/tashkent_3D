@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { bench, BED, plinth, tracks, tube } from '../../engine/metro/fittings.ts';
 import { across, beyond, block, column, lines, net, pierced, type Point, ring, sheet, type StationKit, steps, toward } from '../../engine/metro/kit.ts';
 import { relief, ribbon, scroll } from '../../engine/metro/relief.ts';
+import { words } from '../../engine/metro/letters.ts';
 import { float } from '../../engine/metro/skin.ts';
+import { medals } from './kosmonavtlar-art.ts';
 
 // Kosmonavtlar, 1984. Architects S. Sutyagin and S. Sokolov, design by N. Sitnikova, medallions by Arnold Gan: the medallions here are
 // drawings of our own on the same subjects. Measured from photographs (docs/metro.md); the step of the columns, 6 m, is the scale.
@@ -231,6 +233,7 @@ export default function kosmonavtlar(k: StationKit) {
     both('hall', ribs, sheet(flat, lines(a, b, 0.75), { fine: 0.42 }));
   }
   const dark = k.skin('Stone', { rough: 0.45, code: 'tint *= 0.8 + 0.5 * grains(uv, 0.9).g;' });
+  const board = k.skin('Plaster', { rough: 0.42, pictures: { medals: () => Object.assign(new THREE.CanvasTexture(medals()), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 }) }, code: 'vec4 m = texture2D(medals, uv); tint = m.rgb; n += (vec3(dFdx(m.g), dFdy(m.g), 0.0)) * 0.0;' });
   const bow = k.skin('Stone', {
     rough: 0.1, shine: 0.05, more: TILE, code: `
     // uv.x runs along the arc in metres, uv.y from -1 to 1 across the rib.
@@ -245,7 +248,9 @@ export default function kosmonavtlar(k: StationKit) {
     const rim = (r0: number, r1: number, z0: number, z1: number, n = 48) => { const c = ring(1, n); return net(n, 1, (i, j) => { const r = j ? r1 : r0; return [c[i][0] * r, MEDAL.y + c[i][1] * r, j ? z1 : z0, (i / n) * 8, j]; }); };
     k.add('hall', dark, [...on([rim(MEDAL.hole, 0.9, WALL + 0.14, WALL + 0.14)]), ...on([inward(rim(MEDAL.hole, MEDAL.hole, WALL, WALL + 0.14), true)], null)], '#1a1210');
     k.add('hall', dark, on([inward(rim(MEDAL.disc, MEDAL.disc, WALL + 0.14, WALL - 0.17), false)], null), '#241712');
-    k.add('hall', dark, on([net(48, 6, (i, j) => { const [a, b] = ring((MEDAL.disc * j) / 6, 48)[i]; return [a, MEDAL.y + b, WALL - 0.17, a, b]; }, () => [0, 0, -1])]), '#5a3a2c');
+    // Which of the twelve: first the wall to Beruniy from the east, then the other; seen from the hall the picture is not turned about.
+    const which = MEDAL.at.indexOf(x) + (s > 0 ? 6 : 0), cell = [which % 4, 2 - Math.floor(which / 4)];
+    k.add('hall', board, on([net(48, 6, (i, j) => { const [a, b] = ring((MEDAL.disc * j) / 6, 48)[i]; return [a, MEDAL.y + b, WALL - 0.17, (cell[0] + 0.5 - (a / MEDAL.disc) * 0.497 * s) / 4, (cell[1] + 0.5 + (b / MEDAL.disc) * 0.497) / 3]; }, () => [0, 0, -1])]));
     // Two fans of ribs, blue over it and white under it, their ends cut aslant.
     const tones = { up: ['#1a22a8', '#2a3cc0', '#2f5fd0', '#3f86d8', '#58a8e0'], down: ['#e6e2d6', '#c8dbe0', '#8cc4dc', '#4f9fd2', '#2f78c4'] };
     for (const [half, way] of [['up', 1], ['down', -1]] as const) tones[half].forEach((css, r) => {
@@ -271,6 +276,10 @@ export default function kosmonavtlar(k: StationKit) {
       k.add('hall', steel, on([net(N, 2, (i, j) => { const r = 0.18 * (1 - j / 2); return [circle[i][0] * r, y + circle[i][1] * r, WALL + 0.02, circle[i][0] * r, circle[i][1] * r]; })]), '#b5b1aa');
     }
   }
+
+  // The name, thin letters of bronze far apart on the smooth band: twice on each wall.
+  const bronze = k.skin('Metal', { rough: 0.45, metal: 0.6 }), name = words('КОСМОНАВТЛАР', { high: 0.215, thick: 0.02, deep: 0.02, pitch: 0.535, serif: 0.05 });
+  for (const s of [1, -1]) for (const x of [39, -33.05]) k.add('hall', bronze, name.shape.clone().rotateY(s > 0 ? Math.PI : 0).translate(x, 1.738, s * (WALL - 0.012)), '#3a2c20');
 
   // Ends of the hall, for now closed; one walks along the platform.
   for (const e of [1, -1]) {
