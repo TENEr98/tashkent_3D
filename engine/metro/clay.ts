@@ -16,14 +16,18 @@ export const noise = (x: number, y: number) => {
 };
 const bump = (x: number, y: number, sx: number, sy: number) => Math.exp(-(x * x) / (2 * sx * sx) - (y * y) / (2 * sy * sy));
 export const ease = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-/** Away from a line through points, and how far along it, 0 to 1. */
+/** Away from a line through points, and how far along it, 0 to 1. Asked millions of times for a picture: always the same pair, take it apart at once. */
+const pair: [number, number] = [0, 0];
 function beside(points: [number, number][], x: number, y: number) {
-  let [best, at] = [Infinity, 0];
-  for (let i = 1; i < points.length; i++) {
-    const [[ax, ay], [bx, by]] = [points[i - 1], points[i]], [ex, ey] = [bx - ax, by - ay], t = Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey || 1))), away = Math.hypot(x - ax - ex * t, y - ay - ey * t);
-    if (away < best) [best, at] = [away, (i - 1 + t) / (points.length - 1)];
+  let best = Infinity, at = 0;
+  const last = points.length - 1;
+  for (let i = 1; i <= last; i++) {
+    const a = points[i - 1], b = points[i], ax = a[0], ay = a[1], ex = b[0] - ax, ey = b[1] - ay, t = Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey || 1))), away = Math.hypot(x - ax - ex * t, y - ay - ey * t);
+    if (away < best) { best = away; at = (i - 1 + t) / last; }
   }
-  return [best, at];
+  pair[0] = best;
+  pair[1] = at;
+  return pair;
 }
 
 export interface Head { /** Turned to a side, radians; leaning, radians. */ way?: number; lean?: number; /** Width against height, 1 is usual. */ wide?: number; smile?: number; stern?: number; /** 0 young, 1 old. */ age?: number; eyes?: 'open' | 'shut' }

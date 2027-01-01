@@ -424,15 +424,15 @@ function soft(p: Spot[], closed = false, n = 6): Spot[] {
 }
 /** Cloth, hair, a hat: what lies within a closed line, swollen towards its middle. */
 function cloth(c: Clay, line: Spot[], z: number, swell: number, tone: Tone, edge = swell * 1.8) {
-  const p = soft(line, true, 5), [xs, ys] = [0, 1].map(k => p.map(q => q[k]));
+  const p = soft(line, true, 5), n = p.length, xs = Float64Array.from(p, q => q[0]), ys = Float64Array.from(p, q => q[1]), far = edge * edge;
   return c.add([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], (x, y) => {
-    let [inside, near] = [false, Infinity];
-    for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
-      const [[ax, ay], [bx, by]] = [p[j], p[i]], [ex, ey] = [bx - ax, by - ay], t = Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey || 1)));
+    let inside = false, near = far;
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const ax = xs[j], ay = ys[j], by = ys[i], ex = xs[i] - ax, ey = by - ay, dx = x - ax, dy = y - ay, t = Math.max(0, Math.min(1, (dx * ex + dy * ey) / (ex * ex + ey * ey || 1))), ox = dx - ex * t, oy = dy - ey * t, d = ox * ox + oy * oy;
       if (ay > y !== by > y && x < (ex * (y - ay)) / ey + ax) inside = !inside;
-      near = Math.min(near, (x - ax - ex * t) ** 2 + (y - ay - ey * t) ** 2);
+      if (d < near) near = d;
     }
-    return inside ? z + swell * Math.sqrt(1 - (1 - Math.min(1, Math.sqrt(near) / edge)) ** 2) : NaN;
+    return inside ? z + swell * Math.sqrt(1 - (1 - Math.sqrt(near) / edge) ** 2) : NaN;
   }, { tone, blend: 0 });
 }
 /** A stroke that is thin at both its ends. */
@@ -749,16 +749,23 @@ const SCENES: Scene[] = [
 ];
 /** Points of one picture on the sheet, and how the pictures lie there. */
 export const MEDALS = { size: 640, columns: 3, rows: 2 };
+const waiting = new Map<Scene, Clay>();
+/** The figures of a scene: modelled for its colours, and kept until its heights are asked for. */
+function modelled(scene: Scene, size: number, last: boolean) {
+  const clay = waiting.get(scene) ?? new Clay(size);
+  if (!waiting.has(scene)) scene.clay(clay);
+  if (last) waiting.delete(scene); else waiting.set(scene, clay);
+  return clay;
+}
 /** One picture: its colours, or its heights. */
-function picture({ back, clay, front }: Scene, size: number, high: boolean) {
+function picture(scene: Scene, size: number, high: boolean) {
   const { canvas, c } = paper(size, size), t = new Tiles(c, high), ready = () => { c.save(); c.translate(size / 2, size / 2); c.scale(size / 2 / 1.02, -size / 2 / 1.02); };
   c.fillStyle = high ? '#404040' : css(WATER, 1.12);
   c.fillRect(0, 0, size, size);
   ready();
-  back(t);
+  scene.back(t);
   c.restore();
-  const model = new Clay(size);
-  clay(model);
+  const model = modelled(scene, size, high);
   const { h } = model, tones = model.colours(), sheet = c.getImageData(0, 0, size, size), d = sheet.data, r = Math.max(1, Math.round(size / 300)), at = (i: number, j: number) => h[Math.max(0, Math.min(size - 1, j)) * size + Math.max(0, Math.min(size - 1, i))];
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
     const k = j * size + i, v = h[k], [x, y] = [i / size, j / size];
@@ -774,7 +781,7 @@ function picture({ back, clay, front }: Scene, size: number, high: boolean) {
   }
   c.putImageData(sheet, 0, 0);
   ready();
-  front?.(t);
+  scene.front?.(t);
   c.restore();
   return canvas;
 }

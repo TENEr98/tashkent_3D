@@ -198,7 +198,7 @@ export default function navoiy(k: StationKit) {
   // Glazed flowers and straps on the white shell of a dome. uv is the shell unrolled from its top; a slice of fifteen degrees and its
   // reflections make the whole. Sixteen drawings: no two domes side by side are alike.
   const painted = k.skin('Relief', {
-    rough: 0.6, pictures: { domes: art('alisher-navoiy', 'domes', '#b9bbc2'), reliefs: art('alisher-navoiy', 'domeReliefs') }, code: `
+    rough: 0.6, pictures: { domes: art('alisher-navoiy', 'domes', '#ecebef'), reliefs: art('alisher-navoiy', 'domeReliefs') }, code: `
     float turn = floor(atan(uv.y, uv.x) / 0.5235988 + 0.5) * 0.5235988, which = mod(floor(place.x / 6.0) * 5.0 + (abs(place.z) < 3.0 ? 7.0 : place.z < 0.0 ? 0.0 : 14.0) + 80.0, 16.0);
     mat2 back_ = mat2(cos(turn), -sin(turn), sin(turn), cos(turn));
     vec2 q = back_ * uv, qx = back_ * dx, qy = back_ * dy, flip = vec2(1.0, q.y < 0.0 ? -1.0 : 1.0);
