@@ -7,7 +7,7 @@ import { sloped } from '../engine/ground/sight.ts';
 import { cellKey, cellOrigin } from '../engine/types.ts';
 import { normalize } from '../engine/words.ts';
 import { PLACES } from '../src/content/places.ts';
-import { find, findAddress, prepare, prepareStreets, STREET } from '../src/ui/find.ts';
+import { find, findAddress, prepare, prepareStreets, similar, STREET } from '../src/ui/find.ts';
 import { LANDMARKS } from '../tashkent/landmarks/index.ts';
 import { entrance } from '../tashkent/metro.ts';
 import { DESIGNS } from '../tashkent/stations.ts';
@@ -227,34 +227,10 @@ function around(place) {
   };
 }
 
-/** How many letters have to be changed to get one word from another. */
-function apart(a, b) {
-  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    const next = [i];
-    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    row = next;
-  }
-  return row[b.length];
-}
-
-/** Three names that look most like what was typed. */
-function similar(text, names) {
-  const words = normalize(text).split(/[\s,:]+/).filter(Boolean);
-  const seen = words.map(() => new Map());
-  // A word that is only begun is as good as the whole of it.
-  const miss = (i, word) => seen[i].get(word) ?? seen[i].set(word, Math.min(apart(words[i], word), apart(words[i], word.slice(0, words[i].length)) + 0.3) / words[i].length).get(word);
-  const best = names.map(([name, x, z, alt = '']) => {
-    const own = normalize(`${name} ${alt}`).split(/[\s,]+/).filter(Boolean);
-    return { name, miss: words.reduce((sum, _, i) => sum + Math.min(...own.map(word => miss(i, word))), 0) + own.length * 0.01 };
-  }).sort((a, b) => a.miss - b.miss);
-  return [...new Set(best.slice(0, 40).map(b => b.name))].slice(0, 3);
-}
-
 /** Finds what the words mean. `others` are the places that could have been meant as well. Says what is similar when there is no such place. */
 export function place(text) {
   const words = text.trim();
-  const named = list => find(prepare(list), words, 6);
+  const named = list => find(prepare(list), words, 6, false);
   // A station has to be called one: a square, a street and a district are known by the same names.
   const stations = named(metro());
   const said = /станц|метро|metro|bekat|station/i.test(words) ? stations : [];
@@ -264,7 +240,7 @@ export function place(text) {
     const houses = /^\d/.test(number) ? Object.entries(city('addresses')).flatMap(([name, list]) => list.map(([n, x, z]) => [`${name}, ${n}`, x, z])) : [];
     const same = houses.filter(([name]) => normalize(name).endsWith(` ${number}`));
     const names = same.length ? same : houses.length ? houses : [...famous(), ...familiar, ...metro(), ...city('search')];
-    throw new Error(`«${words}» в городе не нашлось. Похоже на это: ${similar(words, names).join('; ')}`);
+    throw new Error(`«${words}» в городе не нашлось. Похоже на это: ${[...new Set(similar(prepare(names), words, 40).map(([name]) => name))].slice(0, 3).join('; ')}`);
   }
   const [[name, x, z], ...others] = found;
   return { ...describe(name, x, z), others: [...new Set(others.map(([n, ox, oz]) => `${n} (${ox},${oz})`))] };
