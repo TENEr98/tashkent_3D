@@ -14,6 +14,7 @@ import * as models from './models/models.ts';
 import { closer, lookFrom, Many } from './models/many.ts';
 import { type Door, entranceKind, walkIn } from './metro/stationEntrances.ts';
 import { pitch } from './ground/pitch.ts';
+import { porches } from './ground/porch.ts';
 import { type Command, commandFor, type Mode, Player } from './traffic/player.ts';
 import { ROOM_FUNCTIONS, ROOM_PIXEL } from './rooms/rooms.ts';
 import { type Block, sunMinutes } from './ground/shade.ts';
@@ -1129,6 +1130,7 @@ export class CityScene {
             group.add(mesh);
           }
         }
+        if (places.block5.length) group.add(porches(places.block5, this.concrete));
         wall.parent!.add(group);
       }
       this.redraw();
