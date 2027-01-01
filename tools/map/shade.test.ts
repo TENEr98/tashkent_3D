@@ -8,7 +8,7 @@ import { stroll, type Thing } from '../../engine/traffic/stroll.ts';
 import { open } from '../../engine/city.ts';
 import { sunVector } from '../../engine/sky/sun.ts';
 import { tashkent } from '../../tashkent/index.ts';
-import { cellsAround, thingsOf } from '../../app/ui/around.ts';
+import { cellsAround, thingsOf } from '../../app/shared/lib/around.ts';
 import { pace } from '../pace.ts';
 
 const read = (file: string) => JSON.parse(readFileSync(new URL(`../../public/city/${file}.json`, import.meta.url), 'utf8'));

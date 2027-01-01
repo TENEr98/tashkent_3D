@@ -11,11 +11,11 @@ const spot = new THREE.Vector3();
 const pause = () => new Promise(resolve => setTimeout(resolve));
 /** Lets the page breathe, but only after some milliseconds of work: while a city opens every breath is as long as a frame, and dozens of them kept its trees away for seconds. */
 function breaths(most = 8) {
-  let since = performance.now();
+  let until = performance.now() + most;
   return async () => {
-    if (performance.now() - since < most) return;
+    if (performance.now() < until) return;
     await pause();
-    since = performance.now();
+    until = performance.now() + most;
   };
 }
 

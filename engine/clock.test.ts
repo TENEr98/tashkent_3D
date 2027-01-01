@@ -13,10 +13,11 @@ const ALLOWED: [file: string, line: RegExp, why: string][] = [
   ['engine/scene.ts', /touched/, 'when somebody last touched the page: one left alone is drawn less often, see rest.ts'],
   ['engine/ground/surroundings.ts', /until/, 'how long a frame may work'],
   ['engine/people/walkers.ts', /until/, 'how long a frame may work'],
-  ['app/ui/Station.tsx', /last/, 'steps of the frames inside a station'],
-  ['app/ui/Where.tsx', /where\.at/, 'how long the visitor has been in a place'],
-  ['app/ui/Sites.tsx', /Date\.now/, 'terms and news of the register go by the calendar of the reader'],
-  ['app/ui/Trouble.tsx', /report\(/, 'when a failure happened'],
+  ['engine/ground/trees.ts', /until/, 'how long the page may work before it breathes'],
+  ['app/widgets/station/ui/Station.tsx', /last/, 'steps of the frames inside a station'],
+  ['app/widgets/where/ui/Where.tsx', /where\.at/, 'how long the visitor has been in a place'],
+  ['app/features/sites/ui/Sites.tsx', /Date\.now/, 'terms and news of the register go by the calendar of the reader'],
+  ['app/features/trouble/ui/Trouble.tsx', /report\(/, 'when a failure happened'],
   ['app/sw.ts', /used/, 'which saved file was asked for longest ago'],
 ];
 

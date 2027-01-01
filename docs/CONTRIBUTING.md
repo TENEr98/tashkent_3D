@@ -55,8 +55,8 @@ node --test tools/map/community.test.ts
 | `engine/actors.ts`, `engine/traffic/` | машины, люди, поезда, светофоры |
 | `tashkent/landmarks/`                 | достопримечательности           |
 | `tashkent/stations.ts`                | облик станций метро             |
-| `app/content/tours.ts`                | экскурсии и уроки               |
-| `app/ui/`                             | кнопки и панели                 |
+| `app/entities/tour/model/tours.ts`                | экскурсии и уроки               |
+| `app/features/`, `app/widgets/`       | окна и панели: [по слоям](../app/README.md) |
 | `tools/map/`                            | сборка данных из OpenStreetMap  |
 
 `engine` ничего не знает о Ташкенте, `tashkent` описывает сам город: [как это устроено](../engine/README.md).
