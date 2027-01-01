@@ -1,36 +1,22 @@
-# five places, from above and from the street, by day and by night
-104,-611,364,230,-281 --time 13:00 --size 720x460 --out five-prospekt-above-day
-104,-611 --view улица --time 13:00 --size 720x460 --out five-prospekt-street-day
-104,-611,364,230,-281 --time 21:30 --size 720x460 --out five-prospekt-above-night
-104,-611 --view улица --time 21:30 --size 720x460 --out five-prospekt-street-night
-4,25,264,230,355 --time 13:00 --size 720x460 --out five-centre-above-day
-4,25 --view улица --time 13:00 --size 720x460 --out five-centre-street-day
-4,25,264,230,355 --time 21:30 --size 720x460 --out five-centre-above-night
-4,25 --view улица --time 21:30 --size 720x460 --out five-centre-street-night
--3613,-1646,-3353,230,-1316 --time 13:00 --size 720x460 --out five-old-above-day
--3613,-1646 --view улица --time 13:00 --size 720x460 --out five-old-street-day
--3613,-1646,-3353,230,-1316 --time 21:30 --size 720x460 --out five-old-above-night
--3613,-1646 --view улица --time 21:30 --size 720x460 --out five-old-street-night
--7200,3500,-6940,230,3830 --time 13:00 --size 720x460 --out five-sleeping-above-day
--7200,3500 --view улица --time 13:00 --size 720x460 --out five-sleeping-street-day
--7200,3500,-6940,230,3830 --time 21:30 --size 720x460 --out five-sleeping-above-night
--7200,3500 --view улица --time 21:30 --size 720x460 --out five-sleeping-street-night
--1500,4700,-1240,230,5030 --time 13:00 --size 720x460 --out five-junction-above-day
--1500,4700 --view улица --time 13:00 --size 720x460 --out five-junction-street-day
--1500,4700,-1240,230,5030 --time 21:30 --size 720x460 --out five-junction-above-night
--1500,4700 --view улица --time 21:30 --size 720x460 --out five-junction-street-night
-# the same place round the clock
-"Гостиница Узбекистан" --time 7:00 --size 960x600 --out clock-700
-"Гостиница Узбекистан" --time 13:00 --size 960x600 --out clock-1300
-"Гостиница Узбекистан" --time 19:50 --size 960x600 --out clock-1950
-"Гостиница Узбекистан" --time 22:00 --size 960x600 --out clock-2200
-# windows, lamps, doors, people
--7200,3500 --view улица --time 3:00 --size 960x600 --out windows-0300
--7200,3500 --view крупно --time 21:30 --size 960x600 --out windows-close
-"Амира Темура 15" --view крупно --time 21:30 --size 960x600 --out lamps-doors
-"Сквер Амира Темура" --view улица --time 21:30 --size 960x600 --out lamps-park
--7200,3500 --view крупно --size 960x600 --out doors-day
-4,25,70,45,110 --time 8:00 --size 960x600 --out people-0800
-4,25,70,45,110 --time 3:00 --size 960x600 --out people-0300
-104,-611 --view улица --time 21:15 --size 960x600 --out shops-2115
-104,-611 --view улица --time 2:00 --size 960x600 --out shops-0200
+# doors of three blocks, and one of them in the evening
+-7748.7,3764.6,-7760.8,2.2,3773.5 --size 640x420 --out door-1
+-7357.1,3967,-7348.2,2.2,3979 --size 640x420 --out door-2
+-7781.3,3297,-7790.2,2.2,3284.9 --size 640x420 --out door-3
+-7357.1,3967,-7348.2,2.2,3979 --time 21:30 --size 640x420 --out door-4
+# windows of one house in the evening and at night, and from close by
+104,-611 --view улица --time 21:30 --size 640x420 --out win-2130
+104,-611 --view улица --time 3:00 --size 640x420 --out win-0300
+-7357.1,3967,-7348.2,2.2,3979 --time 21:30 --lens 80 --size 640x420 --out win-close
+# shops open and shut
+-6800,4100 --view улица --lens 60 --time 20:45 --size 640x420 --out shop-2045
+-6800,4100 --view улица --lens 60 --time 2:00 --size 640x420 --out shop-0200
+# shadows must not swim: the same camera, looking a little further along the same line
+330,-760,372,12,-742 --size 900x600 --out swim-1
+323,-763,372,12,-742 --size 900x600 --out swim-2
+# the morning stream of people
+"станция Чорсу" --view улица --time 8:00 --size 640x420 --out folk-0800
+"станция Чорсу" --view улица --time 3:00 --size 640x420 --out folk-0300
+"станция Чорсу" --view улица --time 18:30 --size 640x420 --out folk-1830
+# dressed street
+4,25 --view вдоль --size 640x420 --out street-1
+-3900,-2700 --view вдоль --size 640x420 --out street-2
