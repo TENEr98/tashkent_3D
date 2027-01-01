@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { along, type Field, pieces } from './mosaic.ts';
+import { along, type Field, pages, pieces } from './mosaic.ts';
 
 const size = 120, red: Field['tones'] = [[200, 0, 0]], blue: Field['tones'] = [[0, 0, 200]], sheet = { low: [0, 0] as [number, number], high: [0.12, 0.12] as [number, number], dense: 1000, mortar: [0, 255, 0] as [number, number, number] };
 /** Two fields side by side, the seam in the middle. */
@@ -23,4 +23,16 @@ test('pieces lean, differ and carry the mark of their field; a field too small f
 
 test('along: pieces keep to their ribbon', () => {
   for (const [x, y] of along([[0, 0], [1, 0]], 0.05, { rows: 2, wide: 0.1 })) assert.ok(x >= 0 && x <= 1 && Math.abs(Math.abs(y) - 0.025) < 1e-9);
+});
+
+test('pages: one sheet for both, a new one when a page is asked for again', () => {
+  let laid = 0;
+  const page = pages(() => ({ colours: {} as OffscreenCanvas, slopes: { data: new Uint8Array(4).fill(++laid), width: 1, height: 1 } }));
+  for (const visit of [1, 2, 3]) {
+    page('colours');
+    const { data } = page('slopes');
+    assert.equal(data[0], visit);
+    // So it goes to the hall, and is gone from here.
+    structuredClone(data, { transfer: [data.buffer] });
+  }
 });

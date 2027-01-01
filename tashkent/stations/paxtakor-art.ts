@@ -1,6 +1,6 @@
 import type { Tone } from '../../engine/metro/clay.ts';
-import { type Again, along, arc, bend, chance, type Field, lay, patch, ribbon, type Spot } from '../../engine/metro/mosaic.ts';
-import { foliage, type Pen, relief, type Slopes } from '../../engine/metro/relief.ts';
+import { type Again, along, arc, bend, chance, type Field, lay, pages, patch, ribbon, type Spot } from '../../engine/metro/mosaic.ts';
+import { foliage, paper, type Pen, relief, type Slopes } from '../../engine/metro/relief.ts';
 
 // Pictures of Paxtakor. The mosaic of the long walls follows that of the brothers Zharsky: the same rhythm, sizes and colours of cotton,
 // tulips, ribbons and scrolls, the drawing is our own.
@@ -87,47 +87,69 @@ function cotton(): (Field | Again)[] {
   add({ of: outer, draw: c => { c.lineWidth = 0.046; c.beginPath(); c.moveTo(0.3, 1.03); c.lineTo(-0.1, 1.03); c.stroke(); } });
   return all;
 }
-let made: ReturnType<typeof lay> | null = null;
-const wall = () => (made ??= lay(cotton(), { low: [0, 0], high: [HALF, UP], dense: 890, gap: 0.0025, mortar: [54, 56, 46], lean: 0.7 }));
+const wall = pages(() => lay(cotton(), { low: [0, 0], high: [HALF, UP], dense: 890, gap: 0.0025, mortar: [54, 56, 46], lean: 0.7 }));
 /** Its colours, and how its pieces lie. */
-export const mosaic = () => wall().colours as OffscreenCanvas;
-export const pieces = (): Slopes => wall().slopes;
+export const mosaic = () => wall('colours') as OffscreenCanvas;
+export const pieces = (): Slopes => wall('slopes');
 
-/** The bowl on a column, one of its sixteen parts: leaves and stems of bronze with openings between them. Across it, and from its foot to the rim. */
-export const BOWL = { parts: 16, wide: 0.2533, high: 0.6 };
+/**
+ * The bowl on a column, one of its eight parts: leaves and stems of bronze, under the rim two arches with a post between them, and here and
+ * there an opening three fingers wide, where the photographs show them. Across it, and along the bronze from its foot to the rim, metres.
+ */
+export const BOWL = { parts: 8, wide: 0.5074, high: 0.656 };
+/** The openings of one half, from the post in the middle aside and from the foot upwards; the other half is its reflection. */
+const GAPS: Spot[][] = [
+  [[0.16, 0.428], [0.144, 0.42], [0.169, 0.346], [0.211, 0.345], [0.194, 0.39]], [[0.082, 0.417], [0.032, 0.415], [0.04, 0.401], [0.06, 0.387], [0.071, 0.357], [0.085, 0.362], [0.074, 0.39]],
+  [[0.176, 0.321], [0.154, 0.321], [0.1, 0.297], [0.103, 0.28], [0.126, 0.255], [0.134, 0.26], [0.126, 0.285], [0.17, 0.304]], [[-0.033, 0.164], [0, 0.197], [0.033, 0.164], [0.011, 0.125], [-0.011, 0.125]],
+  [[0.042, 0.282], [0.055, 0.272], [0.052, 0.236], [0.043, 0.244]], [[0.17, 0.206], [0.175, 0.187], [0.159, 0.156], [0.128, 0.171]], [[0.095, 0.118], [0.045, 0.107], [0.078, 0.072], [0.129, 0.06], [0.134, 0.077]],
+  [[0.254, 0.1], [0.208, 0.089], [0.228, 0.058], [0.254, 0.066], [0.28, 0.058], [0.3, 0.089]], [[0.157, 0.033], [0.086, 0.026], [0.096, 0.008], [0.167, 0.012]],
+  [[0.107, 0.574], [0.076, 0.561], [0.094, 0.551]], [[0.172, 0.505], [0.135, 0.499], [0.146, 0.461], [0.163, 0.478]], [[0.036, 0.508], [0.063, 0.48], [0.038, 0.48]], [[0, 0.534], [0.011, 0.508], [0, 0.494], [-0.011, 0.508]],
+];
 export function bowl(): Slopes {
-  const [w, h] = [384, 896], s = h / BOWL.high, m = BOWL.wide / 2;
+  const [w, h] = [768, 992], s = h / BOWL.high, m = BOWL.wide / 2, cut = paper(w, h).c;
   const made = relief((c, wide, high) => {
     // Leaves that wind over each other on one half, the other one is its reflection.
-    foliage(c, [-8, -20, wide / 2 + 8, high + 20], 0.088 * s, 4);
+    foliage(c, [-8, -20, wide / 2 + 8, high + 20], 0.13 * s, 5);
     c.save();
     c.translate(wide, 0);
     c.scale(-1, 1);
     c.drawImage(c.canvas, 0, 0, wide / 2, high, 0, 0, wide / 2, high);
     c.restore();
-    c.setTransform(s, 0, 0, -s, 0, high);
-    c.lineCap = c.lineJoin = 'round';
-    const line = (places: Spot[], width: number, grey: number) => { c.lineWidth = width; c.strokeStyle = `rgb(${grey},${grey},${grey})`; through(c, bend(places, 6)); c.stroke(); };
-    for (const k of [-1, 1]) for (const from of [-BOWL.wide, 0, BOWL.wide]) {
-      const at = (list: Spot[]) => list.map(([a, b]): Spot => [from + m + k * a, b]);
-      // Two stems part at the foot and curl under the arch; over it the bowl is open as far as the rim.
-      for (const stem of [[[0.1265, -0.02], [0.112, 0.06], [0.058, 0.125], [0.014, 0.215], [0.026, 0.33], [0.082, 0.392], [0.09, 0.462], [0.05, 0.485], [0.03, 0.445]], [[0.014, 0.215], [0.06, 0.25], [0.104, 0.225], [0.09, 0.18]]] as Spot[][]) { line(at(stem), 0.017, 14); line(at(stem), 0.009, 235); }
-      c.fillStyle = '#000';
-      through(c, at([...bend([[0, 0.566], [0.05, 0.557], [0.095, 0.53], [0.1265, 0.486]], 6), [0.1265, 0.62], [0, 0.62]]), true);
-      c.fill();
-      line(at([[0, 0.566], [0.05, 0.557], [0.095, 0.53], [0.1265, 0.486]]), 0.02, 14);
-      line(at([[0, 0.566], [0.05, 0.557], [0.095, 0.53], [0.1265, 0.486]]), 0.013, 245);
-      line(at([[0.1265, 0.49], [0.1265, 0.62]]), 0.014, 235);
-      c.fillStyle = '#fff';
-      through(c, arc(...at([[0.1265, 0.535]])[0], 0.017, 0.017, 0, 354), true);
-      c.fill();
+    for (const pen of [c, cut]) { pen.setTransform(s, 0, 0, -s, 0, high); pen.lineCap = pen.lineJoin = 'round'; pen.fillStyle = pen === c ? '#000' : '#fff'; }
+    const line = (places: Spot[], width: number, grey: number) => { c.lineWidth = width; c.strokeStyle = `rgb(${grey},${grey},${grey})`; through(c, places); c.stroke(); };
+    for (const k of [-1, 1]) {
+      const at = (list: Spot[]) => list.map(([a, b]): Spot => [m + k * a, b]);
+      // Two stems wind up between the openings.
+      for (const stem of [[[0.018, -0.02], [0.03, 0.08], [0.056, 0.16], [0.076, 0.25], [0.1, 0.34], [0.116, 0.43], [0.118, 0.5], [0.135, 0.545], [0.17, 0.54], [0.185, 0.505]], [[0.18, -0.02], [0.188, 0.08], [0.2, 0.18], [0.203, 0.28], [0.228, 0.37], [0.222, 0.46], [0.2, 0.52], [0.205, 0.555], [0.23, 0.56]], [[0.03, 0.08], [0.06, 0.13], [0.1, 0.15], [0.118, 0.2], [0.1, 0.232], [0.082, 0.21]]] as Spot[][]) { const way = at(bend(stem, 6)); line(way, 0.013, 14); line(way, 0.007, 190); }
+      // An opening is what the leaves about it left: its sides bend inwards.
+      for (const gap of GAPS) for (const pen of [c, cut]) {
+        const o = at(gap), [x, y] = [0, 1].map(i => o.reduce((sum, q) => sum + q[i], 0) / o.length);
+        pen.beginPath();
+        pen.moveTo(...o[0]);
+        o.forEach(([p, q], i) => { const [u, v] = o[(i + 1) % o.length]; pen.quadraticCurveTo((p + u) / 2 * 0.86 + x * 0.14, (q + v) / 2 * 0.86 + y * 0.14, u, v); });
+        pen.fill();
+      }
+      // The arch, its feet turned up towards the posts; over it the bowl is open as far as the rim.
+      const arch = at(bend([[0, 0.626], [0.016, 0.612], [0.041, 0.589], [0.072, 0.613], [0.127, 0.628], [0.182, 0.613], [0.213, 0.589], [0.238, 0.612], [0.254, 0.626]], 5));
+      for (const pen of [c, cut]) { through(pen, [...arch, ...at([[0.254, 0.68], [0, 0.68]])], true); pen.fill(); }
+      line(arch, 0.026, 14); line(arch, 0.02, 225); line(arch, 0.006, 90);
+      for (const a of [0, 0.254]) {
+        line(at([[a, 0.6], [a, 0.68]]), 0.02, 14); line(at([[a, 0.6], [a, 0.68]]), 0.013, 235);
+        c.fillStyle = '#fff';
+        through(c, at([[a, 0.63], [a + 0.01, 0.602], [a + 0.008, 0.575], [a, 0.552], [a - 0.008, 0.575], [a - 0.01, 0.602]]), true); c.fill();
+        c.fillStyle = '#000';
+      }
+      // Bronze over the openings: the arch and the posts.
+      cut.globalCompositeOperation = 'destination-out';
+      cut.lineWidth = 0.021; through(cut, arch); cut.stroke();
+      for (const a of [0, 0.254]) { cut.lineWidth = 0.015; through(cut, at([[a, 0.56], [a, 0.68]])); cut.stroke(); }
+      cut.globalCompositeOperation = 'source-over';
     }
     c.setTransform(1, 0, 0, 1, 0, 0);
-  }, [w, h], { depth: 0.012, span: BOWL.wide, soft: 1 });
-  // Only where the ground between the leaves is wide enough it is cut through. That goes into a number of its own: from afar the openings melt into a glow.
-  const { data } = made, deep = Float32Array.from({ length: w * h }, (_, i) => (data[i * 4 + 3] < 46 ? 1 : 0)), wide = new Float32Array(w * h), R = 8;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let sum = 0; for (let b = -R; b <= R; b++) for (let a = -R; a <= R; a++) sum += deep[Math.max(0, Math.min(h - 1, y + b)) * w + ((x + a + w) % w)]; wide[y * w + x] = sum / (2 * R + 1) ** 2; }
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let most = 0; for (let b = -R; b <= R; b++) for (let a = -R; a <= R; a++) if (Math.hypot(a, b) <= R) most = Math.max(most, wide[Math.max(0, Math.min(h - 1, y + b)) * w + ((x + a + w) % w)]); data[(y * w + x) * 4 + 2] = Math.max(0, Math.min(1, (most - 0.95) * 18 + 0.5)) * deep[y * w + x] * 255; }
+  }, [w, h], { depth: 0.014, span: BOWL.wide, soft: 1 });
+  // Where it is cut through goes into a number of its own: from afar the openings melt into what shines behind them.
+  const open = cut.getImageData(0, 0, w, h).data;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) made.data[(y * w + x) * 4 + 2] = open[((h - 1 - y) * w + x) * 4 + 3];
   return made;
 }
 
@@ -140,20 +162,22 @@ const DRAWN = 0.843;
 const mixed = (a: Tone, b: Tone, t: number): Tone => [0, 1, 2].map(i => a[i] + (b[i] - a[i]) * Math.max(0, Math.min(1, t))) as Tone;
 /** Through several colours, `t` from 0 to 1. */
 const ramp = (tones: Tone[], t: number): Tone => { const s = Math.max(0, Math.min(0.9999, t)) * (tones.length - 1), i = Math.floor(s); return mixed(tones[i], tones[i + 1], s - i); };
-const FIRE: Tone[] = [[238, 226, 92], [216, 184, 58], [196, 128, 48], [142, 72, 46], [92, 54, 52], [58, 44, 64]], SKIN: Tone[] = [[84, 40, 32], [122, 56, 38], [170, 84, 44], [214, 130, 58], [238, 182, 88]], UMBER: Tone = [58, 46, 38];
+const FIRE: Tone[] = [[228, 222, 70], [202, 188, 56], [168, 134, 62], [150, 86, 52], [100, 62, 60], [62, 48, 70]], SKIN: Tone[] = [[84, 40, 32], [122, 56, 38], [170, 84, 44], [214, 130, 58], [238, 182, 88]], UMBER: Tone = [58, 46, 38];
 function runner(): (Field | Again)[] {
-  const [W, H] = [PANEL.wide / 2 / DRAWN, PANEL.high / 2 / DRAWN], DISC = 0.83, dice = chance(4242), spots: Spot[] = [], rays: Spot[] = [];
+  const [W, H] = [PANEL.wide / 2 / DRAWN, PANEL.high / 2 / DRAWN], DISC = 0.83, RAYS = 0.72, dice = chance(4242), spots: Spot[] = [], rays: Spot[] = [];
   /** Ovals one round another, rounder towards the middle: which of them a place lies on, 0 at the disc. */
   const size = (t: number) => [DISC + t * 1.5, DISC + t * 0.42], oval = (x: number, y: number) => { let [low, high] = [0, 3]; for (let i = 0; i < 20; i++) { const t = (low + high) / 2, [a, b] = size(t); if ((x / a) ** 2 + (y / b) ** 2 > 1) low = t; else high = t; } return low; };
   for (let t = 0.014; t < 2.6; t += 0.0165 + t * 0.002) { const [a, b] = size(t); for (let turn = dice(0, 0.03); turn < Math.PI * 2; turn += (0.027 * dice(0.75, 1.25)) / Math.hypot(a * Math.sin(turn), b * Math.cos(turn))) { const [x, y] = [a * Math.cos(turn), b * Math.sin(turn)]; if (Math.abs(x) < W + 0.05 && Math.abs(y) < H + 0.05) spots.push([x, y]); } }
   for (let r = 0.03; r < DISC - 0.02; r += 0.034) for (let a = dice(0, 0.02) / r; a < 6.283; a += (0.021 * dice(0.85, 1.15)) / r) rays.push([Math.cos(a) * r * dice(0.985, 1.015), Math.sin(a) * r]);
   const ground = patch([[-W - 1, -H - 1], [W + 1, -H - 1], [W + 1, H + 1], [-W - 1, H + 1]], (x, y) => {
-    // Two sheaves of curves cross: in each of their meshes the fire runs from one corner to the other, towards the ends of the panel it goes out.
+    // Rays bend from the sun to both sides and fill a wide oval. Beyond it two sheaves of curves cross: in each of their meshes the fire runs
+    // from one corner to the other, towards the ends of the panel it goes out.
     const t = oval(x, y), [a, b] = size(t), turn = Math.atan2(y / b, x / a), arcs = Math.hypot(a * Math.sin(turn), b * Math.cos(turn)) * (Math.PI / 9);
     const one = (turn / (Math.PI * 2)) * 18 + t * 2.1, two = (turn / (Math.PI * 2)) * 18 - t * 2.1, [u, v] = [one - Math.floor(one), two - Math.floor(two)], near = Math.min(u, 1 - u, v, 1 - v) * arcs * 0.72;
-    if (t > 0.3 && (near < 0.011 || t < 0.316)) return mixed(UMBER, [92, 74, 54], dice());
+    if (Math.abs(t - RAYS) < 0.011 || (t > RAYS && near < 0.011)) return mixed(UMBER, [92, 74, 54], dice());
+    if (t < RAYS) return ramp(FIRE, 0.04 + 0.33 * Math.abs(Math.sin((turn - 0.75 * t * Math.sin(2 * turn)) * 23)) ** 1.5 + t * 0.07 + dice(-0.06, 0.18));
     const far = Math.min(1, Math.abs(x) / W), corner = (Math.floor(one) + Math.floor(two)) & 1 ? (u + v) / 2 : 1 - (u + v) / 2;
-    return ramp(FIRE, t < 0.3 ? 0.1 + 0.28 * Math.abs(Math.sin(turn * 9 + t * 9)) + dice(-0.04, 0.16) : corner * (0.55 + far * 0.3) + far ** 2 * 0.2 + dice(-0.06, 0.1));
+    return ramp(FIRE, corner * (0.5 + far * 0.25) + far ** 2 * 0.3 + dice(-0.06, 0.1));
   }, spots, { line: 0 });
   const sun: Field = { draw: c => { through(c, arc(0, 0, DISC - 0.014, DISC - 0.014, 0, 356, 90), true); c.fill(); }, tones: (x, y) => { const a = (Math.atan2(y, x) / (Math.PI * 2)) * 28, r = Math.hypot(x, y) / DISC, wide = a - Math.floor(a); return wide < 0.5 ? ramp([[240, 226, 100], [214, 188, 70], [176, 146, 66]], r * 0.8 + dice(-0.15, 0.25)) : ramp([[222, 214, 178], [182, 172, 146], [132, 120, 100]], r * 0.7 + dice(-0.1, 0.35)); }, pieces: rays, line: 0.022 };
   const all: (Field | Again)[] = [ground, sun];
@@ -193,10 +217,9 @@ function runner(): (Field | Again)[] {
   for (const [o, tones] of [[[[-0.57, 0.55], [-0.585, 0.65], [-0.52, 0.72], [-0.44, 0.735], [-0.33, 0.71], [-0.38, 0.655], [-0.31, 0.64], [-0.4, 0.6], [-0.445, 0.56], [-0.57, 0.55]], [[216, 86, 36], [230, 118, 40], [198, 68, 34]]], [[[-0.545, 0.562], [-0.545, 0.635], [-0.5, 0.68], [-0.425, 0.69], [-0.44, 0.64], [-0.465, 0.575], [-0.545, 0.562]], [[252, 222, 96], [246, 198, 72], [255, 238, 140]]]] as [Spot[], Tone[]][]) all.push(patch(bend(o, 4), tones, 0.021, { line: 0.007 }));
   return all;
 }
-let hung: ReturnType<typeof lay> | null = null;
-const panel = () => (hung ??= lay(runner(), { low: [-PANEL.wide / 2 / DRAWN, -PANEL.high / 2 / DRAWN], high: [PANEL.wide / 2 / DRAWN, PANEL.high / 2 / DRAWN], dense: 410 * DRAWN, gap: 0.0035, mortar: [70, 62, 52], vary: 1.2, lean: 1.4 }));
-export const fire = () => panel().colours as OffscreenCanvas;
-export const smalt = (): Slopes => panel().slopes;
+const panel = pages(() => lay(runner(), { low: [-PANEL.wide / 2 / DRAWN, -PANEL.high / 2 / DRAWN], high: [PANEL.wide / 2 / DRAWN, PANEL.high / 2 / DRAWN], dense: 410 * DRAWN, gap: 0.0035, mortar: [70, 62, 52], vary: 1.2, lean: 1.4 }));
+export const fire = () => panel('colours') as OffscreenCanvas;
+export const smalt = (): Slopes => panel('slopes');
 
 // ---------- upstairs ----------
 

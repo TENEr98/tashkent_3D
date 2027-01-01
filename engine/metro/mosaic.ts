@@ -78,6 +78,20 @@ export function lay(drawn: (Field | Again)[], how: Laying): { colours: HTMLCanva
   return { colours: sheet.canvas, slopes };
 }
 
+/**
+ * Colours and slopes are two pages of a book, one sheet is laid for both of them. A page that went to the hall is gone from this thread: who
+ * comes to the station again gets a sheet laid anew.
+ */
+export function pages(make: () => ReturnType<typeof lay>) {
+  let left: Partial<ReturnType<typeof lay>> = {};
+  return <K extends 'colours' | 'slopes'>(page: K): ReturnType<typeof lay>[K] => {
+    if (!left[page]) left = { ...make() };
+    const given = left[page]!;
+    delete left[page];
+    return given;
+  };
+}
+
 /** The same with a plan that is there already: for every point the number of its field from 1 on, 0 on an edge. The first line is the top one. */
 export function pieces(which: Uint8Array, w: number, h: number, fields: Pick<Field, 'tones' | 'pieces' | 'line' | 'mark' | 'level'>[], { low, high, dense, gap = 0.003, mortar = [38, 40, 32], vary = 1, lean = 1 }: Laying) {
   const dice = chance(20771), all = w * h;
