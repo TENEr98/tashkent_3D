@@ -3,6 +3,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { city } from '../city.ts';
 import { BRICK, cyl, flat, hash, insideOf, jitter, lathe, length, PLASTER, times, toBox, toSegment } from './kit.ts';
 import { box, part } from '../models/models.ts';
+import { KINDS, type TreeKind } from './planting.ts';
+import { treeGeometry } from './treeModels.ts';
 import { CELL, cellOrigin, Kind, type Cell, type Road, type Transport } from '../types.ts';
 
 // The things of a courtyard between blocks of flats. Metres, on the ground in the middle of the thing, face +x, length along z.
@@ -307,25 +309,21 @@ const garden = () => {
   ];
 };
 
-/** A bush of crossed cards that take their leaves from the crown of a tree in the photographs, see leafMaterial() in scene.ts. */
-function bush(x: number, z: number, r: number, from: number, to: number, turn: number) {
-  return times(3, i => {
-    const g = new THREE.PlaneGeometry(r * 2, to - from).rotateY(turn + (i * Math.PI) / 3).translate(x, (from + to) / 2, z);
-    const [p, n, uv] = [g.getAttribute('position'), g.getAttribute('normal'), g.getAttribute('uv')];
-    for (let k = 0; k < p.count; k++) {
-      // Lit as one round volume.
-      const v = new THREE.Vector3(p.getX(k) - x, (p.getY(k) - from) * 0.8 + 0.1, p.getZ(k) - z).normalize();
-      n.setXYZ(k, v.x, v.y, v.z);
-      uv.setXY(k, 0.14 + uv.getX(k) * 0.72, 0.42 + uv.getY(k) * 0.56);
-    }
-    return g;
+/** A bush: twigs of a tree that spread from one foot. */
+function bush(x: number, z: number, r: number, from: number, to: number, turn: number, kind: TreeKind = 'elm') {
+  const high = to - from;
+  const twigs = times(7, i => {
+    const [a, out] = [turn + i * 2.4, i ? 0.5 + jitter(i * 5 + turn) * 0.6 : 0.1];
+    const way = new THREE.Vector3(Math.cos(a) * r * out, high, Math.sin(a) * r * out);
+    return { p: new THREE.Vector3(x, from, z), size: way.length() * (i ? 0.95 - jitter(i + turn) * 0.25 : 1), way: way.normalize(), face: new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)).cross(way), fold: 0.35, luck: jitter(i * 3 + turn), sky: 0.85 };
   });
+  return treeGeometry({ kind: KINDS.indexOf(kind), height: to, radius: r, clear: from, limbs: [], twigs }, false);
 }
 const gardenLeaves = () => mergeGeometries([
-  ...ROSES.flatMap(([x, z], i) => bush(x, z, 0.4, 0.04, 0.82, i)),
+  ...ROSES.map(([x, z], i) => bush(x, z, 0.4, 0.04, 0.82, i)),
   // Raihon: low and round.
-  ...[[-0.6, -0.1], [-0.55, 0.45], [-0.6, 1.0], [0.05, -2.0], [0.65, 1.05]].flatMap(([x, z], i) => bush(x, z, 0.26, 0.0, 0.42, i)),
-  ...bush(0.05, 0.55, 0.34, 0.62, 1.24, 0.5),
+  ...[[-0.6, -0.1], [-0.55, 0.45], [-0.6, 1.0], [0.05, -2.0], [0.65, 1.05]].map(([x, z], i) => bush(x, z, 0.26, 0.0, 0.42, i)),
+  bush(0.05, 0.55, 0.34, 0.62, 1.24, 0.5, 'apricot'),
 ]);
 
 // ---------- the far edge ----------
@@ -422,7 +420,7 @@ const pipe = () => {
 
 export interface YardThing {
   make(): THREE.BufferGeometry;
-  /** For the photographs of the trees. */
+  /** What wears the leaves of the trees. */
   leaves?(): THREE.BufferGeometry;
   /** Half of the longer side on the ground, metres. */
   reach: number;

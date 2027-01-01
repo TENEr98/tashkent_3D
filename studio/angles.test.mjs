@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { openTrees, plain } from '../engine/ground/landmark.ts';
+import { mainsAround, plant } from '../engine/ground/planting.ts';
 import { between, rising } from '../engine/ground/sight.ts';
 import { BARE, cellKey, cellOrigin } from '../engine/types.ts';
 import { angle, boxed, covered, HIDDEN, reads, Sorry } from './angles.ts';
@@ -134,10 +135,11 @@ test('somebody right before the lens spoils the picture, somebody further away d
 const read = file => JSON.parse(readFileSync(new URL(`../public/city/${file}.json`, import.meta.url), 'utf8'));
 test('fifty places by lot: never in a wall, in a tree or under the ground, and the subject is not hidden', () => {
   const [overview, sites] = [read('overview'), read('transport').sites.map(rising)];
+  const mains = Object.entries(overview).map(([key, { roads }]) => [key, roads.filter(r => r.c < 2)]);
   const squares = new Map();
   const square = key => {
     const cell = existsSync(new URL(`../public/city/${key}.json`, import.meta.url)) ? { ...BARE, ...read(key) } : BARE;
-    return squares.get(key) ?? squares.set(key, { corner: cellOrigin(key), houses: [...plain(key, { ...BARE, ...overview[key] }), ...plain(key, cell)], trees: openTrees(key, cell) }).get(key);
+    return squares.get(key) ?? squares.set(key, { corner: cellOrigin(key), houses: [...plain(key, { ...BARE, ...overview[key] }), ...plain(key, cell)], trees: plant(key, cell, openTrees(key, cell), mainsAround(mains, ...cellOrigin(key))) }).get(key);
   };
   const names = [...read('search').map(([name, x, z]) => [name, x, z]), ...Object.entries(read('addresses')).flatMap(([street, list]) => list.map(([number, x, z]) => [`${street}, ${number}`, x, z]))];
   let seed = 379;

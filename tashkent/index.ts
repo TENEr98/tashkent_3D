@@ -5,6 +5,7 @@ import { ARENAS, LANDMARKS } from './landmarks/index.ts';
 import { MAHALLA } from './mahalla.ts';
 import { entrance, hours, INTERVALS } from './metro.ts';
 import { AT } from './place.ts';
+import { TREES } from './trees.ts';
 import { SWANS } from './yard.ts';
 
 /** Tashkent, as the engine has to be told about it. */
@@ -19,6 +20,7 @@ export const tashkent: City = {
   landmarks: LANDMARKS,
   walls: MAHALLA,
   flowerbed: SWANS,
+  trees: TREES,
   stadiums: ARENAS,
   cars: CARS,
   birds: BIRDS,

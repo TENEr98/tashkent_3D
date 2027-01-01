@@ -1,5 +1,6 @@
 import type { Landmark } from './ground/landmark.ts';
 import type { Fencing } from './ground/lots.ts';
+import type { Greenery } from './ground/planting.ts';
 import type { YardThing } from './ground/yard.ts';
 import type { Species } from './models/models.ts';
 import type { Entrance } from './metro/stationEntrances.ts';
@@ -22,6 +23,8 @@ export interface City {
   walls?: Fencing;
   /** Blocks of flats have benches, swings and washing lines in every city; this stands before a door here and there. */
   flowerbed?: YardThing & { /** On the ground, metres. */ room: [across: number, along: number] };
+  /** Which trees grow where, and when they bloom and turn; without this all kinds grow everywhere. */
+  trees?: Greenery;
   /** What is known about the stadiums of the map, by name. */
   stadiums?: Record<string, string>;
   /** What drives in the streets. */

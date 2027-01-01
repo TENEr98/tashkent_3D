@@ -21,6 +21,7 @@ interface Scene {
   /** Phones see less far. */
   light: boolean;
   trim: THREE.Material;
+  /** See Trees.bushes. */
   leaves: THREE.Material;
   asphalt: THREE.Material;
   /** What is big, of the whole city, by square; see whole(). */
@@ -138,7 +139,7 @@ export class Surroundings {
   /** The open wickets. */
   readonly doors = new WeakSet<Obstacles>();
   /** The same for the eye, see between() in sight.ts. */
-  sights = (): Sight[] => (this.shown ? [...this.squares.values()] : []).flatMap(({ solid }) => (solid ? [{ corner: [solid.x, solid.z], houses: solid.list, trees: [] }] : []));
+  sights = (): Sight[] => (this.shown ? [...this.squares.values()] : []).flatMap(({ solid }) => (solid ? [{ corner: [solid.x, solid.z], houses: solid.list, trees: null }] : []));
 
   /** Is there the trunk of a tree within five metres? Those that the next square has beyond the border are not asked. */
   shaded = (x: number, z: number) => {
@@ -201,7 +202,7 @@ export class Surroundings {
       afar.onBeforeShadow = (_renderer, _object, _camera, map) => { afar.count = close(map) ? 0 : count; };
       afar.onAfterShadow = () => { afar.count = count; };
       // Leaves are the same from near and from afar.
-      if (green) afar.add(Object.assign(new THREE.Mesh(green, this.scene.leaves), { castShadow: true, receiveShadow: true }));
+      if (green) afar.add(Object.assign(new THREE.Mesh(green, this.scene.leaves), { castShadow: true, receiveShadow: true, customDepthMaterial: this.scene.leaves.userData.depth }));
     }
     yield;
     const solid = obstacles(ox, oz, solids(made, ox, oz)), shut = obstacles(ox, oz, ways(made));

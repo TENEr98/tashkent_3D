@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { hash } from './kit.ts';
 
 export interface Dressed { kind: string; x: number; z: number; angle: number }
-/** `leaves`: what is drawn with the photographs of the trees; `tints` are for the rest. */
+/** `leaves`: what wears the leaves of the trees; `tints` are for the rest. */
 type Models = Record<string, { make(): THREE.BufferGeometry; leaves?(): THREE.BufferGeometry; reach: number; tints?: string[] }>;
 
 /** From how far a thing as big as a bin or a bench is seen, from how far its shadow, and how far one goes before they are picked anew; metres. */
@@ -79,6 +79,7 @@ export class Dressing {
         mesh?.dispose();
         mesh = new THREE.InstancedMesh(shape, this.materials[part], Math.ceil(list.length * 1.5) + 4);
         mesh.receiveShadow = true;
+        mesh.customDepthMaterial = this.materials[part].userData.depth;
         this.group.add(mesh);
         this.meshes.set(`${kind} ${part}`, mesh);
       }
@@ -87,9 +88,7 @@ export class Dressing {
         mesh.setMatrixAt(i, matrix.makeRotationY((-t.angle * Math.PI) / 180).setPosition(t.x, this.lift(kind), t.z));
         // By the place, so the same one keeps its colour when picked anew.
         const luck = hash(Math.round(t.x * 10), Math.round(t.z * 10), 5);
-        // The photographs of leaves are dark, see plant() in scene.ts.
-        if (part) mesh.setColorAt(i, colour.setRGB(1.5 + luck * 0.3, 1.9, 1.3));
-        else if (tints) mesh.setColorAt(i, colour.set(tints[Math.floor(luck * tints.length)]));
+        if (tints && !part) mesh.setColorAt(i, colour.set(tints[Math.floor(luck * tints.length)]));
       });
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       mesh.count = list.length;

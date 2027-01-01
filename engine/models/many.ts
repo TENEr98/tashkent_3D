@@ -45,6 +45,10 @@ function within({ planes }: THREE.Frustum, place: THREE.Vector3, reach: number) 
 }
 /** The same for the viewer, and so that it stays true until the next look. */
 const inView = (place: THREE.Vector3, reach: number) => within(eye.view, place, reach + STEP + place.distanceTo(eye.at) * TURN * 2);
+/** From how far an error of so many metres is not seen. For those who keep to the same rule but are too many to be looked at one by one. */
+export const unseenFrom = (error: number) => (eye.slack ? error / eye.slack : Infinity);
+/** Whether something within `reach` of a place may be in the picture before the next look. */
+export const mayBeSeen = (place: THREE.Vector3, reach: number) => inView(place, reach);
 /** The lightest copy whose error is not seen from so far away. `size`: how many times the thing is larger than its shape. */
 export function copyFor(distance: number, slack: number, size = 1) {
   let copy = 0;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-// What every material of the city shares: haze, the light of street lamps, and two shadow maps. It is written into the
+// What every material of the city shares: haze, the light of street lamps, fallen leaves, and two shadow maps. It is written into the
 // shader chunks of three.js, so nothing has to be added to a material by hand.
 
 /** Shared by reference: three.js gives each material its own copy of vectors, textures and arrays, but not of plain objects. */
@@ -14,6 +14,12 @@ export const air = {
   /** From the place in the sharp shadow map to the one in the wide map: shift and scale. Both look the same way, so vertices need to be turned only once. */
   airWide: { value: { x: 0, y: 0, z: 0, w: 1 } },
   lampMap: { value: { length: 1, 0: null as THREE.Texture | null } },
+  /** Middle of the map of fallen leaves, x and z, its size in metres, and whether there are any. */
+  airLeaves: { value: { x: 0, y: 0, z: 1, w: 0 } },
+  /** Their colour multiplied by how thick they lie, see Trees.rake. */
+  leafMap: { value: { length: 1, 0: null as THREE.Texture | null } },
+  /** x: how much of the ground is under snow, 0 to 1. */
+  airSnow: { value: { x: 0, y: 0 } },
 };
 Object.assign(THREE.UniformsLib.fog, air);
 for (const { uniforms } of Object.values(THREE.ShaderLib)) if ('fogColor' in uniforms) Object.assign(uniforms, air);
@@ -26,8 +32,13 @@ const chunk = THREE.ShaderChunk as Record<string, string>;
 chunk.fog_pars_vertex = '#ifdef USE_FOG\nvarying vec3 vCity;\n#endif';
 chunk.fog_vertex = '#ifdef USE_FOG\nvCity = cameraPosition + transpose(mat3(viewMatrix)) * mvPosition.xyz;\n#endif';
 chunk.fog_pars_fragment = `#ifdef USE_FOG
-uniform float fogNear, fogFar; uniform vec4 airLamps, airWide; uniform sampler2D lampMap[1]; varying vec3 vCity;
+uniform float fogNear, fogFar; uniform vec4 airLamps, airWide, airLeaves; uniform vec2 airSnow; uniform sampler2D lampMap[1], leafMap[1]; varying vec3 vCity;
 ${HAZE}
+float cityLuck(vec2 p) { p = fract(p * vec2(0.1031, 0.103)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+float cityNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(cityLuck(i), cityLuck(i + vec2(1, 0)), f.x), mix(cityLuck(i + vec2(0, 1)), cityLuck(i + vec2(1, 1)), f.x), f.y);
+}
 #endif`;
 chunk.fog_fragment = `#ifdef USE_FOG
 {
@@ -37,6 +48,37 @@ chunk.fog_fragment = `#ifdef USE_FOG
   float a = max(cameraPosition.y, 0.0) / 900.0, b = max(vCity.y, 0.0) / 900.0;
   float thick = abs(b - a) < 0.001 ? exp(-a) : (exp(-a) - exp(-b)) / (b - a);
   gl_FragColor.rgb = mix(gl_FragColor.rgb, haze(ray / max(away, 0.001)), 1.0 - exp(-1.7 * thick * max(away - fogNear * 0.3, 0.0) / fogFar));
+}
+#endif`;
+/** Leaves and snow lie on what is UNDER_SKY: floors, and streets where cars leave nothing lying, are not. Leaves are drawn one by one close by, further off as the colour they have together. */
+chunk.normal_fragment_maps += `
+#if defined(USE_FOG) && defined(UNDER_SKY)
+if (airLeaves.w > 0.0 || airSnow.x > 0.0) {
+  float grain = length(fwidth(vCity.xz));
+  float level = smoothstep(0.7, 0.9, dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+  // Thin snow has melted here and there.
+  float thin = airSnow.x > 0.0 ? 0.45 * cityNoise(vCity.xz * 0.4) + 0.3 * cityNoise(vCity.xz * 1.9) + 0.15 * cityNoise(vCity.xz * 9.0) : 1.0;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.84, 0.9), level * smoothstep(thin - 0.06, thin + 0.06, airSnow.x));
+  vec2 at = vec2(vCity.x - airLeaves.x, airLeaves.y - vCity.z) / airLeaves.z;
+  float here = airLeaves.w * level * (1.0 - smoothstep(0.42, 0.5, max(abs(at.x), abs(at.y))));
+  vec4 fallen = here > 0.0 ? texture2D(leafMap[0], at + 0.5) * here : vec4(0.0);
+  if (fallen.r > 0.004) {
+    vec2 on = vCity.xz;
+    float thick = fallen.a * (0.25 + 0.9 * cityNoise(on * 0.9));
+    vec3 colour = fallen.rgb / fallen.a, tint = colour * 0.9;
+    float cover = 0.0;
+    if (grain < 0.07) for (int i = 0; i < 4; i++) {
+      float turn = 0.7 + float(i) * 1.3;
+      vec2 p = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * mod(on, 500.0) * (6.0 + float(i) * 0.8), cell = floor(p);
+      vec4 luck = fract(sin(vec4(dot(cell, vec2(12.99, 78.23)), dot(cell, vec2(39.35, 11.13)), dot(cell, vec2(73.16, 52.24)), dot(cell, vec2(26.65, 91.19))) + float(i)) * 4375.85);
+      vec2 q = (p - cell - 0.5 - (luck.yz - 0.5) * 0.5) / (0.45 + 0.5 * luck.y);
+      q = vec2(q.x * cos(luck.w * 6.3) - q.y * sin(luck.w * 6.3), q.x * sin(luck.w * 6.3) + q.y * cos(luck.w * 6.3));
+      float leaf = step(luck.x, thick) * smoothstep(grain * 9.0 + 0.02, 0.0, abs(q.x) - 0.2 * (1.0 - q.y * q.y * 5.0) * (1.0 + 0.25 * sin(q.y * 38.0)));
+      tint = mix(tint, colour * mix(vec3(0.5, 0.4, 0.36), vec3(1.25, 1.2, 1.0), luck.z) * (0.8 + 0.2 * smoothstep(0.0, 0.05, abs(q.x))), leaf);
+      cover = max(cover, leaf);
+    }
+    diffuseColor.rgb = mix(diffuseColor.rgb, tint, mix(cover, 1.0 - pow(1.0 - 0.2 * clamp(thick, 0.0, 1.0), 4.0), smoothstep(0.025, 0.065, grain)));
+  }
 }
 #endif`;
 chunk.lights_fragment_end += `

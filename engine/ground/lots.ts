@@ -5,6 +5,7 @@ import { city } from '../city.ts';
 import { figures } from './doorways.ts';
 import { Mesher, type V3 } from './geometry.ts';
 import { BRICK, hash, PLASTER } from './kit.ts';
+import { KINDS } from './planting.ts';
 import { CELL, cellOrigin, Kind, type Cell, type Points } from '../types.ts';
 
 /** A yard along a street: the line of its wall, metres from the corner of the cell. */
@@ -580,11 +581,11 @@ function pergola(lot: Lot): [a: number, b: number, y: number] {
   return [from - 0.3, to + 0.3, Math.max(lot.gate.height + 0.22 + (lot.gate.roof ? 0.7 : 0.3), lot.h + 0.3)];
 }
 
-/** Twigs of the poplar in trees.webp, whose round leaves are the nearest to those of a vine: left, right, bottom, top of the picture. */
-const TWIGS = [0.707, 0.815, 0.68, 0.975];
-/** Leaves over the gates that have a vine, for the material of the trees; null where there are none. */
+/** Of all trees a maple has the leaves most like those of a vine. The number of its twig among the pictures, see treeGeometry. */
+const VINE = KINDS.length + KINDS.indexOf('maple');
+/** Leaves over the gates that have a vine, for Trees.bushes; null where there are none. */
 export function vines(list: Lot[]): BufferGeometry | null {
-  const [position, normal, uv]: number[][] = [[], [], []];
+  const [position, normal, uv, leaf]: number[][] = [[], [], [], []];
   for (const lot of list) {
     if (!lot.gate.vine) continue;
     const { ax, az, bx, bz } = lot;
@@ -592,15 +593,18 @@ export function vines(list: Lot[]): BufferGeometry | null {
     const [a, b, y] = pergola(lot), long = (b - a) / 2;
     let salt = 0;
     const rnd = () => hash(Math.round(ax * 10), Math.round(az * 10), 50 + salt++);
-    /** A card from corner to corner: p and q are the ends of its upper edge, r and s of the lower one; the twigs run along it. */
+    /** A card from corner to corner: p and q are the ends of its upper edge, r and s of the lower one; the twig runs from one corner to the opposite one. */
     const card = (p: Point, q: Point, r: Point, s: Point) => {
-      const [u0, u1, v0, v1] = rnd() < 0.5 ? TWIGS : [TWIGS[1], TWIGS[0], TWIGS[3], TWIGS[2]];
+      const [u0, u1] = rnd() < 0.5 ? [0, 1] : [1, 0];
+      const [v0, v1] = rnd() < 0.5 ? [0, 1] : [1, 0];
+      const luck = rnd() * 255;
       const corners: [Point, number, number][] = [[p, u0, v0], [r, u1, v0], [q, u0, v1], [q, u0, v1], [r, u1, v0], [s, u1, v1]];
       for (const [[u, h, o], tu, tv] of corners) {
         position.push(ax + dx * u + dz * o, h, az + dz * u - dx * o);
         // Lit from above on both sides, as leaves are.
         normal.push(dz * 0.3, 0.95, -dx * 0.3);
         uv.push(tu, tv);
+        leaf.push(VINE, 230, luck, 60);
       }
     };
     for (const i of [0, 1]) {
@@ -618,7 +622,7 @@ export function vines(list: Lot[]): BufferGeometry | null {
   }
   if (!position.length) return null;
   const g = new BufferGeometry();
-  for (const [name, numbers, n] of [['position', position, 3], ['normal', normal, 3], ['uv', uv, 2]] as const) g.setAttribute(name, new Float32BufferAttribute(numbers, n));
+  for (const [name, numbers, n] of [['position', position, 3], ['normal', normal, 3], ['uv', uv, 2], ['leaf', leaf, 4]] as const) g.setAttribute(name, new Float32BufferAttribute(numbers, n));
   return g;
 }
 

@@ -1,20 +1,13 @@
 import * as THREE from 'three';
 import { type Building, CELL, Kind, type Points, type Site } from '../types.ts';
 import { YEAR_ZERO } from './geometry.ts';
+import { type Grove, modelOf } from './planting.ts';
 
 interface Spot { x: number; y: number; z: number }
 type Corner = readonly [x: number, z: number];
-/** What a square of the city has to hide something with: houses and trees, in decimetres from its corner. */
-export interface Square { corner: Corner; houses: Building[]; trees: Points }
+/** What a square of the city has to hide something with: houses, in decimetres from its corner, and trees once they are planted. */
+export interface Square { corner: Corner; houses: Building[]; trees: Grove | null }
 export type Obstacle = 'ground' | 'house' | 'site' | 'tree' | 'place';
-
-/** How tall a tree is follows from its place, decimetres from the corner of its square; one in seven is a slim poplar. */
-export function treeAt(x: number, z: number) {
-  const hash = ((x * 73 + z * 151) % 997) / 997;
-  const poplar = hash > 0.86;
-  const height = poplar ? 13 + hash * 6 : 5.5 + hash * 6;
-  return { hash, poplar, height, width: height * (poplar ? 0.8 : 1.05) };
-}
 
 /** Shares of the way from a to b at which it comes over the outlines and leaves them again, by turns. Inner rings are courtyards. */
 export function over(rings: Points[], a: Spot, b: Spot) {
@@ -96,16 +89,16 @@ export function walled(houses: Building[], [ox, oz]: Corner, from: Spot, to: Spo
   return houses.some((house, i) => box[i * 4] <= east && box[i * 4 + 1] >= west && box[i * 4 + 2] <= south && box[i * 4 + 3] >= north && hides(house));
 }
 
-/** Is there the crown of a tree between two places? `trees` are x, z by turns, decimetres from `corner`. */
-export function leafy(trees: Points, [ox, oz]: Corner, from: Spot, to: Spot) {
-  // Nine trees of ten are nowhere near: the widest crown reaches six metres.
-  const [west, east, north, south] = [Math.min(from.x, to.x) - ox - 7, Math.max(from.x, to.x) - ox + 7, Math.min(from.z, to.z) - oz - 7, Math.max(from.z, to.z) - oz + 7].map(v => v * 10);
-  for (let i = 0; i < trees.length; i += 2) {
-    if (trees[i] < west || trees[i] > east || trees[i + 1] < north || trees[i + 1] > south) continue;
-    const { height, width } = treeAt(trees[i], trees[i + 1]);
+/** Is there the crown of a tree between two places? The trees are measured from `corner`. */
+export function leafy({ spots, looks }: Grove, [ox, oz]: Corner, from: Spot, to: Spot) {
+  // Nine trees of ten are nowhere near: the widest crown reaches nine metres and a half.
+  const [west, east, north, south] = [Math.min(from.x, to.x) - ox - 10, Math.max(from.x, to.x) - ox + 10, Math.min(from.z, to.z) - oz - 10, Math.max(from.z, to.z) - oz + 10];
+  for (let i = 0; i < spots.length; i += 4) {
+    if (spots[i] < west || spots[i] > east || spots[i + 1] < north || spots[i + 1] > south) continue;
+    const { height, radius, clear } = modelOf(looks[i + 1]);
     // A crown is an egg over the trunk; measured in its own widths and heights it is a ball of radius one.
-    const [wide, tall] = [width * 0.4, height * 0.38];
-    const [x, y, z] = [(from.x - ox - trees[i] / 10) / wide, (from.y - height * 0.62) / tall, (from.z - oz - trees[i + 1] / 10) / wide];
+    const [wide, tall, middle] = [radius * spots[i + 2], ((height - clear) / 2) * spots[i + 3], ((height + clear) / 2) * spots[i + 3]];
+    const [x, y, z] = [(from.x - ox - spots[i]) / wide, (from.y - middle) / tall, (from.z - oz - spots[i + 1]) / wide];
     const [dx, dy, dz] = [(to.x - from.x) / wide, (to.y - from.y) / tall, (to.z - from.z) / wide];
     const t = Math.max(0, Math.min(1, -(x * dx + y * dy + z * dz) / (dx * dx + dy * dy + dz * dz || 1)));
     if (Math.hypot(x + dx * t, y + dy * t, z + dz * t) < 1) return true;
@@ -178,7 +171,7 @@ export function between(squares: Iterable<Square>, sites: Building[][], famous: 
     const [x, z] = [corner[0] - 300, corner[1] - 300];
     if (Math.max(from.x, to.x) < x || Math.min(from.x, to.x) > x + CELL + 600 || Math.max(from.z, to.z) < z || Math.min(from.z, to.z) > z + CELL + 600) continue;
     if (walled(houses, corner, from, to, upTo)) return 'house';
-    if (leafy(trees, corner, from, to)) return 'tree';
+    if (trees && leafy(trees, corner, from, to)) return 'tree';
   }
   if (sites.some(yard => walled(yard, [0, 0], from, to))) return 'site';
   const [a, b] = [from, to].map(({ x, y, z }) => new THREE.Vector3(x, y, z));
