@@ -289,7 +289,7 @@ export interface Placed {
 }
 
 /** Room a thing takes on the ground, along and across the street, and how often it is wanted. */
-const PLACING: Record<StreetKind, [along: number, across: number, weight: number]> = {
+export const PLACING: Record<StreetKind, [along: number, across: number, weight: number]> = {
   bin: [0.42, 0.42, 3], bollards: [3, 0.16, 1.5], pillar: [1.08, 1.08, 0.6], bikes: [2.4, 0.6, 1],
   postbox: [0.45, 0.38, 0.6], cabinet: [1.2, 0.42, 1], pump: [0.3, 0.57, 1], planter: [1.3, 0.6, 1.5],
   grate: [1.3, 1.3, 2], fridge: [0.7, 0.68, 1.2], kiosk: [2.6, 2, 1.2], atm: [0.75, 0.6, 1],

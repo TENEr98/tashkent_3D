@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { city } from '../city.ts';
 import { box, part } from '../models/models.ts';
 import type { Transport } from '../types.ts';
 
@@ -150,22 +151,52 @@ export const entrance: Record<Entrance, () => THREE.BufferGeometry> = {
   },
 };
 
-/** What the photographs show; `canopy` stations of Commons: Bodomzor, Shahriston, narod.ru: Yunusobod. */
-const SEEN: Record<string, Entrance> = {
-  Чиланзар: 'stairs', Пахтакор: 'stairs', Космонавтов: 'stairs', Узбекистан: 'stairs', Айбек: 'stairs', Дустлик: 'stairs', 'Сквер Амира Тимура': 'stairs', 'Мустакиллик майдони': 'stairs',
-  Бадамзар: 'canopy', Шахристан: 'canopy', Юнусабад: 'canopy',
-  Тузель: 'house', Алмас: 'house', Кипчак: 'house', Технопарк: 'house',
-  Янгихаёт: 'lift',
-};
-/** The rest look like the stations of the same line that were seen; the southern stretch stands on a viaduct. */
-const USUAL: Record<string, Entrance> = { Юнусабадская: 'canopy', Кольцевая: 'house' };
-const SOUTH = new Set(['Чинара', 'Узгариш', 'Чаштепа']);
-
+/** Which of them stands here: that of the nearest station. */
 export function entranceKind(metro: Transport['metro'], x: number, z: number): Entrance {
   let best = { distance: Infinity, name: '', line: '' };
   for (const line of metro) for (const [name, sx, sz] of line.stops) {
     const distance = Math.hypot(sx - x, sz - z);
     if (distance < best.distance) best = { distance, name, line: line.name };
   }
-  return SEEN[best.name] ?? (SOUTH.has(best.name) ? 'lift' : USUAL[best.line] ?? 'stairs');
+  return city.metro?.entrance?.(best.name, best.line) ?? 'stairs';
+}
+
+/** An entrance in its place: metres of the city, and the direction its stairs lead, degrees. */
+export interface Door { x: number; z: number; turn: number; kind: Entrance }
+/** Does an entrance stand on this spot? */
+export function standsOn({ x, z, turn }: Omit<Door, 'kind'>, px: number, pz: number) {
+  const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
+  const [ahead, aside] = [(px - x) * c + (pz - z) * s, (pz - z) * c - (px - x) * s];
+  return ahead > -4.6 && ahead < 4.9 && Math.abs(aside) < 2.8;
+}
+/** Where one walks in every kind: from FROM ahead, between left and right. Past `gone` one is in the metro. */
+const PASSAGE: Record<Entrance, { to: number; left: number; right: number; rise: number; over: number; gone: number }> = {
+  stairs: { to: TO, left: -HALF, right: HALF, rise: -DEPTH, over: TO - FROM, gone: 2.2 },
+  canopy: { to: TO, left: -HALF, right: HALF, rise: -DEPTH, over: TO - FROM, gone: 2.2 },
+  house: { to: TO, left: -HALF, right: HALF, rise: 0, over: 1, gone: -2.6 },
+  // Up to the viaduct.
+  lift: { to: 2, left: -1.7, right: 0.7, rise: 5.2, over: 5.4, gone: 1.2 },
+};
+/** Half the width of somebody on foot, and how thick the walls beside the stairs are. */
+const [BODY, WALL] = [0.3, 0.5];
+
+/**
+ * Somebody on foot wants to go from `was` to `now`: where they get to, how high they stand there, and whether that is in the metro already.
+ * Null when the entrance is not in their way. One comes in by its open side only and slides along the walls.
+ */
+export function walkIn({ x, z, turn, kind }: Door, was: { x: number; z: number }, now: { x: number; z: number }): { x: number; z: number; y: number; inside: boolean } | null {
+  const way = PASSAGE[kind];
+  const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
+  type Local = readonly [ahead: number, aside: number];
+  const local = (p: { x: number; z: number }): Local => [(p.x - x) * c + (p.z - z) * s, (p.z - z) * c - (p.x - x) * s];
+  const taken = ([ahead, aside]: Local) => ahead > FROM && ahead < way.to + WALL && aside > way.left - WALL && aside < way.right + WALL;
+  const open = ([ahead, aside]: Local) => ahead < way.to - BODY && aside > way.left + BODY && aside < way.right - BODY;
+  const [from, to] = [local(was), local(now)];
+  // Whoever was set down in the middle of a wall may walk out of it.
+  if (!taken(to) || (taken(from) && !open(from))) return null;
+  const within = taken(from) || from[0] <= FROM;
+  const [ahead, aside] = ([to, [to[0], from[1]], [from[0], to[1]]] as Local[]).find(p => !taken(p) || (within && open(p))) ?? from;
+  const share = Math.max(0, Math.min(1, (ahead - FROM) / way.over));
+  const on = taken([ahead, aside]);
+  return { x: x + ahead * c - aside * s, z: z + ahead * s + aside * c, y: on ? way.rise * share : 0, inside: on && ahead > way.gone };
 }

@@ -48,6 +48,11 @@ export class Dressing {
     if (this.cells.delete(key)) this.picked = null;
   }
 
+  /** What is near is picked anew even if the viewer has hardly moved. */
+  forget() {
+    this.picked = null;
+  }
+
   /** Picks what is near the eye; true when the picture has changed. */
   update(eye: THREE.Vector3) {
     if (this.picked && eye.distanceTo(this.picked) < STEP) return false;

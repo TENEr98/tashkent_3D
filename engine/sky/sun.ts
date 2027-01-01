@@ -1,34 +1,34 @@
-const LAT = (41.31 * Math.PI) / 180;
-const LON = 69.28;
-const ZONE = 5; // Tashkent has no summer time
+import { city } from '../city.ts';
 
-/** Unit vector towards the sun: x east, y up, z south. `hour` is Tashkent clock time. */
+const RAD = Math.PI / 180;
+
+/** Unit vector towards the sun: x east, y up, z south. `hour` is what the clocks of the city show. */
 export function sunVector(date: string, hour: number): [number, number, number] {
   const day = (Date.parse(`${date}T00:00:00Z`) - Date.UTC(Number(date.slice(0, 4)), 0, 1)) / 86_400_000 + 1;
   const b = (2 * Math.PI * (day - 81)) / 365;
   const equationOfTime = 9.87 * Math.sin(2 * b) - 7.53 * Math.cos(b) - 1.5 * Math.sin(b); // minutes
-  const solar = hour + (LON - ZONE * 15) / 15 + equationOfTime / 60;
+  const lat = city.at.lat * RAD;
+  const solar = hour + (city.at.lon - city.at.zone * 15) / 15 + equationOfTime / 60;
   const h = ((solar - 12) * Math.PI) / 12;
   const declination = 0.40928 * Math.sin(b);
   return [
     -Math.cos(declination) * Math.sin(h),
-    Math.sin(LAT) * Math.sin(declination) + Math.cos(LAT) * Math.cos(declination) * Math.cos(h),
-    Math.sin(LAT) * Math.cos(declination) * Math.cos(h) - Math.cos(LAT) * Math.sin(declination),
+    Math.sin(lat) * Math.sin(declination) + Math.cos(lat) * Math.cos(declination) * Math.cos(h),
+    Math.sin(lat) * Math.cos(declination) * Math.cos(h) - Math.cos(lat) * Math.sin(declination),
   ];
 }
 
-const RAD = Math.PI / 180;
-/** Julian centuries since J2000 of a Tashkent clock time. */
-export const centuries = (date: string, hour: number) => ((Date.parse(`${date}T00:00:00Z`) - Date.UTC(2000, 0, 1, 12)) / 86_400_000 + (hour - ZONE) / 24) / 36525;
+/** Julian centuries since J2000 of a clock time of the city. */
+export const centuries = (date: string, hour: number) => ((Date.parse(`${date}T00:00:00Z`) - Date.UTC(2000, 0, 1, 12)) / 86_400_000 + (hour - city.at.zone) / 24) / 36525;
 
 /** Local sidereal time in radians. */
-const sidereal = (t: number) => (280.46061837 + 360.98564736629 * 36525 * t + LON) * RAD;
+const sidereal = (t: number) => (280.46061837 + 360.98564736629 * 36525 * t + city.at.lon) * RAD;
 
 /** Rows that turn an equatorial vector of the date (x to the equinox, z to the pole) into x east, y up, z south. */
 export function horizonRows(date: string, hour: number): [number, number, number][] {
   const lst = sidereal(centuries(date, hour));
-  const [c, s] = [Math.cos(lst), Math.sin(lst)];
-  return [[-s, c, 0], [Math.cos(LAT) * c, Math.cos(LAT) * s, Math.sin(LAT)], [Math.sin(LAT) * c, Math.sin(LAT) * s, -Math.cos(LAT)]];
+  const [c, s, lat] = [Math.cos(lst), Math.sin(lst), city.at.lat * RAD];
+  return [[-s, c, 0], [Math.cos(lat) * c, Math.cos(lat) * s, Math.sin(lat)], [Math.sin(lat) * c, Math.sin(lat) * s, -Math.cos(lat)]];
 }
 
 // Main terms of Meeus, "Astronomical Algorithms", chapter 47: multiples of D, M, M', F, then millionths of a degree and metres.
@@ -43,7 +43,7 @@ const ACROSS = [
   [2, 0, -1, -1, 46271], [2, 0, 0, 1, 32573], [0, 0, 2, 1, 17198], [2, 0, 1, -1, 9266], [0, 0, 2, -1, 8822],
 ];
 
-/** Unit vector towards the moon as seen from Tashkent, and the lit share of its disc. Good to a fraction of a degree. */
+/** Unit vector towards the moon as seen from the city, and the lit share of its disc. Good to a fraction of a degree. */
 export function moonVector(date: string, hour: number): { to: [number, number, number]; lit: number } {
   const t = centuries(date, hour);
   const mean = 218.3164477 + 481267.88123421 * t;
@@ -61,8 +61,8 @@ export function moonVector(date: string, hour: number): { to: [number, number, n
   const z = Math.sin(e) * Math.cos(b) * Math.sin(l) + Math.cos(e) * Math.sin(b);
   // Parallax: the moon is only 60 Earth radii away, so from the ground it stands up to 1 degree off.
   const radii = far / 6378.14;
-  const lst = sidereal(t);
-  const seen = [x * radii - Math.cos(LAT) * Math.cos(lst), y * radii - Math.cos(LAT) * Math.sin(lst), z * radii - Math.sin(LAT)];
+  const [lst, lat] = [sidereal(t), city.at.lat * RAD];
+  const seen = [x * radii - Math.cos(lat) * Math.cos(lst), y * radii - Math.cos(lat) * Math.sin(lst), z * radii - Math.sin(lat)];
   const length = Math.hypot(...seen);
   const to = horizonRows(date, hour).map(row => (row[0] * seen[0] + row[1] * seen[1] + row[2] * seen[2]) / length) as [number, number, number];
   const sunAnomaly = args[1] * RAD;
@@ -70,8 +70,8 @@ export function moonVector(date: string, hour: number): { to: [number, number, n
   return { to, lit: (1 - Math.cos(b) * Math.cos(l - sun)) / 2 };
 }
 
-/** Date and hour in Tashkent right now. */
-export function tashkentNow() {
-  const shifted = new Date(Date.now() + ZONE * 3_600_000);
+/** Date and hour in the city right now. */
+export function cityNow() {
+  const shifted = new Date(Date.now() + city.at.zone * 3_600_000);
   return { date: shifted.toISOString().slice(0, 10), hour: shifted.getUTCHours() + shifted.getUTCMinutes() / 60 };
 }

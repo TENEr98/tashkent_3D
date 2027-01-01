@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { city } from '../city.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ARCH, areaDepth, areaOf, boxOf, circle, GRAVITY, inset, jetsOf, LEVEL, ROUND } from './fountains-layout.ts';
 import type { Points } from '../types.ts';
@@ -17,12 +18,8 @@ export interface Fountain {
   off?: 1;
 }
 
-/**
- * Months with water, April to October. Fountain Day, the official start, is 1 May (yuz.uz/ru/news/1-maya-v-uzbekistane-otmechaetsya-den-fontanov-),
- * the one in Tashkent City park has started on 21 March (afisha.uz/ru/gorod/2024/03/20/tashkent-city-park). By 21 November the season is over
- * (podrobno.uz, "Хокимият Ташкента организовал полив улиц и включил фонтаны"); no source names the closing day, October is an assumption.
- */
-export const SEASON = [4, 10];
+/** Months with water. */
+export const season = () => city.fountains ?? [4, 10];
 
 const TILE = 250;
 /** Stone and still water are drawn up to here, metres from the eye. */
@@ -312,7 +309,7 @@ export class Fountains {
 
   /** Month 1-12, night 0-1. */
   setMoment(month: number, night: number) {
-    this.running = month >= SEASON[0] && month <= SEASON[1];
+    this.running = month >= season()[0] && month <= season()[1];
     this.uniforms.night.value = night;
   }
 

@@ -1,5 +1,6 @@
 // Plain pages about the landmarks: search engines cannot read a 3D scene.
-import { LANDMARKS, type Landmark } from '../tashkent/landmarks/index.ts';
+import type { Landmark } from '../engine/ground/landmark.ts';
+import { LANDMARKS } from '../tashkent/landmarks/index.ts';
 import { unproject } from './geo.ts';
 
 export const SITE = 'https://view-tashkent3d.uz';

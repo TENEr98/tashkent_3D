@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { boxOf, inset, jetsOf } from './fountains-layout.ts';
-import { type Fountain, Fountains, SEASON } from './fountains.ts';
+import { type Fountain, Fountains, season } from './fountains.ts';
 
 const strip: Fountain = { p: [0, 0, 400, 0, 400, 40, 0, 40] };
 const calm = new THREE.Vector2();
@@ -39,7 +39,7 @@ test('winter leaves only the stone, distance leaves nothing', () => {
   f.setMoment(7, 0);
   assert.ok(f.update(0, { x: 0, z: 0, distance: 90 }, calm));
   assert.deepEqual(visible(f), [true, true, true]);
-  f.setMoment(SEASON[1] + 1, 0);
+  f.setMoment(season()[1] + 1, 0);
   assert.ok(!f.update(0, { x: 0, z: 0, distance: 90 }, calm));
   assert.deepEqual(visible(f), [true, false, false]);
   f.setMoment(7, 0);

@@ -7,7 +7,7 @@ export interface Spot { ahead: number; aside: number; size: number; turn: number
 export interface Hit { y: number; nx: number; ny: number; nz: number }
 export interface Parked { number: number; x: number; z: number; heading: number; under?: boolean }
 /** A bird on the wing that may drop something: where it is and which way it flies. */
-export interface Dropper { x: number; y: number; z: number; heading: number; rook: boolean }
+export interface Dropper { x: number; y: number; z: number; heading: number; /** Of its mark, see Species.drops. */ size: number }
 export interface Around {
   x: number;
   z: number;
@@ -345,7 +345,7 @@ export class Droppings {
     const bird = over ?? birds[Math.floor(Math.random() * birds.length)];
     const hit = mine ? null : under(bird);
     const { x, z, seconds } = fall(bird);
-    const mark: Mark = { ...spot(Math.random, bird.rook ? 1.5 : 1), x, z, washed: 0 };
+    const mark: Mark = { ...spot(Math.random, bird.size), x, z, washed: 0 };
     const to = new THREE.Vector3(x, 0.03, z);
     if (mine) {
       this.ownHit = true;

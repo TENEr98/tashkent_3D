@@ -1,10 +1,10 @@
 import { frontLights } from './geometry.ts';
-import { type Lot, lots, tuck, walls } from './mahalla.ts';
-import { dress, type Placed } from './street.ts';
-import { type Cell, cellOrigin, Kind, type Road, type Transport } from '../types.ts';
-import { rect } from './walk.ts';
+import { type Lot, lots, tuck, walls } from './lots.ts';
+import { dress, type Placed, PLACING, type StreetKind } from './street.ts';
+import { type Building, type Cell, cellOrigin, Kind, type Road, type Transport } from '../types.ts';
+import { rect, wall } from './walk.ts';
 import { groundOf, type Wash, washesIn } from './wash.ts';
-import { type YardPlaced, yards } from './yard.ts';
+import { roomOf, type YardKind, type YardPlaced, yards } from './yard.ts';
 
 /** What stands in the way of small things and is not in the cell. */
 export interface Around {
@@ -41,10 +41,52 @@ export function* furnish(key: string, cell: Cell, ways: Road[], { washes, transp
   const fronts = frontLights(cell.buildings);
   for (let i = 0; i < fronts.length; i += 3) if (!fronts[i + 2]) doors.push(fronts[i] + ox, fronts[i + 1] + oz);
   // Neither a kiosk nor a garage stands across a wall or before a gate: to both a railway is only something in the way.
-  const shut = list.map(lot => ({ ...lot, gate: { ...lot.gate, width: 0 } }));
-  const roads = [...ways, ...walls(shut).map((w): Road => ({ p: w.map(v => v * 10), w: 5, c: 2 }))];
+  const roads = [...ways, ...walls(shut(list)).map((w): Road => ({ p: w.map(v => v * 10), w: 5, c: 2 }))];
   yield;
   const street = yield* dress({ ...full, roads: [...cell.roads, ...roads] }, key, pairs(busStops), doors);
   const yard = yield* yards(full, key, doors, roads, { parks, things, street });
   return { lots: list, parked, street, yard };
 }
+
+/** With the gates closed: nobody goes through them. */
+const shut = (list: Lot[]) => list.map(lot => ({ ...lot, gate: { ...lot.gate, width: 0 } }));
+
+/** Things one cannot walk or drive through: from the back to the face, and along; metres. */
+const SOLID: Partial<Record<StreetKind | YardKind, number[]>> = {
+  kiosk: [-1, 0.6, -1.3, 1.3], garage: [-3, 3, -1.6, 1.6], booth: [-2, 2, -2.5, 2.5], bins: [-1, 1, -2.5, 2.5],
+  slide: [-0.4, 0.4, -1.8, 1.8], domino: [-1, 1, -0.9, 0.9], rack: [-0.1, 0.1, -1.3, 1.3],
+};
+/** All that stops the visitor, in the shape of buildings, decimetres from the corner of the square. */
+export const solids = ({ lots, street, yard }: Furniture, ox: number, oz: number): Building[] => [
+  ...walls(shut(lots)).map(wall),
+  ...[...street, ...yard].flatMap(({ kind, x, z, angle }) => (SOLID[kind] ? [rect(x - ox, z - oz, angle, SOLID[kind])] : [])),
+];
+
+/** What of it matters to those on foot, metres of the city. */
+export interface Dressed {
+  /** Things to walk round, as Ground.stand takes them. */
+  things: { x: number; z: number; angle: number; edges: [back: number, front: number, left: number, right: number] }[];
+  /** From one end to the other. */
+  walls: number[][];
+  /** Doors of the houses behind the walls: a place a step inside, and the way out to the street. */
+  gates: [x: number, z: number, dx: number, dz: number][];
+}
+export function dressed({ lots, street, yard }: Furniture, ox: number, oz: number): Dressed {
+  const around = ({ x, z, angle }: { x: number; z: number; angle: number }, across: number, along: number) =>
+    ({ x, z, angle: (angle * Math.PI) / 180, edges: [-across / 2, across / 2, -along / 2, along / 2] as Dressed['things'][number]['edges'] });
+  return {
+    things: [
+      ...street.filter(t => t.kind !== 'grate').map(t => around(t, PLACING[t.kind][1], PLACING[t.kind][0])),
+      // Under the gas pipe one walks.
+      ...yard.filter(t => t.kind !== 'pipe').map(t => around(t, ...roomOf(t.kind))),
+    ],
+    walls: walls(shut(lots)).map(w => w.map((v, i) => v + (i % 2 ? oz : ox))),
+    gates: lots.flatMap(({ ax, az, bx, bz, gate }) => {
+      if (!gate.width) return [];
+      const size = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / size, dz = (bz - az) / size;
+      // A step inside: whoever comes out is first seen before the gate and not in the road.
+      return [[ox + ax + dx * gate.at - dz * INSIDE, oz + az + dz * gate.at + dx * INSIDE, dz, -dx] as Dressed['gates'][number]];
+    }),
+  };
+}
+const INSIDE = 0.4;

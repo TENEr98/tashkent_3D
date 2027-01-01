@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { boxes, goesFirst } from './driving.ts';
 import { planeAt } from './flights.ts';
 import { along, makePath, Network } from './net.ts';
 import { type Agent, Crowd, footing, nearestOn, Neighbours, Service, Signals, signalState } from './traffic.ts';
@@ -160,6 +161,33 @@ test('a car drives round a corner in an arc: it moves the way it points and neve
   assert.ok(arrived);
 });
 
+test('a car on a ramp is as high as the road under it, also behind the top', () => {
+  const ramp = makePath([0, 0, 2000, 0, 2200, 0, 2400, 0, 6000, 0], [0, 0], 14, true, false, [0, 0, 28, 0, 0]);
+  const net = new Network();
+  net.add(ramp);
+  const cars = new Crowd(net, 'car', 10, seeded());
+  let highest = 0;
+  for (let i = 0; i < 600; i++) {
+    cars.update(0.05, 300, 0, 400);
+    for (const a of cars.agents) if (a.path) {
+      highest = Math.max(highest, a.y!);
+      assert.ok(Math.abs(a.y! - along(ramp, a.x).y) < 0.15, `${a.y} at ${a.x}`);
+    }
+  }
+  assert.ok(highest > 2.5, 'some went over it');
+});
+
+test('a car on a ring of crossings with no way out does not claim road for ever', () => {
+  const net = new Network();
+  const at = (angle: number, r: number) => [Math.cos(angle) * r, Math.sin(angle) * r];
+  const corners = Array.from({ length: 9 }, (_, i) => ((i % 8) * Math.PI) / 4);
+  net.add(road(corners.flatMap(a => at(a, 8)), true, 3.6));
+  for (const a of corners.slice(0, 8)) net.add(road([...at(a, 8), ...at(a, 40)], false, 3.6)); // dead ends, which nobody turns into
+  const cars = new Crowd(net, 'car', 3, seeded());
+  for (let i = 0; i < 200; i++) cars.update(0.05, 0, 0, 100);
+  assert.ok(cars.agents.every(a => a.track.length < 400));
+});
+
 test('one stays on the level one is on, and falls neither off a bridge nor into an underpass', () => {
   const deck = (y: number[], cover?: number[]) => ({ path: makePath([0, 0, 1000, 0], [0, 0], 8, false, false, y), cover });
   assert.equal(footing([deck([60, 60])], 50, 0, 6)!.y, 6);
@@ -202,4 +230,123 @@ test('cars drive round a fenced place on their lane', () => {
     if (Math.abs(a.x - 150) < 4.5) closest = Math.min(closest, Math.abs(a.z - 1));
   }
   assert.ok(closest > 4 && closest < 7, `${closest}`);
+});
+
+const FRAME = 1 / 30;
+/** Lets the cars drive and reports what went wrong on the way. */
+function watch(net: Network, count: number, seconds: number, radius = 200, stop?: Parameters<Crowd['update']>[5], also?: (cars: Crowd, t: number) => void) {
+  const cars = new Crowd(net, 'car', count, seeded());
+  let [closest, driven] = [Infinity, 0];
+  for (let t = 0; t < seconds; t += FRAME) {
+    cars.update(FRAME, 0, 0, radius, undefined, stop);
+    const out = cars.agents.filter(a => a.path);
+    driven += out.reduce((sum, a) => sum + Math.abs(a.speed) * FRAME, 0);
+    for (const a of out) for (const b of out) if (a.rank < b.rank && !boxesApart(a, b)) closest = 0;
+    also?.(cars, t);
+  }
+  return { cars, closest, driven, worst: Math.max(...cars.agents.map(a => a.waited)) };
+}
+const boxesApart = (a: Agent, b: Agent) => !boxes(a.x, a.z, Math.cos(a.heading), Math.sin(a.heading), 2.2, 0.85, b.x, b.z, Math.cos(b.heading), Math.sin(b.heading), 2.2, 0.85);
+
+test('on a street too narrow for two lanes cars that meet pass each other, and nobody waits for ever', () => {
+  const net = new Network();
+  net.add(road([-150, 0, 150, 0], false, 3.6));
+  for (const x of [-150, 150]) net.add(road([x, 0, x, 80, x + Math.sign(x) * 60, 80, x + Math.sign(x) * 60, 0, x, 0], false, 3.6));
+  const { closest, worst, driven } = watch(net, 12, 120, 260);
+  assert.ok(closest > 0, 'they touched');
+  assert.ok(worst < 30, `somebody waited ${worst} s`);
+  assert.ok(driven / 12 > 300, `${driven / 12} m each`);
+});
+
+test('nobody stops on a crossing, and a queue does not lock it', () => {
+  const net = new Network();
+  const at = [-60, 0, 60];
+  for (const v of at) {
+    net.add(road([-120, v, ...at.flatMap(x => [x, v]), 120, v], false, 7));
+    net.add(road([v, -120, ...at.flatMap(z => [v, z]), v, 120], false, 7));
+  }
+  for (const s of [-120, 120]) net.add(road([s, -60, s, 0, s, 60], false, 7));
+  let standing = 0;
+  const { closest, worst } = watch(net, 30, 150, 200, undefined, (cars, t) => {
+    if (t > 10) for (const a of cars.agents) if (a.path && a.waited > 3 && at.some(x => at.some(z => Math.hypot(a.x - x, a.z - z) < 3))) standing++;
+  });
+  assert.ok(closest > 0);
+  assert.ok(standing < 60, `${standing} frames on a crossing`);
+  assert.ok(worst < 40, `somebody waited ${worst} s`);
+});
+
+test('who goes first: the main road, the oncoming before a left turn, the one from the right', () => {
+  const east = { fx: 1, fz: 0, rank: 3, turn: 0 as const };
+  const west = { fx: -1, fz: 0, rank: 3, turn: 0 as const };
+  const north = { fx: 0, fz: -1, rank: 3, turn: 0 as const }; // comes from the right of the one going east
+  assert.ok(goesFirst(west, { ...east, turn: -1 }) && !goesFirst({ ...east, turn: -1 }, west));
+  assert.ok(goesFirst(north, east) && !goesFirst(east, north));
+  assert.ok(goesFirst({ ...east, rank: 8 }, north), 'an avenue');
+});
+
+test('a car takes the right lane and shows where it turns well before the crossing', () => {
+  const net = new Network();
+  net.add(road([-200, 0, 0, 0], true, 14));
+  net.add(road([0, 0, 0, 200], true, 7)); // to the right
+  let [signalled, side] = [Infinity, -Infinity];
+  watch(net, 6, 60, 260, undefined, cars => {
+    for (const a of cars.agents) {
+      if (!a.path || Math.abs(Math.sin(a.heading)) > 0.1 || a.x > -8 || a.done < 60) continue;
+      if (a.turning === 1) signalled = Math.min(signalled, a.x);
+      if (a.x > -20) side = Math.max(side, a.z);
+    }
+  });
+  assert.ok(signalled < -15, `indicator on at ${signalled}`);
+  assert.ok(side > 3.4, `in the lane at ${side}`);
+});
+
+test('at red a queue stands before the line, and moves off one by one', () => {
+  const net = new Network();
+  net.add(road([-300, 0, 300, 0], true, 3.4));
+  const lights = new Signals([100, 0, 0, 34, 0]);
+  let clock = 0;
+  const starts: number[] = [];
+  let before: number[] = [];
+  watch(net, 8, 100, 320, a => lights.ahead(a, clock), (cars, t) => {
+    clock = t;
+    const speeds = cars.agents.map(a => a.speed);
+    if (signalState(t, true) === 0 && t % 56 > 34) for (const a of cars.agents) assert.ok(!a.path || a.x < 95 || a.x > 100 || a.speed < 0.5, 'ran the red light');
+    if (t > 56 && t < 70) speeds.forEach((v, i) => v > 0.3 && before[i] <= 0.3 && starts.push(t));
+    before = speeds;
+  });
+  assert.ok(starts.length > 1 && new Set(starts).size === starts.length, 'they started together');
+});
+
+test('on a small ring a car takes a piece of the way ahead, and not one round after another', () => {
+  // A drive round a flower bed, twenty metres from the middle: nowhere on it is the road straight.
+  const ring = Array.from({ length: 33 }, (_, i) => (i * Math.PI) / 16).flatMap(a => [20 * Math.cos(a), 20 * Math.sin(a)]);
+  const net = new Network();
+  net.add(road(ring, false, 6));
+  const cars = new Crowd(net, 'car', 3, seeded());
+  let [most, gone] = [0, 0];
+  for (let i = 0; i < 1200; i++) {
+    cars.update(0.05, 0, 0, 300);
+    for (const a of cars.agents) if (a.path) [most, gone] = [Math.max(most, a.taken - a.done), Math.max(gone, a.done)];
+  }
+  assert.ok(most > 0 && most < 100 && gone > 100, `${most} m taken at once, ${gone} m driven`);
+});
+
+test('a road that only leads to a dead end is left alone', () => {
+  const net = grid();
+  net.add(road([200, 100, 260, 100], false, 5));
+  net.remove([...net.paths][1]);
+  net.add(road([200, 0, 200, 100, 200, 200]));
+  watch(net, 8, 60, 400, undefined, cars => cars.agents.forEach(a => assert.ok(!a.path || a.x < 215 || Math.cos(a.heading) < 0, 'went into a dead end')));
+});
+
+test('cars come and go only far from the viewer', () => {
+  const net = new Network();
+  for (const [x, z] of [[-600, 0], [600, 0], [0, -600], [0, 600]]) net.add(road([0, 0, x, z]));
+  const was = new Map<Agent, boolean>();
+  watch(net, 20, 90, 300, undefined, (cars, t) => {
+    for (const a of cars.agents) {
+      if (t > 5 && was.get(a) !== !!a.path) assert.ok(Math.hypot(a.x, a.z) > 240, `at ${Math.hypot(a.x, a.z)} m`);
+      was.set(a, !!a.path);
+    }
+  });
 });

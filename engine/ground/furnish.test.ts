@@ -2,11 +2,15 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { furnish, type Around, type Furniture } from './furnish.ts';
-import { toSegment, waysAround } from './kit.ts';
-import { opening, walls } from './mahalla.ts';
+import { finish, toSegment, waysAround } from './kit.ts';
+import { opening, walls } from './lots.ts';
 import { STREET } from './street.ts';
 import { type Cell, cellOrigin, type Road } from '../types.ts';
 import { clearWashes, onWash } from './wash.ts';
+import { open } from '../city.ts';
+import { tashkent } from '../../tashkent/index.ts';
+
+open(tashkent);
 
 const file = (name: string) => new URL(`../../public/city/${name}.json`, import.meta.url);
 const read = (name: string) => JSON.parse(readFileSync(file(name), 'utf8'));
@@ -18,7 +22,7 @@ test('walls, things of the streets and of the yards keep clear of one another, o
   // Private houses, blocks of flats, and private houses with a car wash among them.
   for (const key of ['-5_-4', '-8_3', '3_5']) {
     const [ox, oz] = cellOrigin(key), cell = clearWashes(key, read(key), around.washes);
-    const job = furnish(key, cell, waysAround(key, mains, k => (existsSync(file(k)) ? read(k) : null)), around);
+    const job = furnish(key, cell, finish(waysAround(key, mains, k => (existsSync(file(k)) ? read(k) : null))), around);
     let steps = 0, done: Furniture | undefined;
     while (!done) {
       const step = job.next();

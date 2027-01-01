@@ -2,10 +2,13 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { CARS } from '../traffic/cars.ts';
+import { open as openCity } from '../city.ts';
+import { tashkent } from '../../tashkent/index.ts';
+import { CARS } from '../../tashkent/cars.ts';
 import { type Around, Droppings, seedOf, spotsOf, surfaceAt, topOf, underTrees } from './droppings.ts';
 import { type Cell, cellOrigin } from '../types.ts';
 
+openCity(tashkent);
 const city = new URL('../../public/city/', import.meta.url);
 
 test('a third to a half of the cars under trees are marked, few in the open, always the same ones', () => {
@@ -81,7 +84,7 @@ test('an hour of rain washes everything off, and a bird marks the car under it',
   const seeded = mesh.count;
   assert.ok(seeded > 10);
   // Over the first car: it flies along +x and lands 3 m/s further.
-  const bird = { x: -3 * Math.sqrt(40 / 9.8), y: 20, z: 0, heading: 0, rook: false };
+  const bird = { x: -3 * Math.sqrt(40 / 9.8), y: 20, z: 0, heading: 0, size: 1 };
   droppings.update(130_000, { ...around, birds: [bird] }, camera);
   droppings.update(135_000, around, camera);
   assert.equal(mesh.count, seeded + 1);

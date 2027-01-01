@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { city } from '../city.ts';
 import { cyl, face, jitter, times } from './kit.ts';
 import { box, part } from '../models/models.ts';
 import { type Building, type Cell, cellOrigin } from '../types.ts';
@@ -256,7 +257,7 @@ const carpets = () => [
 
 // ---------- sign ----------
 
-/** Strokes of the letters in a cell one wide and two high. */
+/** Strokes of the letters in a cell one wide and two high. shortcut: only those of AVTOMOYKA, others stay blank; add them when a city writes something else. */
 const LETTERS: Record<string, number[][]> = {
   A: [[0, 0, 0.5, 2], [0.5, 2, 1, 0], [0.2, 0.7, 0.8, 0.7]],
   V: [[0, 2, 0.5, 0], [0.5, 0, 1, 2]],
@@ -267,11 +268,11 @@ const LETTERS: Record<string, number[][]> = {
   K: [[0, 0, 0, 2], [0, 0.8, 1, 2], [0.3, 1.15, 1, 0]],
 };
 
-/** "AVTOMOYKA" for a face that looks to +x: the reader's right is -z. */
+/** A word for a face that looks to +x: the reader's right is -z. */
 const word = (text: string, y: number, w: number, h: number, gap: number) => {
   const left = -(text.length * (w + gap) - gap) / 2;
   return [...text].flatMap((letter, i) =>
-    LETTERS[letter].map(([ax, ay, bx, by]) => {
+    (LETTERS[letter] ?? []).map(([ax, ay, bx, by]) => {
       const [dx, dy] = [(bx - ax) * w, ((by - ay) * h) / 2];
       return new THREE.PlaneGeometry(Math.hypot(dx, dy) + 0.04, 0.045).rotateZ(Math.atan2(dy, dx))
         .translate(left + i * (w + gap) + ((ax + bx) / 2) * w, y + ((ay + by) / 4 - 0.5) * h, 0);
@@ -281,7 +282,7 @@ const word = (text: string, y: number, w: number, h: number, gap: number) => {
 const shape = (points: [number, number][]) => new THREE.ShapeGeometry(new THREE.Shape(points.map(p => new THREE.Vector2(...p))));
 
 const board = (car: boolean) => [
-  ...word('AVTOMOYKA', 3.82, 0.17, 0.4, 0.075).map(g => part(g, WHITE)),
+  ...word(city.signs?.wash ?? '', 3.82, 0.17, 0.4, 0.075).map(g => part(g, WHITE)),
   // A drop and a car from the side.
   part(shape([[0, 0.34], [-0.12, 0.13], [-0.17, -0.01], [-0.12, -0.13], [0, -0.17], [0.12, -0.13], [0.17, -0.01], [0.12, 0.13]]).translate(-0.62, 2.98, 0), '#8fd4f2'),
   ...(car ? [

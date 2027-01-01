@@ -2,9 +2,14 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { inside, type Pt } from '../../scripts/geo.ts';
-import { LANDMARKS, plain } from '../../tashkent/landmarks/index.ts';
+import { plain } from '../../engine/ground/landmark.ts';
+import { LANDMARKS } from '../../tashkent/landmarks/index.ts';
 import { type Cell, CELL, cellOrigin } from '../../engine/types.ts';
 import { TOURS } from './tours.ts';
+import { open } from '../../engine/city.ts';
+import { tashkent } from '../../tashkent/index.ts';
+
+open(tashkent);
 
 const stops = TOURS.flatMap(tour => tour.stops.map(stop => ({ ...stop, name: `${tour.id}: ${stop.title}` })));
 

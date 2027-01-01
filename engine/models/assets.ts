@@ -21,6 +21,28 @@ const SOURCES = {
   'cobalt-ltz': { front: '+x', length: 4.495 },
   'cobalt-taxi': { front: '+x', length: 4.495 },
   'cobalt-taxi-far': { front: '+x', length: 4.49 },
+  gentra: { front: '+x', length: 4.512 },
+  'gentra-far': { front: '+x', length: 4.509 },
+  'gentra-ltz': { front: '+x', length: 4.512 },
+  'gentra-taxi': { front: '+x', length: 4.512 },
+  'gentra-taxi-far': { front: '+x', length: 4.509 },
+  onix: { front: '+x', length: 4.482 },
+  'onix-premier': { front: '+x', length: 4.482 },
+  'onix-far': { front: '+x', length: 4.485 },
+  spark: { front: '+x', length: 3.65 },
+  'spark-far': { front: '+x', length: 3.648 },
+  'spark-ltz': { front: '+x', length: 3.65 },
+  tracker: { front: '+x', length: 4.271 },
+  'tracker-premier': { front: '+x', length: 4.271 },
+  'tracker-redline': { front: '+x', length: 4.271 },
+  'tracker-far': { front: '+x', length: 4.264 },
+  'tracker-redline-far': { front: '+x', length: 4.264 },
+  matiz: { front: '+x', length: 3.493 },
+  'matiz-best': { front: '+x', length: 3.493 },
+  'matiz-old': { front: '+x', length: 3.493 },
+  'matiz-far': { front: '+x', length: 3.49 },
+  'matiz-taxi': { front: '+x', length: 3.493 },
+  'matiz-taxi-far': { front: '+x', length: 3.49 },
   nexia: { front: '+x', length: 4.48 },
   damas: { front: '+x', length: 3.5 },
   police: { front: '+x', length: 4.48 },
@@ -67,7 +89,7 @@ const SOURCES = {
   oka: { front: '+x', length: 3.2 },
   mosk: { front: '+x', length: 4.12 },
   bus: { front: '+x', length: 9.4 },
-  metro: { front: '+x', length: 19.2, skip: ['hrom', 'kolesa_metall', 'kolesa_metall_obod', 'kolesa_prujini'] },
+  carriage: { front: '+x', length: 19.2 },
   isuzu: { front: '+x', length: 6.5 },
   kamaz: { front: '+x', length: 7.4 },
   tipper: { front: '+z', length: 6.9 },
@@ -94,6 +116,9 @@ const SOURCES = {
   swanboat: { front: '+z', length: 2.57 },
   ticketbooth: { front: '+x', length: 1.52 },
   cafetable: { front: '+x', length: 1.89 },
+  topchan: { front: '+z', length: 2.59 },
+  shoes: { front: '+x', length: 0.314 },
+  'topchan-mid': { front: '+z', length: 2.62 },
   popcorn: { front: '+x', length: 0.7 },
   bear: { front: '+x', length: 0.77 },
   giraffe: { front: '+z', length: 2.6 },
@@ -115,6 +140,16 @@ const SOURCES = {
   block6: { front: '+z' },
 } satisfies Record<string, Source>;
 export type ModelName = keyof typeof SOURCES;
+
+let coming = false;
+Object.assign(THREE.DefaultLoadingManager, { onStart: () => { coming = true; }, onLoad: () => { coming = false; } });
+/** Is any model, picture or file of the city still on its way? */
+export const isLoading = () => coming;
+/** three.js counts what it loads itself; whatever else is fetched has to be counted with it. */
+export function counted<T>(file: Promise<T>): Promise<T> {
+  THREE.DefaultLoadingManager.itemStart('');
+  return file.finally(() => THREE.DefaultLoadingManager.itemEnd(''));
+}
 
 /** Models wait until the first view stands: they are heavy and the city can do without them for a moment. */
 export let loadModels!: () => void;
@@ -140,6 +175,11 @@ export async function loadModel(name: ModelName): Promise<Model> {
     const g = (o.geometry as THREE.BufferGeometry).index ? o.geometry.toNonIndexed() : o.geometry.clone();
     for (const key of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(key)) g.deleteAttribute(key);
     if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count * 2), 2));
+    // Light files count in whole steps, which hold nothing longer than one: here they are metres.
+    for (const key of Object.keys(g.attributes)) {
+      const a = g.getAttribute(key);
+      if (a.normalized) g.setAttribute(key, new THREE.BufferAttribute(new Float32Array(a.count * a.itemSize).map((_, i) => a.getComponent(Math.floor(i / a.itemSize), i % a.itemSize)), a.itemSize));
+    }
     g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(fit, o.matrixWorld));
     groups.set(material, [...(groups.get(material) ?? []), g]);
   });

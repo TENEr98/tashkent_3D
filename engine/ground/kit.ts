@@ -12,8 +12,32 @@ export const face = (x: number, y: number, z: number, w: number, h: number) => n
 export const flat = (g: THREE.BufferGeometry, y: number) => g.rotateX(-Math.PI / 2).translate(0, y, 0);
 export const times = <T>(n: number, each: (i: number) => T) => Array.from({ length: n }, (_, i) => each(i));
 
-/** What the material of the trims draws on a face by itself, see withYears() in scene.ts: it goes to v of the uv. */
+/** What the material of the trims draws on a face by itself: it goes to v of the uv where u is 0. */
 export const BRICK = 1, PLASTER = 2;
+/** Bricks and rough plaster are too small to be made of triangles: they are drawn by the place on the wall. For withYears() in scene.ts. */
+export const GRAIN_FUNCTIONS = `
+  float grainHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+  float grainNoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(grainHash(i), grainHash(i + vec2(1, 0)), f.x), mix(grainHash(i + vec2(0, 1)), grainHash(i + vec2(1, 1)), f.x), f.y);
+  }`;
+export const GRAIN_PIXEL = `
+  vec3 face = normalize(cross(dFdx(vCity), dFdy(vCity)));
+  vec2 p = vec2(dot(vCity.xz, normalize(vec2(-face.z, face.x) + 0.00001)), vCity.y), pixel = fwidth(p);
+  if (vShop.x < 0.1 && vShop.y > 0.5) {
+    if (vShop.y < 1.5) {
+      vec2 size = vec2(3.85, 11.8), brick = p * size, blur = pixel * size;
+      brick.x += 0.5 * mod(floor(brick.y), 2.0);
+      float seen = 1.0 - smoothstep(0.3, 0.8, max(blur.x, blur.y));
+      vec2 joint = smoothstep(vec2(0.47, 0.41) - blur, vec2(0.48, 0.43) + blur * 0.5, abs(fract(brick) - 0.5));
+      diffuseColor.rgb *= 1.0 + (grainHash(floor(brick)) - 0.5) * 0.4 * seen;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.45, 0.36), mix(0.14, max(joint.x, joint.y), seen) * 0.75);
+    }
+    // Blotches, streaks of rain from the top, dust from the street.
+    diffuseColor.rgb *= 0.82 + 0.2 * grainNoise(p * 1.7) + 0.12 * grainNoise(p * 11.0) * (1.0 - smoothstep(0.02, 0.12, pixel.y)) + 0.1 * grainNoise(p * vec2(5.0, 0.6));
+    diffuseColor.rgb *= mix(vec3(0.8, 0.74, 0.66), vec3(1.0), smoothstep(0.0, 0.7, p.y + 0.35 * grainNoise(p * 2.6)));
+  }`;
 
 /** Uneven on purpose, the same every time: 0..1. */
 export const jitter = (i: number) => ((Math.sin(i * 127.1) * 43758.5) % 1 + 1) % 1;
@@ -65,20 +89,31 @@ export function insideOf(rings: number[][], x: number, z: number) {
   return inside;
 }
 
+/** Further from a square than this nobody asks about a road, decimetres. */
+const BESIDE = 1000;
 /**
- * Roads, paths and pavements in and beside a square, in decimetres from its corner. A road is filed under the square it begins in
- * and may run far into the next one, so whatever stands by the roads has to ask the squares around too.
+ * Roads, paths and pavements in and beside a square, in decimetres from its corner, by steps. A road is filed under the square it
+ * begins in and may run far into the next one, so whatever stands by the roads has to ask the squares around too.
  * `mains`: the main roads of the overview by square, `cellAt`: the details of a square, if they are known.
  */
-export function waysAround(key: string, mains: Map<string, Road[]>, cellAt: (key: string) => Cell | null | undefined = () => null): Road[] {
+export function* waysAround(key: string, mains: Map<string, Road[]>, cellAt: (key: string) => Cell | null | undefined = () => null): Generator<void, Road[]> {
   const [i, j] = key.split('_').map(Number);
-  const ways: Road[] = [];
+  const ways: Road[] = [], size = CELL * 10;
   for (let a = -1; a <= 1; a++) {
     for (let b = -1; b <= 1; b++) {
       const near = `${i + a}_${j + b}`;
       const cell = a || b ? cellAt(near) : null;
       const pavements = cell?.pavements.map((p): Road => ({ p, w: 24, c: 3 })) ?? [];
-      for (const road of [...(mains.get(near) ?? []), ...(cell?.roads ?? []), ...pavements]) ways.push({ ...road, p: road.p.map((v, n) => v + (n % 2 ? b : a) * CELL * 10) });
+      for (const road of [...(mains.get(near) ?? []), ...(cell?.roads ?? []), ...pavements]) {
+        let [x0, z0, x1, z1] = [Infinity, Infinity, -Infinity, -Infinity];
+        for (let n = 0; n < road.p.length; n += 2) {
+          x0 = Math.min(x0, road.p[n]); x1 = Math.max(x1, road.p[n]);
+          z0 = Math.min(z0, road.p[n + 1]); z1 = Math.max(z1, road.p[n + 1]);
+        }
+        if (x1 + a * size < -BESIDE || z1 + b * size < -BESIDE || x0 + a * size > size + BESIDE || z0 + b * size > size + BESIDE) continue;
+        ways.push({ ...road, p: road.p.map((v, n) => v + (n % 2 ? b : a) * size) });
+      }
+      yield;
     }
   }
   return ways;

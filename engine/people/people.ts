@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { firstView } from '../models/assets.ts';
-import { bake, BONES, bytes, type Clips, type Motion, MOTIONS, readClips, type Rig, RIGHT_HAND, skeleton } from './motions.ts';
+import { counted, firstView } from '../models/assets.ts';
+import { bake, BONES, bytes, type Clips, FEET, type Motion, MOTIONS, ON_MAT, readClips, type Rig, RIGHT_HAND, skeleton } from './motions.ts';
+import { bowl, china } from '../tea/china.ts';
 
 /** Files in public/models/people; a name stands twice when one meets such people more often. */
 export const TOWNSFOLK = [
@@ -12,7 +13,7 @@ export const TOWNSFOLK = [
 const SUMMERY: readonly string[] = ['m08', 'm11', 'm14', 'm15', 'b06', 'f01', 'f02', 'f08', 'f11', 'g01'];
 export const dressed = (month: number) => (month > 3 && month < 11 ? TOWNSFOLK : TOWNSFOLK.filter(name => !SUMMERY.includes(name)));
 export const BUILDERS = ['w06', 'w07', 'w08'] as const;
-type Name = (typeof TOWNSFOLK)[number] | (typeof BUILDERS)[number];
+export type Name = (typeof TOWNSFOLK)[number] | (typeof BUILDERS)[number];
 
 /** Pale, because they are multiplied by the colours of the clothes in the photograph. */
 const TINTS = ['#ffffff', '#ffffff', '#dbe4f2', '#f3d8cc', '#cdd9ca', '#b4bcca', '#ecdfc2', '#a6abb3', '#e2c9d8'].map(c => new THREE.Color(c));
@@ -24,9 +25,13 @@ const chance = (id: number, salt: number) => {
   return v - Math.floor(v);
 };
 
+const height = (id: number) => 0.93 + chance(id, 2) * 0.1;
+const tint = (id: number) => TINTS[Math.floor(chance(id, 3) * TINTS.length)];
+const TAN = new THREE.Color(0.88, 0.77, 0.68);
+
 interface Gait { x: number; z: number; metres: number; moving: number }
-/** Which of the names they look like, and when they were last about, milliseconds. */
-interface Walker extends Gait { face: number; seen: number }
+/** Whom they look like, and when they were last about, milliseconds. */
+interface Walker extends Gait { name: Name; seen: number }
 /** Steps follow the ground really covered, so feet do not slide and whoever stands does not mark time. */
 export function pace(gait: Gait, x: number, z: number, dt: number) {
   const moved = Math.hypot(x - gait.x, z - gait.z);
@@ -66,13 +71,18 @@ function pose(material: THREE.Material, poses: { value: THREE.DataTexture }, fra
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>${POSE}`).replace('#include <begin_vertex>', `${lit ? '' : 'mat3x4 posed = posture();'}\nvec3 transformed = vec4(position, 1.0) * posed;`);
     if (lit) shader.vertexShader = shader.vertexShader
       .replace('#include <beginnormal_vertex>', 'mat3x4 posed = posture();\nvec3 objectNormal = normalize(vec4(normal, 0.0) * posed);')
-      .replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb = mix(mix(vec3(1.0), vec3(0.88, 0.77, 0.68), gait.w), vColor.rgb, _cloth.x);');
+      .replace('#include <color_vertex>', `#include <color_vertex>\nvColor.rgb = mix(mix(vec3(1.0), vec3(${TAN.toArray()}), gait.w), vColor.rgb, _cloth.x);${SOCKS}`);
   };
 }
 
+/** Nobody sits on a mat in shoes: the feet of those who do are in dark socks. The two bones of each foot are one after the other. */
+const SOCKS = `
+  if (${ON_MAT.map(m => `abs(floor(gait.y / frames) - ${MOTIONS.indexOf(m as (typeof MOTIONS)[number]) + 1}.0) < 0.5`).join(' || ')})
+    if (${FEET.map(b => `abs(skinIndex.x - ${b + 0.5}) < 0.75`).join(' || ')}) vColor.rgb = vec3(0.07, 0.07, 0.08);`;
+
 let movements: Promise<Clips> | undefined;
 /** Sitting, drinking tea and the like come when somebody first does it. */
-const learnt = () => (movements ??= fetch(`${import.meta.env.BASE_URL}models/people/motions.json`).then(res => (res.ok ? res.json() : Promise.reject(new Error(`motions.json: HTTP ${res.status}`)))).then(readClips));
+const learnt = () => (movements ??= counted(fetch(`${import.meta.env.BASE_URL}models/people/motions.json`).then(res => (res.ok ? res.json() : Promise.reject(new Error(`motions.json: HTTP ${res.status}`)))).then(readClips)));
 
 const table = (numbers: Uint16Array<ArrayBuffer>, bones: number) => {
   const texture = new THREE.DataTexture(numbers, bones * 3, numbers.length / (bones * 12), THREE.RGBAFormat, THREE.HalfFloatType);
@@ -146,9 +156,6 @@ class Look {
   }
 }
 
-/** A tea bowl; its middle at the fingers. */
-const bowl = () => new THREE.LatheGeometry([[0.001, -0.022], [0.02, -0.022], [0.021, -0.014], [0.038, 0.004], [0.047, 0.026], [0.044, 0.026], [0.035, 0.006], [0.001, -0.008]].map(([x, y]) => new THREE.Vector2(x, y)), 18);
-
 const matrix = new THREE.Matrix4();
 const hold = new THREE.Matrix4();
 const position = new THREE.Vector3();
@@ -176,7 +183,7 @@ export class People {
   }
   private serve(look: Look, frame: number, person: THREE.Matrix4) {
     if (!this.bowls) {
-      this.bowls = new THREE.InstancedMesh(bowl(), new THREE.MeshStandardMaterial({ color: '#f3f5f6', roughness: 0.15, side: THREE.DoubleSide }), 60);
+      this.bowls = new THREE.InstancedMesh(bowl(24, true), china(), 60);
       this.bowls.frustumCulled = false;
       this.bowls.count = 0;
       this.group.add(this.bowls);
@@ -189,6 +196,11 @@ export class People {
     const tip = THREE.MathUtils.smoothstep(at(1), 0.45, 0.7) * 0.5;
     this.bowls.setMatrixAt(this.bowls.count++, hold.makeRotationZ(tip).setPosition(at(0), at(1), at(2)).premultiply(person));
   }
+  /** Nobody has been seen yet: the next ones get their faces anew. */
+  forget() {
+    this.gaits.clear();
+    this.now = 0;
+  }
   /** `now` in milliseconds. */
   begin(now: number) {
     this.dt = Math.min(0.1, (now - this.now) / 1000);
@@ -197,22 +209,22 @@ export class People {
     if (this.bowls) this.bowls.count = 0;
   }
   /** A face nobody around wears: twins side by side spoil the street. */
-  private unlike(id: number, x: number, z: number) {
-    const taken = new Set<number>();
-    for (const [other, g] of this.gaits) if (other !== id && this.now - g.seen < 500 && Math.hypot(g.x - x, g.z - z) < 40) taken.add(g.face % this.names.length);
-    for (let k = 0; k < this.names.length; k++) if (!taken.has((id + k) % this.names.length)) return id + k;
-    return id;
+  private unlike(id: number, x: number, z: number, names: readonly Name[]) {
+    const taken = new Set<Name>();
+    for (const [other, g] of this.gaits) if (other !== id && this.now - g.seen < 500 && Math.hypot(g.x - x, g.z - z) < 40) taken.add(g.name);
+    for (let k = 0; k < names.length; k++) if (!taken.has(names[(id + k) % names.length])) return names[(id + k) % names.length];
+    return names[id % names.length];
   }
   /**
    * Whoever sits has the hips at x, z: on a bench y is the ground under the feet, on a mat its top.
-   * Everybody else stands there.
+   * Everybody else stands there. `names`: whom this one may look like, if not anybody.
    */
-  put(id: number, x: number, y: number, z: number, heading: number, motion: Motion = 'stand') {
+  put(id: number, x: number, y: number, z: number, heading: number, motion: Motion = 'stand', names: readonly Name[] = this.names) {
     let gait = this.gaits.get(id);
-    // Somebody new, or gone from one place and come in another.
-    if (!gait || Math.hypot(x - gait.x, z - gait.z) > 5) this.gaits.set(id, (gait = { x, z, metres: chance(id, 1) * 3, moving: 0, face: this.unlike(id, x, z), seen: this.now }));
+    // Somebody new, or gone from one place and come in another, or dressed for another season.
+    if (!gait || Math.hypot(x - gait.x, z - gait.z) > 5 || !names.includes(gait.name)) this.gaits.set(id, (gait = { x, z, metres: chance(id, 1) * 3, moving: 0, name: this.unlike(id, x, z, names), seen: this.now }));
     gait.seen = this.now;
-    const name = this.names[gait.face % this.names.length];
+    const { name } = gait;
     let look = this.looks.get(name);
     // Loaded when first met.
     if (!look) this.looks.set(name, (look = new Look(name, this.capacity, this.group)));
@@ -220,9 +232,9 @@ export class People {
     const { mesh, frames } = look;
     if (!mesh || mesh.count >= this.capacity) return;
     const i = mesh.count++;
-    const tall = 0.93 + chance(id, 2) * 0.1;
+    const tall = height(id);
     mesh.setMatrixAt(i, matrix.compose(position.set(x, y, z), turn.setFromAxisAngle(up, -heading), size.setScalar(tall)));
-    mesh.setColorAt(i, this.names === BUILDERS ? PLAIN : TINTS[Math.floor(chance(id, 3) * TINTS.length)]);
+    mesh.setColorAt(i, names === BUILDERS ? PLAIN : tint(id));
     const round = (part: number) => (part % 1) * frames * 0.9999;
     const n = motion === 'stand' ? -1 : MOTIONS.indexOf(motion);
     if (n >= 0) look.learn();
@@ -231,7 +243,15 @@ export class People {
     mesh.geometry.getAttribute('gait').setXYZW(i, round(gait.metres / (look.stride * tall)), doing * frames + frame, gait.moving, chance(id, 5));
     if (doing && motion === 'tea') this.serve(look, frame, matrix);
   }
+  /** Everything one would know somebody by, for whoever draws them from close by. */
+  like(id: number) {
+    const name = this.face(id);
+    return name && { name, tall: height(id), clothes: tint(id), skin: PLAIN.clone().lerp(TAN, chance(id, 5)) };
+  }
+  /** Whom somebody looks like, while they are about. */
+  face = (id: number) => this.gaits.get(id)?.name;
   end() {
+    for (const [id, g] of this.gaits) if (this.now - g.seen > 5000) this.gaits.delete(id);
     for (const { mesh } of this.looks.values()) {
       if (!mesh) continue;
       mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = mesh.geometry.getAttribute('gait').needsUpdate = true;

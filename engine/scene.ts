@@ -1,45 +1,52 @@
 import * as THREE from 'three';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { Weather } from '../src/weather.ts';
-import { air, awake, HAZE, health, LAMPS, LampLight, relate, skyAt } from './sky/air.ts';
-import { Actors } from './actors.ts';
-import { Droppings, underTrees } from './ground/droppings.ts';
-import { loadModel, loadModels, type Model, photo, type Stand, standIn } from './models/assets.ts';
-import { carOf, colourOf } from './traffic/cars.ts';
+import type { Weather } from './sky/weather.ts';
+import { air, awake, HAZE, health, LAMPS, LampLight, relate, skyAt, TRADING } from './sky/air.ts';
+import { Actors, type Found } from './actors.ts';
+import { counted, loadModel, loadModels, type Model, photo, type Stand, standIn } from './models/assets.ts';
+import { carOf, colourOf, driveIn } from './traffic/cars.ts';
 import { worn } from './ground/asphalt.ts';
-import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, fenceGeometry, footGeometry, frontLights, frontOf, goreGeometry, holeGeometry, KERB, kerbGeometry, markingGeometry, middleGeometry, panelGeometry, pavementGeometry, PAVEMENT, pitGeometry, railGeometry, ribbonGeometry, roadGeometry, signGeometry, spanGeometry, stainGeometry, stopGeometry, trackGeometry, worksGeometry, YEAR_ZERO } from './ground/geometry.ts';
-import { arena, card, clearThings, type Landmark, LANDMARKS, openTrees, plain } from '../tashkent/landmarks/index.ts';
+import { areaGeometry, arrowGeometry, boardGeometry, bridgeGeometry, buildingGeometry, capGeometry, cornerGeometry, crossingGeometry, DECK, deckGeometry, detailGeometry, fenceGeometry, footGeometry, frontLights, frontOf, goreGeometry, holeGeometry, kerbGeometry, markingGeometry, middleGeometry, panelGeometry, pavementGeometry, PAVEMENT, pitGeometry, railGeometry, ribbonGeometry, roadGeometry, signGeometry, spanGeometry, stainGeometry, stopGeometry, trackGeometry, worksGeometry, YEAR_ZERO } from './ground/geometry.ts';
+import { city } from './city.ts';
+import { arena, card, clearThings, footprint, type Landmark, measured, openTrees, plain } from './ground/landmark.ts';
 import * as models from './models/models.ts';
+import { type Door, entranceKind, walkIn } from './metro/stationEntrances.ts';
 import { pitch } from './ground/pitch.ts';
 import { type Command, commandFor, type Mode, Player } from './traffic/player.ts';
+import { ROOM_FUNCTIONS, ROOM_PIXEL } from './rooms/rooms.ts';
 import { type Block, sunMinutes } from './ground/shade.ts';
+import { between, rising, type Square, treeAt } from './ground/sight.ts';
 import { Taxi, type TaxiState } from './traffic/taxi.ts';
-import { Fountains, SEASON } from './ground/fountains.ts';
+import { Fountains, season } from './ground/fountains.ts';
+import { NewYear } from './ground/newyear.ts';
 import { type Hearing, toLine } from './sound.ts';
 import { Parks } from './ground/parks.ts';
-import { type Plot, Plots } from './ground/plots.ts';
 import { type Park, parkAt, type ParksData } from './ground/parks-layout.ts';
-import { along, makePath } from './traffic/net.ts';
-import { type Deck, footing, nearestOn } from './traffic/traffic.ts';
+import { makePath } from './traffic/net.ts';
+import { type Deck, footing } from './traffic/traffic.ts';
 import { CLOUDS, Stars } from './sky/stars.ts';
-import { Dressing } from './ground/dressing.ts';
-import { furnish } from './ground/furnish.ts';
-import { waysAround } from './ground/kit.ts';
-import { gateLights, type Lot, lotsGeometry, vines, walls, wallsAfar } from './ground/mahalla.ts';
-import { STREET } from './ground/street.ts';
-import { YARD } from './ground/yard.ts';
-import { apron, BRUSHES, clearWashes, onWash, type Wash, washGeometry, washLights, washLooks, washParts, washWalls } from './ground/wash.ts';
-import { moonVector, sunVector, tashkentNow } from './sky/sun.ts';
+import { Droppings } from './ground/droppings.ts';
+import type { Dressed } from './ground/furnish.ts';
+import { GRAIN_FUNCTIONS, GRAIN_PIXEL } from './ground/kit.ts';
+import { Surroundings } from './ground/surroundings.ts';
+import type { Wash } from './ground/wash.ts';
+import { dayOff } from './people/errands.ts';
+import { Company } from './tea/company.ts';
+import { beside, bowlAt, eyes, look, outside, type Table } from './tea/seat.ts';
+import { cityNow, moonVector, sunVector } from './sky/sun.ts';
 import * as textures from './models/textures.ts';
-import { type Building, CELL, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Mark, type Road, type Site, type SiteCard, type Transport } from './types.ts';
-import { freeSpot, type Obstacles, obstacles, openHeading, rect, wall } from './ground/walk.ts';
+import { BARE, type Building, CELL, type Cell, cellKey, cellOrigin, type CityIndex, Kind, type Mark, NO_LINES, type Road, type SearchEntry, type Site, type SiteCard, type Transport } from './types.ts';
+import type { Walker } from './people/walkers.ts';
+import { freeSpot, type Obstacles, obstacles, openHeading } from './ground/walk.ts';
 
 export interface Spot { x: number; y: number; z: number }
 /** The game with the way to the target: metres, and degrees to the right of where the car is heading. */
 export type TaxiView = TaxiState & { distance: number; turn: number };
 /** A metro station as transport.json gives it. */
 export interface MetroStop { name: string; line: string; colour: string; x: number; z: number }
+/** Somebody in the street: who they are, what they are about, and how many metres are left. */
+export type WalkerView = NonNullable<ReturnType<Actors['tell']>>;
 /** A building that does not exist yet. */
 export interface Plan { x: number; z: number; floors: number; length: number; width: number; angle: number }
 
@@ -47,6 +54,7 @@ export interface SceneEvents {
   onPick(building: Building | null): void;
   onSite(site: SiteCard | null): void;
   onPark(park: Park | null): void;
+  onWalker(walker: WalkerView | null): void;
   /** True while the overview or nearby blocks are still loading. */
   onLoading(loading: boolean): void;
   /** How much of the first view is built, from 0 to 1. */
@@ -58,10 +66,20 @@ export interface SceneEvents {
   onTaxi(state: TaxiView | null): void;
   /** The station one can go into from here: its entrance is at hand, or the metro map shows it. */
   onMetro(stop: MetroStop | null): void;
+  /** The visitor has walked down the stairs into this station. */
+  onDescend(stop: MetroStop): void;
+  /** A topchan at hand where one can sit down. */
+  onTable(table: Table | null): void;
+  /** The visitor has sat down for tea, or got up. */
+  onSeat(table: Table | null): void;
+  /** There was no topchan where the visitor wanted to have tea. */
+  onNoTea(): void;
+  /** A bowl was put on the visitor's table. */
+  onClink(): void;
   onError(): void;
 }
 /** Vertex shader values shared by every wall in the city. */
-const shared = { upTo: { value: 254 }, history: { value: 0 }, snow: { value: 0 }, /** Lit share of windows, brightness of shops, and of whatever burns all night. */ lit: { value: 0 }, shops: { value: 0 }, dusk: { value: 0 }, now: { value: 0 } };
+const shared = { upTo: { value: 254 }, history: { value: 0 }, snow: { value: 0 }, /** Lit share of windows, brightness of shops, and of whatever burns all night. */ lit: { value: 0 }, shops: { value: 0 }, clock: { value: 0 }, dusk: { value: 0 }, now: { value: 0 } };
 
 const css = (value: string) => new THREE.Color(value);
 
@@ -78,11 +96,7 @@ function pinMesh(spots: { x: number; y: number; z: number; colour: string }[]) {
 }
 const lerp = THREE.MathUtils.lerp;
 
-async function json<T>(file: string, signal: AbortSignal): Promise<T> {
-  const res = await fetch(`${import.meta.env.BASE_URL}city/${file}`, { signal });
-  if (!res.ok) throw new Error(`${file}: HTTP ${res.status}`);
-  return res.json();
-}
+const json = <T>(file: string, signal: AbortSignal) => counted(city.load<T>(file, signal));
 
 /** Photographs of whole trees on crossed cards. One metre tall; every instance is scaled to its own height. */
 function treeGeometry(far: boolean) {
@@ -198,46 +212,28 @@ function withYears<T extends THREE.Material>(material: T, windows?: { value: num
     Object.assign(shader.uniforms, shared, windows && { lit: windows, homes: { value: windows === shared.lit ? 1 : 0 } });
     if (windows) {
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float lit, homes, now;\nfloat luck(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }')
+        .replace('#include <common>', '#include <common>\nuniform float lit, homes, now;\nfloat luck(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }' + ROOM_FUNCTIONS)
         // The picture has all windows lit; the hour decides who is awake, always the same people first. Two or three windows
         // are one flat, some of its rooms are dark, and one end of a house may be livelier than the other.
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           vec2 pane = floor(vEmissiveMapUv * 8.0), flat_ = vec2(floor((pane.x + mod(pane.y, 2.0)) / 2.5), pane.y);
-          totalEmissiveRadiance *= step(luck(flat_ + 17.0), lit * (0.55 + 0.9 * luck(floor(vEmissiveMapUv.xx) + 3.0))) * step(luck(pane), 0.72) * (0.6 + 0.6 * luck(pane + 31.0));
+          float paneOn = step(luck(flat_ + 17.0), lit * (0.55 + 0.9 * luck(floor(vEmissiveMapUv.xx) + 3.0))) * step(luck(pane), 0.72) * (0.6 + 0.6 * luck(pane + 31.0));
+          // Somebody watches television.
+          vec3 screen = homes > 0.5 && luck(pane + 9.0) < 0.07 ? vec3(0.45, 0.7, 1.25) * (0.55 + 0.6 * luck(vec2(floor(now * 3.0 + luck(pane) * 9.0), pane.x))) : vec3(1.0);
+          totalEmissiveRadiance *= paneOn * screen;
           // Staircases burn all night, one over the other.
           if (homes > 0.5 && mod(pane.x, 7.0) == 3.0 && pane.y > 0.0) totalEmissiveRadiance = emissive * vec3(0.62, 0.55, 0.36) * dot(emissiveColor.rgb, vec3(0.5)) * step(0.12, luck(pane.xx));
-          // Somebody watches television.
-          if (homes > 0.5 && luck(pane + 9.0) < 0.07) totalEmissiveRadiance *= vec3(0.45, 0.7, 1.25) * (0.55 + 0.6 * luck(vec2(floor(now * 3.0 + luck(pane) * 9.0), pane.x)));`);
+          ${ROOM_PIXEL}`)
+        // Panes mirror the sky, the more the flatter one looks at them.
+        .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+          material.specularColor = material.specularColorBlended = mix(material.specularColorBlended, vec3(0.12), glazed);`);
     }
     if (material.name === 'trim') {
-      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vTrim;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvTrim = uv;');
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vShop;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvShop = uv;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>
-          uniform float shops, dusk; varying vec2 vTrim;
-          float trimHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
-          float trimNoise(vec2 p) {
-            vec2 i = floor(p), f = fract(p);
-            f = f * f * (3.0 - 2.0 * f);
-            return mix(mix(trimHash(i), trimHash(i + vec2(1, 0)), f.x), mix(trimHash(i + vec2(0, 1)), trimHash(i + vec2(1, 1)), f.x), f.y);
-          }`)
-        // Bricks and rough plaster are too small to be made of triangles: they are drawn by the place on the wall.
-        .replace('#include <color_fragment>', `#include <color_fragment>
-          vec3 face = normalize(cross(dFdx(vCity), dFdy(vCity)));
-          vec2 p = vec2(dot(vCity.xz, normalize(vec2(-face.z, face.x) + 0.00001)), vCity.y), pixel = fwidth(p);
-          if (vTrim.y > 0.5) {
-            if (vTrim.y < 1.5) {
-              vec2 size = vec2(3.85, 11.8), brick = p * size, blur = pixel * size;
-              brick.x += 0.5 * mod(floor(brick.y), 2.0);
-              float seen = 1.0 - smoothstep(0.3, 0.8, max(blur.x, blur.y));
-              vec2 joint = smoothstep(vec2(0.47, 0.41) - blur, vec2(0.48, 0.43) + blur * 0.5, abs(fract(brick) - 0.5));
-              diffuseColor.rgb *= 1.0 + (trimHash(floor(brick)) - 0.5) * 0.4 * seen;
-              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.45, 0.36), mix(0.14, max(joint.x, joint.y), seen) * 0.75);
-            }
-            // Blotches, streaks of rain from the top, dust from the street.
-            diffuseColor.rgb *= 0.82 + 0.2 * trimNoise(p * 1.7) + 0.12 * trimNoise(p * 11.0) * (1.0 - smoothstep(0.02, 0.12, pixel.y)) + 0.1 * trimNoise(p * vec2(5.0, 0.6));
-            diffuseColor.rgb *= mix(vec3(0.8, 0.74, 0.66), vec3(1.0), smoothstep(0.0, 0.7, p.y + 0.35 * trimNoise(p * 2.6)));
-          }`)
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += shops * (vTrim.x > 0.75 ? vec3(0.95, 0.78, 0.5) * 0.7 : vTrim.x > 0.4 ? vColor.rgb * 1.6 : vec3(0.0)) + (vTrim.x > 0.2 && vTrim.x < 0.4 ? vec3(2.2, 1.7, 1.0) * dusk : vec3(0.0));');
+        .replace('#include <common>', `#include <common>\nuniform float shops, dusk, clock; varying vec2 vShop;\n${TRADING}\n${GRAIN_FUNCTIONS}`)
+        .replace('#include <color_fragment>', `#include <color_fragment>\n${GRAIN_PIXEL}`)
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += shops * trading(vShop.y, clock) * (vShop.x > 0.75 ? vec3(0.95, 0.78, 0.5) * 0.7 : vShop.x > 0.4 ? vColor.rgb * 1.6 : vec3(0.0)) + (vShop.x > 0.2 && vShop.x < 0.4 ? vec3(2.2, 1.7, 1.0) * dusk : vec3(0.0));');
     }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float year;\nuniform float upTo, history, snow;')
@@ -298,11 +294,6 @@ type Add = (geometry: THREE.BufferGeometry, material: THREE.Material, order: num
 
 type Heard = Pick<Cell, 'trees' | 'areas' | 'waterways'>;
 
-/** Yards of a mahalla are built by squares of this size, metres. */
-const TILE = 160;
-/** Things of streets and yards one cannot walk through: from the back to the face, along; metres. */
-const SOLID: Record<string, number[]> = { garage: [-3, 3, -1.6, 1.6], booth: [-2, 2, -2.5, 2.5], bins: [-1, 1, -2.5, 2.5], kiosk: [-1, 0.6, -1.3, 1.3] };
-
 export class CityScene {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -318,16 +309,21 @@ export class CityScene {
   private environment: THREE.WebGLRenderTarget | null = null;
   private fog = new THREE.Fog('#fff', 1, 2);
   private falling = precipitation();
+  private lid = new THREE.Mesh(undefined, models.LID);
+  private newYear = new NewYear();
   private dim: THREE.Mesh;
   private abort = new AbortController();
   private observer: ResizeObserver;
   private index: CityIndex | null = null;
-  private detailed = new Set<string>();
+  /** Squares that have details. */
+  private awaited = new Set<string>();
   /** null while a cell is being fetched. */
   private cells = new Map<string, THREE.Group | null>();
   private ready: { key: string; cell: Cell }[] = [];
   private pickable: THREE.Mesh[] = [];
   private walls3x3 = new Map<string, Obstacles[]>();
+  /** What stands in the way of the eye, by the group it is drawn in. */
+  private squares = new Map<number, Square>();
   private cards: SiteCard[] = [];
   private pins: THREE.InstancedMesh | null = null;
   /** May be asked for before the pins have loaded, by a link to a site. */
@@ -335,23 +331,12 @@ export class CityScene {
   private series: Partial<Record<Stand['model'], Model>> = {};
   private dark = false;
   private lifted = false;
-  private washes: Wash[] = [];
-  /** Walls with their gates by square, car washes under an empty key. */
-  private plots = new Plots((plot, stands) => {
-    if (stands) this.lampCells.set(plot, { x: plot.x - CELL / 2, z: plot.z - CELL / 2, spots: plot.lamps });
-    else this.lampCells.delete(plot);
-    this.lampVersion++;
-    this.dirty = true;
-    // The plain walls have thrown the same shadows far and wide already; those of a wash, seen from afar, are new.
-    if (plot.far > 500) this.shadowsLater = true;
-    else if (stands) this.shaded[0] = '';
-  });
-  /** What is being worked out or built now, a few milliseconds a frame. */
-  private job: Generator<void, void> | null = null;
-  private transport: Transport | null = null;
-  /** Parks of the whole city, null until they are known. */
-  private grounds: Park[] | null = null;
-  private lampCells = new Map<string | Plot, { spots: number[]; x: number; z: number }>();
+  private company = new Company();
+  private seat: { table: Table; from: THREE.Vector3; since: number } | null = null;
+  private offered: Table | null = null;
+  /** On the way to a teahouse: its topchans are not there before the square has loaded. */
+  private thirst: { places: { x: number; z: number }[]; since: number } | null = null;
+  private lampCells = new Map<string, { spots: number[]; x: number; z: number }>();
   private lampVersion = 0;
   /** Main roads by square. */
   private mains = new Map<string, Road[]>();
@@ -363,7 +348,7 @@ export class CityScene {
   private flight: { from: THREE.Vector3[]; to: THREE.Vector3[]; start: number; length: number } | null = null;
   private dirty = true;
   private shadowsDue = true;
-  /** Something has been added on the way: one redraw a second is enough for all of it. */
+  /** Something has been built on the way: one redraw a second is enough for all of it. */
   private shadowsLater = false;
   private shadowsAt = 0;
   private beat = 0;
@@ -381,19 +366,22 @@ export class CityScene {
   private radius = this.light ? 1600 : 3200;
   private events: SceneEvents;
   private actors = new Actors(this.light);
-  private droppings = new Droppings();
   private player = new Player();
   private mode: Mode = 'fly';
   private spoken = -1;
   private picked = { x: 0, z: 0 };
   // The clock of the city from the first frame on, or at night it would flash with daylight.
-  private date = tashkentNow().date;
-  private hour = tashkentNow().hour;
+  private date = cityNow().date;
+  private hour = cityNow().hour;
   private clockAt = 0;
   private weather: Weather | null = null;
   private haze = true;
   /** What the two shadow maps were last drawn for. */
   private shaded = ['', ''];
+  /** Run from outside, see freeze(). */
+  private frozen = false;
+  /** Why a part of the city is missing. */
+  private broken: unknown = null;
 
   private time = { value: 0 };
   private stars = new Stars(this.time, () => (this.dirty = true));
@@ -410,7 +398,7 @@ export class CityScene {
   private net = new THREE.MeshStandardMaterial({ map: textures.netting(), transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.6 });
   private goal = new THREE.MeshStandardMaterial({ color: '#f5f6f6', roughness: 0.5 });
   private landmarks = new THREE.Group();
-  private unbuilt = [...LANDMARKS];
+  private unbuilt = [...(city.landmarks ?? [])];
   private fountains: Fountains | null = null;
   /** A point of every fountain, decimetres. */
   private jets: number[][] = [];
@@ -449,9 +437,19 @@ export class CityScene {
   private breeze = { value: new THREE.Vector2(0.02, 0) };
   private leaves = leafMaterial(this.time, this.breeze);
   private trim = withYears(new THREE.MeshStandardMaterial({ name: 'trim', vertexColors: true, roughness: 0.8 }));
-  private plaster = new THREE.MeshStandardMaterial({ roughness: 0.95 });
-  private dressing = new Dressing(STREET, kind => (kind === 'grate' ? 0.02 : KERB), this.trim, this.leaves); // a grate lies on the ground beside the raised pavement
-  private yards = new Dressing(YARD, () => 0, this.trim, this.leaves);
+  /** Walls with gates, things of streets and yards, car washes. */
+  private around = new Surroundings({
+    light: this.light, trim: this.trim, leaves: this.leaves, asphalt: this.street, mains: this.mains,
+    coming: key => this.awaited.has(key) && !this.cells.get(key) && this.awayFrom(key) < this.radius,
+    furnished: (key, what) => this.furnished(key, what),
+    changed: afar => {
+      this.lampVersion++;
+      this.dirty = true;
+      if (afar) this.shadowsLater = true;
+      else this.shaded[0] = '';
+    },
+  });
+  private droppings = new Droppings();
   private metal = models.actorMaterial().material;
   private bulb = new THREE.MeshBasicMaterial({ toneMapped: false });
   /** Dark ground along the walls. */
@@ -465,8 +463,9 @@ export class CityScene {
     bulbs: [new THREE.BoxGeometry(0.66, 0.06, 0.26).translate(1.9, 7.88, 0), new THREE.SphereGeometry(0.15, 8, 6).translate(0.95, 5.9, 0), new THREE.SphereGeometry(0.24, 10, 8).translate(0, 3.68, 0)],
   };
 
-  constructor(container: HTMLElement, events: SceneEvents) {
-    this.events = events;
+  constructor(container: HTMLElement, events: Partial<SceneEvents> = {}) {
+    // What the page does not ask about is told to nobody.
+    this.events = new Proxy(events, { get: (all, name: keyof SceneEvents) => all[name] ?? (() => {}) }) as SceneEvents;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true, stencil: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -475,7 +474,7 @@ export class CityScene {
     const canvas = this.renderer.domElement;
     canvas.tabIndex = 0;
     canvas.setAttribute('role', 'application');
-    canvas.setAttribute('aria-label', 'Трёхмерная модель Ташкента. Стрелки двигают город.');
+    canvas.setAttribute('aria-label', `${city.name}, трёхмерная модель. Стрелки двигают город.`);
     container.append(canvas);
 
     const [day, tower] = [textures.facade(false), textures.facade(true)];
@@ -495,10 +494,10 @@ export class CityScene {
     const plane = new THREE.Mesh(new THREE.PlaneGeometry(120_000, 120_000).rotateX(-Math.PI / 2), this.ground);
     plane.renderOrder = -20;
     // The ground writes no depth, so once all that is painted on it is there, an unseen plane hides what lies below, except in the pits.
-    const lid = new THREE.Mesh(plane.geometry, models.LID);
-    lid.position.y = -0.015;
-    lid.renderOrder = -1;
-    this.scene.add(lid);
+    this.lid.geometry = plane.geometry;
+    this.lid.position.y = -0.015;
+    this.lid.renderOrder = -1;
+    this.scene.add(this.lid);
     plane.receiveShadow = true;
     this.dome = new THREE.Mesh(
       new THREE.SphereGeometry(30_000, 32, 16),
@@ -562,7 +561,9 @@ export class CityScene {
     this.dim.frustumCulled = false;
     this.dim.renderOrder = 50;
     this.dim.visible = false;
-    this.scene.add(plane, this.dome, this.sun, this.sun.target, this.wide, this.wide.target, this.sky, this.actors.group, this.droppings.group, this.falling, this.dim, this.stars.group, this.dressing.group, this.yards.group, this.plots.group);
+    this.scene.add(plane, this.dome, this.sun, this.sun.target, this.wide, this.wide.target, this.sky, this.actors.group, this.falling, this.dim, this.stars.group, this.around.group, this.droppings.group, this.company.group, this.newYear.group);
+    this.actors.absent = this.company.has;
+    this.company.clink = () => this.events.onClink();
 
     this.camera.rotation.order = 'YXZ';
     this.controls = new MapControls(this.camera, canvas);
@@ -602,7 +603,7 @@ export class CityScene {
       if (command) {
         this.hold(command, true);
         e.preventDefault();
-      } else if (e.code === 'Escape') this.leave();
+      } else if (e.code === 'Escape') this.seat ? this.rise() : this.leave();
     }, { signal });
     addEventListener('keyup', e => {
       const command = commandFor(e.code);
@@ -610,13 +611,7 @@ export class CityScene {
     }, { signal });
     addEventListener('blur', () => this.player.held.clear(), { signal });
 
-    this.observer = new ResizeObserver(() => {
-      const { clientWidth: w, clientHeight: h } = container;
-      if (!w || !h) return;
-      this.renderer.setSize(w, h);
-      this.camera.aspect = w / h;
-      this.frameView();
-    });
+    this.observer = new ResizeObserver(() => this.resize(container.clientWidth, container.clientHeight));
     this.observer.observe(container);
     this.relight();
     void this.start();
@@ -632,17 +627,15 @@ export class CityScene {
       // The city works without them.
       const washes = json<Wash[]>('washes.json', signal).catch(error => (signal.aborted || console.error('No car washes', error), []));
       const index = await json<CityIndex>('index.json', signal);
-      this.washes = await washes;
-      const looks = washLooks(this.washes);
-      this.plots.set('', this.washes.map((wash, i) => ({ x: wash[0], z: wash[1], far: 1100, lamps: washLights(wash), build: () => this.carWash(wash, looks[i]) })));
-      this.detailed = new Set(index.cells);
+      this.around.learnWashes((await washes) ?? []);
+      this.awaited = new Set(index.cells);
       this.index = index;
       this.events.onProgress(0.15);
       // The city appears from the middle outwards instead of a blank screen until all of it is ready.
       const { x, z } = this.controls.target;
       const away = ([key]: [string, Cell]) => { const [a, b] = cellOrigin(key); return Math.hypot(a + 500 - x, b + 500 - z); };
       let until = performance.now() + 30;
-      const cells = Object.entries(await whole).sort((a, b) => away(a) - away(b));
+      const cells = Object.entries(await whole).map(([key, cell]): [string, Cell] => [key, { ...BARE, ...cell }]).sort((a, b) => away(a) - away(b));
       this.events.onProgress(0.4);
       // Only now, or it would hold up the city itself.
       const later = Promise.all([json<Transport>('transport.json', signal), json<SiteCard[]>('sites.json', signal)]);
@@ -650,7 +643,7 @@ export class CityScene {
       for (const [key, cell] of cells) this.mains.set(key, cell.roads.filter(r => r.c < 2));
       for (const [i, [key, cell]] of cells.entries()) {
         this.scene.add(this.build(key, cell));
-        this.actors.addRoads(key, cell);
+        this.actors.addRoads(`o${key}`, key, cell);
         if (performance.now() < until) continue;
         this.redraw();
         this.events.onProgress(0.4 + (0.45 * i) / cells.length);
@@ -661,21 +654,23 @@ export class CityScene {
       this.standing = true;
       performance.mark('city-stands');
       this.redraw();
-      this.warm();
+      this.around.warm(samples => this.renderer.compileAsync(samples, this.camera, this.scene));
       // The city works without them.
       json<Record<string, Mark[]>>('marks.json', signal).then(lanes => {
         for (const [key, marks] of Object.entries(lanes)) this.scene.add(this.paintLanes(key, marks));
         this.redraw();
       }).catch(error => signal.aborted || console.error('No lane lines', error));
-      const [transport, cards] = await later;
+      const [lines, cards] = await later;
+      const transport = { ...NO_LINES, ...lines };
       if (signal.aborted) return;
       clearThings(transport);
-      const { billboard = [] } = transport.things;
-      transport.things.billboard = billboard.filter((_, i) => !onWash(this.washes, billboard[i - (i % 4)], billboard[i - (i % 4) + 1], 1));
-      this.transport = transport;
+      this.around.learnTransport(transport);
       this.actors.setTransport(transport, cards);
       this.metro = transport.metro.flatMap(line => line.stops.map(([name, x, z]) => ({ name, line: line.name, colour: line.colour, x, z })));
-      this.metroDoors = transport.entrances;
+      this.metroDoors = Array.from({ length: transport.entrances.length / 3 }, (_, i) => {
+        const [x, z, turn] = transport.entrances.slice(i * 3, i * 3 + 3);
+        return { x, z, turn, kind: entranceKind(transport.metro, x, z) };
+      });
       this.fountains = new Fountains(transport.fountains);
       this.jets = transport.fountains.map(f => (f.p ?? f.j)!.slice(0, 2));
       this.scene.add(this.fountains.group);
@@ -683,12 +678,15 @@ export class CityScene {
       // The city works without them.
       json<ParksData>('parks.json', signal).then(data => {
         this.scene.add((this.parks = new Parks(data)).group);
-        this.grounds = data.parks;
+        this.actors.people.learn({ parks: data });
+        this.around.learnParks(data.parks);
         this.relight();
       }).catch(error => {
-        this.grounds = [];
+        this.around.learnParks([]);
         if (!signal.aborted) console.error('No rides in the parks', error);
       });
+      // Where the shops, schools and teahouses are that people go to.
+      json<SearchEntry[]>('search.json', signal).then(names => this.actors.people.learn({ names })).catch(error => signal.aborted || console.error('People do not know the shops', error));
       this.fence(transport);
       this.unbuilt.push(...transport.stadiums.map(arena));
       this.scene.add(this.landmarks);
@@ -697,18 +695,6 @@ export class CityScene {
     } catch (error) {
       this.fail(error);
     }
-  }
-
-  /** Compiles ahead the looks of what is built on the way, or the first wall or garage would hold up the picture. */
-  private warm() {
-    const samples = new THREE.Group(), box = new THREE.BoxGeometry();
-    for (const [material, tinted] of [[this.trim, false], [this.trim, true], [this.plaster, true]] as const) {
-      const mesh = new THREE.InstancedMesh(box, material, 1);
-      if (tinted) mesh.setColorAt(0, css('#fff'));
-      samples.add(mesh);
-    }
-    samples.add(new THREE.Mesh(box, this.leaves));
-    void this.renderer.compileAsync(samples, this.camera, this.scene);
   }
 
   private async loadSeries() {
@@ -723,6 +709,7 @@ export class CityScene {
 
   private fail(error: unknown) {
     if (this.abort.signal.aborted) return;
+    this.broken = error;
     console.error(error);
     loadModels();
     this.events.onError();
@@ -817,40 +804,42 @@ export class CityScene {
       mesh.userData = { list, starts };
       this.pickable.push(mesh);
     }
+    if (cell.parked.length) {
+      const cars = new THREE.InstancedMesh(this.shapes.parked, this.metal, cell.parked.length / 3);
+      cars.castShadow = cars.receiveShadow = true;
+      group.add((group.userData.parked = cars));
+      cars.userData = { places: cell.parked, away: new Map<number, THREE.Matrix4>() };
+      this.park(cars);
+    }
     const trees = openTrees(key, cell);
-    this.park(group, cell.parked, trees);
     if (trees.length) group.add((group.userData.trees = this.plant(trees)));
+    this.squares.set(group.id, { corner: [x, z], houses: ordinary, trees });
     group.userData.heard = { trees, areas: cell.areas.filter(a => a.k === 'water'), waterways: cell.waterways };
     if (cell.lamps.length || cell.bridgeLamps) {
       group.userData.unlit = cell; // their kind depends on the main roads, which may come later
     }
     group.userData.key = key;
     const solid = obstacles(x, z, cell.buildings);
-    group.userData.solids = [solid];
+    group.userData.obstacles = solid;
     for (const road of cell.roads) if (road.y) this.bridges.push({ key, id: group.id, path: makePath(road.p, [x, z], road.w / 10, false, false, road.y), cover: road.cover });
     this.walls3x3.set(key, [...(this.walls3x3.get(key) ?? []), solid]);
     return group;
   }
 
-  /** Leaves the cars of a square where they stand, in place of those that stood there before. */
-  private park(group: THREE.Group, parked: number[], trees: number[]) {
-    const before = group.userData.parked as THREE.InstancedMesh | undefined;
-    before?.removeFromParent();
-    before?.dispose();
-    group.userData.parked = undefined;
-    if (!parked.length) return;
-    const cars = new THREE.InstancedMesh(this.shapes.parked, this.metal, parked.length / 3);
-    const matrix = new THREE.Matrix4();
+  /** Gives the simple cars in the yards the size and colour of the real ones that take their place close by. */
+  private park(cars: THREE.InstancedMesh) {
+    const { places, away } = cars.userData as { places: number[]; away: Map<number, THREE.Matrix4> };
+    const [matrix, size] = [new THREE.Matrix4(), new THREE.Vector3()];
     for (let i = 0; i < cars.count; i++) {
-      const [px, pz, degrees] = parked.slice(i * 3, i * 3 + 3);
-      const car = carOf(px + pz, this.light);
+      const [x, z, degrees] = [places[i * 3], places[i * 3 + 1], places[i * 3 + 2]];
+      const car = carOf(x + z, this.light);
       const [length, height, width] = car.size;
-      cars.setMatrixAt(i, matrix.makeRotationY((-degrees * Math.PI) / 180).scale(new THREE.Vector3(length / 4.4, height / 1.44, width / 1.74)).setPosition(px / 10, 0, pz / 10));
-      cars.setColorAt(i, css(colourOf(car, px + pz)));
+      matrix.makeRotationY((-degrees * Math.PI) / 180).scale(size.set(length / 4.4, height / 1.44, width / 1.74)).setPosition(x / 10, 0, z / 10);
+      if (away.has(i)) away.set(i, matrix.clone());
+      else cars.setMatrixAt(i, matrix);
+      cars.setColorAt(i, css(colourOf(car, x + z)));
     }
-    cars.castShadow = cars.receiveShadow = true;
-    group.add((group.userData.parked = cars));
-    cars.userData = { places: parked, under: underTrees(parked, trees), away: new Map<number, THREE.Matrix4>() };
+    cars.instanceMatrix.needsUpdate = cars.instanceColor!.needsUpdate = true;
   }
 
   /** Everything painted on level roads, and the asphalt in their corners. */
@@ -934,10 +923,8 @@ export class CityScene {
     const color = new THREE.Color();
     for (let i = 0; i < mesh.count; i++) {
       const [x, z] = [trees[i * 2], trees[i * 2 + 1]];
-      const hash = ((x * 73 + z * 151) % 997) / 997;
-      const poplar = hash > 0.86;
-      const height = poplar ? 13 + hash * 6 : 5.5 + hash * 6;
-      scale.set(height * (poplar ? 0.8 : 1.05), height, height * (poplar ? 0.8 : 1.05));
+      const { hash, poplar, height, width } = treeAt(x, z);
+      scale.set(width, height, width);
       matrix.compose(position.set(x / 10, 0, z / 10), rotation.setFromAxisAngle(up, hash * 40), scale);
       mesh.setMatrixAt(i, matrix);
       mesh.setColorAt(i, poplar ? color.setRGB(0.5, 0.72, 0.42) : color.setRGB(1.4 + hash * 0.4, 1.75 + ((hash * 7) % 1) * 0.5, 1.2 + hash * 0.3));
@@ -947,111 +934,32 @@ export class CityScene {
     return mesh;
   }
 
-  /** Walls of a square, things of its streets and yards: what is worked out from the map and not kept in it. */
-  private *furnish(key: string, group: THREE.Group, cell: Cell): Generator<void, void> {
-    const [ox, oz] = cellOrigin(key);
-    const ways = waysAround(key, this.mains, k => this.cells.get(k)?.userData.cell);
-    yield;
-    const { lots, parked, street, yard } = yield* furnish(key, cell, ways, { washes: this.washes, transport: this.transport!, parks: this.grounds! });
-    yield* this.dressing.prepare(street);
-    yield* this.yards.prepare(yard);
-    const plots = this.tiles(lots, ox, oz);
-    yield;
-    // A handful of yards among big houses is not worth a mesh of its own.
-    const afar = lots.length > 30 ? wallsAfar(lots, this.plaster) : undefined;
-    yield;
-    const boxes = [...street, ...yard].flatMap(({ kind, x, z, angle }) => (SOLID[kind] ? [rect(x - ox, z - oz, angle, SOLID[kind])] : []));
-    const fences = obstacles(ox, oz, [...walls(lots).map(wall), ...boxes]);
-    yield;
-    if (this.cells.get(key) !== group) return; // left behind meanwhile
-    this.dressing.add(key, street);
-    this.yards.add(key, yard);
-    this.plots.set(key, plots);
-    const { solids: [houses, before], afar: old, heard } = group.userData;
-    old?.removeFromParent();
-    old?.dispose();
-    if (afar) group.add(afar);
-    this.walls3x3.set(key, [...this.walls3x3.get(key)!.filter(o => o !== before), fences]);
-    Object.assign(group.userData, { afar, lots, solids: [houses, fences] });
-    if (lots.length) {
-      this.park(group, parked, heard.trees);
-      this.valetAt = 0;
-    }
-    this.dirty = this.shadowsLater = true;
-  }
-
-  /** Walls with their gates, to be built near the viewer: the yards of a square by smaller ones. */
-  private tiles(lots: Lot[], ox: number, oz: number): Plot[] {
-    const tiles = new Map<string, Lot[]>();
-    for (const lot of lots) {
-      const k = `${Math.floor(lot.ax / TILE)}_${Math.floor(lot.az / TILE)}`, tile = tiles.get(k);
-      if (tile) tile.push(lot);
-      else tiles.set(k, [lot]);
-    }
-    const build = function* (this: CityScene, tile: Lot[]) {
-      const mesh = new THREE.Mesh(yield* lotsGeometry(tile), this.trim), leaves = vines(tile);
-      if (leaves) mesh.add(new THREE.Mesh(leaves, this.leaves));
-      mesh.position.set(ox, 0, oz);
-      return mesh;
-    }.bind(this);
-    return [...tiles].map(([k, tile]) => {
-      const [i, j] = k.split('_').map(Number);
-      const lamps = gateLights(tile).map((v, n) => v + [ox, oz, 0][n % 3]);
-      return { x: ox + (i + 0.5) * TILE, z: oz + (j + 0.5) * TILE, far: this.light ? 220 : 340, lamps, build: () => build(tile) };
+  /** Main roads in and beside a square, measured from its corner: roads of the overview belong to the square they begin in. */
+  private mainsAround(ox: number, oz: number): Road[] {
+    return [...this.mains].flatMap(([k, list]) => {
+      const [x, z] = cellOrigin(k);
+      return Math.abs(x - ox) > 1000 || Math.abs(z - oz) > 1000 ? [] : list.map(r => ({ ...r, p: r.p.map((v, i) => v + (i % 2 ? z - oz : x - ox) * 10) }));
     });
   }
-  private *carWash(place: Wash, look: number): Generator<void, THREE.Mesh> {
-    const [x, z, angle, bays, kind] = place;
-    const wash = new THREE.Mesh(yield* washGeometry(bays, kind, look), this.trim);
-    wash.position.set(x, 0, z);
-    wash.rotation.y = (-angle * Math.PI) / 180;
-    if (bays) {
-      const ground = new THREE.Mesh(apron(place), this.street);
-      ground.renderOrder = -12;
-      wash.add(ground);
+
+  /** The walls and things of a square stand now: cars have moved off the walls, people walk round what is new. */
+  private furnished(key: string, what: Dressed) {
+    const cars = this.cells.get(key)?.userData.parked as THREE.InstancedMesh | undefined;
+    if (cars) {
+      const { places, away } = cars.userData as { places: number[]; away: Map<number, THREE.Matrix4> };
+      away.clear();
+      cars.count = places.length / 3;
+      this.park(cars);
+      this.valetAt = 0;
     }
-    for (const { ahead, aside } of washParts(bays, kind, look).filter(p => p.kind === 'brushes')) for (const { make, x, y, z, axis } of BRUSHES) {
-      const brush = new THREE.Mesh(make(), this.trim);
-      brush.position.set(ahead + x, y, aside + z);
-      brush.userData.axis = axis;
-      wash.add(brush);
-    }
-    return wash;
+    this.actors.fence(key, this.around.solids(key));
+    this.actors.people.dress(key, what);
   }
-  /** Goes on with the long work, but for no more than a few milliseconds: the picture has to move. Where it moves slowly anyway an eighth more is not seen. */
-  private work() {
-    const until = performance.now() + Math.max(3.5, this.pace.ms / 8);
-    while (performance.now() < until && (this.job ??= this.nextJob())) if (this.job.next().done) this.job = null;
-  }
-  /** The nearest thing left to be done: a square to furnish, walls or a car wash to build. */
-  private nextJob(): Generator<void, void> | null {
-    const { x, z } = this.controls.target, eye = this.camera.position;
-    let least = Infinity, next: (() => Generator<void, void>) | null = null;
-    if (this.transport && this.grounds && eye.y < 700) {
-      for (const [key, group] of this.cells) {
-        const cell = group?.userData.cell as Cell | undefined;
-        if (!cell) continue;
-        const [ox, oz] = cellOrigin(key);
-        const away = Math.hypot(Math.max(ox - x, 0, x - ox - CELL), Math.max(oz - z, 0, z - oz - CELL));
-        if (away > (this.light ? 300 : 900) || away >= least) continue;
-        const known = this.knownAround(key);
-        if (known > (group!.userData.known ?? -1)) [least, next] = [away, () => ((group!.userData.known = known), this.furnish(key, group!, cell))];
-      }
-    }
-    const plot = this.plots.next(eye, least);
-    return plot ? this.plots.build(plot) : next && next();
-  }
-  /** How many of the squares around one have come; -1 while some are on the way: roads may run in from them. */
-  private knownAround(key: string) {
-    const [i, j] = key.split('_').map(Number);
-    let known = 0;
-    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) {
-      const near = `${a}_${b}`;
-      if (!this.detailed.has(near)) continue;
-      if (this.cells.get(near)) known++;
-      else if (this.awayFrom(near) < this.radius) return -1;
-    }
-    return known;
+
+  /** From the middle of a square to the point of interest. */
+  private awayFrom(key: string) {
+    const [x, z] = cellOrigin(key);
+    return Math.hypot(x + CELL / 2 - this.controls.target.x, z + CELL / 2 - this.controls.target.z);
   }
 
   /** Avenues have tall white lamps, side streets old yellow ones, and paths far from any road have lanterns. */
@@ -1068,7 +976,7 @@ export class CityScene {
       }
       return false;
     });
-    const mains = waysAround(key, this.mains);
+    const mains = this.mainsAround(ox, oz);
     const places: THREE.Matrix4[][] = [[], [], []];
     const well: boolean[][] = [[], [], []];
     const spots: number[] = [];
@@ -1104,24 +1012,19 @@ export class CityScene {
     return group;
   }
 
-  /** From the middle of a square to the point of interest. */
-  private awayFrom(key: string) {
-    const [x, z] = cellOrigin(key);
-    return Math.hypot(x + CELL / 2 - this.controls.target.x, z + CELL / 2 - this.controls.target.z);
-  }
-
   /** Loads the blocks around the point of interest and drops the ones left behind. */
   private stream(now: number) {
     if (!this.index) return;
     const { radius } = this;
     const distance = (key: string) => this.awayFrom(key);
     for (const [key, group] of this.cells) {
-      if (!group || distance(key) < radius * 1.35) continue;
+      if (!group || distance(key) < radius * (this.frozen ? 1 : 1.35)) continue;
       this.scene.remove(group);
       const gone = new Set<THREE.Object3D>(group.children);
       this.pickable = this.pickable.filter(m => !gone.has(m));
-      this.walls3x3.set(key, this.walls3x3.get(key)!.filter(o => !group.userData.solids.includes(o)));
-      this.actors.removeWalks(key);
+      this.walls3x3.set(key, this.walls3x3.get(key)!.filter(o => o !== group.userData.obstacles));
+      this.squares.delete(group.id);
+      this.actors.removeRoads(key);
       this.bridges = this.bridges.filter(b => b.id !== group.id);
       for (const child of group.children as THREE.Mesh[]) {
         if (!child.geometry) continue; // models standing in for blocks share theirs
@@ -1133,9 +1036,9 @@ export class CityScene {
       }
       this.cells.delete(key);
       for (const name of [key, `${key} doors`]) if (this.lampCells.delete(name)) this.lampVersion++;
-      this.dressing.remove(key);
-      this.yards.remove(key);
-      this.plots.set(key, []);
+      this.around.leave(key);
+      this.actors.fence(key);
+      this.actors.people.dress(key);
       this.redraw();
     }
     this.refine(distance);
@@ -1143,20 +1046,20 @@ export class CityScene {
     const until = performance.now() + 14;
     for (let next = this.ready.shift(); next; next = performance.now() < until ? this.ready.shift() : undefined) {
       const group = this.build(next.key, next.cell);
-      this.actors.addWalks(next.key, next.key, next.cell);
-      group.userData.cell = next.cell;
+      this.actors.addRoads(next.key, next.key, next.cell);
+      this.around.arrive(next.key, next.cell);
       this.cells.set(next.key, group);
       this.scene.add(group);
       this.redraw();
     }
     let pending = [...this.cells.values()].filter(g => !g).length;
-    if (now > this.failedUntil && pending < 12) {
+    if (now >= this.failedUntil && pending < 12) {
       const missing = this.index.cells.filter(key => !this.cells.has(key) && distance(key) < radius).sort((a, b) => distance(a) - distance(b));
       for (const key of missing.slice(0, 12 - pending)) {
         pending++;
         this.cells.set(key, null);
         json<Cell>(`${key}.json`, this.abort.signal).then(
-          cell => this.ready.push({ key, cell: clearWashes(key, cell, this.washes) }),
+          cell => this.ready.push({ key, cell: this.around.clear(key, { ...BARE, ...cell }) }),
           error => {
             this.cells.delete(key);
             this.failedUntil = performance.now() + 5000;
@@ -1172,6 +1075,17 @@ export class CityScene {
     if (waiting !== this.loading) this.events.onLoading((this.loading = waiting));
   }
 
+  /** Things leave later than they come, so nothing blinks at the border. Run from outside it has no past: only the view itself matters. */
+  private stays = (there: unknown) => !!there && !this.frozen;
+
+  private strip(wall: THREE.Mesh) {
+    const own = wall.userData.own as THREE.Mesh | undefined;
+    if (!own) return;
+    own.removeFromParent();
+    own.geometry.dispose();
+    wall.userData.own = undefined;
+  }
+
   /** Swaps typical blocks near the viewer for models with photographed walls; by night their own lit windows look better. */
   private exchange(distance: (key: string) => number) {
     if (Object.keys(this.series).length < 3) return;
@@ -1179,7 +1093,7 @@ export class CityScene {
     for (const wall of this.pickable) {
       if (wall.material !== this.walls) continue;
       const { list, starts, stands } = wall.userData as { list: Building[]; starts: number[]; stands?: THREE.Group };
-      const wanted = !this.dark && !shared.history.value && this.camera.position.y < (stands ? 900 : 700) && distance(wall.parent!.userData.key) < (this.light ? 600 : 1100) * (stands ? 1.3 : 1); // leaves later than it comes, so nothing blinks at the border
+      const wanted = !this.dark && !shared.history.value && this.camera.position.y < (this.stays(stands) ? 900 : 700) && distance(wall.parent!.userData.key) < (this.light ? 600 : 1100) * (this.stays(stands) ? 1.3 : 1);
       if (wanted === !!stands || (wanted && !budget)) continue;
       const year = wall.geometry.getAttribute('year') as THREE.BufferAttribute;
       if (stands) {
@@ -1216,7 +1130,7 @@ export class CityScene {
 
   /** The parked cars nearest to the viewer are drawn by the actors, with real models; their plain copies step aside. */
   private valet(x: number, z: number, close: boolean) {
-    const near: { number: number; x: number; z: number; heading: number; under: boolean; range: number; mesh: THREE.InstancedMesh; i: number }[] = [];
+    const near: { number: number; x: number; z: number; heading: number; range: number; mesh: THREE.InstancedMesh; i: number }[] = [];
     const meshes: THREE.InstancedMesh[] = [];
     const reach = this.light ? 35 : 75;
     for (const [key, group] of this.cells) {
@@ -1228,7 +1142,7 @@ export class CityScene {
       const places = mesh.userData.places as number[];
       for (let i = 0; i < places.length; i += 3) {
         const range = Math.hypot(cx + places[i] / 10 - x, cz + places[i + 1] / 10 - z);
-        if (range < reach) near.push({ number: places[i] + places[i + 1], x: cx + places[i] / 10, z: cz + places[i + 1] / 10, heading: (places[i + 2] * Math.PI) / 180, under: mesh.userData.under[i / 3], range, mesh, i: i / 3 });
+        if (range < reach) near.push({ number: places[i] + places[i + 1], x: cx + places[i] / 10, z: cz + places[i + 1] / 10, heading: (places[i + 2] * Math.PI) / 180, range, mesh, i: i / 3 });
       }
     }
     this.actors.parked = near.sort((a, b) => a.range - b.range).slice(0, this.light ? 15 : 60);
@@ -1262,7 +1176,6 @@ export class CityScene {
         group.userData.unlit = undefined;
         this.redraw();
       }
-      if (group?.userData.afar) (group.userData.afar as THREE.InstancedMesh).visible = !shared.history.value && this.camera.position.y < 900 && distance(key) < 1700;
       if (group?.userData.lamps) (group.userData.lamps as THREE.Group).visible = distance(key) < (this.night > 0.3 ? 3000 : 1600);
       if (parked) {
         parked.visible = this.camera.position.y < 900 && distance(key) < 2400;
@@ -1270,15 +1183,28 @@ export class CityScene {
         parked.geometry = this.camera.position.y < 60 && distance(key) < 720 ? this.shapes.parkedNear : this.shapes.parked;
       }
       if (trees) {
-        const slack = trees.geometry === this.shapes.tree ? 1.3 : 1;
+        const slack = this.stays(trees.geometry === this.shapes.tree) ? 1.3 : 1;
         trees.geometry = this.camera.position.y < 300 * slack && distance(key) < 800 * slack ? this.shapes.tree : this.shapes.farTree;
       }
     }
     let budget = 1;
+    const { x, z } = this.controls.target;
     for (const wall of this.pickable) {
       const group = wall.parent!;
       const trim = wall.userData.trim as THREE.Mesh | undefined;
-      const wanted = this.camera.position.y < (trim ? 900 : 700) && wall.material === this.walls && distance(group.userData.key) < (this.light ? 600 : 1000) * (trim ? 1.3 : 1);
+      // By day typical blocks are photographed models; when these are gone, in the dark, they need balconies, doors and shops of their own.
+      const gap = () => {
+        const [cx, cz] = cellOrigin(group.userData.key);
+        return Math.hypot(Math.max(0, Math.abs(cx + CELL / 2 - x) - CELL / 2), Math.max(0, Math.abs(cz + CELL / 2 - z) - CELL / 2));
+      };
+      const bare = !!trim && !wall.userData.stands && gap() < (this.stays(wall.userData.own) ? 330 : 250);
+      if (!bare) this.strip(wall);
+      else if (!wall.userData.own && budget) {
+        budget--;
+        group.add((wall.userData.own = Object.assign(new THREE.Mesh(detailGeometry((wall.userData.list as Building[]).filter(b => standIn(b))), this.trim), { castShadow: true, receiveShadow: true, customDepthMaterial: this.wallDepth })));
+        this.redraw();
+      }
+      const wanted = this.camera.position.y < (this.stays(trim) ? 900 : 700) && wall.material === this.walls && distance(group.userData.key) < (this.light ? 600 : 1000) * (this.stays(trim) ? 1.3 : 1);
       if (wanted && !trim && budget) {
         budget--;
         const mesh = new THREE.Mesh(detailGeometry((wall.userData.list as Building[]).filter(b => !standIn(b))), this.trim);
@@ -1302,6 +1228,7 @@ export class CityScene {
         }
         this.redraw();
       } else if (!wanted && trim) {
+        this.strip(wall);
         group.remove(trim, wall.userData.foot);
         (wall.userData.foot as THREE.Mesh).geometry.dispose();
         if (this.lampCells.delete(`${group.userData.key} doors`)) this.lampVersion++;
@@ -1333,6 +1260,7 @@ export class CityScene {
         this.pickable.push(mesh);
       }
       this.landmarks.add(group);
+      this.actors.people.block(next.clear[0], () => footprint(group));
       this.glow();
       this.redraw();
     }
@@ -1380,27 +1308,50 @@ export class CityScene {
       target.clamp(new THREE.Vector3(-14_000, 0, -13_000), new THREE.Vector3(11_500, 0, 16_500));
       this.controls.update();
     }
+    this.arrange(now);
+    this.host(now);
+    this.live(dt, now);
+    if (this.dirty) this.render(now);
+  }
+
+  /** From the viewer to what they look at, metres. */
+  private get distance() {
+    return this.mode === 'fly' ? this.camera.position.distanceTo(this.controls.target) : 90;
+  }
+
+  /** Takes in what has been loaded for the view and puts away what was left behind. */
+  private arrange(now: number) {
+    const { target } = this.controls;
     this.stream(now);
     this.erect();
-    this.work();
-    for (const things of [this.dressing, this.yards]) if (things.update(this.camera.position)) [this.dirty, this.shaded[0]] = [true, ''];
-    this.plots.turn(now);
+    // A few milliseconds a frame, or an eighth of it where the picture moves slowly anyway. Run from outside nobody waits for the next one.
+    if (this.around.update(this.camera.position, target, now, this.frozen ? Infinity : Math.max(3.5, this.pace.ms / 8))) [this.dirty, this.shaded[0]] = [true, ''];
+  }
+
+  /** The city lives for `dt` seconds more, till `now` in milliseconds. In no time nobody moves, but all are shown where they are. */
+  live(dt: number, now: number) {
+    const { distance, controls: { target } } = this;
     this.time.value = now / 1000;
     shared.now.value = (now / 1000) % 1000;
 
-    const distance = this.mode === 'fly' ? this.camera.position.distanceTo(target) : 90;
     const clock = this.hour * 3600 + (now - this.clockAt) / 1000;
-    const view = { x: target.x, z: target.z, distance, hour: this.hour, clock, month: Number(this.date.slice(5, 7)), wind: this.weather?.windFrom ?? 90 };
+    const view = { x: target.x, z: target.z, distance, hour: this.hour, clock, month: Number(this.date.slice(5, 7)), rest: dayOff(this.date), wind: this.weather?.windFrom ?? 90, night: this.night };
     const visitor = this.mode === 'fly' ? null : { body: this.player.body, driving: this.mode === 'drive' };
-    if (now - this.valetAt > 400) {
+    if (!dt || now - this.valetAt > 400) {
       this.valetAt = now;
       this.valet(target.x, target.z, distance < 260);
       this.findMetro(target.x, target.z);
     }
     if (this.actors.update(dt, now, view, visitor)) this.dirty = true;
+    if (this.actors.grown) {
+      this.actors.grown = false;
+      this.redraw();
+    }
+    if (this.followed && now - this.followedAt > 400) this.follow(this.followed, now);
     if (this.droppings.update(now, { x: view.x, z: view.z, clock, cars: this.actors.parked, light: this.light, own: visitor?.driving ? visitor.body : null, birds: this.actors.droppers, rain: this.weather?.rain ?? 0, surface: this.actors.surface }, this.camera)) this.dirty = true;
     if (this.fountains?.update(now, view, this.breeze.value)) this.dirty = true;
     if (this.parks?.update(now, view)) this.dirty = true;
+    if (this.newYear.update(now, view)) this.dirty = true;
     // Moving shadows at a third of the frame rate look just as good.
     if (this.actors.close && ++this.beat % 3 === 0) this.sun.shadow.needsUpdate = true;
     if (this.falling.visible) {
@@ -1408,10 +1359,12 @@ export class CityScene {
       this.falling.material.uniforms.eye.value.copy(this.camera.position);
       this.dirty = true;
     }
-    if (!this.dirty) return;
-    this.dirty = false;
+  }
 
-    this.camera.near = this.mode === 'fly' ? Math.max(1, distance * 0.02) : 0.25;
+  private render(now: number) {
+    const { distance, controls: { target } } = this;
+    this.dirty = false;
+    this.camera.near = this.mode === 'fly' && !this.frozen ? Math.max(1, distance * 0.02) : this.seat ? 0.05 : 0.25;
     this.camera.updateProjectionMatrix();
     this.dome.position.copy(this.camera.position);
     this.stars.group.position.copy(this.camera.position);
@@ -1420,7 +1373,7 @@ export class CityScene {
     const murk = Math.max(smog, wet * 0.7);
     this.fog.near = lerp(1500 + distance, 60 + distance * 0.6, murk ** 0.6);
     this.fog.far = lerp(9000 + distance * 2.5, 2400 + distance * 1.7, murk ** 0.6);
-    if (this.shadowsLater && now - this.shadowsAt > 1000) [this.shadowsLater, this.shadowsDue] = [false, true];
+    if (this.shadowsLater && (now - this.shadowsAt > 1000 || this.frozen)) [this.shadowsLater, this.shadowsDue] = [false, true];
     // While blocks pour in, shadows of the whole neighbourhood are redrawn a few times a second, not for each of them.
     if (this.shadowsDue && (now - this.shadowsAt > 300 || !this.ready.length)) {
       this.shaded = ['', ''];
@@ -1430,7 +1383,7 @@ export class CityScene {
     this.shade(distance);
     // Lamps stand only in the blocks that are loaded: from high up the avenues shine by themselves.
     this.avenue.emissiveIntensity = this.night * 0.035 * THREE.MathUtils.smoothstep(distance, 1200, 4000);
-    if (this.bulb.visible) this.lampLight.update(this.renderer, target.x, target.z, distance, now, this.lampVersion, shared.shops.value, this.lampCells.values());
+    if (this.bulb.visible) this.lampLight.update(this.renderer, target.x, target.z, distance, now, this.lampVersion, shared.shops.value, this.hour, [...this.lampCells.values(), ...this.around.lamps.values()]);
     this.renderer.render(this.scene, this.camera);
     this.actors.shades(true);
   }
@@ -1440,10 +1393,11 @@ export class CityScene {
     const turned = this.sunDirection.toArray().map(v => v.toFixed(4)).join();
     // One map in a frame; the wide one goes first, as it is the one that leaves holes.
     this.wide.shadow.needsUpdate = this.aim(this.wide, 1, distance * 2.2, 320, 3200, turned);
-    if (this.aim(this.sun, 0, distance * 0.42, 48, 700, turned)) this.sun.shadow.needsUpdate = true;
+    if (this.aim(this.sun, 0, distance * 0.42, 48, 700, turned) || this.frozen) this.sun.shadow.needsUpdate = true;
     if (!this.wide.shadow.needsUpdate) return;
     // What moves would leave its shadow behind in a map that is drawn so rarely.
     this.actors.shades(false);
+    this.dirty ||= this.frozen;
     if (this.sun.shadow.map) {
       this.shaded[0] = this.sun.shadow.needsUpdate ? '' : this.shaded[0];
       this.sun.shadow.needsUpdate = false;
@@ -1482,20 +1436,29 @@ export class CityScene {
   private nearby(x: number, z: number) {
     const [cx, cz] = cellKey(x, z).split('_').map(Number);
     const result: Obstacles[] = [];
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) result.push(...(this.walls3x3.get(`${cx + i}_${cz + j}`) ?? []));
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const key = `${cx + i}_${cz + j}`;
+      result.push(...(this.walls3x3.get(key) ?? []), ...this.around.solids(key));
+    }
     return result;
   }
 
   private move(dt: number) {
     const { player, camera } = this;
     const { body } = player;
+    if (this.seat) return this.rest(performance.now());
     const { x, z } = body;
     // Houses do not reach down into an underpass.
-    player.step(this.mode as 'walk' | 'drive', dt, (body.y ?? 0) < -2.5 ? [] : this.nearby(x, z), this.actors.cars.agents.filter(c => c.path)); // the others are not on the road now
+    const walls = this.nearby(x, z).filter(o => this.mode === 'drive' || !this.fenced.has(o));
+    player.step(this.mode as 'walk' | 'drive', dt, (body.y ?? 0) < -2.5 ? [] : walls, this.actors.cars.agents.filter(c => c.path)); // the others are not on the road now
+    const stairs = this.mode === 'walk' ? this.descend({ x, z }) : null;
+    // With the eyes at the level of the street it would be cut by the screen and leave a gap.
+    this.lid.visible = !stairs;
     const [cx, cz] = cellKey(x, z).split('_').map(Number);
-    const decks = this.bridges.filter(({ key }) => key.split('_').map(Number).every((n, i) => Math.abs(n - [cx, cz][i]) < 2));
+    const decks = stairs ? [] : this.bridges.filter(({ key }) => key.split('_').map(Number).every((n, i) => Math.abs(n - [cx, cz][i]) < 2));
     const under = footing(decks, body.x, body.z, body.y ?? 0);
-    if (under) Object.assign(body, { y: under.y + (under.y ? DECK : 0), climb: under.climb * (under.dx * Math.cos(body.heading) + under.dz * Math.sin(body.heading) > 0 ? 1 : -1) });
+    if (stairs) { /* stands on them */ }
+    else if (under) Object.assign(body, { y: under.y + (under.y ? DECK : 0), climb: under.climb * (under.dx * Math.cos(body.heading) + under.dz * Math.sin(body.heading) > 0 ? 1 : -1) });
     else if (footing(decks, x, z, body.y ?? 0)) Object.assign(body, { x, z, speed: 0 }); // held back by the parapet
     else body.y = (body.y ?? 0) - 1; // set down over a cutting: falls to its floor
     const y = body.y ?? 0;
@@ -1510,6 +1473,105 @@ export class CityScene {
       const kmh = Math.round(Math.abs(body.speed) * 3.6);
       if (kmh !== this.spoken) this.events.onSpeed((this.spoken = kmh));
     }
+    this.dirty = true;
+  }
+
+  // ---------- tea ----------
+
+  /** Asks to sit down whoever stands beside a topchan, and seats those who came for tea. */
+  private host(now: number) {
+    if (this.thirst && !this.flight) {
+      const { places: [at, ...others], since } = this.thirst;
+      const table = beside(this.actors.tables, at.x, at.z, 70);
+      if (table) {
+        this.thirst = null;
+        this.sit(table);
+      } else if (now - since > 14_000) {
+        // Not every teahouse has room for a topchan: then to the next one.
+        this.thirst = null;
+        if (others.length) this.travel(others);
+        else this.events.onNoTea();
+      }
+    }
+    const near = this.mode === 'walk' && !this.seat ? beside(this.actors.tables, this.player.body.x, this.player.body.z) : null;
+    if (near?.x !== this.offered?.x || near?.z !== this.offered?.z) this.events.onTable((this.offered = near));
+  }
+
+  /** Flies to a teahouse, the nearest one if none is named; the visitor sits down there as soon as its topchans are built. */
+  goForTea(x?: number, z?: number) {
+    const { target } = this.controls;
+    const places = x === undefined || z === undefined ? this.actors.teahouses(target.x, target.z) : [{ x, z }];
+    if (places.length) this.travel(places);
+    else this.events.onNoTea();
+  }
+  private travel(places: { x: number; z: number }[]) {
+    this.thirst = { places, since: performance.now() };
+    this.company.prepare();
+    this.flyTo(places[0].x, places[0].z, 90);
+  }
+
+  sit(table = this.offered) {
+    if (!table) return;
+    this.flight = null;
+    this.select(null);
+    const from = this.mode === 'fly' ? new THREE.Vector3(...eyes(table)) : this.camera.position.clone();
+    if (this.mode !== 'walk') this.setMode('walk');
+    this.seat = { table, from, since: performance.now() };
+    Object.assign(this.player.body, { heading: table.angle, speed: 0, y: 0 });
+    this.player.pitch = -0.24;
+    if (this.camera.aspect < 1) {
+      // A phone held upright is a narrow window: wider, and a little towards the host.
+      this.player.body.heading -= 0.28;
+      this.camera.fov = 80;
+      this.camera.updateProjectionMatrix();
+    }
+    this.company.lay(table, performance.now() / 1000);
+    this.actors.guest = table;
+    this.events.onTable((this.offered = null));
+    this.events.onSeat(table);
+    this.renderer.domElement.focus();
+  }
+
+  rise() {
+    if (!this.seat) return;
+    const [x, z] = outside(this.seat.table);
+    Object.assign(this.player.body, { x, z, heading: this.seat.table.angle });
+    this.player.pitch = 0.05;
+    this.player.held.clear();
+    this.camera.fov = 65;
+    this.camera.updateProjectionMatrix();
+    this.seat = null;
+    this.company.lay(null);
+    this.actors.guest = null;
+    this.redraw();
+    this.events.onSeat(null);
+  }
+
+  /** Drinks some tea; an empty bowl is filled again. */
+  sip() {
+    this.company.sip(performance.now() / 1000);
+  }
+
+  /** The view of somebody who sits: the head turns, the city goes on. */
+  private rest(now: number) {
+    const { player, camera } = this;
+    const { table, from, since } = this.seat!;
+    // Whoever starts to walk gets up first.
+    if ((['up', 'down', 'left', 'right'] as const).some(c => player.held.has(c))) return this.rise();
+    const [x, y, z] = eyes(table);
+    const { heading, pitch } = look(table, player.body.heading, player.pitch);
+    Object.assign(player.body, { x, z, heading });
+    player.pitch = pitch;
+    this.controls.target.set(x, 0, z);
+    camera.position.lerpVectors(from, new THREE.Vector3(x, y + Math.sin(now / 900) * 0.004, z), THREE.MathUtils.smoothstep((now - since) / 1200, 0, 1));
+    // Eyes go down to the bowl while a hand reaches for it, and come back to where the visitor looked.
+    const [bx, by, bz] = bowlAt(table);
+    const down = Math.atan2(by - y, Math.hypot(bx - x, bz - z)) * 0.72;
+    const aside = Math.atan2(Math.sin(table.angle - heading), Math.cos(table.angle - heading));
+    const glance = this.company.glance(now / 1000);
+    camera.rotation.set(pitch + Math.min(0, down - pitch) * glance, -(heading + aside * 0.7 * glance) - Math.PI / 2, 0);
+    camera.updateMatrixWorld();
+    this.company.update(now / 1000, camera, this.renderer.domElement.height, THREE.MathUtils.clamp((18 - (this.weather?.temperature ?? 18)) / 25, 0, 1), this.actors.company);
     this.dirty = true;
   }
 
@@ -1532,7 +1594,7 @@ export class CityScene {
       this.camera.position.set(body.x - Math.cos(body.heading) * 8.5, 3.4, body.z - Math.sin(body.heading) * 8.5);
     } else {
       const look = this.camera.getWorldDirection(new THREE.Vector3());
-      const wanted = Math.atan2(look.z, look.x), lane = this.lane(x, z, wanted);
+      const wanted = Math.atan2(look.z, look.x), lane = this.around.lane(x, z, wanted);
       const [sx, sz] = lane ?? freeSpot(this.nearby(x, z), x, z);
       Object.assign(body, { x: sx, z: sz, y: 0, heading: lane?.[2] ?? openHeading(this.nearby(sx, sz), sx, sz, wanted), speed: 0 });
       this.player.pitch = 0.05;
@@ -1541,22 +1603,6 @@ export class CityScene {
     this.flight = null;
     this.setMode(mode);
     this.renderer.domElement.focus();
-  }
-
-  /** A guest comes to a mahalla by the street and not over somebody's wall: the nearest street, if there are walls about, and which way along it is nearer to the wanted one. */
-  private lane(x: number, z: number, wanted: number): [x: number, z: number, heading: number] | null {
-    const key = cellKey(x, z), [ox, oz] = cellOrigin(key);
-    const { cell, lots = [] } = (this.cells.get(key)?.userData ?? {}) as { cell?: Cell; lots?: Lot[] };
-    if (!cell || !lots.some(l => Math.hypot(ox + l.ax - x, oz + l.az - z) < 40)) return null;
-    let least = 60, best: [number, number, number] | null = null;
-    for (const { p, c, y } of [...cell.roads, ...waysAround(key, this.mains, k => this.cells.get(k)?.userData.cell)]) {
-      if (c || y) continue;
-      const path = makePath(p, [ox, oz], 0), near = nearestOn(path, x, z);
-      if (near.distance >= least) continue;
-      const at = along(path, near.s), side = Math.cos(wanted) * at.dx + Math.sin(wanted) * at.dz < 0 ? -1 : 1;
-      [least, best] = [near.distance, [at.x, at.z, Math.atan2(at.dz * side, at.dx * side)]];
-    }
-    return best;
   }
 
   /** On a phone a card covers the lower half: the picture moves up, so that what the card tells about stays in sight. */
@@ -1574,6 +1620,7 @@ export class CityScene {
 
   leave() {
     if (this.mode === 'fly') return;
+    this.rise();
     const { x, z, heading } = this.player.body;
     if (this.taxi) {
       this.taxi = null;
@@ -1601,13 +1648,12 @@ export class CityScene {
       for (const a of heard.areas) water = Math.min(water, toLine(a.p, lx, lz, true) / 10);
       for (const w of heard.waterways) water = Math.min(water, Math.max(0, toLine(w.p, lx, lz) - w.w / 2) / 10);
     }
-    if (month >= SEASON[0] && month <= SEASON[1]) for (const [fx, fz] of this.jets) water = Math.min(water, Math.hypot(fx / 10 - x, fz / 10 - z));
+    if (month >= season()[0] && month <= season()[1]) for (const [fx, fz] of this.jets) water = Math.min(water, Math.hypot(fx / 10 - x, fz / 10 - z));
     return {
       height: this.camera.position.y, hour: this.hour, month, trees,
       rain: this.weather?.rain ?? 0, wind: this.weather?.wind ?? 6,
       ...this.actors.around(x, z),
       water: water < 100 ? water : null,
-      teahouse: null, // teahouses come from another branch
     };
   }
 
@@ -1658,6 +1704,7 @@ export class CityScene {
   private setMode(mode: Mode) {
     if (mode !== 'walk' && document.pointerLockElement) document.exitPointerLock();
     this.mode = mode;
+    this.lid.visible = true;
     this.player.held.clear();
     this.controls.enabled = mode === 'fly';
     this.camera.fov = mode === 'walk' ? 65 : mode === 'drive' ? 58 : 45;
@@ -1666,7 +1713,11 @@ export class CityScene {
   }
 
   private metro: MetroStop[] = [];
-  private metroDoors: number[] = [];
+  private metroDoors: Door[] = [];
+  /** Entrances as a car sees them. On foot one goes in, see walkIn. */
+  private fenced = new Set<Obstacles>();
+  /** The entrance the visitor went down. */
+  private below: Door | null = null;
   private metroSaid: MetroStop | null = null;
   private nearestStop(x: number, z: number) {
     return this.metro.reduce<MetroStop | null>((best, s) => (best && Math.hypot(best.x - x, best.z - z) <= Math.hypot(s.x - x, s.z - z) ? best : s), null);
@@ -1676,10 +1727,38 @@ export class CityScene {
     if (this.mode === 'fly') stop = this.actors.metro.visible ? this.nearestStop(x, z) : null;
     else if (this.mode === 'walk') {
       const { body } = this.player;
-      const doors = this.metroDoors;
-      for (let i = 0; i < doors.length; i += 3) if (Math.hypot(doors[i] - body.x, doors[i + 1] - body.z) < 14) stop = this.nearestStop(doors[i], doors[i + 1]);
+      for (const door of this.metroDoors) if (Math.hypot(door.x - body.x, door.z - body.z) < 14) stop = this.nearestStop(door.x, door.z);
     }
     if (stop !== this.metroSaid) this.events.onMetro((this.metroSaid = stop));
+  }
+
+  /** Down the stairs of the metro, or null when none are underfoot. */
+  private descend(was: Pick<Spot, 'x' | 'z'>) {
+    const { body } = this.player;
+    for (const door of this.metroDoors) {
+      if (Math.hypot(door.x - body.x, door.z - body.z) > 7) continue;
+      const stairs = walkIn(door, was, body);
+      if (!stairs) continue;
+      Object.assign(body, { x: stairs.x, z: stairs.z, y: stairs.y, climb: 0 });
+      const stop = stairs.inside && this.nearestStop(door.x, door.z);
+      if (stop) {
+        this.below = door;
+        this.player.held.clear();
+        this.events.onDescend(stop);
+      }
+      return stairs;
+    }
+    return null;
+  }
+  /** Back on the street before the entrance one went down, facing away from it. */
+  comeUp() {
+    const door = this.below;
+    this.below = null;
+    if (!door || this.mode !== 'walk') return;
+    const turn = (door.turn * Math.PI) / 180;
+    const [x, z] = freeSpot(this.nearby(door.x, door.z), door.x - Math.cos(turn) * 5.5, door.z - Math.sin(turn) * 5.5);
+    Object.assign(this.player.body, { x, z, y: 0, heading: turn + Math.PI, speed: 0 });
+    this.player.pitch = 0;
   }
 
   showMetro(on: boolean) {
@@ -1691,8 +1770,9 @@ export class CityScene {
   showYear(year: number | null) {
     shared.upTo.value = year === null ? 254 : year <= 1985 ? 0 : year - YEAR_ZERO;
     shared.history.value = year === null ? 0 : 1;
-    // When they were put up nobody knows.
-    this.plots.group.visible = this.yards.group.visible = year === null;
+    driveIn(year);
+    this.around.show(year === null);
+    for (const group of this.cells.values()) if (group?.userData.parked) this.park(group.userData.parked);
     this.select(null);
     this.redraw();
   }
@@ -1709,6 +1789,8 @@ export class CityScene {
 
   setMoment(date: string, hour: number, weather: Weather | null) {
     if (hour !== this.hour || date !== this.date) this.clockAt = performance.now();
+    // The sky that windows and water mirror is that of this moment, with its clouds.
+    this.time.value = performance.now() / 1000;
     Object.assign(this, { date, hour, weather });
     this.relight();
   }
@@ -1784,7 +1866,8 @@ export class CityScene {
     const evening = 1 - THREE.MathUtils.smoothstep(height, -0.08, 0.14);
     this.walls.emissiveIntensity = evening * 1.6;
     this.glass.emissiveIntensity = evening * 1.3;
-    shared.shops.value = shops * evening;
+    shared.shops.value = evening;
+    shared.clock.value = this.hour;
     shared.dusk.value = THREE.MathUtils.smoothstep(evening, 0.3, 0.9);
     air.airLamps.value.w = THREE.MathUtils.smoothstep(evening, 0.45, 1) * 2.1;
     this.bulb.visible = evening > 0.45;
@@ -1795,6 +1878,7 @@ export class CityScene {
     const month = Number(this.date.slice(5, 7));
     this.fountains?.setMoment(month, night);
     this.parks?.setMoment(month, night);
+    this.newYear.setMoment(this.date, this.hour, night);
     this.leaves.color.set(month >= 4 && month <= 9 ? '#ffffff' : month >= 10 && month <= 11 ? '#ffc06a' : month === 3 ? '#eef0c4' : '#ffe3c8');
     this.leaves.alphaTest = month === 12 || month <= 2 ? 0.8 : 0.35; // thin winter crowns
     const grass = month >= 4 && month <= 10 ? '#a9c987' : '#b5a67c';
@@ -1821,7 +1905,7 @@ export class CityScene {
     if (this.mode !== 'fly') this.setMode('fly');
     const target = new THREE.Vector3(x, 0, z);
     // Famous places are shown from the front, everything else from where one looks now.
-    const place = distance < 1000 ? LANDMARKS.find(l => l.clear.some(([cx, cz, r]) => Math.hypot(cx - x, cz - z) < r)) : undefined;
+    const place = distance < 1000 ? city.landmarks?.find(l => l.clear.some(([cx, cz, r]) => Math.hypot(cx - x, cz - z) < r)) : undefined;
     const offset = (place ? new THREE.Vector3(place.face[0], 0, place.face[1]) : this.camera.position.clone().sub(this.controls.target).setY(0)).normalize().multiplyScalar(distance * (place ? 0.66 : 0.82));
     const to = [target, target.clone().add(offset).setY(distance * (place ? 0.24 : 0.5))];
     const instant = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1835,16 +1919,21 @@ export class CityScene {
     return ray;
   }
 
-  /** Nobody walks through metro entrances, building sites or the sides of a car wash. */
+  /** Nobody drives through metro entrances, and nobody at all through building sites. */
   private fence(t: Transport) {
-    const block = (list: Building[]) => {
-      const [x, z] = list[0].p;
-      const key = cellKey(x / 10, z / 10);
-      this.walls3x3.set(key, [...(this.walls3x3.get(key) ?? []), obstacles(0, 0, list)]);
+    const block = (p: number[]) => {
+      const key = cellKey(p[0] / 10, p[1] / 10);
+      const solid = obstacles(0, 0, [{ p, h: 30, k: Kind.house }]);
+      this.walls3x3.set(key, [...(this.walls3x3.get(key) ?? []), solid]);
+      return solid;
     };
-    for (let i = 0; i < t.entrances.length; i += 3) block([rect(t.entrances[i], t.entrances[i + 1], t.entrances[i + 2], [-3.5, 4.4, -2.1, 2.1])]);
-    for (const p of [...t.sites.map(s => s.p), ...t.stadiums.map(s => s.outer)]) block([{ p, h: 30, k: Kind.house }]);
-    for (const wash of this.washes) if (wash[3]) block(washWalls(wash));
+    for (let i = 0; i < t.entrances.length; i += 3) {
+      const [x, z, degrees] = t.entrances.slice(i, i + 3);
+      const [c, s] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
+      this.fenced.add(block([[-3.5, -2.1], [4.4, -2.1], [4.4, 2.1], [-3.5, 2.1]].flatMap(([u, v]) => [(x + c * u - s * v) * 10, (z + s * u + c * v) * 10])));
+    }
+    for (const site of t.sites) block(site.p);
+    for (const { outer } of t.stadiums) block(outer);
   }
 
   /** A marker over every site of the register, coloured by its state. */
@@ -1922,9 +2011,10 @@ export class CityScene {
     this.show(name, group);
   }
 
-  showRoute(name: string, points: number[] | null, colour = '#1fbf62') {
+  /** `width` in decimetres. */
+  showRoute(name: string, points: number[] | null, colour = '#1fbf62', width = 34) {
     if (!points || points.length < 4) return this.show(name, null);
-    const line = new THREE.Mesh(ribbonGeometry([{ p: points.map(v => v * 10), w: 34 }]), new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.85, depthTest: false, side: THREE.DoubleSide, toneMapped: false, fog: false }));
+    const line = new THREE.Mesh(ribbonGeometry([{ p: points.map(v => v * 10), w: width }]), new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.85, depthTest: false, side: THREE.DoubleSide, toneMapped: false, fog: false }));
     line.position.y = 0.3;
     line.renderOrder = 44;
     this.show(name, line);
@@ -2010,6 +2100,11 @@ export class CityScene {
     const people = this.extras.get('people');
     const person = people && this.ray(e).intersectObject(people, false)[0];
     if (person) return this.personPicked?.(person.instanceId!);
+    const near = this.actors.personAt(this.ray(e).ray);
+    if (near && !(this.ray(e).intersectObjects(this.pickable, false)[0]?.distance < near.distance)) {
+      this.select(null);
+      return this.follow(near.walker, performance.now());
+    }
     const site = this.pickSite(this.ray(e));
     for (const hit of this.ray(e).intersectObjects(this.pickable, false)) {
       if (site && site.distance < hit.distance) break;
@@ -2027,7 +2122,23 @@ export class CityScene {
     this.events.onPark(parkAt(this.parks.data.parks, ground.x, ground.z));
   }
 
+  /** The person whose card is open, and the way their line was drawn for. */
+  private followed: Walker | null = null;
+  private followedAt = 0;
+  private lined: unknown = null;
+  /** Shows the card of somebody in the street and keeps it true; null closes it. */
+  follow(walker: Walker | null, now = 0) {
+    const told = walker && this.actors.tell(walker);
+    this.followedAt = now;
+    this.followed = told ? walker : null;
+    const line = told && told.left ? walker!.way : null;
+    if (line !== this.lined) this.showRoute('errand', line && told!.points, '#ff8a1f', 7);
+    this.lined = line;
+    this.events.onWalker(told);
+  }
+
   select(building: Building | null, origin?: THREE.Vector3) {
+    if (this.followed) this.follow(null);
     if (this.highlight) {
       this.scene.remove(this.highlight);
       this.highlight.geometry.dispose();
@@ -2046,6 +2157,124 @@ export class CityScene {
     this.events.onPick(building);
     this.events.onSite(null);
     this.events.onPark(null);
+  }
+
+  // ---------- run from outside, see stage.ts ----------
+
+  /** From now on nothing happens by itself: the city lives, and is drawn, only when it is told to. */
+  freeze() {
+    this.pause(true);
+    this.frozen = true;
+  }
+
+  /** The size of the picture, in points of the page. */
+  resize(width: number, height: number) {
+    if (!width || !height) return;
+    this.renderer.setSize(width, height);
+    this.camera.aspect = width / height;
+    this.frameView();
+  }
+
+  /** Puts the camera anywhere and turns it to any point; `fov` is what it sees from top to bottom, degrees. */
+  look(from: Spot, to: Spot, fov = 45) {
+    this.camera.position.set(from.x, from.y, from.z);
+    this.camera.lookAt(to.x, to.y, to.z);
+    this.camera.fov = fov;
+    // Details, shadows and people gather round the target. What is near fills the picture, so for a camera low over the street
+    // the target is not where it looks, far away, but on the way there.
+    const share = Math.min(1, Math.max(30, from.y * 6) / Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z));
+    this.controls.target.set(from.x + (to.x - from.x) * share, 0, from.z + (to.z - from.z) * share);
+    this.around.forget();
+  }
+
+  /** One pass of putting everything in its place while nobody moves. True when nothing has changed and the city stands. */
+  settle(now: number) {
+    if (this.broken) {
+      const why = this.broken;
+      // A square that did not come is asked for again. Without the outline of the city there is nothing to go on with.
+      if (this.standing) Object.assign(this, { broken: null, failedUntil: 0 });
+      throw why;
+    }
+    const due = this.shadowsDue;
+    this.dirty = this.shadowsDue = false;
+    this.arrange(now);
+    const changed = this.dirty;
+    this.live(0, now);
+    // Those who live make the picture dirty every time; only what has been built says that shadows are due.
+    const built = this.shadowsDue;
+    this.shadowsDue ||= due;
+    return this.standing && !changed && !built;
+  }
+
+  /** Life begins at `now` with nobody in the streets, whatever was looked at before. */
+  restart(now: number) {
+    Object.assign(this, { clockAt: now, valetAt: now });
+    this.actors.restart();
+    this.parks?.forget();
+  }
+
+  /** One picture. The shadows of the neighbourhood take a frame of their own, see shade(): when they are due, it goes before. */
+  draw(now: number) {
+    const pictures = this.lighten();
+    do this.render(now); while (this.dirty);
+    pictures();
+  }
+
+  /** Shapes and pictures the video card has its own copy of. */
+  private handed = new WeakSet<object>();
+  /**
+   * Nobody clicks on a city that is run from outside, so what the video card has got is not kept a second time: for Tashkent a gigabyte.
+   * Shapes let go of their numbers by themselves; pictures do so when the returned function is called after drawing.
+   */
+  private lighten() {
+    const { handed } = this;
+    // Whether one sees past a famous place, and how one walks round it, is found out from its shape.
+    const famous = new Set<THREE.Object3D>();
+    this.landmarks.traverse(o => famous.add(o));
+    const looks = new Set<THREE.Material>();
+    this.scene.traverse(o => {
+      const { geometry, material, customDepthMaterial } = o as THREE.Mesh;
+      for (const look of [material, customDepthMaterial].flat()) if (look) looks.add(look);
+      // An instanced shape shares its numbers with the next one made of the same pieces.
+      if (!geometry || famous.has(o) || handed.has(geometry) || geometry instanceof THREE.InstancedBufferGeometry) return;
+      handed.add(geometry);
+      if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+      // Actors.find tells how big a model is.
+      if (o instanceof THREE.InstancedMesh && !geometry.boundingBox) geometry.computeBoundingBox();
+      for (const [name, numbers] of [...Object.entries(geometry.attributes), ['index', geometry.index] as const]) {
+        // These go on changing.
+        if (!(numbers instanceof THREE.BufferAttribute) || numbers instanceof THREE.InstancedBufferAttribute || numbers.usage !== THREE.StaticDrawUsage || name === 'year') continue;
+        numbers.onUpload(() => { numbers.array = numbers.array.slice(0, 0); });
+      }
+    });
+    const pictures = new Map<unknown, THREE.Texture[]>();
+    for (const look of looks) for (const texture of Object.values(look)) if (texture instanceof THREE.Texture) {
+      texture.onUpdate ??= () => { handed.add(texture); };
+      pictures.set(texture.image, [...(pictures.get(texture.image) ?? []), texture]);
+    }
+    return () => {
+      for (const [picture, textures] of pictures) {
+        if (!textures.every(t => handed.has(t))) continue;
+        if (picture instanceof ImageBitmap) picture.close();
+        else if (picture instanceof HTMLCanvasElement) picture.width = picture.height = 0;
+      }
+    };
+  }
+
+  /** Famous places, or whatever Actors.find knows; the nearest first. */
+  find(what: string, near: Spot): Found[] {
+    const places = () => this.landmarks.children.flatMap(group => {
+      const { landmark } = group.userData as { landmark?: Landmark };
+      return landmark && group.visible ? [(group.userData.found ??= measured(landmark, group)) as Found] : [];
+    });
+    const away = ({ at }: Found) => Math.hypot(at.x - near.x, at.y - near.y, at.z - near.z);
+    return (what === 'landmark' ? places() : this.actors.find(what)).sort((a, b) => away(a) - away(b));
+  }
+
+  /** What stands between two places, or around one of them; null when nothing does. The famous place called `but` is looked through. */
+  between(from: Spot, to: Spot, but?: string) {
+    const sites = this.actors.siteGroup.children.filter(yard => yard.visible).map(({ userData }): Building[] => (userData.risen ??= (userData.list as Site[]).map(rising)));
+    return between([...this.squares.values(), ...this.around.sights()], sites, this.landmarks.children.filter(g => g.visible && g.userData.landmark?.name !== but), from, to, shared.upTo.value);
   }
 
   dispose() {

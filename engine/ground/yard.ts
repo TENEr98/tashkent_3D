@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { city } from '../city.ts';
 import { BRICK, cyl, flat, hash, insideOf, jitter, lathe, length, PLASTER, times, toBox, toSegment } from './kit.ts';
 import { box, part } from '../models/models.ts';
 import { CELL, cellOrigin, Kind, type Cell, type Road, type Transport } from '../types.ts';
 
-// The things of a Tashkent courtyard. Metres, on the ground in the middle of the thing, face +x, length along z.
+// The things of a courtyard between blocks of flats. Metres, on the ground in the middle of the thing, face +x, length along z.
 
 const IRON = '#3f4446';
 const STEEL = '#70787a';
@@ -26,7 +27,7 @@ function rod(a: number[], b: number[], r: number, css: string, sides = 5) {
 }
 
 /** Triangles seen from both sides, unless only one is ever looked at. */
-function sheet(points: number[][], faces: number[][], css: string, single = false) {
+export function sheet(points: number[][], faces: number[][], css: string, single = false) {
   const out: number[] = [];
   for (const [a, b, c] of faces) {
     out.push(...points[a], ...points[b], ...points[c]);
@@ -47,13 +48,13 @@ const quad = (a: number[], b: number[], c: number[], d: number[], css: string) =
 /** A rectangle that looks at +x. */
 const front = (x: number, z: number, y: number, w: number, h: number, css: string) => part(new THREE.PlaneGeometry(w, h).rotateY(Math.PI / 2).translate(x, y, z), css);
 const ball = (r: number, x: number, y: number, z: number, css: string, sx = 1, sy = 1, sz = 1) => part(new THREE.IcosahedronGeometry(r, 0).scale(sx, sy, sz).translate(x, y, z), css);
-const bit = (r: number, x: number, y: number, z: number, css: string) => part(new THREE.OctahedronGeometry(r).translate(x, y, z), css);
-const tube = (points: number[][], r: number, segments: number, sides: number, css: string) =>
+export const bit = (r: number, x: number, y: number, z: number, css: string) => part(new THREE.OctahedronGeometry(r).translate(x, y, z), css);
+export const tube = (points: number[][], r: number, segments: number, sides: number, css: string) =>
   part(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...(p as [number, number, number])))), segments, r, sides), css);
 /** A part on which the material draws bricks or blotches and dust. */
 const grainy = (g: THREE.BufferGeometry, grain: number) => g.setAttribute('uv', new THREE.Float32BufferAttribute(times(g.getAttribute('position').count, () => [0, grain]).flat(), 2));
 /** The cheapest lump there is: four triangles. */
-const chip = (r: number, x: number, y: number, z: number, css: string) => part(new THREE.TetrahedronGeometry(r).translate(x, y, z), css);
+export const chip = (r: number, x: number, y: number, z: number, css: string) => part(new THREE.TetrahedronGeometry(r).translate(x, y, z), css);
 
 // ---------- washing and carpets ----------
 
@@ -285,45 +286,6 @@ const seat = () => {
 
 // ---------- flowers ----------
 
-const swan = () => {
-  const white = '#f4f3ee';
-  // The outline of a raised wing, from the shoulder round the tips of the feathers.
-  const wing: [x: number, y: number, out: number][] = [[0.2, 0.17, 0.24], [0.08, 0.38, 0.31], [-0.12, 0.5, 0.36], [-0.4, 0.54, 0.38], [-0.3, 0.41, 0.36], [-0.46, 0.38, 0.35], [-0.32, 0.28, 0.32], [-0.42, 0.22, 0.29], [-0.2, 0.14, 0.26]];
-  const bird = (at: number, way: number) => {
-    const p = (x: number, y: number, z: number) => [at + way * x, y, z];
-    return [
-      // Half a tyre in the ground makes the body.
-      part(new THREE.TorusGeometry(0.27, 0.12, 4, 9).rotateX(Math.PI / 2).scale(1.2, 1, 0.9).translate(at, 0.12, 0), white),
-      part(flat(new THREE.CircleGeometry(0.2, 8), 0.19).translate(at, 0, 0), '#d9d7cf'),
-      // The neck: a thick S, the head bent to the other swan.
-      tube([p(0.28, 0.16, 0), p(0.5, 0.34, 0), p(0.34, 0.6, 0), p(0.36, 0.73, 0), p(0.52, 0.72, 0)], 0.072, 8, 4, white),
-      part(new THREE.SphereGeometry(0.09, 6, 4).scale(1.3, 0.92, 0.95).translate(at + way * 0.55, 0.716, 0), white),
-      part(new THREE.ConeGeometry(0.05, 0.19, 5).rotateZ(way * -2.0).translate(at + way * 0.7, 0.655, 0), '#e0571f'),
-      ...[-0.082, 0.082].map(z => chip(0.028, at + way * 0.58, 0.74, z, '#141414')),
-      ...[-1, 1].map(side => sheet(
-        wing.map(([x, y, out]) => p(x, y, side * out)),
-        wing.slice(2).map((_, i) => [0, i + 1, i + 2]),
-        '#e6e5df',
-      )),
-      sheet([p(-0.3, 0.2, -0.14), p(-0.3, 0.2, 0.14), p(-0.56, 0.36, 0)], [[0, 1, 2]], white),
-    ];
-  };
-  return [
-    part(flat(new THREE.CircleGeometry(1, 18), 0.03).scale(1.45, 1, 0.75), '#54402f'),
-    ...times(16, i => {
-      const a = (i / 16) * Math.PI * 2;
-      return part(new THREE.OctahedronGeometry(0.085).scale(1.2, 0.7, 1).rotateY(-a).translate(1.4 * Math.cos(a), 0.06, 0.7 * Math.sin(a)), i % 3 ? '#b9b4a6' : '#948f83');
-    }),
-    ...bird(-0.78, 1),
-    ...bird(0.78, -1),
-    ...times(8, i => {
-      // Flowers in front of the birds and behind them, never inside.
-      const [x, z] = [-0.9 + (i % 4) * 0.6, (i < 4 ? -1 : 1) * (0.45 + jitter(i) * 0.08)];
-      return [bit(0.075, x, 0.15 + jitter(i + 7) * 0.06, z, [RED, YELLOW, '#c9579a'][i % 3]), chip(0.1, x + 0.04, 0.08, z, GREEN)];
-    }).flat(),
-  ];
-};
-
 const ROSES = [[0.55, -1.8], [0.6, -0.55], [-0.45, -1.2], [-0.5, 1.9], [0.55, 1.75]];
 const garden = () => {
   const fence = ['#4f86a6', WHITE];
@@ -468,7 +430,7 @@ export interface YardThing {
   tints?: string[];
 }
 
-const thing = (parts: () => THREE.BufferGeometry[], reach: number, more: Partial<YardThing> = {}): YardThing => ({
+export const thing = (parts: () => THREE.BufferGeometry[], reach: number, more: Partial<YardThing> = {}): YardThing => ({
   make: () => {
     const all = parts();
     // They merge only when all have the same attributes.
@@ -488,14 +450,14 @@ export const YARD = {
   ladder: thing(ladder, 1.6),
   domino: thing(domino, 1),
   seat: thing(seat, 0.9),
-  swan: thing(swan, 1.5),
   garage: thing(garage, 3, { tints: ['#b98a6c', '#d9a878', '#9fb0a0', '#93a9bd', '#e6e2d6', '#a47c68', '#b5b9b4'] }),
   bins: thing(bins, 2.5),
   booth: thing(booth, 2.5),
   pipe: thing(pipe, 3.5),
   garden: thing(garden, 2.5, { leaves: gardenLeaves }),
 } satisfies Record<string, YardThing>;
-export type YardKind = keyof typeof YARD;
+/** The flower bed is the city's own, see City.flowerbed. */
+export type YardKind = keyof typeof YARD | 'flowerbed';
 
 // ---------- where they stand ----------
 
@@ -525,12 +487,14 @@ export interface Taken {
 }
 
 /** Room on the ground, across (the way it faces) and along; metres. */
-const SPOT: Record<YardKind, [across: number, along: number]> = {
+const SPOT: Record<keyof typeof YARD, [across: number, along: number]> = {
   linen: [1.45, 5], rack: [0.45, 2.6], swing: [1.6, 3], slide: [0.95, 3.6], sandbox: [2.6, 2.6], ladder: [1.05, 3.25],
-  domino: [2, 1.8], seat: [0.6, 1.8], swan: [3, 1.6], garage: [6.05, 3.2], bins: [2, 5], booth: [4, 5], pipe: [0.3, 7.05], garden: [2.4, 5],
+  domino: [2, 1.8], seat: [0.6, 1.8], garage: [6.05, 3.2], bins: [2, 5], booth: [4, 5], pipe: [0.3, 7.05], garden: [2.4, 5],
 };
+/** Room on the ground, across and along; metres. */
+export const roomOf = (kind: YardKind) => (kind === 'flowerbed' ? city.flowerbed!.room : SPOT[kind]);
 /** A yard may do without some of these, so that the next one differs; they come back when it would have too little. */
-const OPTIONAL: YardKind[] = ['slide', 'ladder', 'swing', 'rack', 'domino', 'swan', 'sandbox'];
+const OPTIONAL: YardKind[] = ['slide', 'ladder', 'swing', 'rack', 'domino', 'flowerbed', 'sandbox'];
 /** From a wall to anything, and half of the free strip before a door. */
 const WALL = 1.5;
 const STRIP = 1;
@@ -783,11 +747,11 @@ export function* plan(cell: Cell, key: string, doors: number[], mains: Road[] = 
     // Three doors are enough to ask: trying all of a long house costs much and finds little more.
     const lookout = [all[0], all[all.length >> 1], all[all.length - 1]];
     const fits = (kind: YardKind, x: number, z: number, fx: number, fz: number, from: Door[] = lookout) => {
-      const [across, along] = SPOT[kind];
+      const [across, along] = roomOf(kind);
       return free(x, z, fx, fz, across, along, false) && !covered(x, z) && from.some(d => seen(d, x, z));
     };
     const stand = (kind: YardKind, x: number, z: number, fx: number, fz: number) => {
-      const [a, b] = [SPOT[kind][0] / 2, SPOT[kind][1] / 2];
+      const [a, b] = roomOf(kind).map(v => v / 2);
       const corner = (u: number, v: number) => [x + u * fx - v * fz, z + u * fz + v * fx];
       const corners = [corner(a, b), corner(-a, b), corner(-a, -b), corner(a, -b)];
       // The next things keep a step away; the spine keeps small ones from landing inside a big one.
@@ -877,10 +841,10 @@ export function* plan(cell: Cell, key: string, doors: number[], mains: Road[] = 
         for (const s of [1, -1]) {
           // Face to the road, a little off it.
           const fx = uz * s, fz = -ux * s;
-          const off = half + SPOT[kind][0] / 2 + 0.3;
+          const off = half + roomOf(kind)[0] / 2 + 0.3;
           const row: [number, number][] = [];
           for (let i = 0; i < rows; i++) {
-            const px = x - fx * off + ux * i * (SPOT[kind][1] + 0.12), pz = z - fz * off + uz * i * (SPOT[kind][1] + 0.12);
+            const px = x - fx * off + ux * i * (roomOf(kind)[1] + 0.12), pz = z - fz * off + uz * i * (roomOf(kind)[1] + 0.12);
             if (!fits(kind, px, pz, fx, fz)) break;
             row.push([px, pz]);
           }
@@ -924,7 +888,7 @@ export function* plan(cell: Cell, key: string, doors: number[], mains: Road[] = 
       ['linen', ...end(side)],
       ['rack', ...end(-side)],
     ];
-    if (random() < 0.45) wishes.push(['swan', main.doors[0].x + main.nx * 5, main.doors[0].z + main.nz * 5]);
+    if (random() < 0.45 && city.flowerbed) wishes.push(['flowerbed', main.doors[0].x + main.nx * 5, main.doors[0].z + main.nz * 5]);
     const skipped: typeof wishes = [];
     for (const wish of wishes) {
       if (skip.has(wish[0])) skipped.push(wish);

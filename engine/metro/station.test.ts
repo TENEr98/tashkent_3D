@@ -5,6 +5,10 @@ import { CYCLE, groundAt, type Post, TRACKS, trainAt } from './station.ts';
 import { DESIGNS, OWN_DESIGN } from '../../tashkent/stations.ts';
 import { entrance, ENTRANCES, entranceKind, PITS } from './stationEntrances.ts';
 import type { Transport } from '../types.ts';
+import { open } from '../../engine/city.ts';
+import { tashkent } from '../../tashkent/index.ts';
+
+open(tashkent);
 
 const { metro } = JSON.parse(readFileSync(new URL('../../public/city/transport.json', import.meta.url), 'utf8')) as Transport;
 
@@ -12,6 +16,11 @@ test('every station of the map has a design, and no design is left without a sta
   const names = new Set(metro.flatMap(line => line.stops.map(([name]) => name)));
   assert.deepEqual([...names].filter(name => !DESIGNS[name]), []);
   assert.deepEqual(Object.keys(DESIGNS).filter(name => !names.has(name)), []);
+});
+
+test('no two stations of a line share a name', () => {
+  for (const { name, stops } of metro) assert.equal(new Set(stops.map(([stop]) => stop)).size, stops.length, name);
+  assert.deepEqual(metro[1].stops.slice(0, 6).map(([stop]) => stop), ['Чинара', 'Янгихаёт', 'Сергели', 'Узгариш', 'Чаштепа', 'Алмазар']);
 });
 
 test('a design made after photographs says where they are', () => {
