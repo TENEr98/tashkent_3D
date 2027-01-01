@@ -2,8 +2,8 @@ import { chance, type Occasion, type Place, placeOf, roomIn, useOf, usual, WHOLE
 import { entrancesOf } from '../ground/geometry.ts';
 import { type Park, type ParksData, type Prop, reach } from '../ground/parks-layout.ts';
 import type { Motion } from './motions.ts';
-import { type Placed, PLACING } from '../ground/street.ts';
-import type { Building, SearchEntry, Transport } from '../types.ts';
+import type { Dressed } from '../ground/furnish.ts';
+import { type Building, cellKey, Kind, type SearchEntry, type Transport } from '../types.ts';
 import { FREE, type Ground, LANE, MODEL, PAVED, type Quarter, ROAD, THING, TRUNK, WALL, WATER, type Way, Ways } from './ways.ts';
 
 /** Where a walk begins or ends: a node of the ways and the last steps from it, x, z, y by turns. */
@@ -39,8 +39,8 @@ export interface Atlas {
   /** Outlines of the building sites where people are at work, decimetres. */
   sites: number[][];
   parks?: ParksData;
-  /** Kiosks, bins and the like on the pavements, by square. */
-  things: Map<string, readonly Placed[]>;
+  /** Kiosks and bins, swings and garages, walls with their gates, by square. */
+  things: Map<string, Dressed>;
   /** Models of famous places, whose walls are not quite those of the map: where they stand, and the squares they take, found out when first needed. */
   models: { x: number; z: number; shape: () => number[]; points?: number[] }[];
   names: SearchEntry[];
@@ -50,7 +50,7 @@ export interface Atlas {
   known?: Map<Place, { x: number; z: number; name?: string }[]>;
 }
 
-type Door = [x: number, z: number, dx: number, dz: number];
+type Door = [x: number, z: number, dx: number, dz: number, /** An open wicket: behind it one is not out of sight yet. */ open?: true];
 interface House { b: Building; ox: number; oz: number; x: number; z: number; room: number; use: { place: Place; size: number } | null; doors?: Door[]; spots?: Spot[]; places: Place[] }
 
 /**
@@ -147,14 +147,25 @@ export class Neighbourhood {
     return this.ways.tie(node, far, 3) ? [{ node, tail: [], door: false, turn: 0, ...rest }] : [];
   }
   private doors(h: House) {
-    h.doors ??= entrancesOf(h.b).map(([x, z, dx, dz]) => [h.ox + x, h.oz + z, dx, dz]);
-    return h.doors;
+    return (h.doors ??= this.gate(h) ?? entrancesOf(h.b).map(([x, z, dx, dz]) => [h.ox + x, h.oz + z, dx, dz]));
+  }
+  /** Who lives behind a wall comes out of its gate. */
+  private gate({ b, ox, oz, x, z }: House): Door[] | null {
+    let [best, least] = [null as Dressed['gates'][number] | null, 25];
+    if (b.k === Kind.house) for (const gate of this.atlas.things.get(cellKey(ox + 1, oz + 1))?.gates ?? []) {
+      const away = Math.hypot(gate[0] - x, gate[1] - z);
+      if (away < least) [best, least] = [gate, away];
+    }
+    return best && [[...best, true]];
   }
   private entrances(h: House) {
     if (h.spots) return h.spots;
     h.spots = [];
     // One goes in as far as the wall hides the whole of them.
-    for (const [x, z, dx, dz] of this.doors(h)) if (h.spots.length < 4) h.spots.push(...this.spot(x + dx * 1.1, z + dz * 1.1, { door: true, tail: [x - dx * 0.7, z - dz * 0.7, 0] }));
+    for (const [x, z, dx, dz, open] of this.doors(h)) if (h.spots.length < 4) {
+      const [ix, iz] = [x - dx * 0.7, z - dz * 0.7];
+      h.spots.push(...this.spot(x + dx * 1.1, z + dz * 1.1, { door: true, tail: [ix, iz, 0, ...(open ? [ix + dz * 2.4, iz - dx * 2.4, 0] : [])] }));
+    }
     return h.spots;
   }
 
@@ -322,10 +333,9 @@ export class Neighbourhood {
   private paint(ground: Ground, { transport: t, parks, things, models }: Atlas) {
     const { near } = this;
     for (const { points = [] } of models) for (let i = 0; i < points.length; i += 2) if (ground.at(points[i], points[i + 1]) < WALL) ground.dot(points[i], points[i + 1], MODEL);
-    for (const { kind, x, z, angle } of [...things.values()].flat()) {
-      if (kind === 'grate' || !near(x, z)) continue;
-      const [along, across] = PLACING[kind];
-      ground.stand(x, z, angle * RAD, [-across / 2, across / 2, -along / 2, along / 2]);
+    for (const { things: standing, walls } of things.values()) {
+      for (const { x, z, angle, edges } of standing) if (near(x, z)) ground.stand(x, z, angle, edges);
+      for (const [ax, az, bx, bz] of walls) if (near(ax, az) || near(bx, bz)) ground.strip(ax, az, bx, bz, 0.3, WALL);
     }
     if (!t) return;
     for (let i = 0; i < t.posts.length; i += 3) ground.stand(t.posts[i], t.posts[i + 1], 0, TRUNK);

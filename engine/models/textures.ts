@@ -667,6 +667,22 @@ const board = (text: string, css: string) =>
   }, 512);
 export const serviceBoards = () => ({ hospital: board(city.signs?.hospital ?? 'Больница', '#c8202a'), police: board(city.signs?.police ?? 'Полиция', '#123f8f'), fire: board(city.signs?.fire ?? 'Пожарная часть', '#c8202a') });
 
+/** What little light gets under a car: dark as far as its body reaches, gone half a metre beyond it. Stretched over 5.4 by 2.7 metres. */
+export const contact = () =>
+  canvas(c => {
+    c.fillStyle = '#000';
+    c.fillRect(0, 0, 128, 128);
+    // Laid one over another, each a little smaller than the one before.
+    const steps = 24;
+    for (let i = 1; i <= steps; i++) {
+      const [x, z] = [(12 * i) / steps, (24 * i) / steps];
+      const light = Math.round(255 * (i / steps) ** 1.7);
+      c.fillStyle = `rgb(${light}, ${light}, ${light})`;
+      c.beginPath();
+      c.roundRect(x, z, 128 - x * 2, 128 - z * 2, 26 - (12 * i) / steps);
+      c.fill();
+    }
+  }, 128);
 /** Soft round spot for street lamps. */
 /** Fades from opaque at the top to nothing at the bottom. */
 export const fade = () =>

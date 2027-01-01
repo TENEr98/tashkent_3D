@@ -1,4 +1,4 @@
-// Three minutes of the streets without a picture: jams, collisions, red lights run, people stuck, cars that fall off a step in the road. Usage: node scripts/check-traffic.ts [minutes] [part of the name of a place, or ''] [seed]
+// Three minutes of the streets without a picture: jams, collisions, red lights run, people stuck, cars that fall off a step in the road. Usage: node scripts/check-traffic.ts [minutes] [part of the name of a place, its metres x,z, or ''] [seed]
 import { readFileSync } from 'node:fs';
 import { isLorry, sizeFor } from '../engine/traffic/cars.ts';
 import { along, makePath, Network } from '../engine/traffic/net.ts';
@@ -6,6 +6,12 @@ import { type Agent, type Body, Crowd, Neighbours, Signals } from '../engine/tra
 import { Places, placesOf, type Trip } from '../engine/traffic/trips.ts';
 import { type Cell, cellOrigin, type Transport } from '../engine/types.ts';
 import { blocked, type Obstacles, obstacles } from '../engine/ground/walk.ts';
+import { open } from '../engine/city.ts';
+import { furnish, solids, ways } from '../engine/ground/furnish.ts';
+import { finish, whole } from '../engine/ground/kit.ts';
+import { tashkent } from '../tashkent/index.ts';
+
+open(tashkent);
 
 /** Kinds of places, not favourite views: a big junction, the centre, the old town, a sleeping district, an interchange. */
 const PLACES: [name: string, x: number, z: number][] = [['проспект', 104, -611], ['центр', 4, 25], ['старый город', -3613, -1646], ['спальный район', -7200, 3500], ['развязка', -1500, 4700]];
@@ -15,6 +21,8 @@ const seeded = (n: number) => () => ((n = (n * 48271) % 2147483647) / 2147483647
 
 const transport = read<Transport>('transport');
 const overview = read<Record<string, Cell>>('overview');
+const [outline, washes, { parks }] = [new Map(Object.entries(overview)), read<Parameters<typeof furnish>[2]['washes']>('washes'), read<{ parks: { p: number[][] }[] }>('parks')];
+const details = (key: string) => { try { return read<Cell>(key); } catch { return null; } };
 
 // Five more by lot, always the same ones, so that nothing can be tuned to the first five: any street with enough streets around it for 330 cars.
 const lot = seeded(20261231);
@@ -43,6 +51,8 @@ const args = process.argv.slice(2);
 if (Number.isNaN(Number(args[0] ?? 3))) args.unshift('3');
 const seconds = Number(args[0] ?? 3) * 60;
 const only = args[1];
+const metres = only?.match(/^(-?\d+),(-?\d+)$/);
+if (metres) PLACES.splice(0, PLACES.length, [only, Number(metres[1]), Number(metres[2])]);
 const HOUR = 8.5;
 // Where people go is told by the buildings of the whole city.
 const places = new Places();
@@ -51,7 +61,7 @@ for (const [name, x, z] of PLACES) {
   if (only && !name.includes(only)) continue;
   const roads = new Network();
   const walks = new Network();
-  const walls: Obstacles[] = [];
+  const walls: Obstacles[] = [], fences: Obstacles[] = [];
   const parked: number[] = [];
   for (const [key, cell] of Object.entries(overview)) {
     const [ox, oz] = cellOrigin(key);
@@ -60,7 +70,10 @@ for (const [name, x, z] of PLACES) {
       const near = read<Cell>(key);
       places.set(key, placesOf(near, [ox, oz]));
       walls.push(obstacles(ox, oz, near.buildings));
-      for (let i = 0; i < near.parked.length; i += 3) parked.push(ox + near.parked[i] / 10, oz + near.parked[i + 1] / 10);
+      // Walls with their gates and the things of the yards, as the city builds them around the viewer.
+      const made = finish(furnish(key, finish(whole(key, near, outline, details)), { washes, transport, parks }));
+      fences.push(obstacles(ox, oz, [...solids(made, ox, oz), ...ways(made)]));
+      for (let i = 0; i < made.parked.length; i += 3) parked.push(ox + made.parked[i] / 10, oz + made.parked[i + 1] / 10);
     }
     for (const source of [cell, ...(Math.abs(ox + 500 - x) < 1200 && Math.abs(oz + 500 - z) < 1200 ? [read<Cell>(key)] : [])]) {
       for (const r of source.roads) if (r.c < 2) roads.add(makePath(r.p, [ox, oz], r.w / 10, !!r.o, !!r.s, r.y));
@@ -74,7 +87,7 @@ for (const [name, x, z] of PLACES) {
   const people = new Crowd(walks, 'foot', 220, random);
   cars.active = 330;
   cars.aim = (a, at, starts) => places.trip(at, HOUR, random, { starts, lorry: isLorry(a.rank) });
-  cars.solid = (px, pz) => blocked(walls, px, pz) || parked.some((v, i) => i % 2 === 0 && Math.hypot(v - px, parked[i + 1] - pz) < 3);
+  cars.solid = (px, pz) => blocked(walls, px, pz) || blocked(fences, px, pz) || parked.some((v, i) => i % 2 === 0 && Math.hypot(v - px, parked[i + 1] - pz) < 3);
   /** The trip a car is on, where it began, and the crossings it has passed on it. */
   const trips = new Map<Agent, { trip: Trip; from: Pick<Agent, 'path' | 'dir'> & { to: number; s: number }; done: number; passed: Map<string, number> }>();
   const ratios: number[] = [];
@@ -83,7 +96,7 @@ for (const [name, x, z] of PLACES) {
   const touching = new Map<string, number>();
   const still = new Map<Agent, number>();
   const looked = new Map<Agent, number[]>();
-  const stuck = new Set<Agent>();
+  const stuck = new Set<Agent>(), rammed = new Set<Agent>();
   let [crashes, red, vanished, worst, moving, samples, jumps, total, spent, busy, hurt, falls, deepest] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   /** Closer than this somebody may be looking. */
   const inView = (b: Body) => Math.hypot(b.x - x, b.z - z) < 400;
@@ -150,6 +163,9 @@ for (const [name, x, z] of PLACES) {
       // Those who have arrived stand beside the road.
       if (a.parked > 0) waiting++;
       if (Math.abs(a.speed) > 0.3) moving++;
+      // Its bonnet, its middle and its tail a hand's breadth inside a wall: the circle blocked() asks with is as wide as a person.
+      const [f, s] = [Math.cos(a.heading), Math.sin(a.heading)];
+      if (!(a.y ?? 0) && [-1.6, 0, 1.6].some(l => [-0.25, 0.25].some(w => blocked(fences, a.x + f * l - s * w, a.z + s * l + f * w)))) rammed.add(a);
       const waits = a.speed < 0.3 && a.parked <= 0 && a.back === undefined ? (still.get(a) ?? 0) + STEP * 6 : 0;
       still.set(a, waits);
       worst = Math.max(worst, waits);
@@ -168,5 +184,5 @@ for (const [name, x, z] of PLACES) {
     }
   }
   const on = cars.agents.filter(a => a.path).length;
-  console.log(`${name.padEnd(15)} машин ${on}, едут ${Math.round((100 * moving) / total)}%, столкновений ${crashes}, кадров с наездом на человека ${hurt}, на красный ${red}, стояли дольше 40 с ${stuck.size} (самое долгое ${Math.round(worst)} с), растворились в пробке ${vanished}, исчезли или возникли на виду ${jumps}, скачков по высоте больше 0,3 м за кадр ${falls} (самый большой ${deepest.toFixed(2)} м); с целью ${Math.round((100 * aimed) / total)}%, доехали ${arrived}, стоят у цели в среднем ${Math.round(waiting / samples)}, путь длиннее кратчайшего в ${(ratios.reduce((x, y) => x + y, 0) / ratios.length).toFixed(2)} раза, кружат ${circling.size}; людей ${people.agents.filter(a => a.path).length}; ${(spent / (seconds / STEP)).toFixed(2)} мс на кадр, из них процессор ${(busy / (seconds / STEP)).toFixed(2)}`);
+  console.log(`${name.padEnd(15)} машин ${on}, едут ${Math.round((100 * moving) / total)}%, столкновений ${crashes}, в стенах и гаражах ${rammed.size}, кадров с наездом на человека ${hurt}, на красный ${red}, стояли дольше 40 с ${stuck.size} (самое долгое ${Math.round(worst)} с), растворились в пробке ${vanished}, исчезли или возникли на виду ${jumps}, скачков по высоте больше 0,3 м за кадр ${falls} (самый большой ${deepest.toFixed(2)} м); с целью ${Math.round((100 * aimed) / total)}%, доехали ${arrived}, стоят у цели в среднем ${Math.round(waiting / samples)}, путь длиннее кратчайшего в ${(ratios.reduce((x, y) => x + y, 0) / ratios.length).toFixed(2)} раза, кружат ${circling.size}; людей ${people.agents.filter(a => a.path).length}; ${(spent / (seconds / STEP)).toFixed(2)} мс на кадр, из них процессор ${(busy / (seconds / STEP)).toFixed(2)}`);
 }

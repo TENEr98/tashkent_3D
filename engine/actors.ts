@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { loadModel, type ModelName } from './models/assets.ts';
 import { type Car, carOf, colourOf, isLorry, sizeFor } from './traffic/cars.ts';
+import type { Dropper, Parked } from './ground/droppings.ts';
 import { planeAt } from './traffic/flights.ts';
 import { bridgeGeometry, deckGeometry, ribbonGeometry, siteGeometry } from './ground/geometry.ts';
 import { city } from './city.ts';
@@ -278,7 +279,9 @@ export class Actors {
   private garage = new Map<ModelName, Closeup>();
   private light: boolean;
   /** Cars parked around the viewer. */
-  parked: { number: number; x: number; z: number; heading: number }[] = [];
+  parked: Parked[] = [];
+  /** Birds on the wing that may leave a mark, as of the last update. */
+  droppers: Dropper[] = [];
   private real: Record<Vehicle | 'metro' | (typeof SERVICES)[number], Closeup>;
   /** Beacons of the services: red and blue flash in turn. */
   private beacons: { lamps: THREE.InstancedMesh; of: { count: number }; red: boolean }[] = [];
@@ -289,6 +292,8 @@ export class Actors {
   private beams = new THREE.MeshBasicMaterial({ fog: false, color: '#ffe9bd', map: textures.spot(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.5 });
   private cones = new THREE.MeshBasicMaterial({ fog: false, color: '#fff0cf', map: textures.fade(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: 0 });
   private ownColour = new THREE.Color('#f7f7f5');
+  /** As in Transport.things. */
+  private benches: number[] = [];
   private signals: Signals | null = null;
   /** Billboards and boards that shine at night. */
   private signs: THREE.MeshStandardMaterial[] = [];
@@ -340,7 +345,8 @@ export class Actors {
       left: new Fleet(models.indicators(2.17, -0.74, 0.7), this.glow, 150, ['#ffffff']),
       right: new Fleet(models.indicators(2.17, 0.74, 0.7), this.glow, 150, ['#ffffff']),
       /** Dark ground under whatever stands on it, or it would hover. */
-      blots: new Fleet(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0.045, 0), new THREE.MeshBasicMaterial({ color: '#000', alphaMap: textures.spot(), transparent: true, opacity: 0.75, depthWrite: false }), 900, ['#ffffff']),
+      blots: new Fleet(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0.045, 0), new THREE.MeshBasicMaterial({ color: '#000', alphaMap: textures.contact(), transparent: true, opacity: 0.8, depthWrite: false }), 900, ['#ffffff']),
+      feet: new Fleet(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0.045, 0), new THREE.MeshBasicMaterial({ color: '#000', alphaMap: textures.spot(), transparent: true, opacity: 0.75, depthWrite: false }), 600, ['#ffffff']),
       buses: new Fleet(models.bus(), material, 1400, BUSES),
       topchans: new Fleet(models.topchan(), material, 80, ['#ffffff']),
       // Close topchans come with nothing to drink from: at the visitor's table hands take these.
@@ -378,8 +384,8 @@ export class Actors {
     trains.mesh.renderOrder = 52;
     this.metro.visible = false;
     this.metro.add(trains.mesh);
-    this.fleet.blots.mesh.renderOrder = 1;
-    this.street.add(cars.mesh, buses.mesh, this.fleet.brakes.mesh, ...Object.values(this.fleet.ownBrakes).map(f => f.mesh), this.fleet.left.mesh, this.fleet.right.mesh, this.fleet.blots.mesh, this.folk.group, ...this.topchans, this.fleet.teapots.mesh, this.fleet.bowls.mesh, this.fleet.topchans.mesh, this.elevated.mesh, this.workers.group, this.sparks.mesh, ...STOCK.map(k => this.carriages[k].mesh), ...this.lights.map(l => l.lamps));
+    this.fleet.blots.mesh.renderOrder = this.fleet.feet.mesh.renderOrder = 1;
+    this.street.add(cars.mesh, buses.mesh, this.fleet.brakes.mesh, ...Object.values(this.fleet.ownBrakes).map(f => f.mesh), this.fleet.left.mesh, this.fleet.right.mesh, this.fleet.blots.mesh, this.fleet.feet.mesh, this.folk.group, ...this.topchans, this.fleet.teapots.mesh, this.fleet.bowls.mesh, this.fleet.topchans.mesh, this.elevated.mesh, this.workers.group, this.sparks.mesh, ...STOCK.map(k => this.carriages[k].mesh), ...this.lights.map(l => l.lamps));
     this.group.add(this.street, planes.mesh, this.metro);
   }
 
@@ -436,6 +442,12 @@ export class Actors {
     this.roadCells.delete(id);
     this.places.set(id, null);
     this.people.set(id);
+  }
+
+  /** Walls and garages of a square that are not in its data: nobody parks in them. Nothing when the square is left behind. */
+  fence(key: string, solids: Obstacles[] = []) {
+    for (const i of [0, 1, 2]) this.roadCells.delete(`${key} ${i}`);
+    solids.forEach((walls, i) => this.roadCells.set(`${key} ${i}`, { streets: [], walls, parked: [] }));
   }
 
   /** All that stands still. */
@@ -536,6 +548,7 @@ export class Actors {
         }, far),
       );
     const boards = textures.serviceBoards();
+    this.benches = t.things.bench ?? [];
     for (const [kind, list] of Object.entries(t.things) as [Thing, number[]][]) {
       if (/^(wheel|carousel|ride|playground)$/.test(kind)) continue; // parks.ts draws them
       // Benches are drawn in metres, everything else is one unit big.
@@ -747,8 +760,9 @@ export class Actors {
     this.ownColour.set(css);
   }
 
-  private blot(view: View, x: number, y: number, z: number, heading: number, length: number, width: number) {
-    if (view.distance < 420 && Math.hypot(x - view.x, z - view.z) < 170) this.fleet.blots.put(0, x, y, z, heading, 0, stretch.set(length, 1, width));
+  /** The dark where something meets the ground: without it cars and people seem to float, in the shade and at night most of all. */
+  private blot(view: View, x: number, y: number, z: number, heading: number, length: number, width: number, under = this.fleet.blots) {
+    if (view.distance < 420 && Math.hypot(x - view.x, z - view.z) < 170) under.put(0, x, y, z, heading, 0, stretch.set(length, 1, width));
   }
 
   /** Draws the car with this number: the real model close by, a simple one of the same size and colour further away. */
@@ -821,6 +835,7 @@ export class Actors {
     }
     this.workers.end();
     this.sparks.end();
+    this.droppers = [];
     this.birds.forEach(({ kind, flying, standing }, n) => {
       flying.begin();
       standing?.begin();
@@ -836,7 +851,9 @@ export class Actors {
           const radius = 26 + flock * 34 + n * 9 + (i % 8) * 1.3;
           const [x, z] = [view.x + Math.cos(t) * radius, view.z + Math.sin(t * 1.3) * radius];
           const y = kind.height * (0.7 + flock * 0.3) + Math.sin(t * 3 + i) * kind.height * 0.12;
-flying.put(x, y, z, Math.atan2(Math.cos(t * 1.3) * 1.3, -Math.sin(t)), 0);
+          const heading = Math.atan2(Math.cos(t * 1.3) * 1.3, -Math.sin(t));
+          flying.put(x, y, z, heading, 0);
+          if (kind.drops) this.droppers.push({ x, y, z, heading, size: kind.drops });
         }
         if (standing && view.distance < 200) {
           for (let i = 0; i < 14; i++) {
@@ -977,7 +994,7 @@ flying.put(x, y, z, Math.atan2(Math.cos(t * 1.3) * 1.3, -Math.sin(t)), 0);
   update(dt: number, now: number, view: View, visitor: { body: Body; driving: boolean } | null) {
     [this.hour, this.clock] = [view.hour, view.clock];
     this.solid.time.value = 0;
-    const { cars, nearby, own, ownBrakes, brakes, left, right, blots, buses, planes, trains } = this.fleet;
+    const { cars, nearby, own, ownBrakes, brakes, left, right, blots, feet, buses, planes, trains } = this.fleet;
     const ours = [...Object.values(own), ...Object.values(ownBrakes), brakes, left, right];
     const { bus, metro } = this.real;
     const services = SERVICES.map(k => this.real[k]);
@@ -1027,6 +1044,7 @@ flying.put(x, y, z, Math.atan2(Math.cos(t * 1.3) * 1.3, -Math.sin(t)), 0);
       nearby.begin();
       for (const f of ours) f.begin();
       blots.begin();
+      feet.begin();
       for (const c of this.garage.values()) c.begin();
       if (visitor?.driving) {
         const { x, y = 0, z, heading, climb = 0 } = visitor.body;
@@ -1133,12 +1151,14 @@ flying.put(x, y, z, Math.atan2(Math.cos(t * 1.3) * 1.3, -Math.sin(t)), 0);
         for (const w of this.people.agents) {
           if (this.absent(w.id)) continue;
           this.folk.put(w.id, w.x, w.y, w.z, w.heading, w.speed ? 'stand' : w.motion, this.look(w.look));
-          if (w.y > -0.1 && w.y < 0.3) this.blot(view, w.x, w.y, w.z, w.heading, 0.95, 0.95);
+          if (w.y > -0.1 && w.y < 0.3) this.blot(view, w.x, w.y, w.z, w.heading, 0.95, 0.95, this.fleet.feet);
         }
         this.folk.end();
         this.furnishTea(view);
       }
+      for (let i = 0; i < this.benches.length; i += 4) this.blot(view, this.benches[i], 0, this.benches[i + 1], (this.benches[i + 2] * Math.PI) / 180, 0.9, 2.2, feet);
       blots.end();
+      feet.end();
     }
 
     planes.begin();

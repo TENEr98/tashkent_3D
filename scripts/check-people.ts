@@ -1,6 +1,8 @@
-// Three minutes of people without a picture: who has no aim, who stands stuck, walks on the road, comes out of nowhere. Usage: node scripts/check-people.ts [minutes] [place] [why]
+// Three minutes of people without a picture: who has no aim, who stands stuck, walks on the road, comes out of nowhere. Usage: node scripts/check-people.ts [minutes] [place or its metres x,z] [why] [hour]
 import { readFileSync } from 'node:fs';
 import { open } from '../engine/city.ts';
+import { dressed, furnish } from '../engine/ground/furnish.ts';
+import { finish, toSegment, whole } from '../engine/ground/kit.ts';
 import { footprint } from '../engine/ground/landmark.ts';
 import { tashkent } from '../tashkent/index.ts';
 import { LANDMARKS } from '../tashkent/landmarks/index.ts';
@@ -28,6 +30,9 @@ const cards = read<SiteCard[]>('sites');
 const [parks, names] = [read<NonNullable<Walkers['atlas']['parks']>>('parks'), read<Walkers['atlas']['names']>('search')];
 const lines = busLines(transport);
 const signals = new Signals(transport.signals);
+const washes = read<Parameters<typeof furnish>[2]['washes']>('washes');
+const outline = new Map(Object.entries(overview));
+const details = (key: string) => { try { return read<Cell>(key); } catch { return null; } };
 
 /** The places of check-traffic.ts, and five more that nobody has chosen. */
 const PLACES: [name: string, x: number, z: number][] = [['проспект', 104, -611], ['центр', 4, 25], ['старый город', -3613, -1646], ['спальный район', -7200, 3500], ['развязка', -1500, 4700]];
@@ -82,6 +87,8 @@ function shortest({ xs, zs, links }: Ways, a: number, b: number) {
 }
 
 const seconds = Number(process.argv[2] ?? 3) * 60;
+const metres = process.argv[3]?.match(/^(-?\d+),(-?\d+)$/);
+if (metres) PLACES.splice(0, PLACES.length, [process.argv[3], Number(metres[1]), Number(metres[2])]);
 const total = { reached: 0, lost: 0, stuck: 0, road: 0, popped: 0, walls: 0, things: 0, hit: 0 };
 for (const [name, x, z] of PLACES) {
   if (process.argv[3] && !name.startsWith(process.argv[3])) continue;
@@ -103,6 +110,7 @@ for (const [name, x, z] of PLACES) {
   // What is true of the place, taken from the map anew and not from the plan the walkers have made of it.
   const near = (px: number, pz: number, more = 0) => Math.hypot(px - x, pz - z) < 260 + more;
   const [houses, streets, zebras, trees, parked]: [number[][], { p: Float64Array; half: number; quiet: boolean }[], number[][], number[][], number[][]] = [[], [], [], [], []];
+  const [fencing, gates]: number[][][] = [[], []];
   for (const [key, cell] of Object.entries(overview)) {
     const [ox, oz] = cellOrigin(key);
     if (Math.abs(ox + 500 - x) > 1700 || Math.abs(oz + 500 - z) > 1700) continue;
@@ -112,6 +120,15 @@ for (const [name, x, z] of PLACES) {
     try {
       detail = read<Cell>(key);
       people.set(key, { ox, oz, cell: detail });
+      // Walls with gates and the things of the yards, as the city builds them around the viewer.
+      if (Math.abs(ox + 500 - x) < 900 && Math.abs(oz + 500 - z) < 900) {
+        const made = finish(furnish(key, finish(whole(key, detail, outline, details)), { washes, transport, parks: parks.parks }));
+        detail.parked = made.parked;
+        const what = dressed(made, ox, oz);
+        people.dress(key, what);
+        for (const w of what.walls) if (near(w[0], w[1], 100)) fencing.push(w);
+        for (const g of what.gates) if (near(g[0], g[1], 100)) gates.push(g);
+      }
     } catch {
       // The edge of the city has no details.
     }
@@ -127,7 +144,7 @@ for (const [name, x, z] of PLACES) {
   const stairs = Array.from({ length: transport.entrances.length / 3 }, (_, i) => transport.entrances.slice(i * 3, i * 3 + 3)).filter(e => near(e[0], e[1]));
   const boxed = ([bx, bz, a]: number[], px: number, pz: number, l: number, w: number) => Math.abs((px - bx) * Math.cos(a) + (pz - bz) * Math.sin(a)) < l && Math.abs((pz - bz) * Math.cos(a) - (px - bx) * Math.sin(a)) < w;
 
-  for (const hour of HOURS) {
+  for (const hour of process.argv[5] ? [Number(process.argv[5])] : HOURS) {
     const random = seeded(7);
     const cars = new Crowd(roads, 'car', 260, random);
     cars.agents.forEach((a, i) => Object.assign(a, sizeFor(i, cars.urgent(a))));
@@ -166,7 +183,7 @@ for (const [name, x, z] of PLACES) {
 
       const now = new Map(people.agents.map(w => [w.id, w]));
       const seen = (p: { x: number; z: number }) => Math.hypot(p.x - x, p.z - z) < RADIUS;
-      const out = (p: { x: number; z: number; y: number }) => p.y < -2 || houses.some(h => inside(h, p.x, p.z)) || fences.some(f => inside(f, p.x, p.z) || away(f, p.x, p.z, true).d < 3.2) || buses.some(b => boxed([b.x, b.z, b.heading], p.x, p.z, 5, 1.3)) || stairs.some(([ex, ez, d]) => boxed([ex, ez, (d * Math.PI) / 180], p.x, p.z, 4.2, 2.2));
+      const out = (p: { x: number; z: number; y: number }) => p.y < -2 || gates.some(g => Math.hypot(g[0] - g[2] * 0.7 - p.x, g[1] - g[3] * 0.7 - p.z) < 0.6) || houses.some(h => inside(h, p.x, p.z)) || fences.some(f => inside(f, p.x, p.z) || away(f, p.x, p.z, true).d < 3.2) || buses.some(b => boxed([b.x, b.z, b.heading], p.x, p.z, 5, 1.3)) || stairs.some(([ex, ez, d]) => boxed([ex, ez, (d * Math.PI) / 180], p.x, p.z, 4.2, 2.2));
       if (t > 10) {
         for (const [id, w] of now) if (!before.has(id) && seen(w) && !out(w)) popped++;
         for (const [id, p] of before) {
@@ -205,7 +222,7 @@ for (const [name, x, z] of PLACES) {
         if (trees.some(([a, b]) => Math.hypot(a - w.x, b - w.z) < 0.25) || parked.some(p => boxed(p, w.x, w.z, 2.2, 0.8))) blame(things, 'сквозь дерево или машину', w);
         if (cars.agents.some(a => a.path && Math.abs(a.y ?? 0) < 1 && boxed([a.x, a.z, a.heading], w.x, w.z, 2.2, 0.9))) blame(hit, 'под машиной', w);
       }
-      for (const w of people.agents) if (seen(w) && (taken.has(third(w.x, w.z)) || houses.some(h => inside(h, w.x, w.z))) && w.doing === 'walk' && w.s > 3.5 && w.way.path.length - w.s > 2) blame(walls, 'сквозь стену', w);
+      for (const w of people.agents) if (seen(w) && (taken.has(third(w.x, w.z)) || houses.some(h => inside(h, w.x, w.z)) || fencing.some(([ax, az, bx, bz]) => toSegment(w.x, w.z, ax, az, bx, bz) < 0.15)) && w.doing === 'walk' && w.s > 3.5 && w.way.path.length - w.s > 2) blame(walls, 'сквозь стену', w);
     }
     // Are the ways as short as they should be?
     const area = people.area!;

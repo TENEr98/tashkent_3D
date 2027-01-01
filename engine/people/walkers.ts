@@ -4,7 +4,7 @@ import { along, makePath } from '../traffic/net.ts';
 import type { Motion } from './motions.ts';
 import type { Name } from './people.ts';
 import { type Atlas, FAR, know, Neighbourhood, type Seat, type Spot, type Where } from './places.ts';
-import type { Placed } from '../ground/street.ts';
+import type { Dressed } from '../ground/furnish.ts';
 import { type Body, nearestOn, Neighbours, Service, type Signals } from '../traffic/traffic.ts';
 import type { Transport } from '../types.ts';
 import { type Crossing, type Ground, LANE, PAVED, type Quarter, SIDES, THING, type Way } from './ways.ts';
@@ -148,8 +148,8 @@ export class Walkers {
 
   /** How far the viewer is, the longer way of the two; nothing while nobody has looked yet. */
   private from = (x: number, z: number) => (this.eye ? Math.max(Math.abs(x - this.eye.x), Math.abs(z - this.eye.z)) : 0);
-  /** What stands on the pavements of a square, as street.ts places it; nothing when the square is left behind. */
-  dress(key: string, things?: readonly Placed[]) {
+  /** What stands on the ground of a square, as furnish.ts places it; nothing when the square is left behind. */
+  dress(key: string, things?: Dressed) {
     if (!things) return void this.atlas.things.delete(key);
     this.atlas.things.set(key, things);
     this.stale ||= 20;

@@ -416,6 +416,8 @@ export interface Species {
   standing: { model: 'pigeon' | 'rook' | 'myna'; colour: string | null; size: number } | null;
   months: [from: number, to: number];
   height: number;
+  /** Leaves its mark on parked cars, so many times as big as a pigeon's. */
+  drops?: number;
 }
 /** Post at the origin with the arm over the road towards +x; the lenses face -z. */
 export const signalPost = () =>
