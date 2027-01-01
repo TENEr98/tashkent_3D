@@ -31,6 +31,7 @@ import { grass } from './ground/treeLooks.ts';
 import { Trees } from './ground/trees.ts';
 import { Fountains, season } from './ground/fountains.ts';
 import { NewYear } from './ground/newyear.ts';
+import { restAfter } from './rest.ts';
 import { type Hearing, toLine } from './sound.ts';
 import { Parks } from './ground/parks.ts';
 import { contains, type Park, parkAt, type ParksData } from './ground/parks-layout.ts';
@@ -330,6 +331,8 @@ export class CityScene {
   private last = 0;
   /** Average frame time in ms, and when the sharpness was last changed. */
   private pace = { ms: 16, since: 0 };
+  /** When somebody last touched the page, see restAfter(). */
+  private touched = performance.now();
   private sunDirection = new THREE.Vector3(0, 1, 0);
   /** Phones get a smaller neighbourhood and lighter shadows. */
   private light = matchMedia('(pointer: coarse)').matches;
@@ -601,6 +604,7 @@ export class CityScene {
       if (command) this.hold(command, false);
     }, { signal });
     addEventListener('blur', () => this.player.held.clear(), { signal });
+    for (const sign of ['pointermove', 'pointerdown', 'wheel', 'keydown', 'touchmove']) addEventListener(sign, () => (this.touched = performance.now()), { signal, passive: true });
 
     this.observer = new ResizeObserver(() => this.resize(container.clientWidth, container.clientHeight));
     this.observer.observe(container);
@@ -1279,8 +1283,13 @@ export class CityScene {
   // ---------- every frame ----------
 
   private frame(now: number) {
+    const rest = this.mode !== 'fly' || this.flight || this.loading ? 0 : restAfter(now - this.touched, this.halted !== null);
+    // The frames of a screen come a little early or late.
+    if (now - this.last < rest - 4) return;
     const dt = Math.min(0.1, (now - this.last) / 1000);
-    this.pace.ms += (Math.min(200, now - this.last) - this.pace.ms) * 0.04;
+    // How long a frame takes is only known while it is not put off.
+    if (rest) this.pace.since = now;
+    else this.pace.ms += (Math.min(200, now - this.last) - this.pace.ms) * 0.04;
     this.last = now;
     // Slow machines get a softer picture rather than a jerky one.
     if (now - this.pace.since > 2500 && !this.loading) {

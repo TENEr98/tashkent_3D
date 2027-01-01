@@ -139,6 +139,22 @@ function footOffset(path: Path, dir: 1 | -1, taste: number) {
 /** How far off cars come and go, as a share of the radius. */
 const EDGE = 0.86;
 
+/** A road every thirty metres, s, x and z by turns, and the box it lies in. Kept: the same roads are asked again wherever the viewer goes. */
+const samples = new WeakMap<Path, { points: number[]; box: [x0: number, z0: number, x1: number, z1: number] }>();
+export function sampled(path: Path) {
+  let found = samples.get(path);
+  if (!found) {
+    const points: number[] = [], box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let s = Math.min(15, path.length / 2); s < path.length; s += 30) {
+      const { x, z } = along(path, s);
+      points.push(s, x, z);
+      [box[0], box[1], box[2], box[3]] = [Math.min(box[0], x), Math.min(box[1], z), Math.max(box[2], x), Math.max(box[3], z)];
+    }
+    samples.set(path, (found = { points, box }));
+  }
+  return found;
+}
+
 /** Cars or pedestrians wandering over a network near the point of interest. */
 export class Crowd {
   agents: Agent[];
@@ -215,10 +231,11 @@ export class Crowd {
     const car = this.kind === 'car';
     if (car) this.net.survey(x, z, radius * 1.25 + 300);
     for (const path of this.net.paths) {
-      for (let s = Math.min(15, path.length / 2); s < path.length; s += 30) {
-        const at = along(path, s);
-        const distance = Math.hypot(at.x - x, at.z - z);
-        if (distance < radius) this.near.push({ path, s, far: distance > radius * EDGE });
+      const { box: [x0, z0, x1, z1], points } = sampled(path);
+      if (x0 > x + radius || z0 > z + radius || x1 < x - radius || z1 < z - radius) continue;
+      for (let i = 0; i < points.length; i += 3) {
+        const distance = Math.hypot(points[i + 1] - x, points[i + 2] - z);
+        if (distance < radius) this.near.push({ path, s: points[i], far: distance > radius * EDGE });
       }
     }
     if (!car) return;
