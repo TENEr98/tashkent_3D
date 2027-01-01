@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { Glass } from '../traffic/lamps.ts';
 import type { Stock, Thing } from '../types.ts';
 
 // Everything here is one metre per unit and faces +x.
@@ -89,22 +90,19 @@ export const parkedCar = () =>
 /** Lamps of a car or bus, drawn unlit at night. */
 export const headlights = (front: number, side: number, y: number) =>
   mergeGeometries([side, -side].flatMap(z => [part(box(0.08, 0.2, 0.42, front, y, z), '#fff3cf'), part(box(0.08, 0.16, 0.42, -front, y, z), '#a81710')]));
-/** Brake lights, over the tail lamps; there is a third one behind the rear window. */
-export const brakes = (front: number, side: number, y: number) =>
-  mergeGeometries([side, -side].map(z => part(box(0.1, 0.13, 0.36, -front, y, z), '#ff2a18')).concat(part(box(0.06, 0.05, 0.5, -front * 0.72, y + 0.5), '#ff2a18')));
-/** Amber lamps at both ends of one side: the right one when `side` is positive. */
-export const indicators = (front: number, side: number, y: number) => mergeGeometries([front, -front].map(x => part(box(0.12, 0.12, 0.2, x, y, side), '#ff9a1a')));
 /** What the headlights make visible in the air before them: open cones, v along them for a picture that fades. */
 export const cones = (front: number, side: number, y: number) =>
   mergeGeometries([side, -side].map(z => new THREE.CylinderGeometry(0.1, 0.75, 9, 16, 1, true).translate(0, -4.5, 0).rotateZ(Math.PI / 2 - 0.01).translate(front, y, z)));
 
 type Corner = [number, number, number];
+export interface Cells { front: Corner[][]; tail: Corner[][]; blinks: [Glass, Glass?]; third: [number, number]; cones: Corner }
+const made = <Name extends string>(cars: Record<Name, Cells>) => cars;
 /**
  * Lamps of the cars made for this city: x, height and side of the corners of each lit patch, as their scripts in scripts/models
- * print them. front: the glass before each reflector; tail: the red cells; third: the brake light behind the rear window;
+ * print them. front: the glass before each reflector; tail: the red cells; blinks: glasses of the indicators in front and behind, see lamps.ts; third: the brake light behind the rear window;
  * cones: how far ahead, to the side and up they begin.
  */
-export const OWN = {
+export const OWN = made({
   cobalt: {
     front: [
       [[1.822, 0.731, 0.804], [1.829, 0.783, 0.781], [1.858, 0.823, 0.748], [1.924, 0.827, 0.714], [1.988, 0.793, 0.692], [2.024, 0.74, 0.688], [2.024, 0.684, 0.708], [1.989, 0.649, 0.746], [1.929, 0.647, 0.782], [1.862, 0.678, 0.804]],
@@ -114,6 +112,7 @@ export const OWN = {
       [[-2.043, 1.053, 0.658], [-1.89, 1.054, 0.741], [-1.929, 0.993, 0.757], [-2.076, 0.992, 0.656]],
       [[-2.122, 0.866, 0.622], [-1.998, 0.866, 0.755], [-2.028, 0.798, 0.746], [-2.139, 0.798, 0.601]],
     ],
+    blinks: [[0.744, 0.86, 0.028], [0.6, 0.8, 0.61, 0.86, 0.735, 0.855, 0.73, 0.8]],
     third: [-1.56, 1.17],
     cones: [2, 0.74, 0.74],
   },
@@ -134,6 +133,7 @@ export const OWN = {
       [[-2.044, 0.745, 0.703], [-2.041, 0.788, 0.698], [-2.091, 0.788, 0.633], [-2.096, 0.737, 0.637]],
       [[-2.096, 0.737, 0.637], [-2.091, 0.788, 0.633], [-2.124, 0.749, 0.564], [-2.126, 0.729, 0.565]],
     ],
+    blinks: [[0.69, 0.685, 0.035], [0.598, 0.88, 0.598, 0.945, 0.635, 0.94, 0.635, 0.88]],
     third: [-1.62, 1.075],
     cones: [2.05, 0.56, 0.67],
   },
@@ -150,6 +150,7 @@ export const OWN = {
       [[-2.136, 0.961, 0.502], [-2.166, 0.958, 0.383], [-2.165, 0.948, 0.389], [-2.15, 0.946, 0.46]],
       [[-2.136, 0.961, 0.502], [-2.15, 0.946, 0.46], [-2.143, 0.918, 0.489], [-2.127, 0.917, 0.534]],
     ],
+    blinks: [[0.475, 0.675, 0.5, 0.715, 0.555, 0.73, 0.545, 0.675], [0.56, 0.905, 0.56, 0.93, 0.645, 0.925, 0.65, 0.89]],
     third: [-1.682, 1.108],
     cones: [1.849, 0.69, 0.73],
   },
@@ -172,6 +173,7 @@ export const OWN = {
       [[-2.136, 0.961, 0.502], [-2.166, 0.958, 0.383], [-2.165, 0.948, 0.389], [-2.15, 0.946, 0.46]],
       [[-2.136, 0.961, 0.502], [-2.15, 0.946, 0.46], [-2.143, 0.918, 0.489], [-2.127, 0.917, 0.534]],
     ],
+    blinks: [[0.475, 0.675, 0.5, 0.715, 0.555, 0.73, 0.545, 0.675], [0.56, 0.905, 0.56, 0.93, 0.645, 0.925, 0.65, 0.89]],
     third: [-1.682, 1.108],
     cones: [1.849, 0.69, 0.73],
   },
@@ -186,6 +188,7 @@ export const OWN = {
       [[-1.626, 1.005, 0.582], [-1.642, 1.004, 0.552], [-1.625, 1.069, 0.525], [-1.615, 1.078, 0.538], [-1.608, 1.083, 0.553]],
       [[-1.642, 1.004, 0.552], [-1.659, 1.001, 0.521], [-1.654, 1.026, 0.514], [-1.636, 1.054, 0.515], [-1.625, 1.069, 0.525]],
     ],
+    blinks: [[0.643, 0.875, 0.03], [0.56, 0.91, 0.56, 0.985, 0.64, 0.985, 0.635, 0.93]],
     third: [-1.48, 1.366],
     cones: [1.6, 0.57, 0.745],
   },
@@ -208,41 +211,27 @@ export const OWN = {
       [[-1.965, 1.092, 0.576], [-2.002, 1.093, 0.503], [-1.958, 1.179, 0.451], [-1.935, 1.182, 0.52]],
       [[-2.002, 1.093, 0.503], [-1.99, 1.153, 0.422], [-1.987, 1.156, 0.425], [-1.958, 1.179, 0.451]],
     ],
+    blinks: [[0.78, 0.5, 0.77, 0.67, 0.8, 0.68, 0.805, 0.5]],
     third: [-1.83, 1.446],
     cones: [1.9, 0.74, 0.82],
   },
   matiz: {
     front: [[[1.543, 0.783, 0.41], [1.586, 0.738, 0.397], [1.622, 0.696, 0.411], [1.642, 0.667, 0.448], [1.64, 0.659, 0.499], [1.617, 0.675, 0.549], [1.579, 0.709, 0.586], [1.536, 0.754, 0.599], [1.5, 0.796, 0.585], [1.48, 0.825, 0.547], [1.482, 0.833, 0.497], [1.505, 0.817, 0.446]]],
     tail: [[[-1.626, 0.868, 0.555], [-1.606, 0.912, 0.563], [-1.58, 0.942, 0.589], [-1.552, 0.949, 0.626], [-1.539, 0.931, 0.655], [-1.536, 0.892, 0.685], [-1.543, 0.844, 0.701], [-1.563, 0.805, 0.692], [-1.599, 0.787, 0.661], [-1.624, 0.793, 0.61], [-1.631, 0.823, 0.571]]],
+    blinks: [[0.37, 0.613, 0.033], [0.629, 0.861, 0.033]],
     third: [-1.57, 1.04],
     cones: [1.6, 0.5, 0.73],
   },
   matizBest: {
     front: [[[1.543, 0.783, 0.41], [1.586, 0.738, 0.397], [1.622, 0.696, 0.411], [1.642, 0.667, 0.448], [1.64, 0.659, 0.499], [1.617, 0.675, 0.549], [1.579, 0.709, 0.586], [1.536, 0.754, 0.599], [1.5, 0.796, 0.585], [1.48, 0.825, 0.547], [1.482, 0.833, 0.497], [1.505, 0.817, 0.446]]],
     tail: [[[-1.579, 0.95, 0.585], [-1.559, 0.958, 0.611], [-1.499, 0.956, 0.654], [-1.457, 0.933, 0.68], [-1.443, 0.906, 0.698], [-1.445, 0.872, 0.716], [-1.635, 0.884, 0.484], [-1.618, 0.922, 0.508]]],
+    blinks: [[0.37, 0.613, 0.033], [0.61, 0.82, 0.03]],
     third: [-1.57, 1.04],
     cones: [1.6, 0.5, 0.73],
   },
-} satisfies Record<string, { front: Corner[][]; tail: Corner[][]; third: [number, number]; cones: Corner }>;
+});
 export type Own = keyof typeof OWN;
 export const OWN_NAMES = Object.keys(OWN) as Own[];
-
-const patches = (cells: Corner[][], css: string, out = 0) =>
-  [1, -1].flatMap(side => cells.map(corners => {
-    const points = corners.map(([x, y, z]) => new THREE.Vector3(x, y, side * z));
-    const middle = points.reduce((sum, p) => sum.add(p), new THREE.Vector3()).divideScalar(points.length);
-    const outward = points[0].clone().sub(middle).cross(points[1].clone().sub(middle)).normalize();
-    // Whatever the order of the corners, the light looks away from the car.
-    if (outward.dot(middle.clone().setY(0)) < 0) {
-      points.reverse();
-      outward.negate();
-    }
-    const g = new THREE.BufferGeometry().setFromPoints(points.flatMap((p, i) => [middle, p, points[(i + 1) % points.length]].map(v => v.clone().addScaledVector(outward, out))));
-    g.computeVertexNormals();
-    return part(g, css);
-  }));
-export const ownLamps = (name: Own) => mergeGeometries([...patches(OWN[name].front as Corner[][], '#fff3cf'), ...patches(OWN[name].tail as Corner[][], '#a81710')]);
-export const ownBrakes = (name: Own) => mergeGeometries([...patches(OWN[name].tail as Corner[][], '#ff2a18', 0.004), part(box(0.05, 0.035, 0.3, ...OWN[name].third), '#ff2a18')]);
 
 export const bus = () =>
   mergeGeometries([
@@ -265,9 +254,6 @@ const figure = (scale: number, y: number, x = 0) => [
 ];
 const serviceSign = (css: string) => mergeGeometries([...[-0.13, 0.13].map(z => part(box(0.012, 0.36, 0.012, 0, 0.18, z), '#7f878a')), part(box(0.02, 0.13, 0.36, 0, 0.3), css)]);
 export const serviceBoard = () => new THREE.PlaneGeometry(0.34, 0.11).rotateY(Math.PI / 2).translate(0.011, 0.3, 0);
-
-/** One half of a light bar at height y. */
-export const beacon = (x: number, y: number, half: number, side: 1 | -1) => new THREE.BoxGeometry(0.24, 0.13, half * 0.9).translate(x, y, (side * half) / 2);
 
 /** Every monument is modelled one unit tall or wide and scaled to its size, facing +x. */
 export const things: Record<Thing, () => THREE.BufferGeometry> = {

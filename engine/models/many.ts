@@ -98,6 +98,8 @@ export interface Part {
   plain?: boolean;
   /** Is always drawn as it is. */
   whole?: boolean;
+  /** Lamps: always drawn as they are too, and they throw no shadow. */
+  shines?: boolean;
   /** How long, high and wide the largest of such things is next to the shape: what is modelled one unit high may stand ten metres high, and a mast is stretched upwards only. */
   stretch?: Stretch;
 }
@@ -169,20 +171,20 @@ export class Many extends THREE.Object3D {
     this.dispose();
     this.model = parts;
     this.radius = 0;
-    for (const { geometry, whole, stretch } of parts) {
+    for (const { geometry, whole, shines, stretch } of parts) {
       // Later the numbers may be gone, see lighten() in scene.ts.
       if (!geometry.boundingSphere) geometry.computeBoundingSphere();
       if (!geometry.boundingBox) geometry.computeBoundingBox();
       const { center, radius } = geometry.boundingSphere!;
       this.radius = Math.max(this.radius, center.length() + radius);
-      if (whole || geometry.userData.asked) continue;
+      if (whole || shines || geometry.userData.asked) continue;
       geometry.userData.asked = true;
       // Counted among what is being loaded only from the first view on: that one waits for nothing but the city.
       void firstView.then(() => counted(ask(shapeOf(geometry, stretch)))).then(lighter => lighter && learn(geometry, lighter));
     }
   }
   private get ready() {
-    return this.model.length > 0 && this.model.every(p => p.geometry.userData.starts);
+    return this.model.length > 0 && this.model.every(p => p.shines || p.geometry.userData.starts);
   }
 
   setMatrixAt(i: number, place: THREE.Matrix4) {
@@ -257,7 +259,7 @@ export class Many extends THREE.Object3D {
 
   private choose(runs: Run[]) {
     const { count, model, radius, instanceMatrix: { array: at }, last } = this;
-    const weights = this.ready ? ERRORS.map((_, r) => model.reduce((sum, { geometry: { userData: { starts } } }) => sum + (starts[r + 1] - starts[r]) / 3, 0)) : [0];
+    const weights = this.ready ? ERRORS.map((_, r) => model.reduce((sum, { geometry: { userData: { starts } } }) => sum + (starts ? (starts[r + 1] - starts[r]) / 3 : 0), 0)) : [0];
     if (weights.length !== this.weights.length) this.dispose();
     this.weights = weights;
     if (wanted.length < count) wanted = new Uint8Array(count * 2);
@@ -323,9 +325,9 @@ export class Many extends THREE.Object3D {
     const places = list(this.instanceMatrix);
     const colours = copy !== undefined && this.instanceColor && list(this.instanceColor);
     const extras = Object.entries(this.extras).map(([name, from]) => [name, list(from)] as const);
-    const meshes = this.model.flatMap(({ geometry, material, depth, plain }, i) => {
+    const meshes = this.model.flatMap(({ geometry, material, depth, plain, shines }, i) => {
       const { userData: { starts }, attributes, index, boundingBox, boundingSphere } = geometry;
-      if (copy && starts[copy] === starts[copy + 1]) return [];
+      if (copy === undefined ? shines : copy && starts && starts[copy] === starts[copy + 1]) return [];
       const shape = Object.assign(new THREE.BufferGeometry(), { attributes: { ...attributes }, index, boundingBox, boundingSphere });
       for (const [name, { to }] of extras) shape.setAttribute(name, to);
       const draw = (r: number) => starts && shape.setDrawRange(starts[r], starts[r + 1] - starts[r]);
@@ -353,7 +355,7 @@ export class Many extends THREE.Object3D {
     for (const mesh of [...this.children] as THREE.InstancedMesh[]) {
       mesh.removeFromParent();
       mesh.dispose();
-      for (const name in this.model[0].geometry.attributes) mesh.geometry.deleteAttribute(name);
+      for (const { geometry } of this.model) for (const name in geometry.attributes) mesh.geometry.deleteAttribute(name);
       mesh.geometry.index = null;
       mesh.geometry.dispose();
     }

@@ -396,10 +396,13 @@ export class Service {
   readonly duration: number;
   private marks: { t: number; s: number }[] = [];
   readonly path: Path;
+  /** Metres from the start to each. */
+  readonly stops: number[];
   readonly interval: number;
   private shift: number;
   constructor(path: Path, stops: number[], speed: number, dwell: number, interval: number, shift = 0) {
     this.path = path;
+    this.stops = stops;
     this.interval = interval;
     this.shift = shift;
     let t = 0;

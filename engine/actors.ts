@@ -7,11 +7,13 @@ import { bridgeGeometry, deckGeometry, ribbonGeometry, siteGeometry } from './gr
 import { city } from './city.ts';
 import { placeOf, roleName } from './people/errands.ts';
 import * as models from './models/models.ts';
-import { closer, Many, standing } from './models/many.ts';
+import { closer, Many, type Part, standing } from './models/many.ts';
 import { entrance, ENTRANCES, entranceKind, PITS } from './metro/stationEntrances.ts';
 import { bowl, china, FOOT, teapot } from './tea/china.ts';
 import type { Neighbour } from './tea/company.ts';
 import { beside, bowlOf, CLOTH, placed, POT, shoesOf, type Table } from './tea/seat.ts';
+import { Glare, GLARE } from './traffic/glare.ts';
+import { LAMPLIGHT, type Lamps, lampsOf, SHINE } from './traffic/lamps.ts';
 import { along, makePath, Network, type Path } from './traffic/net.ts';
 import { BUILDERS, dressed, type Name, People } from './people/people.ts';
 import * as textures from './models/textures.ts';
@@ -28,11 +30,20 @@ const LORRIES = ['isuzu', 'kamaz', 'isuzu', 'tipper', 'zil', 'isuzu', 'tipper', 
 /** In the order of the lists of their stations. */
 const SERVICES = ['ambulance', 'police', 'engine'] as const;
 type Vehicle = 'bus' | (typeof LORRIES)[number];
-/** Where the lamps are: metres ahead of the middle, to each side, and up. */
-const LAMPS: Record<Vehicle, [number, number, number]> = {
-  bus: [4.68, 0.85, 0.75],
-  isuzu: [3.22, 0.9, 0.8], kamaz: [3.68, 0.95, 0.85], tipper: [3.44, 0.9, 0.9], tanker: [3.68, 0.95, 0.85], zil: [2.8, 0.8, 1.1],
+/** Where their lamps are, see lamps.ts. */
+const LAMPS: Record<Vehicle | (typeof SERVICES)[number], Lamps> = {
+  bus: { front: [0.875, 0.56, 0.875, 0.745, 1.07, 0.745, 1.07, 0.56], tail: [0.705, 1.065, 0.705, 1.235, 1, 1.235, 1, 1.065], blink: [0.92, 0.375, 0.92, 0.445, 1.01, 0.445, 1.01, 0.375], old: true },
+  isuzu: { front: [0.55, 0.81, 0.51, 1.01, 0.9, 1.01, 0.9, 0.81], tail: [0.67, 0.61, 0.67, 0.69, 1.02, 0.69, 1.02, 0.61], blink: [0.915, 0.81, 0.915, 1.01, 1.09, 1.01, 1.09, 0.81], old: true },
+  kamaz: { front: [0.795, 1.225, 0.11], tail: [0.92, 1.06, 0.92, 1.115, 1.22, 1.115, 1.22, 1.06], blink: [0.94, 0.817, 0.05], old: true },
+  tipper: { front: [0.75, 1.04, 0.1], tail: [0.72, 1, 0.72, 1.07, 1, 1.07, 1, 1], blink: [0.82, 0.775, 0.05], old: true },
+  tanker: { front: [0.795, 1.225, 0.11], tail: [0.93, 1.06, 0.93, 1.135, 1.24, 1.135, 1.24, 1.06], blink: [0.94, 0.817, 0.05], old: true },
+  zil: { front: [0.782, 1.28, 0.115], tail: [0.685, 0.79, 0.685, 0.88, 1, 0.88, 1, 0.79], blink: [0.793, 1.087, 0.043], old: true },
+  ambulance: { front: [0.64, 0.91, 0.74, 1.12, 0.97, 1.21, 0.95, 0.94], tail: [0.87, 0.87, 0.87, 1.42, 1.02, 1.43, 1.04, 0.87], beacons: [0.45, 0.36, 0.13, 0.33] },
+  police: { front: [0.29, 0.6, 0.35, 0.715, 0.72, 0.715, 0.745, 0.6], tail: [0.395, 0.66, 0.52, 0.885, 0.775, 0.88, 0.81, 0.66], old: true, beacons: [-0.25, 0.28, 0.12, 0.26] },
+  engine: { front: [0.904, 1.337, 0.09], tail: [0.74, 1.13, 0.74, 1.205, 0.89, 1.205, 0.89, 1.13], blink: [1.1, 1.295, 0.035], old: true, beacons: [1.56, 0.67, 0.075, 0.075] },
 };
+/** How far before a stop a bus begins to brake, metres. */
+const SLOWS = 14;
 /** Seconds between the trains of a line. */
 const interval = (line: string) => city.metro?.intervals?.[line] ?? 300;
 /** Top of the rails. */
@@ -44,12 +55,28 @@ const euler = new THREE.Euler(0, 0, 0, 'YZX');
 const turn = new THREE.Quaternion();
 const one = new THREE.Vector3(1, 1, 1);
 const stretch = new THREE.Vector3();
+/** Metres from the middle of the car, up, and to each side. */
+interface Hearts { front: [number, number, number]; tail: [number, number, number] }
+/** Headlights of the simple car: metres ahead of its middle, and to each side. */
+const [FRONT, ASIDE] = [2.24, 0.72];
+const SIMPLE: Hearts = { front: [FRONT, 0.6, ASIDE], tail: [FRONT, 0.6, ASIDE] };
+const SIMPLE_BUS: Hearts = { front: [6.03, 0.95, 0.8], tail: [6.03, 0.95, 0.8] };
 /** What the simple car is multiplied by to be as big as the real one. */
 const sizeOf = ({ size: [length, height, width] }: Car) => stretch.set(length / 4.48, height / 1.48, width / 1.78);
 
+function lampsFor(name: ModelName) {
+  const car = city.cars?.find(c => c.model === name || c.far === name);
+  if (car?.own) return models.OWN[car.own];
+  const [front, tail, blink] = car?.lamps ?? [];
+  // A third brake light came into fashion here together with the cars of the late nineties.
+  return front && tail && { front, tail, blink, old: (car!.since ?? 0) < 1998 };
+}
+
 /** Vehicles drawn with a downloaded model. */
 class Closeup extends Many {
-  constructor(name: ModelName, capacity: number, tint: string | null = null) {
+  /** The hearts of its headlights and of its tail lamps, see lampsOf. */
+  hearts: Hearts | null = null;
+  constructor(name: ModelName, capacity: number, tint: string | null = null, lamps?: Parameters<typeof lampsOf>[1]) {
     super([], capacity);
     this.count = 0;
     this.castShadow = this.receiveShadow = true;
@@ -57,7 +84,14 @@ class Closeup extends Many {
       parts => {
         // What sets each copy apart: only for the cars made for this city, see variety.ts.
         if (parts.some(p => p.material.name === 'Plate')) this.extras.carMarks = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1);
-        this.parts = parts.map(part => ({ ...(this.extras.carMarks ? dress(part) : part), plain: part.material.name !== tint }));
+        const own: Part[] = parts.map(part => ({ ...(this.extras.carMarks ? dress(part) : part), plain: part.material.name !== tint }));
+        if (lamps) {
+          const geometry = lampsOf(parts, lamps);
+          this.hearts = geometry.userData as Hearts;
+          this.extras.shines = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1);
+          own.push({ geometry, material: LAMPLIGHT, plain: true, shines: true });
+        }
+        this.parts = own;
       },
       error => console.error(`${name}: the simple model stays`, error),
     );
@@ -71,13 +105,14 @@ class Closeup extends Many {
   begin() {
     this.count = 0;
   }
-  /** False when it has not loaded or all copies are in use: draw the simple one. */
-  put(x: number, y: number, z: number, heading: number, pitch: number, colour?: THREE.Color, number = 0) {
+  /** False when it has not loaded or all copies are in use: draw the simple one. `shines`: which of its lamps are on. */
+  put(x: number, y: number, z: number, heading: number, pitch: number, shines = 0, colour?: THREE.Color, number = 0) {
     if (!this.parts.length || this.count >= this.instanceMatrix.count) return false;
     if (!this.sees(x, y, z)) return true;
     this.setMatrixAt(this.count, matrix.compose(position.set(x, y, z), turn.setFromEuler(euler.set(0, -heading, pitch)), one));
     if (colour) this.setColorAt(this.count, colour);
     if (this.extras.carMarks) this.extras.carMarks.array[this.count] = marks(number);
+    if (this.extras.shines) this.extras.shines.array[this.count] = shines;
     this.count++;
     return true;
   }
@@ -283,15 +318,16 @@ export class Actors {
   /** Birds on the wing that may leave a mark, as of the last update. */
   droppers: Dropper[] = [];
   private real: Record<Vehicle | 'metro' | (typeof SERVICES)[number], Closeup>;
-  /** Beacons of the services: red and blue flash in turn. */
-  private beacons: { lamps: THREE.InstancedMesh; of: { count: number }; red: boolean }[] = [];
   private services: number[][] = [[], [], []];
-  private lights: { lamps: THREE.InstancedMesh; of: { count: number } }[] = [];
+  /** Lamps of the simple cars and buses, and what they throw. */
+  private lights: { lamps: THREE.InstancedMesh; of: Many }[] = [];
   /** Headlights are on. */
   private dark = false;
   private beams = new THREE.MeshBasicMaterial({ fog: false, color: '#ffe9bd', map: textures.spot(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.5 });
   private cones = new THREE.MeshBasicMaterial({ fog: false, color: '#fff0cf', map: textures.fade(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: 0 });
   private ownColour = new THREE.Color('#f7f7f5');
+  /** The visitor's car a frame ago, and which indicator its last turn of the wheel has left on, until when. */
+  private drove = { speed: 0, heading: 0, side: 0, until: 0 };
   /** As in Transport.things. */
   private benches: number[] = [];
   private signals: Signals | null = null;
@@ -333,17 +369,13 @@ export class Actors {
     }, error => console.error('no shoes by the topchans', error));
     this.workers = new People(BUILDERS, 140);
     const { material } = this.solid;
-    this.real = { bus: new Closeup('bus', 60), metro: new Closeup('carriage', light ? 16 : 90), ambulance: new Closeup('ambulance', 260), police: new Closeup('police', 260), engine: new Closeup('engine', 160), ...(Object.fromEntries([...new Set(LORRIES)].map(k => [k, new Closeup(k, 60)])) as Record<(typeof LORRIES)[number], Closeup>) };
+    this.real = { bus: new Closeup('bus', 60, null, LAMPS.bus), metro: new Closeup('carriage', light ? 16 : 90), ambulance: new Closeup('ambulance', 260, null, LAMPS.ambulance), police: new Closeup('police', 260, null, LAMPS.police), engine: new Closeup('engine', 160, null, LAMPS.engine), ...(Object.fromEntries([...new Set(LORRIES)].map(k => [k, new Closeup(k, 60, null, LAMPS[k])])) as Record<(typeof LORRIES)[number], Closeup>) };
     this.fleet = {
       cars: new Fleet(models.car(), material, this.cars.agents.length + 1200, ['#ffffff']),
-      /** Never drawn: lends its places to the lamps of the cars that are close. */
-      nearby: new Fleet(models.headlights(2.24, 0.6, 0.72), this.glow, 300, ['#ffffff']),
-      /** Lends the places of the cars made for this city to their own lamps. */
-      own: Object.fromEntries(models.OWN_NAMES.map(k => [k, new Fleet(models.ownLamps(k), this.glow, 200, ['#ffffff'])])) as Record<models.Own, Fleet>,
-      ownBrakes: Object.fromEntries(models.OWN_NAMES.map(k => [k, new Fleet(models.ownBrakes(k), this.glow, 200, ['#ffffff'])])) as Record<models.Own, Fleet>,
-      brakes: new Fleet(models.brakes(2.17, 0.62, 0.8), this.glow, 300, ['#ffffff']),
-      left: new Fleet(models.indicators(2.17, -0.74, 0.7), this.glow, 150, ['#ffffff']),
-      right: new Fleet(models.indicators(2.17, 0.74, 0.7), this.glow, 150, ['#ffffff']),
+      /** What the headlights of the real models throw on the road and into the air. */
+      beams: new Fleet(models.beam(), this.beams, 700, ['#ffffff']),
+      cones: new Fleet(models.cones(0, ASIDE, 0), this.cones, 700, ['#ffffff']),
+      glare: new Glare(8000),
       /** Dark ground under whatever stands on it, or it would hover. */
       blots: new Fleet(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0.045, 0), new THREE.MeshBasicMaterial({ color: '#000', alphaMap: textures.contact(), transparent: true, opacity: 0.8, depthWrite: false }), 900, ['#ffffff']),
       feet: new Fleet(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0.045, 0), new THREE.MeshBasicMaterial({ color: '#000', alphaMap: textures.spot(), transparent: true, opacity: 0.75, depthWrite: false }), 600, ['#ffffff']),
@@ -355,10 +387,8 @@ export class Actors {
       planes: new Fleet(models.plane(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, side: THREE.DoubleSide }), 4, ['#ffffff']),
       trains: new Fleet(models.train(), new THREE.MeshBasicMaterial({ color: '#ffffff', depthTest: false, fog: false, toneMapped: false }), 1200, ['#ffffff']),
     };
-    const lit = (Object.keys(LAMPS) as Vehicle[]).map(k => [this.real[k], LAMPS[k]] as const);
-    const own = models.OWN_NAMES.map(k => [this.fleet.own[k].mesh, models.OWN[k].cones, models.ownLamps(k)] as const);
-    for (const [of, place, shape = models.headlights(...place)] of [[this.fleet.cars.mesh, [2.24, 0.6, 0.72]], [this.fleet.nearby.mesh, [2.13, 0.6, 0.72]], [this.fleet.buses.mesh, [6.03, 0.95, 0.8]], ...lit, ...own] as unknown as [Closeup, [number, number, number], THREE.BufferGeometry?][]) {
-      for (const [geometry, look] of [[shape, this.glow], [models.beam(), this.beams], [models.cones(...place), this.cones]] as const) {
+    for (const [of, place] of [[this.fleet.cars.mesh, [FRONT, 0.6, ASIDE]], [this.fleet.buses.mesh, [6.03, 0.95, 0.8]]] as [Many, [number, number, number]][]) {
+      for (const [geometry, look] of [[models.headlights(...place), this.glow], [models.beam(), this.beams], [models.cones(...place), this.cones]] as const) {
         const lamps = new THREE.InstancedMesh(geometry, look, of.instanceMatrix.count);
         lamps.instanceMatrix = of.instanceMatrix;
         lamps.frustumCulled = false;
@@ -366,16 +396,9 @@ export class Actors {
         this.lights.push({ lamps, of });
       }
     }
-    const { cars, buses, planes, trains } = this.fleet;
-    for (const [of, x, y, half] of [[this.real.ambulance, 1.3, 2.86, 0.7], [this.real.police, -0.25, 1.46, 0.55], [this.real.engine, 1.2, 2.75, 0.7]] as const) {
-      for (const red of [true, false]) {
-        const lamps = new THREE.InstancedMesh(models.beacon(x, y, half, red ? 1 : -1), new THREE.MeshBasicMaterial({ color: red ? '#ff1e1e' : '#2f6bff', toneMapped: false }), of.instanceMatrix.count);
-        lamps.instanceMatrix = of.instanceMatrix;
-        lamps.frustumCulled = false;
-        this.beacons.push({ lamps, of, red });
-      }
-    }
-    this.street.add(...this.beacons.map(b => b.lamps), ...Object.values(this.real));
+    const { cars, buses, planes, trains, beams, cones } = this.fleet;
+    beams.mesh.renderOrder = cones.mesh.renderOrder = 2;
+    this.street.add(...Object.values(this.real));
     this.carriages = Object.fromEntries(STOCK.map(kind => [kind, new Fleet(models.stock[kind](), material, 260, ['#ffffff'])])) as Record<Stock, Fleet>;
     this.sparks = new Fleet(models.spark(), new THREE.MeshBasicMaterial({ color: '#d8ecff', toneMapped: false }), 60, ['#ffffff']);
     this.birds = (city.birds ?? []).map(kind => ({ kind, flying: new Flock(kind.flying, 26, this.time), standing: kind.standing && new Flock(kind.standing, 14) }));
@@ -385,7 +408,7 @@ export class Actors {
     this.metro.visible = false;
     this.metro.add(trains.mesh);
     this.fleet.blots.mesh.renderOrder = this.fleet.feet.mesh.renderOrder = 1;
-    this.street.add(cars.mesh, buses.mesh, this.fleet.brakes.mesh, ...Object.values(this.fleet.ownBrakes).map(f => f.mesh), this.fleet.left.mesh, this.fleet.right.mesh, this.fleet.blots.mesh, this.fleet.feet.mesh, this.folk.group, ...this.topchans, this.fleet.teapots.mesh, this.fleet.bowls.mesh, this.fleet.topchans.mesh, this.elevated.mesh, this.workers.group, this.sparks.mesh, ...STOCK.map(k => this.carriages[k].mesh), ...this.lights.map(l => l.lamps));
+    this.street.add(cars.mesh, buses.mesh, beams.mesh, cones.mesh, this.fleet.glare, this.fleet.blots.mesh, this.fleet.feet.mesh, this.folk.group, ...this.topchans, this.fleet.teapots.mesh, this.fleet.bowls.mesh, this.fleet.topchans.mesh, this.elevated.mesh, this.workers.group, this.sparks.mesh, ...STOCK.map(k => this.carriages[k].mesh), ...this.lights.map(l => l.lamps));
     this.group.add(this.street, planes.mesh, this.metro);
   }
 
@@ -718,12 +741,13 @@ export class Actors {
     for (const l of [cars.mesh, buses.mesh, ...Object.values(this.real), ...this.garage.values()]) l.cast(on);
     this.folk.castShadow = this.workers.castShadow = on;
   }
-  /** `murk`: how much dust, rain or snow is in the air for the headlights to show, 0 to 1. */
-  setNight(night: number, shops: number, murk: number) {
+  /** `murk`: how much dust, rain or snow is in the air for the headlights to show, and `wet`: how wet the roads are, 0 to 1. */
+  setNight(night: number, shops: number, murk: number, wet: number) {
     this.cones.opacity = night * 0.16 * murk;
     for (const look of this.signs) look.emissiveIntensity = 0.12 + night * (0.35 + 0.75 * shops);
     this.dark = night > 0.3;
     this.beams.opacity = night * 0.42;
+    this.fleet.glare.setNight(night, wet);
   }
 
   /** Nearest place on a road, facing along its right-hand lane. */
@@ -765,24 +789,48 @@ export class Actors {
     if (view.distance < 420 && Math.hypot(x - view.x, z - view.z) < 170) under.put(0, x, y, z, heading, 0, stretch.set(length, 1, width));
   }
 
-  /** Draws the car with this number: the real model close by, a simple one of the same size and colour further away. */
-  private car(view: View, number: number, x: number, y: number, z: number, heading: number, pitch = 0, moving = true) {
-    const { cars, nearby, own } = this.fleet;
+  /** Draws the car with this number: the real model close by, a simple one of the same size and colour further away. `shines`: which of its lamps are on. */
+  private car(view: View, number: number, x: number, y: number, z: number, heading: number, pitch = 0, shines = this.dark ? SHINE.lit : 0) {
     const car = carOf(number, this.light);
     const colour = paint(colourOf(car, number));
     const lens = closer();
     const far = (this.light ? 60 : 170) * lens;
     const away = Math.hypot(x - view.x, z - view.z);
-    const model = car.far && away + view.distance > 110 * lens ? car.far : car.model;
-    if (view.distance < 420 * lens && away < far && this.model(model).put(x, y, z, heading, pitch, colour, number)) {
-      if (moving) car.own ? own[car.own].put(0, x, y, z, heading, pitch) : nearby.put(0, x, y, z, heading, pitch, sizeOf(car));
-    } else cars.put(colour, x, y, z, heading, pitch, sizeOf(car));
+    const model = this.model(car.far && away + view.distance > 110 * lens ? car.far : car.model);
+    if (view.distance < 420 * lens && away < far && model.put(x, y, z, heading, pitch, shines, colour, number)) return this.beam(model, x, y, z, heading, pitch, shines);
+    this.fleet.cars.put(colour, x, y, z, heading, pitch, sizeOf(car));
+    this.glare(SIMPLE, x, y, z, heading, pitch, shines);
+  }
+  /** What the headlights of a real model throw ahead of it. */
+  private beam({ hearts }: Closeup, x: number, y: number, z: number, heading: number, pitch: number, shines: number) {
+    if (!hearts || !(shines & SHINE.lit)) return;
+    this.glare(hearts, x, y, z, heading, pitch, shines);
+    const [ahead, up, aside] = hearts.front;
+    const [dx, dz, climb] = [Math.cos(heading), Math.sin(heading), Math.tan(pitch)];
+    const off = ahead - FRONT;
+    this.fleet.beams.put(0, x + dx * off, y + climb * off, z + dz * off, heading, pitch);
+    this.fleet.cones.put(0, x + dx * ahead, y + up + climb * ahead, z + dz * ahead, heading, pitch, stretch.set(1, 1, aside / ASIDE));
+  }
+
+  /** The light around its lamps at night. */
+  private glare({ front, tail }: Hearts, x: number, y: number, z: number, heading: number, pitch: number, shines: number) {
+    if (!(shines & SHINE.lit)) return;
+    const [dx, dz, climb] = [Math.cos(heading), Math.sin(heading), Math.tan(pitch)];
+    for (const side of [1, -1]) {
+      const blinks = shines & (side > 0 ? SHINE.right : SHINE.left);
+      for (const end of [1, -1]) {
+        const [far, up, aside] = end > 0 ? front : tail, [ahead, out] = [far * end, aside * side];
+        const at = [x + dx * ahead - dz * out, y + up + climb * ahead, z + dz * ahead + dx * out, up, dx * end, dz * end] as const;
+        this.fleet.glare.put(...at, end > 0 ? GLARE.head : shines & SHINE.brake ? GLARE.brake : GLARE.tail);
+        if (blinks) this.fleet.glare.put(...at, GLARE.blink);
+      }
+    }
   }
 
   private model(name: ModelName) {
     let found = this.garage.get(name);
     if (!found) {
-      this.garage.set(name, (found = new Closeup(name, this.light ? 12 : name.endsWith('-far') ? 200 : 60, 'Body')));
+      this.garage.set(name, (found = new Closeup(name, this.light ? 12 : name.endsWith('-far') ? 200 : 60, 'Body', lampsFor(name))));
       this.street.add(found);
     }
     return found;
@@ -994,8 +1042,8 @@ export class Actors {
   update(dt: number, now: number, view: View, visitor: { body: Body; driving: boolean } | null) {
     [this.hour, this.clock] = [view.hour, view.clock];
     this.solid.time.value = 0;
-    const { cars, nearby, own, ownBrakes, brakes, left, right, blots, feet, buses, planes, trains } = this.fleet;
-    const ours = [...Object.values(own), ...Object.values(ownBrakes), brakes, left, right];
+    const { cars, beams, cones, glare, blots, feet, buses, planes, trains } = this.fleet;
+    const lit = this.dark ? SHINE.lit : 0;
     const { bus, metro } = this.real;
     const services = SERVICES.map(k => this.real[k]);
     const lorries = LORRIES.map(k => this.real[k]);
@@ -1016,6 +1064,9 @@ export class Actors {
       });
       buses.begin();
       bus.begin();
+      beams.begin();
+      cones.begin();
+      glare.begin();
       const halted: Body[] = [];
       if (running) {
         for (const [number, service] of this.buses.entries()) {
@@ -1024,7 +1075,13 @@ export class Actors {
             const { x, z, heading } = kerbside(at);
             if (Math.hypot(x - view.x, z - view.z) > 5000) continue;
             if (Math.hypot(x - view.x, z - view.z) < 550) halted.push({ ...kerbside(along(service.path, s)), speed: 0 });
-            if (!(view.distance < 700 * lens && Math.hypot(x - view.x, z - view.z) < 400 * lens && bus.put(x, at.y, z, heading, Math.atan(at.climb)))) buses.put(number, x, at.y, z, heading, Math.atan(at.climb));
+            const pitch = Math.atan(at.climb);
+            const shines = lit + (service.stops.some(stop => stop >= s && stop < s + SLOWS) ? SHINE.brake : 0);
+            if (view.distance < 700 * lens && Math.hypot(x - view.x, z - view.z) < 400 * lens && bus.put(x, at.y, z, heading, pitch, shines)) this.beam(bus, x, at.y, z, heading, pitch, shines);
+            else {
+              buses.put(number, x, at.y, z, heading, pitch);
+              this.glare(SIMPLE_BUS, x, at.y, z, heading, pitch, shines);
+            }
             // Cars must not drive into its tail: count both halves.
             for (const l of [-3.5, 3]) neighbours.add({ x: x + at.dx * l, z: z + at.dz * l, heading, speed: 0, y: at.y });
           }
@@ -1041,36 +1098,39 @@ export class Actors {
       if (dt) this.cars.update(dt, view.x, view.z, reach, neighbours, a => this.signals?.ahead(a, view.clock) ?? Infinity);
       cars.begin();
       for (const l of [...services, ...lorries]) l.begin();
-      nearby.begin();
-      for (const f of ours) f.begin();
       blots.begin();
       feet.begin();
       for (const c of this.garage.values()) c.begin();
       if (visitor?.driving) {
-        const { x, y = 0, z, heading, climb = 0 } = visitor.body;
-        if (this.model('nexia').put(x, y, z, heading, Math.atan(climb), this.ownColour)) nearby.put(0, x, y, z, heading, Math.atan(climb));
-        else cars.put(this.ownColour, x, y, z, heading, Math.atan(climb));
+        const { x, y = 0, z, heading, climb = 0, speed } = visitor.body;
+        const { drove } = this;
+        // Letting go of the pedal slows a car down by less than this.
+        const brakes = Math.abs(speed) < 0.1 || Math.abs(speed) < Math.abs(drove.speed) - 4 * dt;
+        const turned = Math.sin(heading - drove.heading);
+        if (Math.abs(turned) > 0.25 * dt) Object.assign(drove, { side: turned > 0 ? SHINE.right : SHINE.left, until: now + 1200 });
+        if (dt) Object.assign(drove, { speed, heading });
+        const [nexia, pitch] = [this.model('nexia'), Math.atan(climb)];
+        const shines = lit + (brakes ? SHINE.brake : 0) + (speed < -0.1 ? SHINE.back : 0) + (now < drove.until && (now / 380) % 1 < 0.5 ? drove.side : 0);
+        if (nexia.put(x, y, z, heading, pitch, shines, this.ownColour)) this.beam(nexia, x, y, z, heading, pitch, shines);
+        else cars.put(this.ownColour, x, y, z, heading, pitch);
       }
+      const flash = Math.floor(now / 260) % 2 ? SHINE.blue : SHINE.red;
       this.cars.agents.forEach((a, i) => {
         if (!a.path) return;
         const pitch = Math.atan(a.climb ?? 0);
         const y = a.y ?? 0;
         this.blot(view, a.x, y, a.z, a.heading, 5.4 + (a.long ?? 0) * 2, 2.7);
-        if (this.cars.urgent(a)) return void services[a.rank % 3].put(a.x, y, a.z, a.heading, pitch);
+        const shines = lit + (a.braking ? SHINE.brake : 0) + (a.turning && (now / 380 + a.taste) % 1 < 0.5 ? (a.turning > 0 ? SHINE.right : SHINE.left) : 0);
         // Every ninth is a lorry.
-        if (isLorry(i) && lorries[Math.floor(i / 9) % lorries.length].put(a.x, y, a.z, a.heading, pitch)) return;
-        this.car(view, a.rank, a.x, y, a.z, a.heading, pitch);
-        if (view.distance > 420 || Math.hypot(a.x - view.x, a.z - view.z) > 170) return;
-        const car = carOf(a.rank, this.light);
-        if (a.braking) {
-          if (car.own) ownBrakes[car.own].put(0, a.x, y, a.z, a.heading, pitch);
-          else brakes.put(0, a.x, y, a.z, a.heading, pitch, sizeOf(car));
-        }
-        if (a.turning && (now / 380 + a.taste) % 1 < 0.5) (a.turning > 0 ? right : left).put(0, a.x, y, a.z, a.heading, pitch, sizeOf(car));
+        const big = this.cars.urgent(a) ? services[a.rank % 3] : isLorry(i) && lorries[Math.floor(i / 9) % lorries.length];
+        if (big && big.put(a.x, y, a.z, a.heading, pitch, this.cars.urgent(a) ? shines + flash : shines)) this.beam(big, a.x, y, a.z, a.heading, pitch, shines);
+        else this.car(view, a.rank, a.x, y, a.z, a.heading, pitch, shines);
       });
       this.queue(view);
+      // The lamps of the simple ones follow the list, and those who are parked come last in it.
+      const awake = cars.mesh.count;
       for (const p of this.parked) {
-        this.car(view, p.number, p.x, 0, p.z, p.heading, 0, false);
+        this.car(view, p.number, p.x, 0, p.z, p.heading, 0, 0);
         this.blot(view, p.x, 0, p.z, p.heading, 5.4, 2.7);
       }
       // Two vehicles stand ready at every station.
@@ -1083,13 +1143,15 @@ export class Actors {
         }
       });
       cars.end();
-      nearby.end();
-      for (const f of ours) f.end();
+      beams.end();
+      cones.end();
+      glare.end();
       for (const c of this.garage.values()) c.end();
       for (const l of [...services, ...lorries]) l.end();
-      const flash = Math.floor(now / 260) % 2 === 0;
-      for (const { lamps, of, red } of this.beacons) Object.assign(lamps, { count: of.count, visible: red === flash && of.count > 0 });
-      for (const { lamps, of } of this.lights) Object.assign(lamps, { count: of.count, visible: this.dark && of.count > 0 });
+      for (const { lamps, of } of this.lights) {
+        const count = of === cars.mesh ? awake : of.count;
+        Object.assign(lamps, { count, visible: this.dark && count > 0 });
+      }
       for (const { eastWest, place, look } of this.lenses) look.visible = signalState(view.clock, eastWest) === place;
       this.time.value = now / 1000;
       for (const things of this.still) {

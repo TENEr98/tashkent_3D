@@ -6,6 +6,7 @@ import { open as openCity } from '../city.ts';
 import { tashkent } from '../../tashkent/index.ts';
 import { CARS } from '../../tashkent/cars.ts';
 import { type Around, Droppings, PLACES, seedOf, spotsOf, topsOf } from './droppings.ts';
+import { triangles } from '../models/triangles.ts';
 import { type Cell, cellOrigin } from '../types.ts';
 
 openCity(tashkent);
@@ -32,34 +33,6 @@ test('a third to a half of the cars under trees are marked, few in the open, alw
   assert.ok(under > 0.35 && under < 0.5, `under trees ${under}`);
   assert.ok(open > 0.05 && open < 0.12, `in the open ${open}`);
 });
-
-/** The triangles of a model, fitted as loadModel in assets.ts fits them. */
-function triangles(name: string, length: number) {
-  const glb = readFileSync(new URL(`../../public/models/${name}.glb`, import.meta.url));
-  const size = glb.readUInt32LE(12);
-  const json = JSON.parse(glb.subarray(20, 20 + size).toString());
-  const data = new DataView(glb.buffer, glb.byteOffset + 28 + size);
-  const read = (number: number) => {
-    const a = json.accessors[number];
-    const view = json.bufferViews[a.bufferView];
-    const [bytes, get] = ({ 5121: [1, 'getUint8'], 5123: [2, 'getUint16'], 5125: [4, 'getUint32'], 5126: [4, 'getFloat32'] } as const)[a.componentType as 5126];
-    const width = a.type === 'VEC3' ? 3 : 1;
-    const start = (view.byteOffset ?? 0) + (a.byteOffset ?? 0);
-    return Array.from({ length: a.count * width }, (_, i) => data[get](start + Math.floor(i / width) * (view.byteStride ?? width * bytes) + (i % width) * bytes, true));
-  };
-  const points: THREE.Vector3[] = [];
-  for (const node of json.nodes) {
-    const place = new THREE.Matrix4().compose(new THREE.Vector3(...(node.translation ?? [0, 0, 0]) as [number, number, number]), new THREE.Quaternion(...(node.rotation ?? [0, 0, 0, 1]) as [number, number, number, number]), new THREE.Vector3(...(node.scale ?? [1, 1, 1]) as [number, number, number]));
-    for (const p of json.meshes[node.mesh].primitives) {
-      if (/^(Rack|Visors|Shades)$/.test(json.materials[p.material].name)) continue;
-      const position = read(p.attributes.POSITION);
-      for (const i of read(p.indices)) points.push(new THREE.Vector3().fromArray(position, i * 3).applyMatrix4(place));
-    }
-  }
-  const box = new THREE.Box3().setFromPoints(points);
-  const centre = box.getCenter(new THREE.Vector3());
-  return points.flatMap(p => p.sub(new THREE.Vector3(centre.x, box.min.y, centre.z)).multiplyScalar(length / (box.max.x - box.min.x)).toArray());
-}
 
 /** The same as the page gives: one shape for each material. */
 const model = (name: string, length: number) => [{ geometry: new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(triangles(name, length), 3)), material: new THREE.Material() }];

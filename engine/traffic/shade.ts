@@ -1,5 +1,5 @@
 // Where the ground is in the shade at a given moment: of houses and of trees, drawn into a grid of bits.
-import { treeAt } from '../ground/sight.ts';
+import { modelOf, plant } from '../ground/planting.ts';
 import { type Cell, cellOrigin, type Points } from '../types.ts';
 import type { Route, Walkways } from './route.ts';
 
@@ -25,7 +25,9 @@ export class Shade {
       const scale = Math.min(height / sy, LONGEST / (Math.hypot(sx, sz) || 1));
       return [-sx * scale, -sz * scale];
     };
-    for (const [key, { buildings = [], trees = [] }] of cells) {
+    for (const [key, part] of cells) {
+      const cell = { buildings: [], trees: [], roads: [], waterways: [], areas: [], ...part } as Partial<Cell> as Cell;
+      const { buildings, trees } = cell;
       const [ox, oz] = cellOrigin(key);
       for (const { p, h } of buildings) {
         const [dx, dz] = cast(h / 10);
@@ -38,10 +40,11 @@ export class Shade {
           this.fill([a, foot[j], roof[j], roof[i]]);
         });
       }
-      for (let i = 0; i < trees.length; i += 2) {
-        const { height, width } = treeAt(trees[i], trees[i + 1]);
-        const [dx, dz] = cast(height * 0.62);
-        const [x, z, r] = [ox + trees[i] / 10 + dx, oz + trees[i + 1] / 10 + dz, width * 0.4];
+      const { spots, looks } = plant(key, cell, trees, []);
+      for (let i = 0; i < spots.length; i += 4) {
+        const { height, radius, clear } = modelOf(looks[i + 1]);
+        const [dx, dz] = cast(((height + clear) / 2) * spots[i + 3]);
+        const [x, z, r] = [ox + spots[i] + dx, oz + spots[i + 1] + dz, radius * spots[i + 2]];
         this.fill(Array.from({ length: 8 }, (_, k) => [x + r * Math.cos((k * Math.PI) / 4), z + r * Math.sin((k * Math.PI) / 4)]));
       }
     }
