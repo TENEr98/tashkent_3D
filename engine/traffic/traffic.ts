@@ -246,7 +246,8 @@ export class Crowd {
       const [fx, fz] = [at.dx * dir, at.dz * dir];
       const [px, pz] = [at.x - fz * verge(path), at.z + fx * verge(path)];
       if (this.agents.some(b => b !== a && ((b.goal?.path === path && Math.abs(b.goal.s - s) < half + halfLength(b) + 2) || (b.parked > 0 && Math.hypot(b.x - px, b.z - pz) < half + halfLength(b) + 1)))) continue;
-      if ([-half, 0, half].some(l => [-1.1, 1.1].some(w => this.solid?.(px + fx * l - fz * w, pz + fz * l + fx * w)))) continue;
+      // It pulls over before the place and drives off past it, see Driving: the verge has to be clear there too.
+      if ([-half - 9, -half - 4, -half, 0, half, half + 5, half + 10].some(l => [-1.1, 1.1].some(w => this.solid?.(px + fx * l - fz * w, pz + fz * l + fx * w)))) continue;
       return { x: px, z: pz, path, s, dir };
     }
     return null;

@@ -46,9 +46,9 @@ function wind(p: Points, hole: boolean): Vector2[] {
   return ringArea(p) > 0 === hole ? ring.reverse() : ring;
 }
 
-type V3 = readonly [number, number, number];
+export type V3 = readonly [number, number, number];
 
-class Mesher {
+export class Mesher {
   position: number[] = [];
   normal: number[] = [];
   uv: number[] = [];

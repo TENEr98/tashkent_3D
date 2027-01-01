@@ -155,6 +155,9 @@ export function counted<T>(file: Promise<T>): Promise<T> {
 export let loadModels!: () => void;
 export const firstView = new Promise<void>(resolve => (loadModels = resolve));
 
+/** Told of every model that comes, while it is as it came: later its numbers may have been scaled, or have left the memory for the video card. */
+export const onModel = new Set<(name: ModelName, model: Model) => void>();
+
 export async function loadModel(name: ModelName): Promise<Model> {
   await firstView;
   const source: Source = SOURCES[name];
@@ -183,7 +186,7 @@ export async function loadModel(name: ModelName): Promise<Model> {
     g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(fit, o.matrixWorld));
     groups.set(material, [...(groups.get(material) ?? []), g]);
   });
-  return [...groups].map(([material, parts]) => {
+  const model = [...groups].map(([material, parts]) => {
     let m = material as THREE.MeshStandardMaterial;
     // Scans come unlit; here they must follow the sun and the night.
     if (material instanceof THREE.MeshBasicMaterial) m = new THREE.MeshStandardMaterial({ name: material.name, map: material.map, roughness: 0.9 });
@@ -192,6 +195,8 @@ export async function loadModel(name: ModelName): Promise<Model> {
     if (m.map) m.map.anisotropy = 4;
     return { geometry: mergeGeometries(parts), material: m };
   });
+  for (const tell of onModel) tell(name, model);
+  return model;
 }
 
 export function photo(name: string, colour = true) {

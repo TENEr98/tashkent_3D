@@ -1,4 +1,6 @@
 import type { Landmark } from './ground/landmark.ts';
+import type { Fencing } from './ground/lots.ts';
+import type { YardThing } from './ground/yard.ts';
 import type { Species } from './models/models.ts';
 import type { Entrance } from './metro/stationEntrances.ts';
 import type { Car } from './traffic/cars.ts';
@@ -16,6 +18,10 @@ export interface City {
 
   /** Places built by hand or loaded from a model. The plain houses of the map make room for them. */
   landmarks?: Landmark[];
+  /** Streets of private houses, which the engine finds by itself, are lined with such walls and gates; without this the houses stand open. */
+  walls?: Fencing;
+  /** Blocks of flats have benches, swings and washing lines in every city; this stands before a door here and there. */
+  flowerbed?: YardThing & { /** On the ground, metres. */ room: [across: number, along: number] };
   /** What is known about the stadiums of the map, by name. */
   stadiums?: Record<string, string>;
   /** What drives in the streets. */
@@ -46,6 +52,8 @@ export interface City {
     hospital?: string;
     police?: string;
     fire?: string;
+    /** Over a car wash. */
+    wash?: string;
   };
   /** What a ride in a taxi costs. */
   fare?: { money: string; start: number; metre: number; /** Taken off for a crash. */ crash: number; /** Rounded to this. */ step: number };

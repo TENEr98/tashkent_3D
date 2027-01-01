@@ -2,8 +2,10 @@ import type { City } from '../engine/city.ts';
 import { BIRDS } from './birds.ts';
 import { CARS } from './cars.ts';
 import { ARENAS, LANDMARKS } from './landmarks/index.ts';
+import { MAHALLA } from './mahalla.ts';
 import { entrance, INTERVALS } from './metro.ts';
 import { AT } from './place.ts';
+import { SWANS } from './yard.ts';
 
 /** Tashkent, as the engine has to be told about it. */
 export const tashkent: City = {
@@ -15,6 +17,8 @@ export const tashkent: City = {
     return res.json();
   },
   landmarks: LANDMARKS,
+  walls: MAHALLA,
+  flowerbed: SWANS,
   stadiums: ARENAS,
   cars: CARS,
   birds: BIRDS,
@@ -38,7 +42,7 @@ export const tashkent: City = {
   signs: {
     // Invented: no real brands.
     posters: [['Живой Ташкент', '#0d6b78', '#ffffff'], ['Место для рекламы', '#f2c230', '#1d1d1d'], ['Toshkent, seni sevaman!', '#c8323c', '#ffffff'], ['Берегите деревья', '#2f7d46', '#f6ffe9'], ['Плов по пятницам', '#e8e0cf', '#7a2d18']],
-    hospital: 'SHIFOXONA/Больница', police: 'MILITSIYA/Милиция', fire: '101/Пожарная часть',
+    hospital: 'SHIFOXONA/Больница', police: 'MILITSIYA/Милиция', fire: '101/Пожарная часть', wash: 'AVTOMOYKA',
   },
   fare: { money: 'сум', start: 5000, metre: 4, crash: 1000, step: 500 },
 };
