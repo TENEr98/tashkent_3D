@@ -163,12 +163,33 @@ export function entranceKind(metro: Transport['metro'], x: number, z: number): E
 
 /** An entrance in its place: metres of the city, and the direction its stairs lead, degrees. */
 export interface Door { x: number; z: number; turn: number; kind: Entrance }
+const [BACK, FRONT, SIDE] = [4.6, 4.9, 2.8];
 /** Does an entrance stand on this spot? */
 export function standsOn({ x, z, turn }: Omit<Door, 'kind'>, px: number, pz: number) {
   const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
   const [ahead, aside] = [(px - x) * c + (pz - z) * s, (pz - z) * c - (px - x) * s];
-  return ahead > -4.6 && ahead < 4.9 && Math.abs(aside) < 2.8;
+  return ahead > -BACK && ahead < FRONT && Math.abs(aside) < SIDE;
 }
+
+/** For repeated tests, put each entrance in every square its stairs could reach at any angle. */
+export function entranceIndex(entrances: number[]) {
+  const reach = Math.ceil(Math.hypot(Math.max(BACK, FRONT), SIDE));
+  const square = (v: number) => Math.floor(v / 32);
+  const grid = new Map<string, Omit<Door, 'kind'>[]>();
+  for (let i = 0; i < entrances.length; i += 3) {
+    const door = { x: entrances[i], z: entrances[i + 1], turn: entrances[i + 2] };
+    for (let x = square(door.x - reach); x <= square(door.x + reach); x++) {
+      for (let z = square(door.z - reach); z <= square(door.z + reach); z++) {
+        const key = `${x}_${z}`;
+        const list = grid.get(key);
+        if (list) list.push(door);
+        else grid.set(key, [door]);
+      }
+    }
+  }
+  return (x: number, z: number) => grid.get(`${square(x)}_${square(z)}`)?.some(d => standsOn(d, x, z)) ?? false;
+}
+
 /** Where one walks in every kind: from FROM ahead, between left and right. Past `gone` one is in the metro. */
 const PASSAGE: Record<Entrance, { to: number; left: number; right: number; rise: number; over: number; gone: number }> = {
   stairs: { to: TO, left: -HALF, right: HALF, rise: -DEPTH, over: TO - FROM, gone: 2.2 },
