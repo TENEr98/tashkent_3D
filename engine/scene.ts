@@ -1350,7 +1350,7 @@ export class CityScene {
 
     const clock = this.hour * 3600 + (now - this.clockAt) / 1000;
     const view = { x: target.x, z: target.z, distance, hour: this.hour, clock, month: Number(this.date.slice(5, 7)), rest: dayOff(this.date), wind: this.weather?.windFrom ?? 90, night: this.night };
-    const visitor = this.mode === 'fly' ? null : { body: this.player.body, driving: this.mode === 'drive', brakes: this.player.foot > 0.5 };
+    const visitor = this.mode === 'fly' ? null : { body: this.player.body, driving: this.mode === 'drive', brakes: this.player.foot > 0.5, steer: this.player.steer };
     if (!given || frame - this.valetAt > 400) {
       this.valetAt = frame;
       this.valet(target.x, target.z, distance < 260);

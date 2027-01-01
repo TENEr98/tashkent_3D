@@ -21,8 +21,9 @@ export class Player {
   /** Hard knocks so far. */
   crashes = 0;
   held = new Set<Command>();
-  /** How hard the car brakes just now. */
+  /** How hard the car brakes just now, and how its front wheels stand, radians to the right. */
   foot = 0;
+  steer = 0;
 
   step(mode: 'walk' | 'drive', dt: number, cells: Obstacles[], cars: Body[], { top = 170, brisk = 12 }: Drive = {}): void {
     // At two hundred an hour one frame is longer than a wall is thick.
@@ -54,6 +55,7 @@ export class Player {
     else if (pedal < 0) body.speed -= BACK * dt;
     else body.speed -= Math.sign(body.speed) * Math.min(fast, (0.7 + fast * 0.03) * dt);
     body.speed = Math.max(-7, body.speed);
+    this.steer += (axis('right', 'left') * Math.max(0.12, 0.6 - fast * 0.02) - this.steer) * Math.min(1, dt * 8);
     const grip = Math.min(1, fast / 6) * Math.min(Math.max(0.5, 1.6 - fast * 0.035), 19 / Math.max(1, fast));
     const heading = body.heading + axis('right', 'left') * grip * Math.sign(body.speed) * dt;
     const [dx, dz] = [Math.cos(heading), Math.sin(heading)];

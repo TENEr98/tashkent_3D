@@ -103,7 +103,7 @@ export const SOURCES = {
     kamaz: { front: '+x', length: 7.4 },
     tipper: { front: '+z', length: 6.9 },
     tanker: { front: '+x', length: 7.4 },
-    zil: { front: '+z', length: 5.6 },
+    zil: { front: '+z', aside: -0.05, length: 5.6 },
     engine: { front: '+x', length: 7.6 },
   }),
   ...lying('metro', {
