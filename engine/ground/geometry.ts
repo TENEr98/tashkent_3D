@@ -1022,6 +1022,14 @@ export function railGeometry(roads: Road[]) {
   return { bed: strip(-1.75, 1.75, 0.08), rails: [...rail(-0.76), ...rail(0.76)] };
 }
 
+/** The wheels of a train on the viaduct stand this high over its nominal height, metres. */
+export const ON_RAILS = 0.2;
+/** The rails of both tracks of the metro on its viaduct, and the concrete they are laid in. */
+export function viaductRails(roads: { p: Points; y: number[] }[]) {
+  const strip = (from: number, to: number, up: number) => stripGeometry(roads.map(({ p, y }) => ({ p, from, to, y: y.map(h => h / 10 + up) })));
+  return [2.2, -2.2].flatMap(track => [-0.76, 0.76].flatMap(rail => [strip(track + rail - 0.035, track + rail + 0.035, ON_RAILS), strip(track + rail - 0.08, track + rail + 0.08, ON_RAILS - 0.1)]));
+}
+
 /** Pictures on the road, `arrows` as in Cell; the texture holds eight of them in two rows. */
 export function arrowGeometry(arrows: number[]) {
   const strips: Strip[] = [];

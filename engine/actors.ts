@@ -3,7 +3,7 @@ import { loadModel, type ModelName } from './models/assets.ts';
 import { type Car, carNamed, carOf, colourOf, isLorry, sizeFor } from './traffic/cars.ts';
 import type { Dropper, Parked } from './ground/droppings.ts';
 import { planeAt } from './traffic/flights.ts';
-import { bridgeGeometry, deckGeometry, ribbonGeometry, siteGeometry } from './ground/geometry.ts';
+import { bridgeGeometry, deckGeometry, ON_RAILS, ribbonGeometry, siteGeometry, viaductRails } from './ground/geometry.ts';
 import { city } from './city.ts';
 import { placeOf, roleName } from './people/errands.ts';
 import * as models from './models/models.ts';
@@ -210,6 +210,8 @@ const fixed = (geometry: THREE.BufferGeometry, material: THREE.Material, places:
   }, far);
 const triples = (list: number[]) => Array.from({ length: list.length / 3 }, (_, i) => list.slice(i * 3, i * 3 + 3) as [number, number, number]);
 
+/** Shrunk to nothing, deep below. */
+const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0).setPosition(0, -500, 0);
 const paints = new Map<string, THREE.Color>();
 function paint(css: string) {
   let colour = paints.get(css);
@@ -340,6 +342,10 @@ export class Actors {
   private spinners: { mesh: THREE.InstancedMesh; places: number[]; wheel: boolean }[] = [];
   private queues: number[] = [];
   private viaduct: Service[] = [];
+  /** Its stations, and which of them is not shown just now. */
+  private platforms: { models: Many; places: { x: number; z: number; as: THREE.Matrix4 }[]; gone: number }[] = [];
+  /** Somebody who looks out of the metro: where, which way their train goes, and the station that is drawn around them by others. */
+  rider: { x: number; z: number; heading: number | null; hall: { x: number; z: number } | null } | null = null;
   private elevated!: Fleet;
   private railways: Service[] = [];
   /** Level crossings on each of them: metres from its start, and the place. */
@@ -716,7 +722,8 @@ export class Actors {
     body.castShadow = body.receiveShadow = true;
     const top = new THREE.Mesh(deckGeometry(roads), new THREE.MeshStandardMaterial({ color: '#8c8982', roughness: 1, side: THREE.DoubleSide }));
     top.receiveShadow = true;
-    this.street.add(body, top);
+    const steel = new THREE.MeshStandardMaterial({ color: '#8d8a86', metalness: 0.6, roughness: 0.45, side: THREE.DoubleSide });
+    this.street.add(body, top, ...viaductRails(roads).map(rail => new THREE.Mesh(rail, steel)));
 
     const stations = Array.from({ length: halls.length / 4 }, (_, i) => halls.slice(i * 4, i * 4 + 4) as [x: number, z: number, degrees: number, length: number]);
     const mouths: [number, number, number][] = [];
@@ -731,10 +738,12 @@ export class Actors {
     }
     const { material } = this.solid;
     this.stand(fixed(models.mouth(), material, mouths));
-    this.stand(scatter(models.station(), material, stations.length, i => {
+    const platforms = scatter(models.station(), material, stations.length, i => {
       const [x, z, degrees, length] = stations[i];
       return matrix.makeRotationY((-degrees * Math.PI) / 180).scale(new THREE.Vector3(length / 80, 1, 1)).setPosition(x, 0, z);
-    }));
+    });
+    this.stand(platforms);
+    this.platforms.push({ models: platforms, places: stations.map(([x, z], i) => { const as = new THREE.Matrix4(); platforms.getMatrixAt(i, as); return { x, z, as }; }), gone: -1 });
     // The stairs to the viaduct end in a tower; from there one crosses to the platform.
     for (const [x, z, degrees] of lifts) {
       const [c, s] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
@@ -1202,6 +1211,14 @@ export class Actors {
       }
       this.elevated.begin();
       metro.begin();
+      const { rider } = this;
+      for (const hall of this.platforms) {
+        const at = rider?.hall, gone = at ? hall.places.findIndex(p => Math.hypot(p.x - at.x, p.z - at.z) < 60) : -1;
+        if (gone === hall.gone) continue;
+        hall.places.forEach(({ as }, i) => hall.models.setMatrixAt(i, i === gone ? NOWHERE : as));
+        hall.models.instanceMatrix.needsUpdate = true;
+        hall.gone = gone;
+      }
       if (view.hour >= 5 && view.hour < 24) {
         for (const service of this.viaduct) {
           for (const s of service.positions(view.clock)) {
@@ -1209,8 +1226,10 @@ export class Actors {
               const at = pose(service.path, s - wagon * 19.6, 8);
               const [x, z] = [at.x - at.dz * 2.2, at.z + at.dx * 2.2];
               const heading = Math.atan2(at.dz, at.dx);
-              const [y, pitch] = [at.y + 0.06, Math.atan(at.climb)];
+              const [y, pitch] = [at.y + ON_RAILS, Math.atan(at.climb)];
               if (s - wagon * 19.6 < 0) continue; // still in the tunnel
+              // The train of the visitor is drawn by others, and so are those at their platform.
+              if (rider && ((rider.hall && Math.hypot(x - rider.hall.x, z - rider.hall.z) < 190) || (rider.heading !== null && Math.cos(heading - rider.heading) > 0 && Math.hypot(x - rider.x, z - rider.z) < 260))) continue;
               if (!(Math.hypot(x - view.x, z - view.z) < 1200 * lens && metro.put(x, y, z, heading, pitch))) this.elevated.put(0, x, y, z, heading, pitch);
             }
           }

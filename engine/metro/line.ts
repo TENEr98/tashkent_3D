@@ -25,10 +25,14 @@ export interface Line {
 
 /** `changes`: pairs of stations joined by a passage. */
 export function linesOf(metro: Transport['metro'], changes: [string, string][] = []): Line[] {
-  const lines = metro.map(({ name, colour, p, stops, raised = [] }): Line => {
+  const lines = metro.map(({ name, colour, p, stops, raised = [], halls = [] }): Line => {
     const path = makePath(p, [0, 0], 0);
     const line: Line = { name, colour, path, stops: [], open: [] };
-    line.stops = stops.map(([stop, x, z]) => ({ name: stop, x, z, s: nearestOn(path, x, z).s, line, change: [] })).sort((a, b) => a.s - b.s);
+    line.stops = stops.map(([stop, x, z]) => {
+      // On the viaduct the map knows where the hall itself stands, and not only where its name is written.
+      for (let i = 0; i < halls.length; i += 4) if (Math.hypot(halls[i] - x, halls[i + 1] - z) < 120) [x, z] = halls.slice(i, i + 2);
+      return { name: stop, x, z, s: nearestOn(path, x, z).s, line, change: [] };
+    }).sort((a, b) => a.s - b.s);
     line.open = raised.map(piece => {
       const high = makePath(piece.p, [0, 0], 0, false, false, piece.y);
       const [from, to] = [0, high.length].map(s => along(high, s)).map(({ x, z }) => nearestOn(path, x, z).s);

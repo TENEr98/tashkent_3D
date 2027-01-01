@@ -137,6 +137,8 @@ small { color: #4a5e64; font-size: 13px; }
 /* At a window nothing else is in the way but the clock and the sources. */
 .city.peeping ~ :not(.peep, .moment, .credit, .problem) { display: none; }
 .city.shooting ~ :not(.photo, .problem) { display: none; }
+/* Above the ground the city is seen through the windows of the train, its buttons are not. */
+.city.riding ~ :not(.station, .problem) { display: none; }
 .photo { position: fixed; right: 12px; bottom: 12px; z-index: 8; width: min(300px, calc(100% - 24px)); max-height: 60%; overflow: auto; box-sizing: border-box; display: grid; gap: 8px; padding: 10px; font-size: 13px; background: #fffffff0; border-radius: 10px; box-shadow: 0 6px 20px #0004; }
 .photo label { display: grid; gap: 2px; }
 .photo input { width: 100%; box-sizing: border-box; accent-color: var(--accent); }

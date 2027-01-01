@@ -365,6 +365,15 @@ export function App() {
     toggleMetro(false);
     scene.current?.startTaxi(ride.current);
   }
+  /** Out of the metro, maybe at another station than where one went in. `out`: up its stairs, and not by the button. */
+  function comeUp(at: { name: string; line: string; x: number; z: number } | null, out: boolean) {
+    const moved = at && station && (at.name !== station.name || at.line !== station.line);
+    setStation(null);
+    scene.current?.pause(false);
+    // From the map one comes back to the map, which shows the station where one is now.
+    if (out || station?.walked) scene.current?.comeUp(moved || !station?.walked ? at ?? undefined : undefined);
+    else if (moved) scene.current?.flyTo(at.x, at.z, 450);
+  }
   // What the station is made of comes while one is still on the way to the stairs.
   useEffect(() => { if (stop) void import('./ui/Station.tsx'); }, [stop]);
 
@@ -389,7 +398,7 @@ export function App() {
 
   return (
     <>
-      <div ref={container} className={peep ? 'city peeping' : shooting ? 'city shooting' : 'city'} />
+      <div ref={container} className={peep ? 'city peeping' : shooting ? 'city shooting' : station ? 'city riding' : 'city'} />
       {!seat && <header className="top">
         <h1>Живой Ташкент</h1>
         {mode === 'fly' && tool !== 'riddle' && tool !== 'guess' && (
@@ -501,7 +510,7 @@ export function App() {
       {inside && <Suspense><Interior building={inside} onClose={() => { setInside(null); scene.current?.pause(false); }} /></Suspense>}
       {shut && !station && <p className="to-station" role="status">Станция «{shut.name}» закрыта. Откроют в {shut.opens}:00</p>}
       {stop && !station && !inside && <button className="to-station" style={{ borderColor: stop.colour }} onClick={goDown}>Войти на станцию «{stop.name}»{mode === 'walk' && <kbd>E</kbd>}</button>}
-      {station && <Suspense><Station date={date} name={station.name} line={station.line} colour={station.colour} walked={station.walked} onClose={() => { setStation(null); scene.current?.comeUp(); scene.current?.pause(false); }} /></Suspense>}
+      {station && <Suspense><Station date={date} name={station.name} line={station.line} colour={station.colour} walked={station.walked} outside={scene.current} onClose={comeUp} /></Suspense>}
       <Moment asked={asked} paused={paused} onPause={setPaused} onChange={(day, hour, weather) => { setDate(day); setHour(hour); scene.current?.setMoment(day, hour, weather); }} onHaze={on => scene.current?.setHaze(on)} onConstellations={on => scene.current?.showConstellations(on)} />
       {!served && !problem && !trouble && <Tea share={built} onServed={() => setServed(true)} />}
       <div className={served ? 'status' : 'status unseen'} role="status">{loading && !problem && !trouble && 'Строим город…'}</div>

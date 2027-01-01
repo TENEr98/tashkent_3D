@@ -13,6 +13,7 @@ import { city } from './city.ts';
 import { arena, card, clearThings, footprint, type Landmark, measured, openTrees, plain } from './ground/landmark.ts';
 import * as models from './models/models.ts';
 import { closer, lookFrom, Many } from './models/many.ts';
+import type { Glance } from './metro/underground.ts';
 import { type Door, ENTRANCES, entranceKind, gate, isShut, plate, walkIn } from './metro/stationEntrances.ts';
 import { pitch } from './ground/pitch.ts';
 import { porches } from './ground/porch.ts';
@@ -1826,11 +1827,14 @@ export class CityScene {
     }
     return null;
   }
-  /** Back on the street before the entrance one went down, facing away from it. */
-  comeUp() {
-    const door = this.below;
+  /** Back on the street before the entrance one went down, facing away from it; or, after a ride, before one of the station that lies there. */
+  comeUp(there?: { x: number; z: number }) {
+    const away = (d: Door) => Math.hypot(d.x - there!.x, d.z - there!.z);
+    const door = there ? this.metroDoors.reduce<Door | null>((best, d) => (best && away(best) <= away(d) ? best : d), null) : this.below;
     this.below = null;
-    if (!door || this.mode !== 'walk') return;
+    if (!door || (!there && this.mode !== 'walk')) return;
+    if (this.mode !== 'walk') this.enter('walk');
+    if (there) this.controls.target.set(door.x, 0, door.z);
     const turn = (door.turn * Math.PI) / 180;
     const [x, z] = freeSpot(this.nearby(door.x, door.z), door.x - Math.cos(turn) * 5.5, door.z - Math.sin(turn) * 5.5);
     Object.assign(this.player.body, { x, z, y: 0, heading: turn + Math.PI, speed: 0 });
@@ -1938,6 +1942,34 @@ export class CityScene {
   pause(on: boolean) {
     this.player.held.clear();
     this.renderer.setAnimationLoop(on ? null : now => this.frame(now));
+    if (on || !this.aside) return;
+    // Nobody looks out of a train any more: everything as it was before the ride.
+    const { position, quaternion, target, fov } = this.aside;
+    this.camera.position.copy(position);
+    this.camera.quaternion.copy(quaternion);
+    this.camera.fov = fov;
+    this.controls.target.copy(target);
+    this.aside = this.actors.rider = null;
+    this.redraw();
+  }
+  /** How the city was looked at before somebody took the metro. */
+  private aside: { position: THREE.Vector3; quaternion: THREE.Quaternion; target: THREE.Vector3; fov: number } | null = null;
+  /** The city as seen from the metro above the ground: one picture, see underground.ts. Otherwise it stands still, see pause(). */
+  through({ eye, fov, drawn, hall, heading }: Glance) {
+    const now = performance.now(), dt = Math.min(0.1, (now - this.last) / 1000), { camera, controls: { target } } = this;
+    this.last = now;
+    this.aside ??= { position: camera.position.clone(), quaternion: camera.quaternion.clone(), target: target.clone(), fov: camera.fov };
+    camera.position.setFromMatrixPosition(eye);
+    camera.quaternion.setFromRotationMatrix(eye);
+    camera.fov = fov;
+    camera.updateMatrixWorld();
+    // What is looked at lies some way ahead on the ground: there the city is the most detailed.
+    camera.getWorldDirection(target).setY(0).normalize().multiplyScalar(60).add(camera.position).setY(0);
+    this.actors.rider = { x: camera.position.x, z: camera.position.z, heading, hall };
+    this.arrange(now, dt);
+    this.live(dt, now);
+    if (drawn) this.render(now);
+    return { night: this.night, sun: this.sunDirection };
   }
   private night = 0;
   /** Lamps, windows and floodlights of the famous places. */
