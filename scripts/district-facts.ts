@@ -2,7 +2,7 @@
 // Run: node scripts/district-facts.ts, after districts.ts (the city build runs it too).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { type District, districtOf } from '../engine/ground/where.ts';
-import { placeOf } from '../engine/people/errands.ts';
+import { kindOfName } from '../src/ui/places.ts';
 import { type Area, type Building, type Cell, cellOrigin, type CityIndex, type SearchEntry, type SiteCard, type Transport } from '../engine/types.ts';
 import { inside, type Pt, signedArea } from './geo.ts';
 
@@ -72,7 +72,7 @@ export function districtFacts(only?: string): DistrictFacts[] {
   const stops = tally(Array.from({ length: posts.length / 3 }, (_, i) => [posts[i * 3], posts[i * 3 + 1]]));
   // A school is often mapped twice, as a building and as a sign at its gate.
   const schools: [number, number][] = [];
-  for (const [name, x, z] of read<SearchEntry[]>('search')) if (placeOf(name) === 'school' && !schools.some(([a, b]) => Math.hypot(a - x, b - z) < 100)) schools.push([x, z]);
+  for (const [name, x, z] of read<SearchEntry[]>('search')) if (kindOfName(name) === 'school' && !schools.some(([a, b]) => Math.hypot(a - x, b - z) < 100)) schools.push([x, z]);
   const taught = tally(schools);
 
   const houses = new Map(chosen.map(d => [d.id, { all: 0, known: 0, ground: 0, height: 0 }]));

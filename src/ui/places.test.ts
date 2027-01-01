@@ -8,6 +8,7 @@ const read = (file: string) => JSON.parse(readFileSync(new URL(`../../public/cit
 test('the files of the city give places of every kind, and a metro door is called by its station', () => {
   const places = placesOf(read('search'), read('parks'), read('transport'));
   for (const kind of Object.keys(KINDS)) assert.ok(places.filter(p => p.kind === kind).length > 20, kind);
+  assert.ok(!places.some(p => p.kind === 'school' && /колледж|музыкальн|автошкол/i.test(p.name)));
   assert.ok(places.some(p => p.kind === 'metro' && p.name === 'Чорсу'));
   assert.ok(places.some(p => p.kind === 'stop' && p.name.startsWith('автобусы ')));
 });
