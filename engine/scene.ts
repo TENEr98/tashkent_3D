@@ -1260,23 +1260,36 @@ export class CityScene {
       const next = due.reduce((a, b) => (away(b) < away(a) ? b : a));
       this.unbuilt.splice(this.unbuilt.indexOf(next), 1);
       const group = next.build();
-      const building = card(next, group);
-      group.userData = { landmark: next, building };
-      for (const mesh of group.children as THREE.Mesh[]) {
-        mesh.userData = { list: [building], starts: [0] };
-        this.pickable.push(mesh);
-      }
+      group.userData = { landmark: next, building: card(next, group) };
+      this.answer(group);
       this.landmarks.add(group);
       this.actors.people.block(next.clear[0], () => footprint(group));
       this.glow();
       this.redraw();
     }
-    for (const group of this.landmarks.children) {
+    for (const group of this.landmarks.children as THREE.Group[]) {
       const { landmark, building } = group.userData as { landmark?: Landmark; building: Building };
       if (!landmark) continue;
-      group.visible = away(landmark) < 2500 + building.h * 8 && (building.y ?? YEAR_ZERO) - YEAR_ZERO <= shared.upTo.value;
-      for (const mesh of group.children) if (mesh.name === 'fine') mesh.visible = away(landmark) < 500;
+      const far = away(landmark);
+      group.visible = far < 2500 + building.h * 8 && (building.y ?? YEAR_ZERO) - YEAR_ZERO <= shared.upTo.value;
+      for (const part of group.children) if (part.name === 'fine') part.visible = far < 500;
+      if (!landmark.near || group.userData.met || far > 700) continue;
+      group.userData.met = true;
+      void landmark.near(group).then(() => {
+        this.answer(group);
+        this.redraw();
+      });
     }
+  }
+
+  /** Whatever part of a famous place is clicked, its card opens. */
+  private answer(group: THREE.Group) {
+    const { building } = group.userData as { building: Building };
+    group.traverse(part => {
+      if (!(part instanceof THREE.Mesh) || part.userData.list) return;
+      part.userData = { list: [building], starts: [0] };
+      this.pickable.push(part);
+    });
   }
 
   // ---------- every frame ----------
@@ -1959,10 +1972,12 @@ export class CityScene {
   }
 
   private personPicked?: (index: number) => void;
-  /** Pins over the places of famous people; null takes them away. */
+  /** Pins over places of a list: those of famous people, museums; null takes them away. */
   showPeople(spots: { x: number; z: number }[] | null, onPick?: (index: number) => void) {
     this.personPicked = onPick;
-    this.show('people', spots && pinMesh(spots.map(({ x, z }) => ({ x, y: 40, z, colour: '#7048e8' }))));
+    // A pin floats over a tower and not inside it.
+    const roof = (x: number, z: number) => Math.max(0, ...this.landmarks.children.map(g => g.userData.building as Building).filter(({ p }) => x * 10 > p[0] && x * 10 < p[2] && z * 10 > p[1] && z * 10 < p[5]).map(b => b.h / 10));
+    this.show('people', spots && pinMesh(spots.map(({ x, z }) => ({ x, y: Math.max(40, roof(x, z) + 12), z, colour: '#7048e8' }))));
   }
 
   private pickSite(ray: THREE.Raycaster): { card: SiteCard; distance: number } | null {

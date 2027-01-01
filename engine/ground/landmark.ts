@@ -19,7 +19,14 @@ export interface Landmark {
   since?: number;
   /** No page for search engines: too small for one, or its picture is still to be taken. */
   page?: false;
+  /** The list of the site it belongs to, museums for one. */
+  kind?: string;
+  /** Pages that say so, for the card, and the day they were last read. */
+  sources?: string[];
+  checked?: string;
   build(): THREE.Group;
+  /** Called once, when somebody comes near: adds what is too heavy to fetch for everybody. */
+  near?(group: THREE.Group): Promise<unknown>;
 }
 
 /** Stadiums come from the map, so their place is known only when it has loaded. */
@@ -69,9 +76,9 @@ export function clearThings({ things, entrances = [] }: Transport) {
 }
 
 /** What the card needs to know, in the shape of an ordinary building whose outline is the box round the model. */
-export function card({ name, about, since }: Landmark, group: THREE.Group): Building {
+export function card({ name, about, since, sources, checked }: Landmark, group: THREE.Group): Building {
   const { min, max } = new THREE.Box3().setFromObject(group);
-  return { p: [min.x, min.z, max.x, min.z, max.x, max.z, min.x, max.z].map(v => Math.round(v * 10)), h: Math.round(max.y * 10), k: Kind.public, n: name, about, y: since };
+  return { p: [min.x, min.z, max.x, min.z, max.x, max.z, min.x, max.z].map(v => Math.round(v * 10)), h: Math.round(max.y * 10), k: Kind.public, n: name, about, y: since, sources, checked };
 }
 
 /** Where it is and how big, as Stage.find gives it: along its own front and not along the map. */

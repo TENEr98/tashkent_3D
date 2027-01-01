@@ -1,5 +1,5 @@
 import type { Landmark } from '../../engine/ground/landmark.ts';
-import { arcade, arch, facing, Model, steps, walls, type XZ } from './kit.ts';
+import { arch, facing, Model, steps, walls, type XZ } from './kit.ts';
 import type { Look } from './looks.ts';
 import { flags, garland, parasol, table, tree } from './yard.ts';
 
@@ -563,72 +563,124 @@ export function radisson() {
   return m.build();
 }
 
-/** Two hotels of 2026 of which no photograph was found: outline from the map, typical front of its class. */
-const typical = (m: Model, { w, d, floors, wall, trim, name, arches }: { w: number; d: number; floors: number; wall: Look; trim: Look; name: string; arches: boolean }) => {
-  const h = 5 + floors * 3.4;
-  m.box(wall, w, h, d);
-  walls(m, [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]], (length, side) => {
-    const n = Math.round(length / 3.8);
-    const step = length / n;
-    for (let i = 0; i < n; i++) {
-      const x = (i - (n - 1) / 2) * step;
-      m.pane('lobby', step * 0.8, 3.7, x, 0.5, 0.06, 2, 1);
-      for (let f = 0; f < floors; f++) {
-        const y = 5.6 + f * 3.4;
-        const last = arches && f === floors - 1;
-        if (last) m.panel('glazing', arch(step * 0.56, 2.5), 0.06, x, y, 0.04);
-        else m.pane('glazing', step * 0.56, 2.3, x, y, 0.06, 2, 1);
-        m.fine(() => { m.box(trim, step * 0.66, 0.12, 0.3, x, y - 0.1, 0.1); if (!arches && (i + f) % 3 === 0) m.box(trim, 0.22, 2.9, 0.4, x + step * 0.34, y - 0.3, 0.12); });
-      }
-      m.box(trim, arches ? 0.5 : 0.3, h - 5.2, 0.35, x + step / 2, 5, 0.06);
-    }
-    m.box(trim, length + 0.4, 0.6, 0.8, 0, 4.5, 0);
-    m.box(trim, length + 1, 0.9, 1.4, 0, h - 0.3, 0);
-    // The name stands on a wall of its own over the cornice.
-    if (side === 2) { m.box(trim, name.length * 1.05 + 2, 2.7, 0.6, 0, h + 0.4, 0); m.sign(name, name.length * 1.05, 1.7, 0, h + 1.75, 0.34, '#ffffff', true); }
-  });
-  m.box('#a8a49b', w - 1, 0.4, d - 1, 0, h);
-  m.within(0, d / 2, 0, () => {
-    m.box(trim, 15, 0.8, 9.6, 0, 4.6, 4.8);
-    m.box('glow#ffe2ae', 13.6, 0.06, 8.4, 0, 4.54, 4.8);
-    for (const s of [-1, 1]) m.box(wall, 0.9, 4.6, 0.9, s * 6.4, 0, 8.8);
-    if (arches) arcade(m, -w / 2, -9, 0, 4.4, 0.7, 4.4, { wall: 'sand', back: 'glass', deep: 0.5 });
-    flags(m, 16, 10.4, 5, 2, 9);
-    for (const x of [-20, -15, 24]) tree(m, x, 1.6, 2.8);
-  });
-};
+/** Twelve floors, by the pool on the twelfth; the outline and the drive to the west are on the map. Looks: a photograph of the hotel at dusk. */
 export function doubleTree() {
   const m = new Model(3332.6, 892.7, facing(-1, 0));
-  typical(m, { w: 59.2, d: 16, floors: 6, wall: 'stone#e8e3d8', trim: '#6c5a4c', name: 'DOUBLETREE BY HILTON', arches: false });
+  const white: Look = '#eceae6', slate: Look = 'stone#343843', gold: Look = 'glow#ffdf9a', [w, d, storey, foot] = [59.2, 15.4, 3.35, 5];
+  const h = foot + 11 * storey;
+  m.box(white, w - 1, h, d - 1);
+  const window = (x: number, f: number) => m.pane('glazing', 1.5, 2.1, x, foot + f * storey + 0.6, 0.56, 2, 1);
+  const front = (face: number) => {
+    // From the street on: a strip of glass with a maze of golden light, a stack of balconies, pylons lit from above, balconies again.
+    m.pane('glazing', 6.4, h - foot - 1, -24.6, foot + 0.4, 0.5, 4, 22);
+    for (let i = 0; i < 3; i++) for (let k = 0; k < 6; k++) {
+      // Every column of frames begins a third of a frame higher than the last, and every second frame is narrower.
+      const [x, y, tall, half] = [-26.6 + i * 2, foot + 0.8 + k * 6 + i * 2, k % 2 ? 4.2 : 5.2, k % 2 ? 0.72 : 1.06];
+      const top = Math.min(y + tall, h - 1);
+      if (top - y < 1) continue;
+      for (const s of [-1, 1]) m.box(gold, 0.15, top - y, 0.12, x + s * half, y, 0.62);
+      for (const at of [y, top]) m.box(gold, half * 2, 0.15, 0.12, x, at, 0.62);
+    }
+    for (const x of [-28.8, -20.7]) m.box(white, 1.4, h, 1.3, x, 0, 0.1);
+    for (const [from, to] of [[-20, -11.4], [13.2, 28]]) for (let f = 0; f < 11; f++) {
+      for (let x = from + 2; x < to; x += 4.2) window(x, f);
+      m.box(white, to - from, 0.24, 1.5, (from + to) / 2, foot + f * storey, 0.75);
+      m.fine(() => m.box('glass', to - from, 0.9, 0.05, (from + to) / 2, foot + f * storey + 0.24, 1.45));
+    }
+    m.pane('glazing', 24, h - foot - 1.6, 0.8, foot + 0.4, 0.5, 14, 11);
+    for (let i = 0; i < 8; i++) {
+      m.box(white, 1.3, h - 1.2, 1.2, -10.6 + i * 3.3, 0, 0.3);
+      m.box(gold, 0.22, 11, 0.08, -10.6 + i * 3.3, h - 13, 0.95);
+    }
+    m.box(slate, w - 3, foot - 0.4, 0.3, 0, 0, 0.35);
+    for (let i = 0; i < 11; i++) m.pane('lobby', 4.2, 3.6, (i - 5) * 5, 0.4, 0.56, 3, 1);
+    if (face) return;
+    m.sign('DoubleTree', 16, 3.2, -17.6, h + 2.7, 0.4);
+    m.sign('by Hilton', 4.6, 1.3, -6.6, h + 2, 0.4);
+  };
+  m.within(0, d / 2 - 0.5, 0, () => front(0));
+  m.within(0, 0.5 - d / 2, 180, () => front(1));
+  // The ends are dark plates in a white frame.
+  for (const s of [-1, 1]) m.within(s * (w / 2 - 0.5), 0, s * -90, () => {
+    m.box(slate, d - 3.6, h - 6, 0.4, 0, foot, 0.1);
+    for (const e of [-1, 1]) m.box(white, 1.9, h + 1.4, 1.5, e * (d / 2 - 0.6), 0, 0);
+    m.box(white, d + 0.7, 1.5, 1.5, 0, h, 0);
+    m.pane('lobby', d - 4, 4, 0, 0.4, 0.3, 6, 1);
+  });
+  // Dark top floor behind a parapet, and the pool on the roof.
+  m.box(slate, w - 4, 1.5, d - 1.2, 0, h);
+  m.box(slate, 22, 3.6, 9, 12, h + 1.5);
+  m.box(white, 17, 0.5, 6.4, -13, h + 1.5);
+  m.box('shine#49b3cf', 16.2, 0.1, 5.6, -13, h + 1.95);
+  m.within(0, d / 2, 0, () => {
+    m.box(slate, 15, 0.7, 8.4, 0, 4.5, 4.4);
+    m.box('glow#ffe2ae', 13.8, 0.06, 7.4, 0, 4.44, 4.4);
+    for (const s of [-1, 1]) m.box(white, 0.8, 4.5, 0.8, s * 6.5, 0, 7.8);
+    flags(m, 15, 9, 4, 2, 9);
+    for (const x of [-20, -14, 24]) tree(m, x, 2.4, 2.8);
+  });
   return m.build();
 }
+
+/** Two floors of halls behind a white frame and a wall of glass over them. The height follows from 165 rooms on this outline and from the photograph, where the top is not seen. */
 export function anorSaffron() {
   const m = new Model(-1310.3, 3952.1, facing(-0.842, 0.539));
-  typical(m, { w: 77.6, d: 16.6, floors: 4, wall: 'stone#d9b98a', trim: '#8e3b34', name: 'ANOR AND SAFFRON', arches: true });
+  const white: Look = '#efe9dd', bronze: Look = 'shine#8a5640', dark: Look = 'shine#2c2622', [w, d, base, h] = [77.6, 16.6, 9.4, 26.8];
+  // The glass stands back from the street over the halls.
+  m.within(0, -1.6, 0, () => {
+    m.box(DARK, w - 1, h, d - 3.6);
+    walls(m, [[-w / 2 + 0.4, 1.8 - d / 2], [w / 2 - 0.4, 1.8 - d / 2], [w / 2 - 0.4, d / 2 - 1.8], [0.4 - w / 2, d / 2 - 1.8]], length => {
+      const n = Math.round(length / 1.3);
+      m.pane('glazing', length - 1.6, h - base, 0, base, 0.1, n, 10);
+      m.fine(() => { for (let i = 0; i <= n; i += 2) m.box('shine#c9bda6', 0.06, h - base, 0.2, (i / n - 0.5) * (length - 1.6), base, 0.14); });
+      for (const s of [-1, 1]) m.box(white, 1, h + 0.6, 0.8, s * (length / 2 - 0.4), 0, 0);
+      m.box(white, length + 0.4, 0.9, 0.9, 0, h, 0);
+      if (length > 20) for (let i = 0; i < 13; i++) m.pane('lobby', 4.6, 3.6, (i - 6) * 5.6, 0.5, 0.1, 3, 1);
+    });
+    m.box('#a8a49b', w - 1.6, 0.3, d - 4.2, 0, h);
+  });
+  m.box(dark, w - 1, base - 0.6, 5, 0, 0, d / 2 - 3.2);
+  m.within(0, d / 2 - 0.7, 0, () => {
+    m.pane('lobby', w - 2, 3.9, 0, 0.3, 0.06, 52, 1);
+    m.pane('glazing', w - 2, 3.4, 0, 4.5, 0.06, 52, 2);
+    m.fine(() => { for (let i = 0; i <= 52; i++) m.box(bronze, 0.07, 7.8, 0.16, (i / 52 - 0.5) * (w - 2), 0.2, 0.1); });
+    // The white band, bent where the portal leans out of it on two slanting legs.
+    for (const s of [-1, 1]) {
+      m.box(white, w / 2 - 12.5, 1.7, 5.6, s * (w / 4 + 6.25), base - 1.5, -2);
+      m.box(white, 1, base, 1.6, s * (w / 2 - 0.5), 0, 0);
+      m.panel(white, [[-1.1, 0], [0.9, 0], [1.9, 10.6], [-1.1, 10.6]].map(([x, y]): XZ => [s * (12.2 - x), y]), 2.8, 0, 0, -0.6);
+      m.fine(() => { for (let i = 0; i < 4; i++) m.within(s * (16 + i * 5.2), -0.4, s * 24, () => m.gable(dark, 2.6, 0.9, 1.5, 0, base + 0.2)); });
+    }
+    m.box(white, 26.6, 1.9, 6.8, 0, 8.9, -1);
+    m.box(bronze, 25, 1.1, 7.4, 0, 4.3, 3);
+    m.box('glow#ffd9a0', 23.6, 0.06, 6, 0, 4.24, 3.4);
+    m.box(bronze, 3.4, 3, 0.9, 0, 0.1, 0.5);
+    m.pane('lobby', 2.9, 2.7, 0, 0.2, 1, 3, 1);
+    m.sign('ANOR & SAFFRON', 15, 1.9, 0, 6.5, 6.4);
+    m.sign('TASHKENT', 5.6, 0.75, 0, 4.86, 6.74);
+    for (const x of [-22, -17, 17, 22]) { tree(m, x, 6.4, 2.6); m.box('#31502c', 4, 0.8, 1.2, x + 0.4, 0, 8.2); }
+  });
   return m.build();
 }
 
 export const HOTELS: Landmark[] = [
-  // https://www.skyscrapercenter.com/building/hilton-tashkent-hotel/34350, https://www.cvent.com (258 rooms) ; looks: photographs on https://commons.wikimedia.org/wiki/Category:Tashkent_City
-  { name: 'Hilton Tashkent City', face: [0.3, -0.95], about: 'Башня в 21 этаж в квартале Tashkent City, 258 номеров. Вечером по этажам бегут синие огни.', clear: [[-2558.8, -291, 34], [-2595, -295, 26], [-2523, -288, 26]], since: 2016, build: hilton },
-  // https://tashkent.uz/en/city/interesting-places/121 ; looks: https://commons.wikimedia.org/wiki/Category:Hyatt_Regency_Tashkent
-  { name: 'Hyatt Regency Tashkent', face: [-0.6, -0.8], about: 'Построен в 2016 году на улице Навои, 301 номер. На крыше круглого зала терраса ресторана Sette.', clear: [[-132, -549, 46], [-200, -573, 32], [-150, -600, 18]], since: 2016, build: hyatt },
-  // https://tashkent.uz/en/city/interesting-places/61
-  { name: 'Lotte City Hotel Tashkent Palace', face: [0.949, 0.316], about: 'Открыта в октябре 1958 года как гостиница «Ташкент» напротив театра имени Навои. Архитекторы Митхат Булатов и Леонид Караш. Первая в городе гостиница с внутренним двором и бассейном.', clear: [[-916, 168, 20], [-923.6, 190.8, 14], [-908.4, 145.2, 14], [-955, 190, 21], [-935, 108, 22]], build: lotte },
-  // https://www.spot.uz/ru/2025/07/15/international-hotel/, https://zamin.uz/en/uzbekistan/154630-international-tashkent-now-operated-by-azimut.html ; first name: stamp of 2001 on Wikimedia Commons
-  { name: 'AZIMUT Grand Hotel Tashkent', face: [0.606, 0.795], about: 'Гостиница строилась как «Интерконтиненталь», позже звалась International Hotel. Нынешнее имя носит с 2025 года.', clear: [[306, -2924, 68]], build: azimut },
-  // The former name is on the map
-  { name: 'Wyndham Tashkent', face: [0.47, 0.88], about: 'Раньше называлась Dedeman Silk Road. На углу сходятся два белых пилона, между ними чёрное стекло.', clear: [[45, -677, 24], [22, -678, 16], [62, -700, 14]], build: wyndham },
-  // https://all.accor.com/hotel/C093/index.en.shtml
-  { name: 'Swissotel Tashkent', face: [-0.97, 0.22], about: 'Гостиница на 182 номера, сеть открыла её в январе 2025 года. Стена из стекла отражает небо, над входом светится золотой навес.', clear: [[370.7, 835.1, 20], [383, 862, 16], [358, 808, 16]], since: 2016, build: swissotel },
-  // https://www.travelweekly.com/Hotels/Tashkent-Uzbekistan/Radisson-Blu-Hotel-Tashkent-p4397225
-  { name: 'Radisson Blu Tashkent', face: [-0.6, 0.8], about: 'Открыта в 2003 году на проспекте Амира Темура, 111 номеров.', clear: [[456, -2552, 22], [462, -2585, 26]], since: 2003, build: radisson },
-  // Address and floors are from the map, looks from photographs of the hotel
-  { name: 'Courtyard by Marriott Tashkent', face: [0.75, -0.66], about: 'Девять этажей на улице Кичик Бешёгоч.', clear: [[-881.6, 3533.5, 24], [-894, 3519, 15], [-869, 3548, 15]], since: 2016, build: courtyard },
-  { name: 'Hampton by Hilton Tashkent', face: [0.64, 0.77], about: 'Девять этажей на улице Истикбол. Окна и цветные панели идут в разном порядке.', clear: [[370.5, 431, 20]], since: 2016, build: hampton },
-  { name: 'Ramada by Wyndham Tashkent', face: [-0.087, 0.996], about: 'Двенадцать этажей терракотового цвета на улице Абдуллы Кадыри. В крыле со стороны Лабзака тойхона Osiyo Grand.', clear: [[-1343, -1488.6, 32], [-1318, -1487, 14], [-1370, -1492, 14]], build: ramada },
-  // Opened on 21 April 2026, https://www.uzdaily.uz ; no photograph was found, the front is typical
-  { name: 'DoubleTree by Hilton Tashkent', face: [-0.55, -0.84], about: 'Открыт в апреле 2026 года на улице Махтумкули. Фасад в модели условный.', clear: [[3332.6, 892.7, 20], [3332.6, 871, 12], [3332.6, 914, 12]], since: 2016, build: doubleTree },
-  // https://www.hilton.com/en/hotels/tasanqq-anor-and-saffron-tashkent/ : 165 rooms, opening in November 2026 ; no photograph was found, the front is typical
-  { name: 'Anor and Saffron Tashkent', face: [-0.842, 0.539], about: 'Гостиница коллекции Curio на улице Абдуллы Каххара, 165 номеров. Сеть обещала открыть её в ноябре 2026 года. Фасад в модели условный.', clear: [[-1310.3, 3952.1, 20], [-1296, 3974, 14], [-1324, 3930, 14]], since: 2016, build: anorSaffron },
+  // 258 rooms: https://www.cvent.com; looks: https://commons.wikimedia.org/wiki/Category:Tashkent_City
+  { name: 'Hilton Tashkent City', face: [0.3, -0.95], about: 'Башня в 21 этаж в квартале Tashkent City, 258 номеров. Открыта в декабре 2019 года. Вечером по этажам бегут синие огни.', sources: ['https://www.hilton.com/en/locations/uzbekistan/tashkent/', 'https://www.skyscrapercenter.com/building/hilton-tashkent-hotel/34350'], clear: [[-2558.8, -291, 34], [-2595, -295, 26], [-2523, -288, 26]], since: 2016, build: hilton },
+  // Looks: https://commons.wikimedia.org/wiki/Category:Hyatt_Regency_Tashkent
+  { name: 'Hyatt Regency Tashkent', face: [-0.6, -0.8], about: 'Построен в 2016 году на улице Навои, 301 номер. На крыше круглого зала терраса ресторана Sette.', sources: ['https://tashkent.uz/en/city/interesting-places/121', 'https://tashkent.regency.hyatt.com/'], clear: [[-132, -549, 46], [-200, -573, 32], [-150, -600, 18]], since: 2016, build: hyatt },
+  { name: 'Lotte City Hotel Tashkent Palace', face: [0.949, 0.316], about: 'Открыта в октябре 1958 года как гостиница «Ташкент» напротив театра имени Навои. Архитекторы Митхат Булатов и Леонид Караш. Первая в городе гостиница с внутренним двором и бассейном.', sources: ['https://tashkent.uz/en/city/interesting-places/61', 'https://www.lottehotel.com/tashkentpalace-city/en.html'], clear: [[-916, 168, 20], [-923.6, 190.8, 14], [-908.4, 145.2, 14], [-955, 190, 21], [-935, 108, 22]], build: lotte },
+  // The first name: a stamp of 2001 on Wikimedia Commons, also for the looks.
+  { name: 'AZIMUT Grand Hotel Tashkent', face: [0.606, 0.795], about: 'Гостиница строилась как «Интерконтиненталь», позже звалась International Hotel. Нынешнее имя носит с 2025 года.', sources: ['https://www.spot.uz/ru/2025/07/15/international-hotel/', 'https://zamin.uz/en/uzbekistan/154630-international-tashkent-now-operated-by-azimut.html'], clear: [[306, -2924, 68]], build: azimut },
+  // The former name is on the map.
+  { name: 'Wyndham Tashkent', face: [0.47, 0.88], about: 'Раньше называлась Dedeman Silk Road. На углу сходятся два белых пилона, между ними чёрное стекло.', sources: ['https://www.wyndhamhotels.com/wyndham/tashkent-uzbekistan/wyndham-tashkent/overview', 'https://www.openstreetmap.org/way/32491442'], clear: [[45, -677, 24], [22, -678, 16], [62, -700, 14]], build: wyndham },
+  { name: 'Swissotel Tashkent', face: [-0.97, 0.22], about: 'Гостиница на 182 номера, сеть открыла её в январе 2025 года. Стена из стекла отражает небо, над входом светится золотой навес.', sources: ['https://all.accor.com/hotel/C093/index.en.shtml'], clear: [[370.7, 835.1, 20], [383, 862, 16], [358, 808, 16]], since: 2016, build: swissotel },
+  { name: 'Radisson Blu Tashkent', face: [-0.6, 0.8], about: 'Открыта в 2003 году на проспекте Амира Темура, 111 номеров.', sources: ['https://www.radissonhotels.com/en-us/hotels/radisson-tashkent', 'https://www.travelweekly.com/Hotels/Tashkent-Uzbekistan/Radisson-Blu-Hotel-Tashkent-p4397225'], clear: [[456, -2552, 22], [462, -2585, 26]], since: 2003, build: radisson },
+  // The map has the name on a smaller house 250 m to the north-west; the page of the hotel gives 41.27992, 69.26912, and the photograph shows this long one.
+  { name: 'Courtyard by Marriott Tashkent', face: [0.75, -0.66], about: 'Девять этажей на улице Кичик Бешёгоч. Место сверено с координатами на сайте Marriott.', sources: ['https://www.marriott.com/en-us/hotels/tascy-courtyard-tashkent/'], clear: [[-881.6, 3533.5, 24], [-894, 3519, 15], [-869, 3548, 15]], since: 2016, build: courtyard },
+  { name: 'Hampton by Hilton Tashkent', face: [0.64, 0.77], about: 'Девять этажей на улице Истикбол, открыт в октябре 2021 года. Окна и цветные панели идут в разном порядке.', sources: ['https://www.hilton.com/en/locations/uzbekistan/tashkent/'], clear: [[370.5, 431, 20]], since: 2016, build: hampton },
+  { name: 'Ramada by Wyndham Tashkent', face: [-0.087, 0.996], about: 'Двенадцать этажей терракотового цвета на улице Абдуллы Кадыри. В крыле со стороны Лабзака тойхона Osiyo Grand.', sources: ['https://www.wyndhamhotels.com/ramada/tashkent-uzbekistan/ramada-tashkent/overview'], clear: [[-1343, -1488.6, 32], [-1318, -1487, 14], [-1370, -1492, 14]], build: ramada },
+  // Looks: the evening photograph on the third page.
+  { name: 'DoubleTree by Hilton Tashkent', face: [-0.55, -0.84], about: 'Двенадцать этажей на улице Махтумкули, открыт в апреле 2026 года. Вечером на фасаде горит золотой узор, бассейн под крышей.', sources: ['https://www.hilton.com/en/locations/uzbekistan/tashkent/', 'https://www.uzdaily.uz/ru/v-tashkente-otkrylsia-otel-doubletree-by-hilton/', 'https://samokatus.ru/hotels/uzbekistan/tashkent/doubletree-by-hilton-tashkent-tashkent'], clear: [[3332.6, 892.7, 20], [3332.6, 871, 12], [3332.6, 914, 12]], since: 2016, build: doubleTree },
+  // Looks: «Hotel exterior at sunset» of the same page.
+  { name: 'Anor and Saffron Tashkent', face: [-0.842, 0.539], about: 'Гостиница коллекции Curio на улице Абдуллы Каххара, 165 номеров. Открыта 29 сентября 2026 года. Высота стеклянной стены в модели примерная.', sources: ['https://www.hilton.com/en/locations/uzbekistan/tashkent/'], clear: [[-1310.3, 3952.1, 20], [-1296, 3974, 14], [-1324, 3930, 14]], since: 2016, build: anorSaffron },
 ];

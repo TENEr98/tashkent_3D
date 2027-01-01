@@ -166,10 +166,11 @@ export function railwayMuseum() {
       for (let k = 0; k < length / 16; k++) m.within(-length / 2 + 6 + k * 16, k % 2 ? 2 : -2, 0, () => lanterns(m, 0, 0));
     });
   });
-  const [te, vl, da, te1] = [onto(LINES[0], [987.8, 1742.7]), onto(LINES[0], [1035.4, 1690.6]), onto(LINES[0], [967.7, 1759.2]), onto(LINES[1], [998.9, 1689.4])];
-  const raised = ([x, z, turn]: Spot): Spot => [x, z, turn, 0.24];
-  return exhibits(m.build(), { br52: [raised(te)], vl60: [raised(vl)], te1: [raised(da), raised(te1)] });
+  return m.build();
 }
+const standing = (line: number, at: XZ): Spot => { const [x, z, turn] = onto(LINES[line], at); return [x, z, turn, 0.24]; };
+/** The ДА and the ТЭ1 are shown by the model of a ЧМЭ3, which is as long and has the same hood. */
+const railwayModels = exhibits({ br52: [standing(0, [987.8, 1742.7])], vl60: [standing(0, [1035.4, 1690.6])], te1: [standing(0, [967.7, 1759.2]), standing(1, [998.9, 1689.4])] });
 
 // ---------- buildings after photographs ----------
 
@@ -674,12 +675,17 @@ export function armedForcesMuseum() {
     }
     for (const s of [-1, 1]) for (const [a, b] of [[[-2.4, 1.7], [-2.6, 2.7]], [[-2.4, 1.7], [-0.6, 3.1]], [[0.1, 1.7], [-0.6, 3.1]], [[0.1, 1.7], [0.6, 3.4]]]) m.bar('shine#46513a', [a[0], a[1], s * 0.75], [b[0], b[1], s * 0.85], 0.06, 0.06, 5);
   });
-  const [c, n] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
-  const at = (x: number, z: number, degrees: number, y = 0.3): Spot => [4518 + x * c - z * n, -2228.9 + x * n + z * c, degrees + turn, y];
-  return exhibits(m.build(), {
-    t34: [at(11.6, 46, 180)], t54: [at(-11.6, 46, 0)], zis3: [at(11.6, 57.5, 180), at(11.6, 62, 180), at(-11.6, 59.5, 0)], mig21: [at(13.6, 79, 122)], bm13: [at(-11.6, 73, 90, 0.72)],
-  });
+  return m.build();
 }
+/** From the axes of the museum to those of the city. */
+const inPark = (x: number, z: number, degrees: number, y = 0.3): Spot => {
+  const turn = facing(-0.769, -0.639);
+  const [c, n] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
+  return [4518 + x * c - z * n, -2228.9 + x * n + z * c, degrees + turn, y];
+};
+const armedForcesModels = exhibits({
+  t34: [inPark(11.6, 46, 180)], t54: [inPark(-11.6, 46, 0)], zis3: [inPark(11.6, 57.5, 180), inPark(11.6, 62, 180), inPark(-11.6, 59.5, 0)], mig21: [inPark(13.6, 79, 122)], bm13: [inPark(-11.6, 73, 90, 0.72)],
+}, true);
 
 /** One face of the glass bay of the geological museum. */
 const glassBay = (m: Model, frame: Look, w: number) => {
@@ -843,15 +849,16 @@ export function aviationMuseum() {
   m.bar('shine#c33a2c', [8.4, 1.1, 7.4], [8.4, 2.2, 7.5], 0.12, 0.2, 10);
   return m.build();
 }
+/** The map has the outline of the fighter itself: its place and where it looks. */
+const FIGHTER: Spot = [2612.8, 904.6, -119, 2.7];
 export function mig15() {
-  // The map has the outline of the fighter itself: its place and where it looks.
-  const [x, z, nose] = [2612.8, 904.6, -119];
+  const [x, z, nose] = FIGHTER;
   const m = new Model(x, z, nose);
   m.box('stone#b5b1a8', 9, 0.3, 7);
   m.box('stone#a39e94', 7.4, 0.3, 5.4, 0, 0.3);
   m.panel('stone#d9d6ce', [[-1.7, 0], [1.1, 0], [0.7, 2.6], [-0.5, 2.6]], 0.9, 0, 0.6, -0.45);
   m.box('stone#7b3b30', 1.9, 0.8, 1, -0.2, 0.6, 0);
-  return exhibits(m.build(), { mig15: [[x, z, nose, 2.7]] }, 700);
+  return m.build();
 }
 
 // ---------- houses where they lived ----------
@@ -1045,54 +1052,46 @@ const along = LINES.flatMap(line => line.slice(1).flatMap(([bx, bz], i): [number
 }));
 
 export const MUSEUMS: Landmark[] = [
-  // https://www.advantour.com/rus/uzbekistan/tashkent/railway-museum.htm ; places and kinds of the engines: OpenStreetMap ; looks: https://commons.wikimedia.org/wiki/Category:Tashkent_railway_museum
-  { name: 'Музей железнодорожной техники', face: [-0.84, 0.54], about: 'Паровозы, тепловозы, электровозы и вагоны под открытым небом. Открыт 4 августа 1989 года. Самый старый паровоз, Ов-1534, построен в 1914 году.', clear: [[822, 1858, 20], [842, 1850, 4], [804, 1866, 9], ...along], since: 1989, build: railwayMuseum },
-  // https://www.orexca.com/rus/uzbekistan/tashkent/museum_nature.htm, https://avesta.tj/?p=228054 ; looks: https://commons.wikimedia.org/wiki/Category:State_Museum_of_Nature_of_Uzbekistan
-  { name: 'Государственный музей природы Узбекистана', face: [0.425, 0.905], about: 'В фондах больше 400 тысяч зоологических и геологических экспонатов, залы показывают природу страны ландшафтами.', clear: [[-3420, -2024, 40]], build: natureMuseum },
-  // https://tashkent.uz/en/city/interesting-places/120 ; looks: files 153 and 154 of https://commons.wikimedia.org/wiki/Category:Museums_in_Tashkent
-  { name: 'Галерея изобразительного искусства Узбекистана', face: [-0.328, 0.945], about: 'Построена в 2004 году Национальным банком рядом с дворцом князя Романова. Пятнадцать залов, 3500 квадратных метров.', clear: [[-706, -458, 34]], since: 2004, build: fineArtsGallery },
-  // https://tashkent.uz/en/city/interesting-places/106
-  { name: 'Музей Олимпийской славы', face: [0.74, 0.67], about: 'Построен в 1976 году вместе с монументом «Мужество» как музей дружбы народов. С 1996 года здесь рассказывают об олимпийцах страны.', clear: [[-717, -1477, 24], [-700, -1461, 12]], build: olympicGlory },
-  // https://www.advantour.com/rus/uzbekistan/tashkent/museum-of-repression.htm, https://www.orexca.com/rus/uzbekistan/tashkent/monument_victims_repressions.htm
-  { name: 'Музей памяти жертв репрессий', face: [0.989, 0.146], about: 'Музей у канала Бозсу основан 31 августа 2002 года. Два купола и айваны на резных колоннах построены в старом ташкентском духе.', clear: [[711, -3956, 26]], since: 2002, build: repressionMuseum },
-  // https://en.wikipedia.org/wiki/Tashkent_Planetarium ; looks: https://www.afisha.uz/ru/places/planetariy
-  { name: 'Ташкентский планетарий', face: [0.435, 0.9], about: 'Открыт в ноябре 2003 года. Стеклянный куб под голубым куполом, перед входом телескоп и планеты.', clear: [[-3136, -1692, 22], [-3125, -1668, 13]], since: 2003, build: planetarium },
-  // https://en.wikipedia.org/wiki/State_Museum_of_the_Armed_Forces_of_Uzbekistan ; looks: https://uzbekistan.travel/ru/o/muzey-voorujennih-sil/
-  { name: 'Музей Вооружённых сил Узбекистана', face: [-0.769, -0.639], about: 'Основан в 1965 году, в этом здании с 7 мая 1975 года. Перед входом монумент «Клятва Родине», в парке МиГ-21, «Катюша», танки и пушки, их порядок здесь условный.', clear: [[4514, -2232, 24], [4492, -2250, 9], [4482, -2262, 12], [4470, -2272, 13], [4458, -2283, 13], [4446, -2293, 12]], build: armedForcesMuseum },
-  // https://www.designboom.com/architecture/studio-ko-1912-tram-depot-centre-contemporary-arts-tashkent-09-11-2025/, https://uz.kursiv.media/2026-09-04/iz-elektrostanczii-v-art-prostranstvo-v-tashkente-otkroetsya-cca-tashkent/
-  { name: 'Центр современного искусства', face: [0.337, 0.942], about: 'Электростанция трамвайного депо 1912 года, архитектор Вильгельм Гейнцельман. Её перестроила студия KO, центр открылся 6 сентября 2026 года.', clear: [[62, 676, 26], [45, 697, 10], [42, 664, 9], [71, 707, 7]], build: contemporaryArts },
-  // https://tashkent.uz/en/city/interesting-places/115, https://dezeen.com/2026/07/28/tashkent-modernism-unesco-world-heritage-site-soviet-architecture-uzbekistan-unesco
-  { name: 'Центральный выставочный зал', face: [0.947, 0.322], about: 'Открыт в 1974 году, архитекторы Рафаэль Хайрутдинов и Фархад Турсунов. Стены из бетонных колец напоминают раскрытый хлопок. С июля 2026 года в списке ЮНЕСКО вместе с другими зданиями ташкентского модернизма.', clear: [[-1115, 273, 34]], build: exhibitionHall },
-  // https://anhor.uz/news/new-location/, https://www.afisha.uz/ru/gorod/2025/08/18/geology
-  { name: 'Государственный геологический музей', face: [0.25, -0.97], about: 'В конце 2024 года музей переехал из старого дома на улице Шевченко в это здание на улице Олимлар. Внутри минералы, пещера и макет вулкана.', clear: [[5133, -3331, 26]], since: 2016, build: geologicalMuseum },
-  // https://en.wikipedia.org/wiki/Tashkent_Polytechnical_Museum, https://www.afisha.uz/ru/gorod/2016/01/25/politomuseum ; the entrance is typical, no photograph of it was found
-  { name: 'Ташкентский политехнический музей', face: [-0.987, -0.163], about: 'Открыт в ноябре 2015 года. На первом этаже история автомобиля, на втором опыты по физике. Вход в модели условный.', clear: [[-125, 457.6, 9]], since: 2015, build: polytechnicMuseum },
-  // https://kun.uz/news/2020/05/21/prezident-yangi-tashkil-etilgan-toshkent-muzeyini-borib-kordi, https://president.uz/ru/lists/view/3579
-  { name: 'Музей истории Ташкента', face: [1, 0], about: 'Открыт в мае 2020 года в бывшем Выставочном зале культуры и искусства у Аллеи литераторов. Контур и этажи взяты с карты, фасад в модели условный.', clear: [[-3448, 990, 34]], build: cityMuseum },
-  // https://www.orexca.com/rus/uzbekistan/tashkent/museum_health.htm, https://en.wikipedia.org/wiki/The_Museum_of_Health_Care_of_Uzbekistan
-  { name: 'Музей здравоохранения', face: [0.594, 0.804], about: 'Основан в 1973 году, рассказывает об истории медицины в Узбекистане. Фасад в модели условный.', clear: [[682, 1034, 18], [658, 1053, 10]], build: healthMuseum },
-  // https://uz.sputniknews.ru/20250713/muzey-gorodische-ming-urik-v-tashkente-pogrujenie-v-istoriyu-drevnego-goroda-47715067.html ; looks: https://commons.wikimedia.org/wiki/Category:Ming_Urik_settlement
-  { name: 'Городище Минг Урик', face: [0.657, 0.754], about: 'Остатки древнего Ташкента в центре города. Под навесом глиняные стены, которые археологи раскапывают с середины двадцатого века.', clear: [[521, 1445, 30], [538, 1465, 10]], build: mingUrik },
-  // On the map as «Музей Авиации»; there is no open-air one yet: https://www.gazeta.uz/ru/2025/08/25/avia-museum-oped/
-  { name: 'Музей авиации', face: [0.961, 0.275], page: false, about: 'Небольшой музей в Авиагородке, по данным карты. Музей самолётов под открытым небом в Ташкенте пока только обсуждают. Фасад в модели условный.', clear: [[2640, 1160, 14]], build: aviationMuseum },
-  // https://mytashkent.uz/2020/08/17/aviagorodok-22/ ; the place is from the map, the pylon is ours
-  { name: 'Памятник самолёту МиГ-15', face: [0.35, -0.94], page: false, about: 'Истребитель стоит в Авиагородке с 23 февраля 1981 года. Постамент в модели условный.', clear: [[2612, 903, 9]], build: mig15 },
-  // Houses where they lived, with facts from the pages of https://muzei-tashkenta.narod.ru ; looks: their photographs there and on Wikimedia Commons
-  { name: 'Дом-музей Айбека', face: [-0.64, 0.77], page: false, about: 'Писатель Айбек жил здесь с 1940 года. Музей открыли 9 сентября 1985 года.', clear: [[-665, -3525, 11]], build: aybek },
-  { name: 'Дом-музей Гафура Гуляма', face: [0.48, 0.88], page: false, about: 'Поэт жил в этом особняке с 1944 по 1966 год. Музей создан в 1983 году.', clear: [[-2623, 518, 16]], build: gafurGulom },
-  { name: 'Дом-музей Абдуллы Каххара', face: [-0.34, -0.94], page: false, about: 'Писатель жил здесь с 1958 по 1968 год. Музей открыли 6 мая 1987 года.', clear: [[-1634, 688.6, 13]], build: qahhor },
-  { name: 'Дом-музей Юнуса Раджаби', face: [0.95, -0.31], page: false, about: 'Музыкант прожил здесь последние двадцать лет, с 1956 по 1976 год. Музей открыт в декабре 1997 года.', clear: [[-1580.7, 732, 13]], build: rajabiy },
-  { name: 'Дом-музей Сергея Бородина', face: [0.14, -0.99], page: false, about: 'Писатель жил и работал здесь с 1950 по 1974 год. На карте дом отмечен как недействующий.', clear: [[1237, -1123, 13]], build: borodin },
-  { name: 'Дом-музей Тамары Ханум', face: [-0.72, -0.69], page: false, about: 'Музей танцовщицы и певицы. В 1925 году она показывала узбекские танцы на Всемирной выставке в Париже.', clear: [[1818.4, -897, 12]], build: tamaraKhanum },
-  { name: 'Дом-музей Урала Тансыкбаева', face: [-0.77, -0.64], page: false, about: 'Художник прожил здесь последние годы. Музей открыт 16 января 1981 года.', clear: [[4297, -2579, 15]], build: tansykbaev },
-  { name: 'Дом-музей Абдуллы Кадыри', face: [0, -1], page: false, about: 'Дом основоположника узбекского романа: кирпичный фасад с резной дверью и летняя постройка во дворе.', clear: [[-5114, -273, 10], [-5120, -290, 9]], build: qodiriy },
-  { name: 'Дом-музей Мухтара Ашрафи', face: [0.37, 0.93], page: false, about: 'Квартира, в которой композитор жил с 1969 по 1975 год.', clear: [[899, -311, 6]], build: ashrafiy },
-  { name: 'Музей Сергея Есенина', face: [0.5, 0.86], page: false, about: 'Создан в 1988 году на основе общественного музея 1981 года. Поэт приезжал в Ташкент весной 1921 года.', clear: [[1532, -957, 4]], build: yesenin },
-  // The rest of the small ones, by the map
-  { name: 'Дом-музей Шукура Бурханова', face: [-0.81, -0.58], page: false, about: 'Небольшой дом-музей, по данным карты. Фасад в модели условный.', clear: [[6843, -2517, 9]], build: burkhanov },
-  // https://turistas.me/world/articles/3199/muzej-iskusstva-miniatjury-vostoka-imeni-kamoliddina-behzoda-gde-nahoditsja-kakie-eksponaty-posmotret-tochnyj-adres-i-kak-dobratsja-skolko-stoit-poseschenie-kakie-dostoprimechatelnosti-est-poblizosti ; fountain: https://commons.wikimedia.org/wiki/Category:Museum_of_Oriental_miniature_named_after_Kamoliddin_Behzod
-  { name: 'Музей миниатюры имени Бехзада', face: [-0.33, 0.94], page: false, about: 'Музей восточной миниатюры открыт 23 декабря 1997 года. Фонтан с чашами сделан по фотографии, фасад условный.', clear: [[-1177, 293, 16], [-1185, 317, 8]], build: behzod },
-  // https://sprav.uz/article/294-muzej-istorii-svyazi-uzbekistana
-  { name: 'Музей истории связи', face: [0.09, -1], page: false, about: 'Трёхэтажное здание на улице Навои построено в 2009 году. Внутри телефоны, радио, марки и телеграф. Фасад в модели условный.', clear: [[-2247, -1300, 20]], since: 2009, build: communications },
-  { name: 'Музей сказок', face: [-0.6, -0.8], page: false, about: 'Небольшой музей на улице Мухтара Ашрафи, по данным карты. Фасад в модели условный.', clear: [[3411, 3808, 12]], build: fairyTales },
+  // Places and kinds of the engines: OpenStreetMap; looks: https://commons.wikimedia.org/wiki/Category:Tashkent_railway_museum
+  { name: 'Музей железнодорожной техники', face: [-0.84, 0.54], about: 'Паровозы, тепловозы, электровозы и вагоны под открытым небом. Открыт 4 августа 1989 года. Самый старый паровоз, Ов-1534, построен в 1914 году.', sources: ['https://www.advantour.com/rus/uzbekistan/tashkent/railway-museum.htm', 'https://www.openstreetmap.org/way/135401603'], clear: [[822, 1858, 20], [842, 1850, 4], [804, 1866, 9], ...along], since: 1989, build: railwayMuseum, near: railwayModels },
+  // Looks: https://commons.wikimedia.org/wiki/Category:State_Museum_of_Nature_of_Uzbekistan
+  { name: 'Государственный музей природы Узбекистана', face: [0.425, 0.905], about: 'Создан 12 июля 1876 года. В фондах около 400 тысяч экспонатов, среди них одна из крупнейших в Средней Азии коллекций насекомых, а залы показывают природу страны ландшафтами.', sources: ['https://www.orexca.com/rus/uzbekistan/tashkent/museum_nature.htm'], clear: [[-3420, -2024, 40]], build: natureMuseum },
+  // Looks: files 153 and 154 of https://commons.wikimedia.org/wiki/Category:Museums_in_Tashkent
+  { name: 'Галерея изобразительного искусства Узбекистана', face: [-0.328, 0.945], about: 'Построена в 2004 году Национальным банком рядом с дворцом князя Романова. В пятнадцати залах картины и собрание монет.', sources: ['https://tashkent.uz/en/city/interesting-places/120'], clear: [[-706, -458, 34]], since: 2004, build: fineArtsGallery },
+  { name: 'Музей Олимпийской славы', face: [0.74, 0.67], about: 'Построен в 1976 году вместе с монументом «Мужество» как музей дружбы народов. С 1996 года здесь рассказывают об олимпийцах страны: награды, форма, снаряды.', sources: ['https://tashkent.uz/en/city/interesting-places/106'], clear: [[-717, -1477, 24], [-700, -1461, 12]], build: olympicGlory },
+  { name: 'Музей памяти жертв репрессий', face: [0.989, 0.146], about: 'Основан 31 августа 2002 года у канала Бозсу. В трёх залах документы, фотографии и вещи тех, кого арестовали и расстреляли. Два купола и айваны на резных колоннах построены в старом ташкентском духе.', sources: ['https://www.advantour.com/rus/uzbekistan/tashkent/museum-of-repression.htm', 'https://www.orexca.com/rus/uzbekistan/tashkent/monument_victims_repressions.htm'], clear: [[711, -3956, 26]], since: 2002, build: repressionMuseum },
+  // Looks: https://www.afisha.uz/ru/places/planetariy
+  { name: 'Ташкентский планетарий', face: [0.435, 0.9], about: 'Открыт в ноябре 2003 года. В одном зале показывают звёздное небо, в другом рассказывают о планетах и Земле. Стеклянный куб стоит под голубым куполом, перед входом телескоп и планеты.', sources: ['https://en.wikipedia.org/wiki/Tashkent_Planetarium'], clear: [[-3136, -1692, 22], [-3125, -1668, 13]], since: 2003, build: planetarium },
+  // Looks: https://uzbekistan.travel/ru/o/muzey-voorujennih-sil/
+  { name: 'Музей Вооружённых сил Узбекистана', face: [-0.769, -0.639], about: 'Основан в 1965 году, в этом здании с 7 мая 1975 года. Внутри больше 10 тысяч предметов, от времён Темуридов до наших дней. Перед входом монумент «Клятва Родине», в парке МиГ-21, «Катюша», танки и пушки, их порядок здесь условный.', sources: ['https://en.wikipedia.org/wiki/State_Museum_of_the_Armed_Forces_of_Uzbekistan'], clear: [[4514, -2232, 24], [4492, -2250, 9], [4482, -2262, 12], [4470, -2272, 13], [4458, -2283, 13], [4446, -2293, 12]], build: armedForcesMuseum, near: armedForcesModels },
+  { name: 'Центр современного искусства', face: [0.337, 0.942], about: 'Электростанция трамвайного депо 1912 года, архитектор Вильгельм Гейнцельман. Её перестроила студия KO, центр открылся 6 сентября 2026 года.', sources: ['https://www.designboom.com/architecture/studio-ko-1912-tram-depot-centre-contemporary-arts-tashkent-09-11-2025/', 'https://uz.kursiv.media/2026-09-04/iz-elektrostanczii-v-art-prostranstvo-v-tashkente-otkroetsya-cca-tashkent/'], clear: [[62, 676, 26], [45, 697, 10], [42, 664, 9], [71, 707, 7]], build: contemporaryArts },
+  { name: 'Центральный выставочный зал', face: [0.947, 0.322], about: 'Открыт в 1974 году, архитекторы Рафаэль Хайрутдинов и Фархад Турсунов. Стены из бетонных колец напоминают раскрытый хлопок. С июля 2026 года в списке ЮНЕСКО вместе с другими зданиями ташкентского модернизма.', sources: ['https://tashkent.uz/en/city/interesting-places/115', 'https://dezeen.com/2026/07/28/tashkent-modernism-unesco-world-heritage-site-soviet-architecture-uzbekistan-unesco'], clear: [[-1115, 273, 34]], build: exhibitionHall },
+  { name: 'Государственный геологический музей', face: [0.25, -0.97], about: 'В конце 2024 года музей переехал из старого дома на улице Шевченко в это здание на улице Олимлар. Внутри минералы, пещера и макет вулкана.', sources: ['https://anhor.uz/news/new-location/', 'https://www.afisha.uz/ru/gorod/2025/08/18/geology'], clear: [[5133, -3331, 26]], since: 2016, build: geologicalMuseum },
+  // The entrance is typical, no photograph of it was found.
+  { name: 'Ташкентский политехнический музей', face: [-0.987, -0.163], about: 'Открыт в ноябре 2015 года. На первом этаже история автомобиля, на втором опыты по физике. Вход в модели условный.', sources: ['https://en.wikipedia.org/wiki/Tashkent_Polytechnical_Museum', 'https://www.afisha.uz/ru/gorod/2016/01/25/politomuseum'], clear: [[-125, 457.6, 9]], since: 2015, build: polytechnicMuseum },
+  { name: 'Музей истории Ташкента', face: [1, 0], about: 'Открыт в мае 2020 года в бывшем Выставочном зале культуры и искусства у Аллеи литераторов. Около тысячи экспонатов рассказывают о 2200 годах города. Контур и этажи взяты с карты, фасад в модели условный.', sources: ['https://president.uz/ru/lists/view/3579', 'https://kun.uz/news/2020/05/21/prezident-yangi-tashkil-etilgan-toshkent-muzeyini-borib-kordi'], clear: [[-3448, 990, 34]], build: cityMuseum },
+  { name: 'Музей здравоохранения', face: [0.594, 0.804], about: 'Основан в 1973 году, рассказывает об истории медицины в Узбекистане. Фасад в модели условный.', sources: ['https://www.orexca.com/rus/uzbekistan/tashkent/museum_health.htm', 'https://en.wikipedia.org/wiki/The_Museum_of_Health_Care_of_Uzbekistan'], clear: [[682, 1034, 18], [658, 1053, 10]], build: healthMuseum },
+  // Looks: https://commons.wikimedia.org/wiki/Category:Ming_Urik_settlement
+  { name: 'Городище Минг Урик', face: [0.657, 0.754], about: 'Остатки древнего Ташкента в центре города. Под навесом глиняные стены, которые археологи раскапывают с середины двадцатого века.', sources: ['https://uz.sputniknews.ru/20250713/muzey-gorodische-ming-urik-v-tashkente-pogrujenie-v-istoriyu-drevnego-goroda-47715067.html'], clear: [[521, 1445, 30], [538, 1465, 10]], build: mingUrik },
+  // On the map as «Музей Авиации»; there is no open-air one yet, says the second page.
+  { name: 'Музей авиации', face: [0.961, 0.275], page: false, about: 'Небольшой музей в Авиагородке, по данным карты. Музей самолётов под открытым небом в Ташкенте пока только обсуждают. Фасад в модели условный.', sources: ['https://www.openstreetmap.org/way/103024003', 'https://www.gazeta.uz/ru/2025/08/25/avia-museum-oped/'], clear: [[2640, 1160, 14]], build: aviationMuseum },
+  // The place is from the map, the pylon is ours.
+  { name: 'Памятник самолёту МиГ-15', face: [0.35, -0.94], page: false, about: 'Истребитель стоит в Авиагородке с 23 февраля 1981 года. Постамент в модели условный.', sources: ['https://mytashkent.uz/2020/08/17/aviagorodok-22/'], clear: [[2612, 903, 9]], build: mig15, near: exhibits({ mig15: [FIGHTER] }) },
+  // Houses where they lived; looks: their photographs on the same pages and on Wikimedia Commons.
+  { name: 'Дом-музей Айбека', face: [-0.64, 0.77], page: false, about: 'Писатель Айбек жил здесь с 1940 года. Музей открыли 9 сентября 1985 года: его книги и переводы, библиотека и кабинет, в котором он работал.', sources: ['https://muzei-tashkenta.narod.ru/Aibek.htm'], clear: [[-665, -3525, 11]], build: aybek },
+  { name: 'Дом-музей Гафура Гуляма', face: [0.48, 0.88], page: false, about: 'Поэт жил в этом особняке с 1944 по 1966 год. Музей создан в 1983 году: рабочий кабинет, библиотека с подаренными ему книгами и рассказ о его стихах.', sources: ['https://muzei-tashkenta.narod.ru/Gafur-Gulyam.htm'], clear: [[-2623, 518, 16]], build: gafurGulom },
+  { name: 'Дом-музей Абдуллы Каххара', face: [-0.34, -0.94], page: false, about: 'Писатель жил здесь с 1958 по 1968 год. Музей открыли 6 мая 1987 года, с 1992 года он занимает весь дом. Четыре зала рассказывают о его жизни, рассказах и комедиях.', sources: ['https://muzei-tashkenta.narod.ru/Abdulla-Kahhar.htm'], clear: [[-1634, 688.6, 13]], build: qahhor },
+  { name: 'Дом-музей Юнуса Раджаби', face: [0.95, -0.31], page: false, about: 'Музыкант прожил здесь последние двадцать лет, с 1956 по 1976 год. Музей открыт в декабре 1997 года. Внутри его кабинет и записанные им народные песни и «Шашмаком».', sources: ['https://muzei-tashkenta.narod.ru/Yunus-Radjabi.htm'], clear: [[-1580.7, 732, 13]], build: rajabiy },
+  { name: 'Дом-музей Сергея Бородина', face: [0.14, -0.99], page: false, about: 'Писатель жил и работал здесь с 1950 по 1974 год, внутри сохранили его кабинет и библиотеку в десять тысяч книг. На карте дом отмечен как недействующий.', sources: ['https://muzei-tashkenta.narod.ru/Sergey-Borodin.htm', 'https://www.openstreetmap.org/way/470097818'], clear: [[1237, -1123, 13]], build: borodin },
+  { name: 'Дом-музей Тамары Ханум', face: [-0.72, -0.69], page: false, about: 'Танцовщица собирала платья народов мира, и первая выставка открылась ещё при ней. Музей создан через три года после её смерти, в 1994 году: костюмы, афиши, фотографии.', sources: ['https://www.advantour.com/rus/uzbekistan/tashkent/tamara-khanum-museum.htm', 'https://muzei-tashkenta.narod.ru/Tamara-Khanum.htm'], clear: [[1818.4, -897, 12]], build: tamaraKhanum },
+  { name: 'Дом-музей Урала Тансыкбаева', face: [-0.77, -0.64], page: false, about: 'Художник прожил здесь последние годы. Музей открыт 16 января 1981 года: картины и мастерская, где на мольберте осталось последнее полотно.', sources: ['https://muzei-tashkenta.narod.ru/Ural-Tansykbaev.htm', 'https://www.orexca.com/rus/uzbekistan/tashkent/museum_ural.htm'], clear: [[4297, -2579, 15]], build: tansykbaev },
+  { name: 'Дом-музей Абдуллы Кадыри', face: [0, -1], page: false, about: 'Дом основоположника узбекского романа у Самарканд-дарвоза, музей открыт в декабре 2019 года. Кирпичный фасад с резной дверью, во дворе летняя постройка.', sources: ['https://uza.uz/ar/posts/vechnyy-obraz-v-serdtsakh-nashego-naroda-27-12-2019', 'https://www.norma.uz/novoe_v_zakonodatelstve/v_stolice_otkrylsya_dom-muzey_abdully_kadyri'], clear: [[-5114, -273, 10], [-5120, -290, 9]], build: qodiriy },
+  { name: 'Дом-музей Мухтара Ашрафи', face: [0.37, 0.93], page: false, about: 'Квартира, в которой композитор жил с 1969 по 1975 год: его кабинет и рассказ о первых узбекских операх.', sources: ['https://muzei-tashkenta.narod.ru/Muhtar-Ashrafi.htm'], clear: [[899, -311, 6]], build: ashrafiy },
+  { name: 'Музей Сергея Есенина', face: [0.5, 0.86], page: false, about: 'Создан в 1988 году на основе общественного музея 1981 года. Поэт приезжал в Ташкент весной 1921 года. Внутри прижизненные издания и его автограф.', sources: ['https://muzei-tashkenta.narod.ru/Sergey-Esenin.htm'], clear: [[1532, -957, 4]], build: yesenin },
+  // The rest of the small ones, by the map.
+  { name: 'Дом-музей Шукура Бурханова', face: [-0.81, -0.58], page: false, about: 'Небольшой дом-музей, по данным карты. Фасад в модели условный.', sources: ['https://www.openstreetmap.org/node/5300318322'], clear: [[6843, -2517, 9]], build: burkhanov },
+  // The fountain: https://commons.wikimedia.org/wiki/Category:Museum_of_Oriental_miniature_named_after_Kamoliddin_Behzod
+  { name: 'Музей миниатюры имени Бехзада', face: [-0.33, 0.94], page: false, about: 'Музей восточной миниатюры открыт 23 декабря 1997 года. Фонтан с чашами сделан по фотографии, фасад условный.', sources: ['https://kbmsm.uz/', 'https://turistas.me/world/articles/3199/muzej-iskusstva-miniatjury-vostoka-imeni-kamoliddina-behzoda-gde-nahoditsja-kakie-eksponaty-posmotret-tochnyj-adres-i-kak-dobratsja-skolko-stoit-poseschenie-kakie-dostoprimechatelnosti-est-poblizosti'], clear: [[-1177, 293, 16], [-1185, 317, 8]], build: behzod },
+  { name: 'Музей истории связи', face: [0.09, -1], page: false, about: 'Трёхэтажное здание на улице Навои построено в 2009 году. Внутри больше 400 экспонатов: телефоны, радио, марки и телеграф. Фасад в модели условный.', sources: ['https://aloqamuzeyi.uz/', 'https://sprav.uz/article/294-muzej-istorii-svyazi-uzbekistana'], clear: [[-2247, -1300, 20]], since: 2009, build: communications },
+  { name: 'Музей сказок', face: [-0.6, -0.8], page: false, about: 'Небольшой музей на улице Мухтара Ашрафи, по данным карты. Фасад в модели условный.', sources: ['https://www.openstreetmap.org/way/1470847006'], clear: [[3411, 3808, 12]], build: fairyTales },
 ];
