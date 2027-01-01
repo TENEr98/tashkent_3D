@@ -1,0 +1,2 @@
+.embed-code label { display: grid; gap: 4px; margin: 8px 0; }
+.embed-code textarea { width: 100%; box-sizing: border-box; font: 13px/1.4 monospace; }

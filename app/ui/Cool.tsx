@@ -7,7 +7,7 @@ import { Shade, shadedWay } from '../../engine/traffic/shade.ts';
 import { stroll } from '../../engine/traffic/stroll.ts';
 import type { Cell, CityIndex, Transport } from '../../engine/types.ts';
 import { cellsAround, thingsOf } from './around.ts';
-import { metres } from './tools.ts';
+import { metres } from './measures.ts';
 
 const files = new Map<string, Promise<unknown>>();
 /** Every file of the city is asked for once, while the panel and its neighbours live. */

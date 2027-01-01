@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CityScene } from '../../engine/scene.ts';
 import { cityNow } from '../../engine/sky/sun.ts';
-import type { Asked } from './Moment.tsx';
+import type { Asked } from './asked.ts';
 import { CREDIT, fovOf, mmOf, photoSize, recolour, STYLES, svgColours, transparency, words } from './photo.ts';
 
 const canvasOf = (width: number, height: number) => {

@@ -1,4 +1,4 @@
-import { mistakeLinks } from './tools.ts';
+import { mistakeLinks } from './mistake.ts';
 
 /** Both links only open a form: the visitor reads it and sends it themselves. */
 export function Mistake({ name, at }: { name: string; at: { x: number; z: number } }) {

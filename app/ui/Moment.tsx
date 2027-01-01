@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
+import type { Asked } from './asked.ts';
 import { cityNow, sunVector } from '../../engine/sky/sun.ts';
 import { addDays, airQuality, CHOICES, type Choice, dayOrCalm, type Weather, weatherAt } from '../../engine/sky/weather.ts';
 
 const clock = (h: number) => `${String(Math.floor(h) % 24).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
 
-/** A moment some other part of the page wants to see; null gives the clock back. */
-export interface Asked { date?: string; hour?: number }
 
 /** Calendar, clock, weather and air of the chosen moment. */
 export function Moment({ asked, paused, onPause, onChange, onHaze, onConstellations }: { asked: Asked | null; /** The city stands still. */ paused: boolean; onPause(on: boolean): void; onChange(date: string, hour: number, weather: Weather | null): void; onHaze(on: boolean): void; onConstellations(on: boolean): void }) {

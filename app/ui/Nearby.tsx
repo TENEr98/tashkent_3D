@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { nearby, PACE } from '../../engine/traffic/nearby.ts';
 import type { CityScene } from '../../engine/scene.ts';
 import { KINDS, type Kind, placesOf } from './places.ts';
-import { metres } from './tools.ts';
+import { metres } from './measures.ts';
 import './tools.css';
 import { loadWalkways } from './walkways.ts';
 

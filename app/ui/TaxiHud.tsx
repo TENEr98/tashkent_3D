@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { TaxiView } from '../../engine/scene.ts';
-import { metres, parseBest, side } from './tools.ts';
+import { metres } from './measures.ts';
+import { parseBest, side } from './taxi.ts';
 import './tools.css';
 
 const KEY = 'taxi-best';

@@ -1,7 +1,7 @@
 import type { WalkerView } from '../../engine/scene.ts';
 import type { Handlers } from './actions.ts';
 import { Card } from './Card.tsx';
-import { metres } from './tools.ts';
+import { metres } from './measures.ts';
 
 export function WalkerCard({ walker: { role, text, left, name }, on, onClose }: { walker: WalkerView; on: Handlers; onClose(): void }) {
   return (

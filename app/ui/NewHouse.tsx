@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CityScene, Spot } from '../../engine/scene.ts';
-import { duration, sunLoss } from './tools.ts';
+import { duration } from './measures.ts';
+import { sunLoss } from './sunLoss.ts';
 import './tools.css';
 
 type Size = 'floors' | 'length' | 'width' | 'turn';

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { Route, Walkways } from '../../engine/traffic/route.ts';
 import type { CityScene, Spot } from '../../engine/scene.ts';
 import { Shady, Stroll } from './Cool.tsx';
-import { duration, metres, toLatLon } from './tools.ts';
+import { duration, metres } from './measures.ts';
+import { toLatLon } from './mistake.ts';
 import './tools.css';
 import { loadWalkways as load } from './walkways.ts';
 
