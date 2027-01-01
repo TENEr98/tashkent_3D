@@ -3,7 +3,7 @@ import { finish, rounds } from '../../engine/metro/ends.ts';
 import { bench, BED, cups, tracks } from '../../engine/metro/fittings.ts';
 import { across, column, facing, lines, net, pierced, type Point, ring, sheet, type StationKit, toward } from '../../engine/metro/kit.ts';
 import { words } from '../../engine/metro/letters.ts';
-import { hang } from '../../engine/metro/signs.ts';
+import { hang, notice } from '../../engine/metro/signs.ts';
 import { slabs } from '../../engine/metro/skin.ts';
 import { art } from './art.ts';
 import { SPAN } from './mustaqillik-maydoni-art.ts';
@@ -190,7 +190,7 @@ export default function mustaqillikMaydoni(k: StationKit) {
   const at = [16.1, -16.1, 34.1, -34.1], spots = [...at].sort((a, b) => a - b), faces: Point[] = [[WALL, TOP - 0.16], [WALL, -0.5]];
   for (let i = 0; i <= spots.length; i++) both('hall', blocks, sheet(faces, lines(i ? spots[i - 1] + 0.5 : -HALF, i < spots.length ? spots[i] - 0.5 : HALF, 0.8), { fine: 0.55 }));
   for (const x of at) both('hall', blocks, sheet([[WALL, TOP - 0.16], [WALL, 3.9]], [x - 0.5, x, x + 0.5]));
-  both('bay', granite, sheet([[WALL - 0.02, -0.5], [WALL - 0.02, BED]], xs), '#5a241c');
+  both('bay', granite, sheet([[WALL - 0.02, -0.5], [WALL - 0.02, BED]], xs), '#6a3a30');
   both('bay', smooth, sheet([[WALL, TOP], [WALL - 0.09, TOP], [WALL - 0.09, TOP - 0.16], [WALL, TOP - 0.16]], xs), '#dcdad3');
   const bronze = k.skin('Metal', { rough: 0.42, metal: 0.75 }), gold = k.skin('Metal', { rough: 0.35, metal: 0.9 });
   for (const x of at) for (const s of [1, -1] as const) cups(k, x, s, { wall: WALL, foot: -0.5, top: 3.9, plate: bronze, ring: gold, back: hollow }, ['#4a423a', '#3d362f', '#c08a3c', '#a87732']);
@@ -208,6 +208,7 @@ export default function mustaqillikMaydoni(k: StationKit) {
   }
   for (const [x, z] of [[-33, 1.9], [-9, -1.9], [15, 1.9], [39, -1.9]]) bench(k, k.rooms[0], x, z);
   for (const x of [-30, 30]) hang(k, x, { y: 3.05, top: TOP });
+  for (const s of [1, -1] as const) for (const x of [-39, 9]) notice(k, x, s, { wall: WALL });
   k.walk(-HALF, HALF, -EDGE, EDGE);
   for (let i = 0; i < COUNT; i++) for (const s of [1, -1]) k.post((i - (COUNT - 1) / 2) * STEP, s * ROW, 0.8);
   k.mark('train_1', 0, -1.1, TRACK).mark('train_2', 0, -1.1, -TRACK, Math.PI);

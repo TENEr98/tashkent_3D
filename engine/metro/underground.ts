@@ -164,7 +164,7 @@ export class Underground {
     camera.rotation.set(pitch, yaw, Math.sin(now / 517) * 0.0045 * share);
 
     this.hour += dt / 3600;
-    hall.update(now, at.x, this.hour, trip.waits);
+    hall.update(now, at.x, { y: at.y, hour: this.hour, waits: trip.waits });
     trains?.begin(at.x);
     for (const track of [0, 1]) {
       const { x, y, z, way: to, open, side } = trip.train(track);

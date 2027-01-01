@@ -39,8 +39,16 @@ export class StationKit {
     return this.made.get(id) ?? this.made.set(id, this.skin(name, skin, room)).get(id)!;
   }
 
-  add(node: string, look: THREE.Material, shape: THREE.BufferGeometry | THREE.BufferGeometry[], paint: Paint = '#ffffff') {
+  /** Height of the floor upstairs: what stands on it goes into nodes of its own, up_1 where x grows and up_2, drawn only when somebody is near. */
+  upstairs: number | null = null;
+  add(to: string, look: THREE.Material, shape: THREE.BufferGeometry | THREE.BufferGeometry[], paint: Paint = '#ffffff') {
     for (const g of [shape].flat()) {
+      let node = to;
+      if (to === 'hall' && this.upstairs !== null) {
+        g.computeBoundingBox();
+        const { min, max } = g.boundingBox!;
+        if (min.y > this.upstairs - 0.95) node = min.x + max.x > 0 ? 'up_1' : 'up_2';
+      }
       if (!g.index) g.setIndex(Array.from({ length: g.getAttribute('position').count }, (_, i) => i));
       for (const key of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(key)) g.deleteAttribute(key);
       const p = g.getAttribute('position'), colours = new Float32Array(p.count * 3), flat = typeof paint === 'string' ? new THREE.Color(paint) : null;
@@ -92,7 +100,7 @@ export class StationKit {
     Object.assign(this.scene.userData, { rooms: this.rooms, bright: this.bright });
     return this.scene;
   }
-  /** How many triangles there are to draw, by node. */
+  /** How many triangles there are, by node. */
   weight(count: number) {
     return Object.fromEntries([...this.nodes].map(([name, looks]) => [name, ([...looks.values()].flat().reduce((sum, g) => sum + g.index!.count / 3, 0)) * (name === 'bay' ? count : 1)]).concat([['limit', LIMITS.triangles]])) as Record<string, number>;
   }

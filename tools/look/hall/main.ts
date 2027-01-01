@@ -36,7 +36,7 @@ Object.assign(window, {
     const painted = Promise.all(lit(model).flatMap(mesh => mesh.material.coming)).then(() => performance.now() - started);
     hall = new THREE.Group();
     model.updateMatrixWorld(true);
-    hall.add(model.getObjectByName('hall')!);
+    for (const node of ['hall', 'up_1', 'up_2']) { const part = model.getObjectByName(node); if (part) hall.add(part); }
     const piece = model.getObjectByName('bay')!;
     for (const o of [...piece.children] as THREE.Mesh[]) {
       const many = new THREE.InstancedMesh(o.geometry, o.material, bay.count);

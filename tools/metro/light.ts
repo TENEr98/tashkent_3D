@@ -1,5 +1,6 @@
 // Works out the light of a station, ray by ray, and writes it where the station finds it:
 //   node tools/queue.mjs -- node tools/metro/light.ts kosmonavtlar [--quick]
+//   node tools/metro/light.ts kosmonavtlar --weigh     only says what it weighs and which looks weigh most
 // From every corner of every shape: how much of each lamp is seen, and what is thrown back by all that can be seen, eight times over.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -8,6 +9,7 @@ import { gzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import { StationKit } from '../../engine/metro/kit.ts';
 import { lit, pack } from '../../engine/metro/light.ts';
+import { LIMITS, readStation } from '../../engine/metro/model.ts';
 import type { SkinMaterial } from '../../engine/metro/skin.ts';
 import { axes, gather } from './gather.ts';
 import { Rays } from './rays.ts';
@@ -151,7 +153,14 @@ export const built = async (name: string) => {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const quick = process.argv.includes('--quick');
   for (const name of process.argv.slice(2).filter(a => !a.startsWith('--'))) {
-    const { scene } = await built(name), { counts, light, lead } = await work(scene, { ...(quick && { rays: 64, lamps: 24 }), say: text => console.log(`${name}: ${text}`) });
+    const { scene, bay } = await built(name);
+    if (process.argv.includes('--weigh')) {
+      const { triangles, faults } = readStation(scene), heavy = lit(scene).map(({ geometry, material, parent }) => ({ count: (geometry.index!.count / 3) * (parent!.name === 'bay' ? bay.count : 1), what: `${parent!.name} ${material.name} ${(material.skin.code ?? '').replace(/\s+/g, ' ').trim().slice(0, 60)}` })).sort((a, b) => b.count - a.count);
+      console.log(`${name}: сразу видно ${Math.round(triangles / 1000)} тысяч треугольников из ${LIMITS.triangles / 1000}`, faults.join('; '));
+      for (const { count, what } of heavy.slice(0, 12)) console.log(String(count).padStart(7), what);
+      continue;
+    }
+    const { counts, light, lead } = await work(scene, { ...(quick && { rays: 64, lamps: 24 }), say: text => console.log(`${name}: ${text}`) });
     const file = join(dirname(fileURLToPath(import.meta.url)), '../../public/models/metro/stations', `${name}.light`), bytes = gzipSync(pack(counts, light, lead), { level: 9 });
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, bytes);

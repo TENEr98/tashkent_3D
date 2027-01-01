@@ -3,6 +3,7 @@ import { Floor } from './floor.ts';
 
 // A station that comes as a file of its own, public/models/metro/stations/<name>.glb. Metres, x along the platform, its floor at y = 0, the first track where z > 0.
 //   hall       all that stands still and is not repeated
+//   up_1, up_2 the halls upstairs, where x grows and at the other end: they are drawn when the visitor is near
 //   bay        one piece of the hall; in its extras `step`, metres, and `count`
 //   walk       a plain floor that is not seen, with stairs and vestibules; post_* are the things in the way
 //   exit_1 …   where one leaves for the street, numbered as the entrances on the map
@@ -10,14 +11,16 @@ import { Floor } from './floor.ts';
 //   board_*    places for signs and maps, looking along their z; lamp_*  places of lamps
 
 export const MATERIALS = ['Stone', 'Relief', 'Plaster', 'Metal', 'Glass', 'Glow'];
-const NODES = /^(hall|bay|walk|post_\w+|exit_\d|train_[12]|board_\w+|lamp_\w+)$/;
-/** What a station may weigh: triangles in the picture, and megabytes. */
+const NODES = /^(hall|bay|up_[12]|walk|post_\w+|exit_\d|train_[12]|board_\w+|lamp_\w+)$/;
+/** What a station may weigh: triangles that are drawn at once, with one of the halls upstairs, and megabytes. */
 export const LIMITS = { triangles: 200_000, megabytes: 3 };
 /** Side of the squares in which the floor is looked over, metres, and the largest hole that is taken for a mistake, square metres. */
 const [GRID, HOLE] = [0.3, 6];
 
 export interface StationModel {
   hall: THREE.Object3D | null;
+  /** Upstairs: where x grows, and at the other end. */
+  ups: (THREE.Object3D | null)[];
   bay: { object: THREE.Object3D; step: number; count: number } | null;
   floor: Floor;
   exits: { number: number; at: THREE.Vector3 }[];
@@ -52,17 +55,18 @@ export function readStation(scene: THREE.Object3D, bytes = 0): StationModel {
   while (root.children.length === 1 && !NODES.test(root.children[0].name)) root = root.children[0];
   const named = (test: RegExp) => root.children.filter(o => test.test(o.name)).sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
   for (const { name } of root.children) if (!NODES.test(name)) faults.push(`незнакомый узел «${name}»`);
-  const [hall, bayNode, walk] = [/^hall$/, /^bay$/, /^walk$/].map(t => named(t)[0] ?? null);
+  const [hall, bayNode, walk, ...ups] = [/^hall$/, /^bay$/, /^walk$/, /^up_1$/, /^up_2$/].map(t => named(t)[0] ?? null);
   if (!hall && !bayNode) faults.push('нет ни hall, ни bay');
   const { step, count } = (bayNode?.userData ?? {}) as { step?: number; count?: number };
   if (bayNode && !(Number(step) > 0 && Number(count) >= 1)) faults.push('у bay в extras нужны step и count');
 
-  let triangles = 0;
-  for (const [node, times] of [[hall, 1], [bayNode, Number(count) || 1]] as const) node?.traverse(o => {
+  const weights = [0, 0, 0];
+  for (const [node, times, which] of [[hall, 1, 0], [bayNode, Number(count) || 1, 0], [ups[0], 1, 1], [ups[1], 1, 2]] as const) node?.traverse(o => {
     if (!(o instanceof THREE.Mesh)) return;
-    triangles += ((o.geometry.index ?? o.geometry.attributes.position).count / 3) * times;
+    weights[which] += ((o.geometry.index ?? o.geometry.attributes.position).count / 3) * times;
     for (const { name } of [o.material].flat() as THREE.Material[]) if (!MATERIALS.includes(name) && !faults.includes(`незнакомый материал «${name}»`)) faults.push(`незнакомый материал «${name}»`);
   });
+  const triangles = weights[0] + Math.max(weights[1], weights[2]);
   if (triangles > LIMITS.triangles) faults.push(`треугольников ${Math.round(triangles / 1000)} тысяч, можно ${LIMITS.triangles / 1000}`);
   if (bytes > LIMITS.megabytes * 2 ** 20) faults.push(`файл ${(bytes / 2 ** 20).toFixed(1)} МБ, можно ${LIMITS.megabytes}`);
 
@@ -73,7 +77,7 @@ export function readStation(scene: THREE.Object3D, bytes = 0): StationModel {
   if (!exits.length) faults.push('нет ни одного exit');
   if (trains.length !== 2) faults.push(`поездов ${trains.length}, нужны train_1 и train_2`);
   if (walk) faults.push(...holes(floor), ...lost(floor, exits, trains));
-  return { hall, bay: bayNode && { object: bayNode, step: Number(step), count: Number(count) }, floor, exits, trains, boards: named(/^board_/), lamps: named(/^lamp_/).map(middle), triangles, faults };
+  return { hall, ups, bay: bayNode && { object: bayNode, step: Number(step), count: Number(count) }, floor, exits, trains, boards: named(/^board_/), lamps: named(/^lamp_/).map(middle), triangles, faults };
 }
 
 const key = (i: number, j: number) => `${i},${j}`;

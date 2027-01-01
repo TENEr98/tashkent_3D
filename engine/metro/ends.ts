@@ -28,6 +28,7 @@ export const pale = (kit: StationKit, room: Room, css: [number, number] = [0.6, 
 export function finish(kit: StationKit, hall: Room, { end, half, stairs, top, wall, track, floor = 4.8, long = 30, wide = 8.6, high = 3.3, exits, looks }: End, own: { floor?: (room: Room) => SkinMaterial; stone?: (room: Room) => SkinMaterial; more?: End['more']; /** false: something of its own hangs over the stairs. */ line?: false } = {}) {
   const { more } = own;
   kit.exits[end] = exits;
+  kit.upstairs = floor;
   const first = half + 0.9, risers = Math.round(floor / 0.16), run = (risers / 2) * 0.31, landing = 1.4, x0 = half + 5.6, last = first + run * 2 + landing, x1 = x0 + long, ceiling = floor + high;
   const room = kit.room(end > 0 ? [x0, floor, -wide] : [-x1, floor, -wide], end > 0 ? [x1, ceiling, wide] : [-x0, ceiling, wide]);
   const put = (look: THREE.Material, shapes: THREE.BufferGeometry | THREE.BufferGeometry[], css = '#ffffff') => void kit.add('hall', look, end > 0 ? shapes : beyond(shapes), css);

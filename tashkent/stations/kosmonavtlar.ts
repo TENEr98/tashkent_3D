@@ -3,7 +3,7 @@ import { beams, finish } from '../../engine/metro/ends.ts';
 import { bench, BED, plinth, tracks, tube } from '../../engine/metro/fittings.ts';
 import { across, block, column, lines, net, pierced, type Point, ring, sheet, type StationKit, toward } from '../../engine/metro/kit.ts';
 import { words } from '../../engine/metro/letters.ts';
-import { hang } from '../../engine/metro/signs.ts';
+import { hang, notice } from '../../engine/metro/signs.ts';
 import { float, slabs } from '../../engine/metro/skin.ts';
 import { art } from './art.ts';
 
@@ -335,6 +335,8 @@ export default function kosmonavtlar(k: StationKit) {
   }
   for (const [x, z] of [[-34.4, -2.45], [-16.4, 2.45], [13.6, -2.45], [31.6, 2.45]]) bench(k, k.rooms[0], x, z);
   for (const x of [-30, 30]) hang(k, x, { y: 2.75, top: 4, high: 0.48 });
+  // Beside an inset, as on the photograph.
+  for (const s of [1, -1] as const) for (const x of [-28.5, 19.5]) notice(k, x, s, { wall: WALL - 0.05 });
   k.walk(-HALF, HALF, -EDGE, EDGE);
   for (let i = 0; i < COUNT; i++) for (const s of [1, -1]) k.post((i - (COUNT - 1) / 2) * STEP, s * ROW, 0.5);
   k.mark('train_1', 0, -1.1, TRACK).mark('train_2', 0, -1.1, -TRACK, Math.PI);

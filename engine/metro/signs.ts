@@ -276,6 +276,27 @@ export function upstairs(kit: StationKit, end: 1 | -1, outs: { number: number; t
   for (const way of [1, -1] as const) kit.add('hall', signs.look, signs.face(way === end ? `ways ${end}` : `trains ${wide}`, wide, high, 300, way === end ? ways : trains).rotateY((-way * Math.PI) / 2).translate(x - way * 0.053, y + high / 2, 0), way === end ? '#8a7a30' : '#3a3a3a');
 }
 
+/** The yellow plate behind the track that asks to keep away from the edge. `side` 1 or -1, `wall` how far from the axis. */
+export function notice(kit: StationKit, x: number, side: 1 | -1, { wall, y = 1.45 }: { wall: number; y?: number }) {
+  const [wide, high] = [0.98, 0.3], draw: Draw = (c, _, w, h) => {
+    c.fillStyle = '#e9dc35';
+    c.fillRect(0, 0, w, h);
+    c.strokeStyle = INK;
+    c.lineWidth = 0.008;
+    c.strokeRect(0.014, 0.014, w - 0.028, h - 0.028);
+    // Somebody steps back from an edge.
+    c.fillStyle = INK;
+    c.beginPath(); c.arc(0.16, 0.082, 0.024, 0, 7); c.fill();
+    c.lineWidth = 0.026;
+    c.lineCap = 'round';
+    for (const [x0, y0, x1, y1] of [[0.155, 0.12, 0.14, 0.175], [0.14, 0.175, 0.175, 0.235], [0.14, 0.175, 0.1, 0.235], [0.155, 0.125, 0.205, 0.155], [0.155, 0.125, 0.108, 0.15]]) { c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); }
+    c.fillRect(0.05, 0.25, 0.1, 0.014);
+    write(c, 'Platformaning chetida turmang', 0.26, 0.115, 0.066, INK, { wide: w - 0.3, weight: 700 });
+    write(c, 'Не стойте у края платформы', 0.26, 0.2, 0.052, INK, { wide: w - 0.3, weight: 500 });
+  };
+  kit.add('hall', signsOf(kit).look, signsOf(kit).face('notice', wide, high, 330, draw).rotateY(side > 0 ? Math.PI : 0).translate(x, y + high / 2, side * (wall - 0.012)), '#6a6420');
+}
+
 /** The clock over the mouth of a tunnel, where the train of track `track` leaves: the time, and how long until the next one. `x` the wall it hangs on. */
 export function clock(kit: StationKit, track: 1 | -1, { x, y = 3.35, z, wide = 1.24, high = 0.31 }: { x: number; y?: number; z: number; wide?: number; high?: number }) {
   const { shape, look } = signsOf(kit).dial(wide, high, track > 0 ? 0 : 1), at = track * (x - 0.13);
