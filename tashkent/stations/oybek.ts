@@ -90,6 +90,8 @@ export default function oybek(k: StationKit) {
   // Outside it ends in a low lip as well, and behind that lie the lamps of the vault over the track.
   both('bay', under, sheet([[BEAM.outer, HEAD], [3.66, 3.7], [3.7, 3.82], [3.68, 3.83], [3.57, 3.74], [3.55, 4.4]], xs, { fine: 0.35, crease: 20 }), WARM);
   both('bay', white, sheet([[3.55, 4.4], ...soft(SIDE, false, 2)], xs, { fine: 0.45, crease: 60 }), WHITE);
+  // At the end of the hall a corner of each beam looks out over the opening of the stairs: closed from behind.
+  for (const end of [1, -1]) both('hall', under, toward(net(2, 1, (i, j) => { const y = j ? GATE.high + 0.01 : HEAD, z = BEAM.inner - ((y - HEAD) * (BEAM.inner - lz)) / (ly - HEAD); return [end * (HALF + 0.004), y, z + ((GATE.half + 0.02 - z) * i) / 2, i, j]; }), [end, 0, 0]), UNDER);
   // The tubes lie so high that each is seen from a little beyond the crown of the vault: where the light of one ends, that of the other has begun.
   // Tubes in both troughs, over the hall the bright ones by the columns: every pair of columns has an arch of light over it.
   const hidden = k.skin('Glow', { rough: 1, glow: 74 }), round6 = ring(0.02, 6);
@@ -162,7 +164,7 @@ function floor(k: StationKit) {
   const put = (a: number, b: number): [number, number, number] => [a, 0, b];
   // Denser about the rows of columns, where the light of their lamps falls.
   const zs: [number, number][] = [[-EDGE, -3.6], [-3.6, -2.4], [-2.4, 2.4], [2.4, 3.6], [3.6, EDGE]];
-  for (const z of zs) k.add('hall', stone, toward(framed([-HALF, HALF], z, z[0] === -2.4 ? [{ a: [WELL.end, WELL.from], b: [-WELL.out, WELL.out] }] : [], put, Math.abs(z[0]) + Math.abs(z[1]) === 6 ? 0.6 : 0.75), [0, 1, 0]), '#a3a29c');
+  for (const z of zs) k.add('hall', stone, toward(framed([-HALF, HALF], z, z[0] === -2.4 ? [{ a: [WELL.end + 0.02, WELL.from], b: [0.02 - WELL.out, WELL.out - 0.02] }] : [], put, Math.abs(z[0]) + Math.abs(z[1]) === 6 ? 0.6 : 0.75), [0, 1, 0]), '#a3a29c');
 }
 
 /** Square columns: slabs of cream marble, in the middle of every side a strip of glazed tiles from the black foot to the beam. */
@@ -296,7 +298,7 @@ function well(k: StationKit, marble: THREE.Material) {
   // The kerb: two sides and the far end, a finger of its slab stands out over the face.
   for (const s of [1, -1]) {
     const [a, b] = [Math.min(s * half, s * out), Math.max(s * half, s * out)];
-    k.add('hall', polished, [...block([end, 0, s > 0 ? half : -out + 0.02], [open - 0.02, kerb - 0.03, s > 0 ? out - 0.02 : -half], { bare: s > 0 ? 'y-y+z-' : 'y-y+z+', fine: 0.7 }), ...block([end - 0.02, kerb - 0.03, a], [open, kerb, b], { bare: '', fine: 0.7 })], '#26282c');
+    k.add('hall', polished, [...block([end + 0.02, 0, s > 0 ? half : -out + 0.02], [open - 0.02, kerb - 0.03, s > 0 ? out - 0.02 : -half], { bare: s > 0 ? 'y-y+z-' : 'y-y+z+', fine: 0.7 }), ...block([end - 0.02, kerb - 0.03, a], [open, kerb, b], { bare: '', fine: 0.7 })], '#26282c');
     k.post((end + open) / 2, s * (half + out) / 2, open - end, out - half, 0, 1.2);
   }
   k.add('hall', polished, [...block([end + 0.02, 0, -half], [to, kerb - 0.03, half], { bare: 'x+y-y+z-z+', fine: 0.7 }), ...block([end - 0.02, kerb - 0.03, -half], [to, kerb, half], { bare: 'z-z+', fine: 0.7 })], '#26282c');
@@ -386,7 +388,7 @@ function railing(k: StationKit) {
     const side = lines(x0 + bend, x1 + tail, 0.7), corner = [0.2, 0.4, 0.6, 0.8].map(t => t * 1.5708), half_: [number, number, number][] = [...side.toReversed().map((x): [number, number, number] => [x, y, z]), ...corner.map((a): [number, number, number] => [x0 + bend - Math.sin(a) * bend, y, z - bend + Math.cos(a) * bend])];
     return [...half_, ...lines(z - bend, -(z - bend), 0.7).map((q): [number, number, number] => [x0, y, q]), ...half_.toReversed().map(([x, h, q]): [number, number, number] => [x, h, -q])];
   };
-  const [high, low] = [1.165, 0.62];
+  const [high, low] = [1.175, 0.625];
   along(way(high, 0.02, 0.07), 0.031);
   along(way(low, 0.02, 0.14), 0.025);
   for (const y of [0.98, 0.785]) along(way(y, 0.2, 0.08), 0.0095, 5);
@@ -577,7 +579,7 @@ function panel(k: StationKit, { put, room }: ReturnType<typeof finish>, end: 1 |
   const deep = (i: number, j: number) => back + Math.max(0, (clay.height(X(i), Y(j), 1) + 1) * unit);
   // Seen from up the stairs. What is built here for the end where x grows is turned over for the other one: its right hand stays on the right.
   const place = (i: number, j: number, out: number): [number, number, number, number, number] => [x0 + out, foot + vOf(j) * high, -end * X(i) * unit, uOf(i), vOf(j)];
-  const warm = new THREE.Color(which === 'writer' ? '#746e65' : '#94857a'), head = new THREE.Color('#b3ac98'), glaze = new THREE.Color('#7b7c6e'), worn = new THREE.Color('#bdaea3');
+  const warm = new THREE.Color(which === 'writer' ? '#746e65' : '#94857a'), head = new THREE.Color('#9c9583'), glaze = new THREE.Color('#77766a'), worn = new THREE.Color('#bdaea3');
   const shape = toward(net(nu, nv, (i, j) => place(i, j, deep(i, j))), [1, 0, 0]);
   // The face is almost without glaze, coat and hands are greenish.
   const css: number[] = [];
