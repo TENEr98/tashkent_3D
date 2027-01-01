@@ -26,6 +26,15 @@ export function find(places: Prepared, query: string, limit = 8) {
     .map(p => p.entry);
 }
 
+/** "музей", "отели": the whole list is asked for and not one place. A few letters may still be missing. */
+export const kindOf = <K extends { words: string[] }>(kinds: K[], query: string) => {
+  const typed = normalize(query.trim());
+  return typed.length > 3 ? kinds.find(k => k.words.some(w => normalize(w).startsWith(typed))) : undefined;
+};
+/** The list of one kind, then whatever else the map has under this word: the same place is not told twice. */
+export const withRest = <S extends { name: string; x: number; z: number }>(spots: S[], rest: SearchEntry[]) =>
+  rest.filter(([name, x, z]) => !spots.some(s => normalize(s.name) === normalize(name) || Math.hypot(s.x - x, s.z - z) < 70));
+
 /** Streets with their normalized names, without the words for "street" that everybody types differently. */
 export const prepareStreets = (all: Addresses) => Object.keys(all).map(street => ({ street, text: ` ${normalize(street).replace(STREET, ' ')}` }));
 export const STREET = /(^|\s)(kochasi|kocha|ulisa|ul\.?|shoh|prospekt|pr\.?|tor|proezd|yoli|street|str\.?|dom|d\.?|uy)(?=\s|,|$)/g;

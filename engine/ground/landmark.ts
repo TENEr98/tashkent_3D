@@ -24,6 +24,8 @@ export interface Landmark {
   /** Pages that say so, for the card, and the day they were last read. */
   sources?: string[];
   checked?: string;
+  /** Said when nobody is let in now: closed for repairs since when. */
+  closed?: string;
   build(): THREE.Group;
   /** Called once, when somebody comes near: adds what is too heavy to fetch for everybody. */
   near?(group: THREE.Group): Promise<unknown>;
@@ -76,9 +78,9 @@ export function clearThings({ things, entrances = [] }: Transport) {
 }
 
 /** What the card needs to know, in the shape of an ordinary building whose outline is the box round the model. */
-export function card({ name, about, since, sources, checked }: Landmark, group: THREE.Group): Building {
+export function card({ name, about, since, sources, checked, closed }: Landmark, group: THREE.Group): Building {
   const { min, max } = new THREE.Box3().setFromObject(group);
-  return { p: [min.x, min.z, max.x, min.z, max.x, max.z, min.x, max.z].map(v => Math.round(v * 10)), h: Math.round(max.y * 10), k: Kind.public, n: name, about, y: since, sources, checked };
+  return { p: [min.x, min.z, max.x, min.z, max.x, max.z, min.x, max.z].map(v => Math.round(v * 10)), h: Math.round(max.y * 10), k: Kind.public, n: name, about, y: since, sources, checked, closed };
 }
 
 /** Where it is and how big, as Stage.find gives it: along its own front and not along the map. */
@@ -105,7 +107,9 @@ export function footprint(group: THREE.Object3D) {
   group.traverse(o => {
     if (!(o instanceof THREE.Mesh)) return;
     const { index, attributes: { position } } = o.geometry as THREE.BufferGeometry;
-    const p = position.array;
+    // Light files count in whole steps and leave gaps between the corners: here they are metres, one after another.
+    const packed = position.normalized || position instanceof THREE.InterleavedBufferAttribute;
+    const p = packed ? Float32Array.from({ length: position.count * 3 }, (_, i) => position.getComponent(Math.floor(i / 3), i % 3)) : position.array;
     for (let copy = 0; copy < (o instanceof THREE.InstancedMesh ? o.count : 1); copy++) {
       const m = (o instanceof THREE.InstancedMesh ? (o.getMatrixAt(copy, one), one.premultiply(o.matrixWorld)) : o.matrixWorld).elements;
       /** A coordinate of the vertex that starts at i: 0 is x, 1 is y, 2 is z. */

@@ -8,10 +8,10 @@ const NAME = 'Живой Ташкент';
 /** Where the usual distance and height of the camera do not suit: too tall, too wide, or hidden behind its neighbours. Metres. */
 const FRAMES: Record<string, [away: number, up: number]> = {
   'Ташкентская телебашня': [975, 146], 'Nest One': [694, 104], 'Humo Arena': [300, 95], 'Гостиница «Узбекистан»': [240, 60],
-  'Музей железнодорожной техники': [62, 15], 'Музей Олимпийской славы': [74, 44], 'Ташкентский планетарий': [64, 32], 'Центр современного искусства': [70, 34], 'Государственный геологический музей': [50, 20], 'Музей здравоохранения': [66, 34],
+  'Музей железнодорожной техники': [66, 36], 'Музей Олимпийской славы': [74, 44], 'Ташкентский планетарий': [64, 32], 'Центр современного искусства': [70, 34], 'Государственный геологический музей': [50, 20], 'Музей здравоохранения': [66, 34],
   'Городище Минг Урик': [58, 24], 'Ташкентский политехнический музей': [56, 14], 'Музей истории Ташкента': [92, 42], 'Мавзолеи Шейхантаура': [60, 62], 'Успенский кафедральный собор': [95, 80],
-  'Hilton Tashkent City': [185, 74], 'Hyatt Regency Tashkent': [140, 40], 'Lotte City Hotel Tashkent Palace': [92, 24], 'AZIMUT Grand Hotel Tashkent': [165, 52], 'Wyndham Tashkent': [92, 26], 'Swissotel Tashkent': [84, 20], 'Radisson Blu Tashkent': [66, 20],
-  'Courtyard by Marriott Tashkent': [80, 24], 'Hampton by Hilton Tashkent': [84, 34], 'Ramada by Wyndham Tashkent': [104, 32], 'DoubleTree by Hilton Tashkent': [80, 24], 'Anor and Saffron Tashkent': [88, 24],
+  'Hilton Tashkent City': [250, 84], 'Hyatt Regency Tashkent': [140, 40], 'Lotte City Hotel Tashkent Palace': [92, 24], 'AZIMUT Grand Hotel Tashkent': [165, 52], 'Wyndham Tashkent': [92, 26], 'Swissotel Tashkent': [84, 20], 'Radisson Blu Tashkent': [66, 20],
+  'Courtyard by Marriott Tashkent': [80, 24], 'Hampton by Hilton Tashkent': [84, 34], 'Ramada by Wyndham Tashkent': [104, 32], 'DoubleTree by Hilton Tashkent': [150, 44], 'Anor and Saffron Tashkent': [92, 26],
   'Ресторан Bahor': [62, 20], 'Тойхона Yakkasaroy': [44, 12],
 };
 
@@ -49,7 +49,7 @@ export function pages() {
       path,
       html: page(path, `${l.name} в 3D, Ташкент`, `${l.about} Посмотрите место в трёхмерной модели Ташкента: облетите со всех сторон, днём и ночью.`, image, `
 <h1>${text(l.name)}</h1><img src="${image}" width="1200" height="630" alt="${text(l.name)}, Ташкент: вид в 3D-модели города">
-<p>${text(l.about)}</p><p><a class="open" href="/#${view(l)}">Открыть в 3D</a></p>
+${l.closed ? `<p><b>${text(l.closed)}</b></p>` : ''}<p>${text(l.about)}</p>${l.sources ? `<p>Источники: ${l.sources.map(url => `<a href="${text(url)}" rel="nofollow">${text(new URL(url).hostname.replace('www.', ''))}</a>`).join(', ')}</p>` : ''}<p><a class="open" href="/#${view(l)}">Открыть в 3D</a></p>
 <h2>Рядом</h2><ul>${near.map(p => `<li><a href="/places/${slug(p.name)}/">${text(p.name)}</a></li>`).join('')}</ul>`,
       data({ '@type': 'Place', name: l.name, description: l.about, image: SITE + image, url: SITE + path, address: { '@type': 'PostalAddress', addressLocality: 'Ташкент', addressCountry: 'UZ' }, geo: { '@type': 'GeoCoordinates', latitude, longitude } })),
     };

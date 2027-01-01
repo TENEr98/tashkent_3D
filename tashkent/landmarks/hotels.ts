@@ -595,8 +595,8 @@ export function doubleTree() {
     m.box(slate, w - 3, foot - 0.4, 0.3, 0, 0, 0.35);
     for (let i = 0; i < 11; i++) m.pane('lobby', 4.2, 3.6, (i - 5) * 5, 0.4, 0.56, 3, 1);
     if (face) return;
-    m.sign('DoubleTree', 16, 3.2, -17.6, h + 2.7, 0.4);
-    m.sign('by Hilton', 4.6, 1.3, -6.6, h + 2, 0.4);
+    m.sign('DoubleTree', 17, 3.4, -18.4, h + 2.8, 0.4);
+    m.sign('by Hilton', 6.4, 1.7, -6, h + 2, 0.4);
   };
   m.within(0, d / 2 - 0.5, 0, () => front(0));
   m.within(0, 0.5 - d / 2, 180, () => front(1));
@@ -631,8 +631,8 @@ export function anorSaffron() {
     m.box(DARK, w - 1, h, d - 3.6);
     walls(m, [[-w / 2 + 0.4, 1.8 - d / 2], [w / 2 - 0.4, 1.8 - d / 2], [w / 2 - 0.4, d / 2 - 1.8], [0.4 - w / 2, d / 2 - 1.8]], length => {
       const n = Math.round(length / 1.3);
-      m.pane('glazing', length - 1.6, h - base, 0, base, 0.1, n, 10);
-      m.fine(() => { for (let i = 0; i <= n; i += 2) m.box('shine#c9bda6', 0.06, h - base, 0.2, (i / n - 0.5) * (length - 1.6), base, 0.14); });
+      m.pane('blueGlazing', length - 1.6, h - base, 0, base, 0.1, n, 10);
+      m.fine(() => { for (let i = 0; i <= n; i += 2) m.box('shine#e6dcc8', 0.09, h - base, 0.26, (i / n - 0.5) * (length - 1.6), base, 0.16); });
       for (const s of [-1, 1]) m.box(white, 1, h + 0.6, 0.8, s * (length / 2 - 0.4), 0, 0);
       m.box(white, length + 0.4, 0.9, 0.9, 0, h, 0);
       if (length > 20) for (let i = 0; i < 13; i++) m.pane('lobby', 4.6, 3.6, (i - 6) * 5.6, 0.5, 0.1, 3, 1);

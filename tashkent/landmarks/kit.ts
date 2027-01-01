@@ -189,7 +189,10 @@ export class Model {
         const uv = geometry.getAttribute('uv');
         for (let k = 0; k < uv.count; k++) uv.setY(k, 1 - (i + 1 - uv.getY(k)) / n);
       });
-      group.add(new THREE.Mesh(mergeGeometries(this.signs.map(s => s.geometry)).applyMatrix4(this.origin), letters(this.signs)));
+      const names = new THREE.Mesh(mergeGeometries(this.signs.map(s => s.geometry)).applyMatrix4(this.origin), letters(this.signs));
+      // Letters that nobody can read from afar.
+      if (this.signs.every(s => s.h < 4)) names.name = 'fine';
+      group.add(names);
     }
     return group;
   }
