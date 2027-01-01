@@ -117,3 +117,16 @@ test('a hall that is late stops the train in the tunnel, and then it goes on', (
   waiting.forEach(come => come());
   wait(trip, () => trip.view().ride!.open && trip.stop.name !== 'Чорсу');
 });
+
+test('a bench right ahead is walked round, a wall is not', () => {
+  const { trip } = start('Узбекистан'), open = trip.hall.ground;
+  // Two metres long and one wide, in the middle of the way.
+  trip.hall.ground = (x, z, y) => (Math.abs(x + 20) < 1 && Math.abs(z) < 0.55 ? null : open(x, z, y));
+  Object.assign(trip.at, { x: -30, z: 0.1 });
+  for (let t = 0; t < 12; t += DT) trip.step(DT, 2.8 * DT, 0);
+  assert.ok(trip.at.x > 0 && Math.abs(trip.at.z) < 1.2, `${trip.at.x}, ${trip.at.z}`);
+  trip.hall.ground = (x, z, y) => (x > 10 ? null : open(x, z, y));
+  const { z } = trip.at;
+  for (let t = 0; t < 12; t += DT) trip.step(DT, 2.8 * DT, 0);
+  assert.ok(trip.at.x <= 10 && trip.at.z === z);
+});

@@ -119,8 +119,14 @@ export class Trip {
     this.pass(dt);
     const { at } = this;
     // One axis at a time, so a wall met at an angle is followed.
-    if (x && this.floor(at.x + x, at.z) !== null) at.x += x;
-    if (z && this.floor(at.x, at.z + z) !== null) at.z += z;
+    const free = (px: number, pz: number) => this.floor(px, pz) !== null;
+    if (x && free(at.x + x, at.z)) at.x += x;
+    // A bench or a column right ahead is walked round, on the side that is nearer.
+    else if (x && Math.abs(x) > Math.abs(z) * 2 && this.track === null) {
+      const step = Math.abs(x), side = [0.3, 0.6, 0.9, 1.2].flatMap(d => [d, -d]).find(d => free(at.x + x + Math.sign(x) * 0.3, at.z + d) && free(at.x, at.z + Math.sign(d) * step));
+      if (side) at.z += Math.sign(side) * step;
+    }
+    if (z && free(at.x, at.z + z)) at.z += z;
     at.y += ((this.floor(at.x, at.z) ?? at.y) - at.y) * Math.min(1, dt * 12);
     if (this.run) return false;
     this.track = [0, 1].find(n => this.within(at.x, at.z, n, 0)) ?? null;
