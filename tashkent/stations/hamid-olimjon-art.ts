@@ -64,7 +64,7 @@ export function inset(line: Spot[], by: number): Spot[] {
 export const RIBBON = 0.077;
 /** The middle line of the ribbon that runs over the crossings: aside to one side round the shield, to the other round the rosette, and back again. */
 export function strand(): Spot[] {
-  const parts = [LIP.slice(0, 5), LIP.slice(5, 9), LIP.slice(9)].map((curves, i) => inset(joined(curves, 0.38), RIBBON).filter(([s, d]) => d > 0.1 || s > 11).map(([s, d]): Spot => [s, i === 1 ? -d : d]));
+  const parts = [LIP.slice(0, 5), LIP.slice(5, 9), LIP.slice(9)].map((curves, i) => inset(joined(curves, 0.3), RIBBON).filter(([s, d]) => d > 0.1 || s > 11).map(([s, d]): Spot => [s, i === 1 ? -d : d]));
   // At the crossings it goes straight on.
   return [...parts[0], [CROSS, 0], ...parts[1], [AGAIN, 0], ...parts[2].slice(0, -1), [FOOT - RIBBON, 0]];
 }
@@ -88,9 +88,9 @@ export const MEDAL: [r: number, out: number][] = [[0.78, -0.012], [0.755, 0.012]
 // ---------- pieces of glaze ----------
 
 /** Colours of glaze as they look in white light. */
-export const TONES = { mint: '#8fd0bb', sea: '#4db39b', teal: '#2b9480', pine: '#1b6f5b', night: '#0e4f45', leaf: '#3c9a63', grass: '#33a83a', blue: '#1c1aa6', sky: '#2f49cf', lilac: '#7f8fe0', slate: '#456f8c', clay: '#a48a5e' };
+export const TONES = { mint: '#8fd0bb', sea: '#4db39b', teal: '#2b9480', pine: '#1b6f5b', night: '#0e4f45', leaf: '#3c9a63', grass: '#2f9447', blue: '#1c1aa6', sky: '#2f49cf', lilac: '#7f8fe0', slate: '#456f8c', clay: '#ad9c75' };
 /** One piece: its outline, its glaze, half its width, and the line along its middle from the root to the tip; a round one has its middle and its radius. `flat`: a small one that is only drawn. */
-export interface Piece { kind: 'leaf' | 'petal' | 'band' | 'disc' | 'curl' | 'star'; tone: keyof typeof TONES; w: number; line: Spot[]; flat?: true; /** It reaches over the edge of its bed. */ edge?: true }
+export interface Piece { kind: 'leaf' | 'petal' | 'band' | 'disc' | 'curl' | 'star'; tone: keyof typeof TONES; w: number; line: Spot[]; flat?: true }
 const p = (kind: Piece['kind'], tone: Piece['tone'], w: number, ...line: Spot[]): Piece => ({ kind, tone, w: kind === 'curl' || kind === 'star' ? w : w * 1.2, line });
 const f = (kind: Piece['kind'], tone: Piece['tone'], w: number, ...line: Spot[]): Piece => ({ kind, tone, w, line, flat: true });
 const WIDTH: Record<'leaf' | 'petal' | 'band', (t: number) => number> = {
@@ -103,12 +103,11 @@ export function spine({ kind, w, line }: Piece, n: number) {
   return Array.from({ length: n + 1 }, (_, i) => { const t = i / n, [a, b] = [at(t - 0.03), at(t + 0.03)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return { at: at(t), side: [-(b[1] - a[1]) / l, (b[0] - a[0]) / l] as Spot, r: w * Math.max(i === n ? 0 : 0.04, WIDTH[kind as 'leaf'](t)) }; });
 }
 
-/** A bouquet: its pieces, and how wide the clay under them is at every height. */
-export interface Bouquet { pieces: Piece[]; bed: Spot[] }
-export const BOUQUETS: Record<'pomegranates' | 'rain' | 'tree', Bouquet> = {
+/** What stands in the niches. */
+export const BOUQUETS: Record<'pomegranates' | 'rain' | 'tree', { pieces: Piece[]; /** How wide the clay under them is at every height. */ bed: Spot[] }> = {
   // Fruits and tulips below, a blue bell on either side of the waist, a fern, and a tulip between wings on top.
   pomegranates: {
-    bed: [[5.42, 0], [5.6, 0.12], [5.75, 0.25], [5.92, 0.27], [5.99, 0.62], [6.05, 0.87], [6.17, 0.86], [6.3, 0.76], [6.44, 0.64], [6.56, 0.54], [6.68, 0.42], [6.82, 0.56], [7, 0.63], [7.14, 0.67], [7.28, 0.74], [7.5, 0.7], [7.66, 0.6], [7.82, 0.56], [7.98, 0.72], [8.12, 0.77], [8.4, 0.71], [8.66, 0.6], [8.86, 0.5], [8.95, 0.44], [9, 0.64], [9.14, 0.76], [9.34, 0.86], [9.52, 0.97], [9.66, 1.02], [9.77, 0.93], [9.84, 0.52], [10.06, 0.6], [10.13, 0.95], [10.26, 1.02], [10.42, 0.96], [10.68, 1.05], [10.92, 1.08], [11.16, 1.09], [11.4, 1.07], [11.62, 1.05], [11.76, 0.94], [11.84, 0.4], [11.86, 0]],
+    bed: [],
     pieces: [
       f('leaf', 'sea', 0.075, [5.7, 0], [5.54, 0]), f('curl', 'night', 0.05, [5.75, 0.055]), f('disc', 'sea', 0.046, [5.775, 0.165]), f('disc', 'sea', 0.046, [5.865, 0.11]), f('disc', 'sea', 0.046, [5.905, 0]),
       p('petal', 'blue', 0.056, [6.25, 0.13], [6.09, 0.15], [5.94, 0.2]), p('petal', 'blue', 0.05, [6.24, 0.035], [6.1, 0.07], [5.94, 0.075]), f('leaf', 'teal', 0.034, [6.25, 0], [6.1, 0]),
@@ -139,7 +138,7 @@ export const BOUQUETS: Record<'pomegranates' | 'rain' | 'tree', Bouquet> = {
   },
   // Long leaves fall like rain on both sides of blue waves; over them a fern, a ring with a bud in it, a bush of narrow leaves.
   rain: {
-    bed: [[5.5, 0], [5.6, 0.16], [5.76, 0.26], [5.92, 0.36], [6, 0.56], [6.12, 0.68], [6.34, 0.72], [6.54, 0.66], [6.8, 0.6], [6.96, 0.54], [7.02, 0.24], [7.16, 0.33], [7.38, 0.33], [7.46, 0.5], [7.54, 0.68], [7.8, 0.68], [8.06, 0.68], [8.28, 0.7], [8.36, 0.6], [8.6, 0.62], [8.8, 0.63], [8.93, 0.7], [8.98, 0.82], [9.14, 0.82], [9.22, 0.72], [9.32, 0.82], [9.42, 1], [9.6, 1.06], [9.84, 1.05], [9.98, 0.98], [10.1, 0.74], [10.16, 0.64], [10.24, 0.98], [10.44, 1.05], [10.7, 1.09], [11.06, 1.1], [11.32, 1.09], [11.46, 0.96], [11.5, 0.64], [11.55, 0.8], [11.66, 0.98], [11.78, 0.96], [11.84, 0.5], [11.86, 0]],
+    bed: [],
     pieces: [
       f('star', 'leaf', 0.09, [5.74, 0]), f('curl', 'sky', 0.075, [5.89, 0.03]), f('disc', 'blue', 0.045, [6.06, 0.08]), f('disc', 'blue', 0.04, [6.17, 0.1]), f('disc', 'blue', 0.045, [6.53, 0.04]), f('star', 'leaf', 0.05, [6.68, 0]),
       p('band', 'pine', 0.055, [6, 0.18], [6.3, 0.23], [6.6, 0.17], [6.86, 0.22]), p('band', 'teal', 0.05, [6.14, 0.42], [6.45, 0.36], [6.7, 0.35], [6.88, 0.41]), p('band', 'sea', 0.05, [6.28, 0.53], [6.58, 0.49], [6.82, 0.46], [6.99, 0.53]), f('leaf', 'pine', 0.04, [6.02, 0.28], [6.15, 0.33]), p('leaf', 'pine', 0.042, [5.98, 0.47], [6.1, 0.54], [6.25, 0.56]), p('leaf', 'teal', 0.042, [6.14, 0.61], [6.26, 0.66], [6.42, 0.64]),
@@ -159,7 +158,7 @@ export const BOUQUETS: Record<'pomegranates' | 'rain' | 'tree', Bouquet> = {
   },
   // A blue tree on a blue shell between green bushes, blue bells over it.
   tree: {
-    bed: [[5.5, 0], [5.62, 0.14], [5.8, 0.26], [6, 0.42], [6.14, 0.56], [6.4, 0.6], [6.7, 0.52], [6.9, 0.44], [7.1, 0.54], [7.3, 0.66], [7.6, 0.66], [7.8, 0.56], [8, 0.66], [8.24, 0.76], [8.5, 0.74], [8.7, 0.6], [8.82, 0.56], [8.94, 0.78], [9.1, 0.84], [9.24, 0.74], [9.32, 0.9], [9.5, 1.03], [9.76, 1.05], [9.92, 0.9], [10, 0.72], [10.12, 0.98], [10.36, 1.08], [10.66, 1.07], [10.84, 0.9], [10.92, 0.8], [11, 1.02], [11.24, 1.09], [11.54, 1.08], [11.74, 1], [11.84, 0.56], [11.86, 0]],
+    bed: [],
     pieces: [
       f('leaf', 'sea', 0.08, [5.78, 0], [5.58, 0]), f('disc', 'sky', 0.05, [5.86, 0.06]), p('petal', 'teal', 0.06, [6.24, 0.06], [6.08, 0.14], [5.92, 0.18]), p('leaf', 'pine', 0.056, [6.34, 0.16], [6.2, 0.36], [6.1, 0.52]), p('leaf', 'sea', 0.052, [6.42, 0.18], [6.44, 0.38], [6.36, 0.56]), p('petal', 'leaf', 0.08, [6.8, 0.06], [6.58, 0.12], [6.42, 0.08]), p('leaf', 'teal', 0.052, [6.82, 0.14], [6.7, 0.32], [6.74, 0.46]),
       p('leaf', 'pine', 0.06, [7.32, 0.2], [7.2, 0.4], [7.1, 0.5]), p('leaf', 'sea', 0.06, [7.36, 0.2], [7.38, 0.44], [7.32, 0.62]), p('petal', 'teal', 0.064, [7.34, 0.05], [7.16, 0.12], [6.98, 0.12]), p('leaf', 'teal', 0.05, [7.4, 0.2], [7.56, 0.4], [7.6, 0.6]), f('disc', 'sky', 0.055, [7.44, 0]),
@@ -167,17 +166,27 @@ export const BOUQUETS: Record<'pomegranates' | 'rain' | 'tree', Bouquet> = {
       p('petal', 'sky', 0.085, [9.2, 0.06], [8.96, 0.16], [8.72, 0.12]), p('petal', 'blue', 0.08, [9.24, 0.14], [9.06, 0.36], [8.84, 0.42]), p('leaf', 'teal', 0.06, [9.24, 0.3], [9.14, 0.56], [9.02, 0.76]), p('band', 'blue', 0.07, [9.3, 0.06], [9.44, 0.26], [9.4, 0.46]), p('petal', 'blue', 0.07, [9.44, 0.04], [9.66, 0.14], [9.84, 0.34]), f('leaf', 'sky', 0.04, [9.5, 0], [9.78, 0]),
       p('leaf', 'leaf', 0.06, [9.36, 0.62], [9.52, 0.8], [9.52, 0.98]), p('leaf', 'sea', 0.06, [9.4, 0.6], [9.64, 0.74], [9.78, 0.98]), p('leaf', 'leaf', 0.05, [9.42, 0.56], [9.66, 0.6], [9.9, 0.74]), p('petal', 'sky', 0.05, [10.16, 0.04], [10.04, 0.1], [9.92, 0.16]),
       p('leaf', 'sea', 0.066, [10.5, 0.66], [10.32, 0.84], [10.12, 0.9]), p('leaf', 'mint', 0.06, [10.52, 0.68], [10.46, 0.9], [10.34, 1.04]), p('leaf', 'teal', 0.06, [10.54, 0.66], [10.66, 0.84], [10.64, 1.02]), p('leaf', 'sea', 0.05, [10.48, 0.62], [10.3, 0.6], [10.12, 0.64]), p('leaf', 'leaf', 0.05, [10.56, 0.62], [10.72, 0.64], [10.84, 0.78]),
-      p('leaf', 'blue', 0.07, [11.2, 0.03], [10.82, 0.07], [10.42, 0.03]), p('petal', 'blue', 0.085, [11.18, 0.08], [10.9, 0.24], [10.64, 0.26]), p('petal', 'blue', 0.085, [11.18, 0.14], [11, 0.4], [10.84, 0.48]), p('petal', 'sky', 0.075, [11.16, 0.2], [11.14, 0.48], [11.04, 0.62]),
+      f('disc', 'lilac', 0.065, [10.02, 0]), p('leaf', 'mint', 0.044, [10.34, 0.05], [10.2, 0.17], [10.02, 0.16]), p('leaf', 'sea', 0.05, [10.44, 0.16], [10.3, 0.32], [10.08, 0.38]), f('curl', 'sea', 0.06, [9.96, 0.34]), f('star', 'mint', 0.075, [10.34, 0.5]), f('leaf', 'teal', 0.045, [10.66, 0.36], [10.52, 0.5], [10.56, 0.62]), f('disc', 'sky', 0.05, [9.9, 0.56]), p('leaf', 'blue', 0.07, [11.2, 0.03], [10.82, 0.07], [10.42, 0.03]), p('petal', 'blue', 0.085, [11.18, 0.08], [10.9, 0.24], [10.64, 0.26]), p('petal', 'blue', 0.085, [11.18, 0.14], [11, 0.4], [10.84, 0.48]), p('petal', 'sky', 0.075, [11.16, 0.2], [11.14, 0.48], [11.04, 0.62]),
       p('petal', 'blue', 0.14, [11.78, 0.06], [11.6, 0.2], [11.34, 0.18]), p('petal', 'sky', 0.1, [11.8, 0.16], [11.72, 0.38], [11.52, 0.5]), f('leaf', 'mint', 0.02, [11.72, 0], [11.36, 0]), p('leaf', 'mint', 0.07, [11.7, 0.62], [11.5, 0.66], [11.26, 0.64]), p('leaf', 'sea', 0.066, [11.7, 0.66], [11.5, 0.84], [11.3, 0.9]), p('leaf', 'teal', 0.06, [11.72, 0.7], [11.66, 0.9], [11.5, 1.04]), p('leaf', 'leaf', 0.05, [11.2, 0.72], [11.06, 0.86], [11.08, 1]), f('star', 'slate', 0.05, [11.74, 0.94]),
     ],
   },
 };
 
-/** How wide a bed is at a height. */
-const wideAt = (bed: Spot[], s: number) => { const i = bed.findIndex(q => q[0] >= s), [a, b] = [bed[Math.max(0, i - 1)], bed[Math.max(0, i)]]; return i < 0 ? 0 : a[1] + ((b[1] - a[1]) * (s - a[0])) / (b[0] - a[0] || 1); };
-for (const b of Object.values(BOUQUETS)) {
-  b.bed = b.bed.map(([s, d], i, l): Spot => [s, i && i < l.length - 1 ? Math.max(0.03, d - 0.1) : d]);
-  for (const q of b.pieces) if (!q.flat && ['leaf', 'petal', 'band'].includes(q.kind) && spine(q, 8).some(v => v.at[1] + Math.abs(v.side[1]) * v.r > wideAt(b.bed, v.at[0]) - 0.005)) q.edge = true;
+/** How wide something is at a height. */
+export const wideAt = (bed: Spot[], s: number) => { const i = bed.findIndex(q => q[0] >= s), [a, b] = [bed[Math.max(0, i - 1)], bed[Math.max(0, i)]]; return i < 0 ? 0 : a[1] + ((b[1] - a[1]) * (s - a[0])) / (b[0] - a[0] || 1); };
+/** A line with as few points as keep it within `slack` of itself. */
+const plain = (line: Spot[], slack: number): Spot[] => { const [a, b] = [line[0], line.at(-1)!], far = line.map(q => away(q, [a, b])), most = Math.max(...far), i = far.indexOf(most); return most < slack ? [a, b] : [...plain(line.slice(0, i + 1), slack).slice(0, -1), ...plain(line.slice(i), slack)]; };
+/** Half the width of a piece in a bouquet whose leaves lie so many times closer; round ones hardly grow. */
+const wider = (q: Piece, by: number) => q.w * (['disc', 'curl', 'star'].includes(q.kind) ? 1.1 : by);
+// Clay goes round the pieces of a bouquet, two fingers wider than they are; narrow gaps between them are filled with it, in round hollows.
+for (const [name, b] of Object.entries(BOUQUETS)) {
+  // Their leaves lie close to one another, and the lowest ones end over the frame.
+  const full = { pomegranates: 1.12, rain: 1.3, tree: 1.42 }[name]!;
+  for (const q of b.pieces) Object.assign(q, { w: wider(q, full), line: q.line.map(([s, d]): Spot => [s > 10.9 ? 10.9 + (s - 10.9) * 0.82 : s, d]) });
+  const gap = 0.11, step = 0.025, dots = b.pieces.flatMap(q => (['disc', 'curl', 'star'].includes(q.kind) ? [{ at: q.line[0], r: q.w }] : spine(q, 10))).map(({ at: [x, y], r }) => [x, y, r + 0.035 + gap]), from = Math.min(...dots.map(([x, , r]) => x - r)), n = Math.ceil((11.7 + gap - from) / step);
+  const wide = Array.from({ length: n + 1 }, (_, i) => Math.max(0, ...dots.map(([x, y, r]) => (Math.abs(from + i * step - x) < r ? y + Math.sqrt(r * r - (from + i * step - x) ** 2) : 0)))), k = Math.floor(gap / step);
+  const line = wide.map((_, i): Spot => [from + i * step, Math.min(1.1, ...Array.from({ length: k * 2 + 1 }, (_, j) => (wide[i + j - k] ?? 0) - Math.sqrt(gap * gap - ((j - k) * step) ** 2)))]).filter(([s, w]) => w > 0 && s < 11.7);
+  b.bed = plain([[line[0][0], 0], ...line], 0.02);
 }
 
 /** What is drawn on the fields of an arch, and hardly stands out of them. */
@@ -204,7 +213,7 @@ const GREENS: { top: Piece[]; pointed: Piece[]; lobed: Piece[] } = {
 
 // ---------- the ends of the hall ----------
 
-const turnedOver = (pieces: Piece[]) => pieces.map(q => ({ ...q, line: q.line.map(([z, y]): Spot => [y, z]) }));
+const turnedOver = (pieces: Piece[]) => pieces.map(q => ({ ...q, w: wider(q, 1.2), line: q.line.map(([z, y]): Spot => [y, z]) }));
 /** The great flower over the stairs: up, and aside from the middle. Edges of the clay under it: aside, lower and upper. */
 export const FLOWER = {
   bed: [[0, 3.5, 5.88], [0.1, 3.5, 5.84], [0.2, 3.5, 5.74], [0.28, 3.5, 5.52], [0.5, 3.53, 5.46], [0.72, 3.62, 5.34], [0.86, 3.7, 5.2], [1, 3.62, 5.28], [1.2, 3.6, 5.25], [1.38, 3.64, 5], [1.44, 3.94, 4.6], [1.6, 3.86, 4.45], [1.74, 3.6, 4.46], [1.9, 3.55, 4.72], [2.1, 3.6, 4.76], [2.3, 3.68, 4.72], [2.45, 3.76, 4.54], [2.56, 3.94, 4.5], [2.72, 3.9, 4.64], [2.84, 4.1, 4.56], [3.02, 4.2, 4.54], [3.2, 4.18, 4.47], [3.34, 4.24, 4.36]] as [number, number, number][],
@@ -212,7 +221,7 @@ export const FLOWER = {
     p('leaf', 'sky', 0.075, [0, 5.5], [0, 5.8]), p('petal', 'sky', 0.055, [0.03, 5.52], [0.1, 5.6], [0.2, 5.6]), f('disc', 'lilac', 0.055, [0, 5.42]), p('petal', 'sky', 0.11, [0.1, 4.92], [0.15, 5.18], [0.32, 5.4]), p('petal', 'lilac', 0.1, [0.26, 4.92], [0.36, 5.16], [0.54, 5.34]), p('petal', 'sky', 0.09, [0, 4.94], [0, 5.3]),
     p('petal', 'sea', 0.1, [0.42, 4.9], [0.54, 5.14], [0.74, 5.26]), p('petal', 'mint', 0.085, [0.56, 4.9], [0.74, 5.06], [0.84, 4.98]), p('band', 'sea', 0.085, [0.84, 4.84], [0.92, 5.06], [1.06, 5.2]), f('curl', 'mint', 0.08, [1.02, 5.1]), p('leaf', 'sky', 0.05, [1.16, 4.98], [1.27, 5.14]), p('leaf', 'sky', 0.05, [1.18, 4.93], [1.36, 5.02]), p('leaf', 'sky', 0.05, [1.17, 4.87], [1.36, 4.88]),
     p('band', 'mint', 0.12, [0.72, 4.24], [0.92, 4.5], [0.98, 4.8], [1.2, 4.62]), p('band', 'sea', 0.11, [0.36, 4.06], [0.62, 4.3], [0.7, 4.62], [0.52, 4.82]), p('petal', 'mint', 0.11, [0.62, 3.76], [0.74, 4.06], [0.58, 4.42]), p('petal', 'teal', 0.07, [1.18, 4.62], [1.34, 4.54], [1.42, 4.32]), p('petal', 'sea', 0.085, [0.9, 4.02], [1.08, 3.86], [1.28, 3.74]), f('curl', 'sea', 0.07, [1.24, 3.76]), p('leaf', 'sky', 0.06, [0.88, 4.14], [1.16, 4.26]), p('curl', 'blue', 0.09, [1.08, 4.18]),
-    p('curl', 'lilac', 0.14, [0.32, 3.68]), f('disc', 'sea', 0.1, [0, 3.64]), p('leaf', 'sky', 0.06, [0.04, 3.76], [0.14, 3.94], [0.34, 3.98]), p('leaf', 'sky', 0.055, [0.3, 3.84], [0.48, 3.86], [0.66, 3.68]), f('leaf', 'sky', 0.05, [0, 3.76], [0, 4]), f('disc', 'lilac', 0.06, [0, 4.1]), f('leaf', 'mint', 0.09, [0, 4.2], [0, 4.8]),
+    p('curl', 'lilac', 0.14, [0.32, 3.68]), f('disc', 'sea', 0.1, [0, 3.64]), p('leaf', 'sky', 0.06, [0.04, 3.76], [0.14, 3.94], [0.34, 3.98]), p('leaf', 'sky', 0.055, [0.3, 3.84], [0.48, 3.86], [0.66, 3.68]), f('leaf', 'sky', 0.05, [0, 3.76], [0, 4]), f('disc', 'lilac', 0.06, [0, 4.1]), p('petal', 'sea', 0.08, [0.05, 4.2], [0.1, 4.5], [0.06, 4.84]), p('petal', 'teal', 0.08, [0.12, 4.18], [0.27, 4.42], [0.24, 4.78]), p('leaf', 'mint', 0.05, [0.2, 4.1], [0.38, 4.26], [0.42, 4.5]), f('disc', 'sky', 0.05, [0.4, 4.66]),
     p('band', 'mint', 0.11, [2, 4.16], [1.84, 4.32], [1.6, 4.3], [1.42, 4.06]), p('leaf', 'teal', 0.1, [2.12, 4.2], [2.42, 4.12], [2.72, 4]), p('petal', 'mint', 0.1, [2.1, 4.28], [2.26, 4.48], [2.2, 4.66]), p('petal', 'sea', 0.085, [2.05, 4.28], [1.94, 4.46], [2, 4.66]), f('curl', 'mint', 0.07, [1.98, 4.5]), p('petal', 'sea', 0.1, [2.08, 4.12], [2.06, 3.86], [1.82, 3.64]), p('petal', 'mint', 0.08, [1.98, 4.1], [1.86, 3.96], [1.68, 3.86]), p('petal', 'teal', 0.07, [2.16, 4.1], [2.34, 3.92], [2.44, 3.82]), f('disc', 'sky', 0.055, [2.08, 4.2]),
     p('leaf', 'blue', 0.05, [2.46, 4.34], [2.64, 4.24]), f('disc', 'sky', 0.045, [2.6, 4.38]), p('star', 'leaf', 0.085, [2.72, 4.48]), p('leaf', 'blue', 0.06, [2.8, 4.28], [3.06, 4.38]), p('star', 'leaf', 0.085, [3.21, 4.3]), f('leaf', 'sea', 0.045, [2.86, 4.42], [2.98, 4.5]),
   ]),
@@ -269,7 +278,7 @@ function draw(c: Pen, high: boolean) {
   let count = 1;
   /** A piece of glaze in its bed of clay; `bold` stands high already, its edges are not drawn as steps again. */
   const piece = (q: Piece, bold: boolean) => {
-    const dice = random(count++), bare = q.tone === 'clay', own = TONES[q.tone], tone = mix(own, dice() > 0.5 ? (bare ? '#6d5330' : '#0b3a3a') : bare ? '#dcc898' : '#bfe6d8', dice(0, 0.2)), dark = bare ? '#7d6540' : mix(own, '#04140f', 0.42), light = bare ? '#cdb684' : mix(own, '#f0fff8', 0.3), up = bold ? 0.62 : 0.8, [x, y] = q.line[0], r = q.w;
+    const dice = random(count++), bare = q.tone === 'clay', own = TONES[q.tone], tone = mix(own, dice() > 0.5 ? (bare ? '#7a6a49' : '#0b3a3a') : bare ? '#ddd2b2' : '#bfe6d8', dice(0, 0.2)), dark = bare ? '#82724f' : mix(own, '#04140f', 0.42), light = bare ? '#d6caa6' : mix(own, '#f0fff8', 0.3), up = bold ? 0.62 : 0.8, [x, y] = q.line[0], r = q.w;
     if (q.kind === 'disc' || q.kind === 'curl' || q.kind === 'star') {
       if (q.kind !== 'star') { round(x, y, r + 0.013, SHADE, bold ? 0.5 : 0.3); round(x, y, r + 0.008, RIM, bold ? 0.56 : 0.5); }
       if (q.kind === 'star') {
@@ -285,7 +294,7 @@ function draw(c: Pen, high: boolean) {
       line(wind, r * 0.12, dark, up - 0.18);
       return;
     }
-    fill(outline(q, bare ? 0.009 : 0.017), bare ? '#5a4527' : SHADE, bold ? 0.5 : bare ? 0.2 : 0.12);
+    fill(outline(q, bare ? 0.009 : 0.017), bare ? '#64553a' : SHADE, bold ? 0.5 : bare ? 0.2 : 0.12);
     if (!bare) fill(outline(q, 0.01), RIM, bold ? 0.56 : 0.5);
     fill(outline(q, 0), tone, up);
     fill(outline(q, -0.34), mix(own, '#ffffff', dice(0.05, 0.16)), up + 0.1);
@@ -304,7 +313,7 @@ function draw(c: Pen, high: boolean) {
     path(edge);
     c.closePath();
     c.clip();
-    c.fillStyle = high ? grey(0.3) : '#a08659';
+    c.fillStyle = high ? grey(0.42) : '#b3a57e';
     c.fillRect(x0, y0, x1 - x0, y1 - y0);
     for (let row = 0, y = y0 - size * 0.1; y < y1 + size; y += size * 0.72, row++) for (let x = x0 - size * (row % 2 ? 0.1 : 0.6); x < x1 + size; x += size * 0.92) {
       const [cx, cy, turn, hand] = [x + dice(-0.1, 0.1) * size, y + dice(-0.1, 0.1) * size, dice(0, 6.28), (row + Math.round(x / size)) % 2 ? 1 : -1];
@@ -315,10 +324,10 @@ function draw(c: Pen, high: boolean) {
       }
       // The stem they grow from comes in from the next spray and winds up in the middle.
       const stem = Array.from({ length: 30 }, (_, i): Spot => { const t = i / 29, a = turn - hand * (1 - t) * 1.2 + hand * t * 7.2, r = size * (0.56 * (1 - t) ** 1.5 + 0.02); return [cx + Math.cos(a) * r, cy + Math.sin(a) * r]; });
-      line(stem, size * 0.085, '#6d5633', 0.2);
-      line(stem, size * 0.06, '#bda578', 0.84);
-      line(stem, size * 0.022, '#d3bd8d', 0.96);
-      round(cx, cy, size * 0.05, '#d3bd8d', 1);
+      line(stem, size * 0.085, '#70603f', 0.2);
+      line(stem, size * 0.06, '#c4b48c', 0.84);
+      line(stem, size * 0.022, '#dbcfae', 0.96);
+      round(cx, cy, size * 0.05, '#dbcfae', 1);
     }
     c.restore();
   };
@@ -327,8 +336,8 @@ function draw(c: Pen, high: boolean) {
     if (!high) return;
     for (let s = from, i = 0; s < until; s += pitch, i++) {
       const e = i % 2 ? 1 : -1, w = wide(s), k = 100, put = (list: [number, number, number][], h: number) => { c.save(); c.scale(1 / k, 1 / k); ribbon(c, list.map(([a, b, r]): [number, number, number] => [a * k, b * k, r * k]), h); c.restore(); };
-      put(curve([[s, mid(s) - e * w * 0.8], [s + pitch * 0.3, mid(s) - e * w * 0.55], [s + pitch * 0.62, mid(s) + e * w * 0.35], [s + pitch, mid(s + pitch) + e * w * 0.8]], false, 6).map(([a, b], j, l) => [a, b, 0.021 - Math.abs(j / l.length - 0.5) * 0.014]), 0.95);
-      for (const g of [1, -1]) put(scroll(s + pitch * 0.5, mid(s), g > 0 ? 0.5 * e : Math.PI + 0.5 * e, w * 0.95, g * e, 0.2, 1.1), 0.86);
+      put(curve([[s, mid(s) - e * w * 0.8], [s + pitch * 0.3, mid(s) - e * w * 0.55], [s + pitch * 0.62, mid(s) + e * w * 0.35], [s + pitch, mid(s + pitch) + e * w * 0.8]], false, 6).map(([a, b], j, l) => [a, b, 0.034 - Math.abs(j / l.length - 0.5) * 0.03]), 0.97);
+      for (const g of [1, -1]) put(scroll(s + pitch * 0.5, mid(s), g > 0 ? 0.5 * e : Math.PI + 0.5 * e, w * 0.95, g * e, 0.3, 1.1), 0.88);
       put([[s + pitch * 0.18, mid(s) + e * w * 0.62, 0.024], [s + pitch * 0.2, mid(s) + e * w * 0.6, 0.02]], 1);
       put([[s + pitch * 0.82, mid(s) - e * w * 0.66, 0.02], [s + pitch * 0.84, mid(s) - e * w * 0.64, 0.016]], 1);
     }
@@ -340,18 +349,18 @@ function draw(c: Pen, high: boolean) {
   const moulded = (curves: Spot[][]) => { for (const by of [RIBBON * 2 + 0.014, RIBBON * 2 + 0.036]) bead(edge(curves, by), 0.019, 0.9); };
   const shield = (): Spot[] => [[0, 0], ...edge(LIP.slice(0, 5), field).filter(([, d]) => d > 0)];
   within('top', () => {
-    if (high) { c.fillStyle = grey(0.24); c.fillRect(0, 0, 4.6, 1.96); }
+    if (high) { c.fillStyle = grey(0.42); c.fillRect(0, 0, 4.6, 1.96); }
     carved([...shield(), [2.2, 0]], 0.4, 3);
     moulded(LIP.slice(0, 5));
     // The medallion: a carpet of small leaves round a boss.
-    round(0, 0, 0.8, '#a08659', 0.35);
-    round(0, 0, 0.475, '#a08659', 0.3);
+    round(0, 0, 0.8, '#a3926a', 0.35);
+    round(0, 0, 0.475, '#a3926a', 0.3);
     for (let i = 0; i < 9; i++) { const a = (i / 8) * Math.PI * 0.5, e = i % 2 ? 1 : -1; for (const t of [-0.5, 0, 0.5]) piece({ kind: 'leaf', tone: 'clay', w: 0.026, line: [[Math.cos(a) * 0.22, Math.sin(a) * 0.22], [Math.cos(a + t * 0.16) * 0.34, Math.sin(a + t * 0.16) * 0.34], [Math.cos(a + t * 0.42 + e * 0.04) * 0.44, Math.sin(a + t * 0.42 + e * 0.04) * 0.44]] }, false); }
     bead(Array.from({ length: 25 }, (_, i): Spot => { const a = (i / 24) * Math.PI * 0.5; return [Math.cos(a) * 0.47, Math.sin(a) * 0.47]; }), 0.022, 0.95);
     bead(Array.from({ length: 25 }, (_, i): Spot => { const a = (i / 24) * Math.PI * 0.5; return [Math.cos(a) * 0.2, Math.sin(a) * 0.2]; }), 0.03, 0.95);
     // The rosette: four carved leaves about a ring.
     const rose = LIP.slice(5, 9);
-    fill(edge(rose, field).filter(([, d]) => d > 0), '#a08659', 0.3);
+    fill(edge(rose, field).filter(([, d]) => d > 0), '#a3926a', 0.3);
     moulded(rose);
     for (const [a, long] of [[0, 0.56], [Math.PI / 2, 0.64], [Math.PI, 0.56]]) for (const t of [-1, 1, -0.64, 0.64, -0.3, 0.3, 0]) {
       // A leaf with seven lobes, the middle one over the others.
@@ -363,35 +372,47 @@ function draw(c: Pen, high: boolean) {
   });
   for (const head of ['pointed', 'lobed'] as const) within(head, () => {
     const outer = edge(LIP.slice(9, 12), field).filter(([, d]) => d > 0), inner = inset(joined(HEADS[head], 0.08), -0.05);
-    if (high) { c.fillStyle = grey(0.24); c.fillRect(3.8, 0, 8.3, 1.5); }
-    const split = outer.findIndex(([s]) => s > 5.95), top = outer.slice(0, split), low = inner.filter(([s]) => s < 5.95);
+    if (high) { c.fillStyle = grey(0.42); c.fillRect(3.8, 0, 8.3, 1.5); }
+    const until = head === 'pointed' ? 6.12 : 6.44, top = outer.filter(([s]) => s < until), low = inner.filter(([s]) => s < until);
     carved([[AGAIN + 0.12, 0], ...top, ...[...low].reverse()], 0.42, head === 'pointed' ? 5 : 8);
     // Beside the niche: a garland.
     const ridge = (s: number) => { const i = Math.max(1, inner.findIndex(q => q[0] >= s)), [a, b] = [inner[i - 1], inner[i]]; return a[1] + ((b[1] - a[1]) * (s - a[0])) / (b[0] - a[0] || 1); }, rim = (s: number) => { const i = Math.max(1, outer.findIndex(q => q[0] >= s)), [a, b] = [outer[i - 1], outer[i]]; return a[1] + ((b[1] - a[1]) * (s - a[0])) / (b[0] - a[0] || 1); };
-    garland(6.0, head === 'pointed' ? 8.92 : 9.1, s => (ridge(Math.min(8.9, s)) + rim(s)) / 2, s => (rim(s) - ridge(Math.min(8.9, s))) / 2 - 0.012, head === 'pointed' ? 0.182 : 0.17);
+    garland(until - 0.06, head === 'pointed' ? 8.92 : 9.1, s => (ridge(Math.min(8.9, s)) + rim(s)) / 2, s => (rim(s) - ridge(Math.min(8.9, s))) / 2 - 0.012, head === 'pointed' ? 0.182 : 0.17);
     moulded(LIP.slice(9, 12));
     for (const q of [...GREENS.top.slice(-4), ...GREENS[head]]) piece(q, false);
+    hollow([...inset(joined(HEADS[head], 0.08), 0.03), [12.02, 1.19], [12.02, 0]]);
     bouquet(head === 'pointed' ? 'pomegranates' : 'rain');
   });
-  within('tree', () => bouquet('tree'));
+  within('tree', () => { hollow([[5.4, 0], [5.4, 1.2], [12.02, 1.2], [12.02, 0]]); bouquet('tree'); });
+  /** The ground of a niche: white plaster gone grey, at the foot of it clay. */
+  function hollow(points: Spot[]) {
+    const tone = c.createLinearGradient(8.5, 0, 9.5, 0);
+    for (const [t, css] of [[0, '#b9bbb0'], [1, '#98947a']] as const) tone.addColorStop(t, high ? grey(0.3) : css);
+    path(points);
+    c.closePath();
+    c.fillStyle = tone;
+    c.fill();
+    if (!high) line(points.slice(0, -1), 0.07, 'rgba(60,48,30,.35)', 0);
+  }
   /** The bed of a bouquet with all that lies on it. */
   function bouquet(name: keyof typeof BOUQUETS) {
     const { bed, pieces } = BOUQUETS[name];
-    bedded([...bed, [bed[0][0], 0]], pieces, bed[0][0], bed.at(-1)![0]);
+    const edge = [...bed, [bed.at(-1)![0], 0]] as Spot[];
+    bedded(edge, pieces, bed[0][0]);
   }
-  function bedded(points: Spot[], pieces: Piece[], from: number, until: number, tone = '#948568', bare = 0.62) {
-    const dice = random(Math.round(from * 100));
+  function bedded(points: Spot[], pieces: Piece[], from: number, tone = '#aaa389', bare = 0.74, side = '#857d64') {
+    // The side of the clay in its own shadow.
+    line(points, 0.09, side, 0.4);
     // Between the pieces of glaze there are leaves of bare clay, flatter than they are.
     carved(points, 0.26, from * 10);
-    line(points, 0.05, tone, 0.5);
-    c.globalAlpha = high ? 0.55 : bare;
+    line(points, 0.012, tone, 0.5);
+    c.globalAlpha = high ? bare - 0.15 : bare;
     fill(points, tone, 0.5);
     c.globalAlpha = 1;
-    if (!high) for (let i = 0; i < 260; i++) { c.fillStyle = dice() > 0.5 ? 'rgba(40,30,20,.14)' : 'rgba(206,190,160,.14)'; c.beginPath(); c.ellipse(dice(from, until), dice(0, 1.1), dice(0.02, 0.1), dice(0.01, 0.05), dice(0, 3), 0, 7); c.fill(); }
     for (const q of pieces) piece(q, !q.flat);
   }
-  within('flower', () => { const { bed, pieces } = FLOWER; bedded([...bed.map(([z, , y]): Spot => [y, z]), ...[...bed].reverse().map(([z, y]): Spot => [y, z])], pieces, 3.5, 5.9, '#cfc5b3', 0.9); });
-  within('lily', () => { const { bed, pieces } = LILY; bedded([...bed, [1.98, 0]], pieces, 1.98, 4.06, '#b5a992', 0.85); });
+  within('flower', () => { const { bed, pieces } = FLOWER; bedded([...bed.map(([z, , y]): Spot => [y, z]), ...[...bed].reverse().map(([z, y]): Spot => [y, z])], pieces, 3.5, '#cfc5b3', 0.97, '#a89e8a'); });
+  within('lily', () => { const { bed, pieces } = LILY; bedded([...bed, [1.98, 0]], pieces, 1.98, '#b9ae98', 0.95, '#988e78'); });
 }
 
 const size: [number, number] = [Math.round(SHEET.wide * SHEET.scale), Math.round(SHEET.high * SHEET.scale)];
@@ -403,7 +424,7 @@ export function ceramics() {
   heights.c.fillStyle = '#000';
   heights.c.fillRect(0, 0, ...size);
   draw(heights.c, true);
-  const from = heights.c.getImageData(0, 0, ...size), stops = [[0, 84, 66, 42], [0.24, 158, 135, 94], [0.55, 180, 156, 110], [0.85, 204, 183, 138], [1, 222, 205, 166]];
+  const from = heights.c.getImageData(0, 0, ...size), stops = [[0, 86, 73, 50], [0.24, 150, 133, 98], [0.55, 178, 162, 124], [0.85, 206, 192, 156], [1, 224, 213, 183]];
   const ramp = Array.from({ length: 256 }, (_, i) => { const v = i / 255, k = Math.max(1, stops.findIndex(s => s[0] >= v)), [a, b] = [stops[k - 1], stops[k]], t = (v - a[0]) / (b[0] - a[0]); return [1, 2, 3].map(n => a[n] + (b[n] - a[n]) * t); });
   for (let i = 0; i < from.data.length; i += 4) { const [r, g, b] = ramp[from.data[i]]; from.data[i] = r; from.data[i + 1] = g; from.data[i + 2] = b; from.data[i + 3] = 255; }
   c.putImageData(from, 0, 0);
