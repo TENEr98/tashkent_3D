@@ -16,6 +16,7 @@ import { closer, lookFrom, Many } from './models/many.ts';
 import { type Door, ENTRANCES, entranceKind, gate, isShut, plate, walkIn } from './metro/stationEntrances.ts';
 import { pitch } from './ground/pitch.ts';
 import { porches } from './ground/porch.ts';
+import { Roofs } from './ground/roofs.ts';
 import { type Command, commandFor, type Mode, Player } from './traffic/player.ts';
 import { ROOM_FUNCTIONS, ROOM_PIXEL } from './rooms/rooms.ts';
 import { type Block, sunMinutes } from './ground/shade.ts';
@@ -330,6 +331,7 @@ export class CityScene {
   private radius = this.light ? 1600 : 3200;
   private events: SceneEvents;
   private actors = new Actors(this.light);
+  private roofs = new Roofs();
   private player = new Player();
   private mode: Mode = 'fly';
   private spoken = -1;
@@ -527,7 +529,7 @@ export class CityScene {
     this.dim.frustumCulled = false;
     this.dim.renderOrder = 50;
     this.dim.visible = false;
-    this.scene.add(plane, this.dome, this.sun, this.sun.target, this.wide, this.wide.target, this.sky, this.actors.group, this.falling, this.dim, this.stars.group, this.around.group, this.trees.group, this.droppings.group, this.company.group, this.newYear.group);
+    this.scene.add(plane, this.dome, this.sun, this.sun.target, this.wide, this.wide.target, this.sky, this.actors.group, this.roofs.group, this.falling, this.dim, this.stars.group, this.around.group, this.trees.group, this.droppings.group, this.company.group, this.newYear.group);
     this.actors.absent = this.company.has;
     this.company.clink = () => this.events.onClink();
 
@@ -968,6 +970,7 @@ export class CityScene {
       if (!group || distance(key) < radius * (this.frozen ? 1 : 1.35)) continue;
       this.scene.remove(group);
       const gone = new Set<THREE.Object3D>(group.children);
+      for (const wall of this.pickable) if (gone.has(wall)) [wall.uuid, `${wall.uuid} own`].forEach(k => this.roofs.delete(k));
       this.pickable = this.pickable.filter(m => !gone.has(m));
       this.walls3x3.set(key, this.walls3x3.get(key)!.filter(o => o !== group.userData.obstacles));
       this.squares.delete(group.id);
@@ -1028,6 +1031,7 @@ export class CityScene {
   private stays = (there: unknown) => !!there && !this.frozen;
 
   private strip(wall: THREE.Mesh) {
+    this.roofs.delete(`${wall.uuid} own`);
     const own = wall.userData.own as THREE.Mesh | undefined;
     if (!own) return;
     own.removeFromParent();
@@ -1145,6 +1149,9 @@ export class CityScene {
     }
     let budget = 1;
     const { x, z } = this.controls.target;
+    // In the history of the city a house that is not built yet has nothing on its roof; the things know no years, so all are put away.
+    this.roofs.group.visible = shared.upTo.value >= 254;
+    if (this.roofs.update()) this.redraw();
     for (const wall of this.pickable) {
       const group = wall.parent!;
       const trim = wall.userData.trim as THREE.Mesh | undefined;
@@ -1158,6 +1165,7 @@ export class CityScene {
       else if (!wall.userData.own && budget) {
         budget--;
         group.add((wall.userData.own = Object.assign(new THREE.Mesh(detailGeometry((wall.userData.list as Building[]).filter(b => standIn(b))), this.trim), { castShadow: true, receiveShadow: true, customDepthMaterial: this.wallDepth })));
+        this.roofs.set(`${wall.uuid} own`, group.position.x, group.position.z, (wall.userData.list as Building[]).filter(b => standIn(b)));
         this.redraw();
       }
       const wanted = this.camera.position.y < (this.stays(trim) ? 900 : 700) && wall.material === this.walls && distance(group.userData.key) < (this.light ? 600 : 1000) * (this.stays(trim) ? 1.3 : 1);
@@ -1167,6 +1175,7 @@ export class CityScene {
         mesh.castShadow = mesh.receiveShadow = true;
         mesh.customDepthMaterial = this.wallDepth;
         group.add((wall.userData.trim = mesh));
+        this.roofs.set(wall.uuid, group.position.x, group.position.z, (wall.userData.list as Building[]).filter(b => !standIn(b)));
         const foot = new THREE.Mesh(footGeometry(wall.userData.list as Building[]), this.foot);
         foot.renderOrder = 1;
         group.add((wall.userData.foot = foot));
@@ -1189,6 +1198,7 @@ export class CityScene {
         (wall.userData.foot as THREE.Mesh).geometry.dispose();
         if (this.lampCells.delete(`${group.userData.key} doors`)) this.lampVersion++;
         trim.geometry.dispose();
+        this.roofs.delete(wall.uuid);
         for (const board of trim.children as THREE.Mesh[]) {
           board.geometry.dispose();
           (board.material as THREE.MeshStandardMaterial).map?.dispose();

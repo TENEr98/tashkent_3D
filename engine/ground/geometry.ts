@@ -25,6 +25,30 @@ const ROOFS: Record<Kind, string[]> = {
   [Kind.tower]: ['#7d8a8f', '#8d979a'],
 };
 const WHITE = new Color('#fff');
+const PATCH = ['#3d3b39', '#57534f', '#2f2f30'].map(css => new Color(css));
+
+/** What a roof is covered with: by the kind of the house and the year it came up. */
+const COVERS = {
+  /** Roofing felt of the five-storey blocks, patched over the years. */
+  felt: ['#6f6b66', '#7a756e', '#63615e'],
+  slate: ['#9b9a93', '#8a8a85', '#a6a39a'],
+  /** Profiled sheet of private houses. */
+  sheet: ['#7c5145', '#8f6350', '#63756b', '#66788a'],
+  metal: ['#9aa6ab', '#b0b8ba', '#71848f'],
+} as const;
+export function coverOf(b: Building, hash = hashOf(b)): keyof typeof COVERS | null {
+  if ((b.y ?? 0) >= 2005 && b.k !== Kind.tower) return 'metal';
+  if (b.k === Kind.house) return (hash >> 4) % 2 ? 'slate' : 'sheet';
+  return b.k === Kind.block ? 'felt' : null;
+}
+const roofColour = (b: Building, hash: number) => {
+  const cover = coverOf(b, hash);
+  const list = cover ? COVERS[cover] : ROOFS[b.k];
+  return list[(hash >> 2) % list.length];
+};
+/** Where the map draws two buildings over each other, equal roofs would flicker: they differ by centimetres. */
+export const roofTop = (b: Building, hash = hashOf(b)) => (b.h - (b.r ?? 0)) / 10 + (hash % 9) * 0.015;
+export const isHipped = (b: Building, outer: Vector2[], holes: Vector2[][]) => !b.rs && b.k === Kind.house && outer.length === 4 && !holes.length && ringArea(b.p) !== 0;
 const colours = new Map<string, Color>();
 function colour(css: string, mapped?: string) {
   const key = mapped ?? css;
@@ -40,7 +64,7 @@ const ringArea = (p: Points) => {
   return sum / 2;
 };
 /** Metres, wound so that walls face away from the solid: positive area outside, negative for holes. */
-function wind(p: Points, hole: boolean): Vector2[] {
+export function wind(p: Points, hole: boolean): Vector2[] {
   const ring: Vector2[] = [];
   for (let i = 0; i < p.length; i += 2) ring.push(new Vector2(p[i] / 10, p[i + 1] / 10));
   return ringArea(p) > 0 === hole ? ring.reverse() : ring;
@@ -99,10 +123,9 @@ export function buildingGeometry(buildings: Building[]) {
     const holes = (b.o ?? []).map(o => wind(o, true));
     const hash = hashOf(b);
     const wall = colour(WALLS[b.k][hash % WALLS[b.k].length], b.c);
-    const roof = colour(b.rs === 'dome' ? '#3f9aa8' : ROOFS[b.k][(hash >> 2) % ROOFS[b.k].length], b.rc);
+    const roof = colour(b.rs === 'dome' ? '#3f9aa8' : roofColour(b, hash), b.rc);
     const bottom = (b.m ?? 0) / 10;
-    // Where the map draws two buildings over each other, equal roofs would flicker: make them differ by centimetres.
-    const top = (b.h - (b.r ?? 0)) / 10 + (hash % 9) * 0.015;
+    const top = roofTop(b, hash);
     const floors = Math.max(1, Math.round((top - bottom) / FLOOR)) / TEXTURE_WINDOWS;
     const shift = (hash % TEXTURE_WINDOWS) / TEXTURE_WINDOWS;
 
@@ -124,7 +147,7 @@ export function buildingGeometry(buildings: Building[]) {
     }
     if (b.w) worship(mesh, outer, top, b.w, hash);
     if (b.rs) taperedRoof(mesh, outer, top, b.h / 10, b.rs, roof);
-    else if (b.k === Kind.house && outer.length === 4 && !holes.length && ringArea(b.p) !== 0) hippedRoof(mesh, outer, top, roof);
+    else if (isHipped(b, outer, holes)) hippedRoof(mesh, outer, top, roof);
     else {
       mesh.flat(outer, holes, top, roof);
       if (!b.m && top > 11) rooftop(mesh, outer, holes, top, hash, wall, roof);
@@ -141,7 +164,7 @@ function dated(mesh: Mesher, buildings: Building[], starts: number[]) {
   return geometry;
 }
 
-const hashOf = (b: Building) => Math.abs(b.p[0] * 31 + b.p[1] * 17 + b.p.length);
+export const hashOf = (b: Building) => Math.abs(b.p[0] * 31 + b.p[1] * 17 + b.p.length);
 /** Columns of the facade texture that are painted as glazed balconies. */
 export const LOGGIAS = [2, 5];
 const tone = (css: string) => new Color(css);
@@ -168,64 +191,45 @@ function post(mesh: Mesher, x: number, z: number, y: number, l: number, h: numbe
 }
 const METAL = tone('#9aa1a5');
 const DISH = tone('#e4e6e5');
-const TANK = [tone('#3f6f96'), tone('#c9ced0'), tone('#2f3437')];
 
-/** Aerials, satellite dishes, water tanks, vents and a parapet: what people here actually keep on their roofs. */
-function roofFurniture(mesh: Mesher, b: Building, ring: Vector2[], top: number, hash: number) {
+/** The parapet of a flat roof, and what the roof itself is covered with: patches of tar on felt, the lines of slate or of profiled sheet. */
+function roofCover(mesh: Mesher, b: Building, ring: Vector2[], hash: number) {
   const holes = (b.o ?? []).map(o => wind(o, true));
-  const [low, high] = ring.reduce(([l, h], p) => [l.clone().min(p), h.clone().max(p)], [ring[0], ring[0]]);
-  let seed = hash + 1;
-  const next = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const spot = () => {
-    for (let i = 0; i < 6; i++) {
-      const p = new Vector2(low.x + next() * (high.x - low.x), low.y + next() * (high.y - low.y));
-      if (contains(ring, p) && !holes.some(h => contains(h, p))) return p;
-    }
-    return null;
-  };
-  const dish = (p: Vector2, y: number, r: number) => {
-    // Everybody points at the same satellites, to the south-west.
-    post(mesh, p.x, p.y, y, 0.06, 0.8, 0.06, METAL);
-    const [cx, cy, cz] = [p.x - 0.1, y + 0.9, p.y + 0.12];
-    for (let i = 0; i < 10; i++) {
-      const rim = (k: number): V3 => {
-        const a = (k / 10) * Math.PI * 2;
-        return [cx + Math.cos(a) * r * 0.8 - 0.2 * r, cy + Math.sin(a) * r * 0.85 + 0.1, cz + Math.cos(a) * r * 0.6 + 0.2 * r];
+  const top = roofTop(b, hash);
+  const kind = coverOf(b, hash);
+  if (isHipped(b, ring, holes)) {
+    const faces = hippedFaces(ring, top);
+    const dark = colour(roofColour(b, hash)).clone().multiplyScalar(0.72);
+    for (const [lowA, lowB, highB, highA] of faces) {
+      const at = (from: V3, to: V3, t: number, up: number): V3 => [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t + up, from[2] + (to[2] - from[2]) * t];
+      const strip = (p: V3, q: V3, r: V3, t: V3) => {
+        mesh.triangle(p, t, q, dark);
+        mesh.triangle(q, t, r, dark);
       };
-      mesh.triangle([cx + 0.12, cy, cz - 0.12], rim(i), rim(i + 1), DISH);
-      mesh.triangle([cx + 0.12, cy, cz - 0.12], rim(i + 1), rim(i), METAL);
+      // Slate lies in rows across the slope, profiled sheet in ribs down it.
+      if (kind === 'slate') for (const t of [0.3, 0.6]) strip(at(lowA, highA, t, 0.015), at(lowB, highB, t, 0.015), at(lowB, highB, t + 0.025, 0.015), at(lowA, highA, t + 0.025, 0.015));
+      else {
+        const ribs = Math.floor(Math.hypot(lowB[0] - lowA[0], lowB[2] - lowA[2]) / 1.4);
+        for (let i = 1; i < ribs; i++) {
+          const t = i / ribs;
+          strip(at(lowA, lowB, t - 0.006, 0.02), at(lowA, lowB, t + 0.006, 0.02), at(highA, highB, t + 0.006, 0.02), at(highA, highB, t - 0.006, 0.02));
+        }
+      }
     }
-  };
-  const aerial = (p: Vector2, y: number, h: number) => {
-    post(mesh, p.x, p.y, y, 0.05, h, 0.05, METAL);
-    for (let i = 0; i < 4; i++) post(mesh, p.x, p.y, y + h - 0.15 - i * 0.28, 0.03, 0.03, 1.3 - i * 0.18, METAL);
-  };
-  if (b.k === Kind.house) {
-    const middle = ring.reduce((sum, p) => sum.add(p), new Vector2()).divideScalar(ring.length);
-    if (!contains(ring, middle)) return;
-    const edge = middle.clone().lerp(ring[hash % ring.length], 0.55);
-    if (hash % 3 === 0) dish(edge, top, 0.5);
-    if (hash % 4 === 1) aerial(middle, top, 4);
-    if (hash % 5 === 2) post(mesh, edge.x, edge.y, top, 0.6, 2, 0.5, tone('#9c5a44')); // chimney
     return;
   }
-  const area = Math.abs(ShapeUtils.area(ring));
-  const count = Math.min(26, Math.round(area / 42));
-  for (let i = 0; i < count; i++) {
-    const p = spot();
-    if (!p) continue;
-    const kind = next();
-    if (kind < 0.34) dish(p, top, 0.45 + next() * 0.3);
-    else if (kind < 0.52) aerial(p, top, 2.5 + next() * 2.5);
-    else if (kind < 0.66) {
-      const tint = TANK[Math.floor(next() * 3)];
-      turned(mesh, p.x, p.y, top, [[0.75, 0.35], [0.75, 1.75], [0.2, 2.05], [0, 2.05]], () => tint, 10);
-    } else if (kind < 0.86) {
-      post(mesh, p.x, p.y, top, 0.7, 1.1, 0.7, PLINTH);
-      post(mesh, p.x, p.y, top + 1.25, 1, 0.1, 1, METAL);
-    } else post(mesh, p.x, p.y, top, 1.6, 1, 1, DISH);
+  if (b.k === Kind.house) return;
+  if (kind === 'felt') {
+    let seed = hash + 11;
+    const next = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const [low, high] = ring.reduce(([l, h], p) => [l.clone().min(p), h.clone().max(p)], [ring[0], ring[0]]);
+    for (let n = 0; n < 7; n++) {
+      const centre = new Vector2(low.x + next() * (high.x - low.x), low.y + next() * (high.y - low.y));
+      const [w, h] = [0.6 + next() * 1.6, 0.4 + next()];
+      const corners = [[-w, -h], [w, -h], [w, h], [-w, h]].map(([u, v]) => new Vector2(centre.x + u, centre.y + v));
+      if (corners.every(p => contains(ring, p) && !holes.some(o => contains(o, p)))) mesh.flat(corners, [], top + 0.012 + n * 0.001, PATCH[n % PATCH.length]);
+    }
   }
-  // Parapet.
   ring.forEach((a, i) => {
     const c = ring[(i + 1) % ring.length];
     const length = a.distanceTo(c);
@@ -315,7 +319,7 @@ export function detailGeometry(buildings: Building[]) {
     const top = b.h / 10;
     const floors = Math.max(1, Math.round(top / FLOOR));
     const floor = top / floors;
-    roofFurniture(mesh, b, ring, top, hash);
+    roofCover(mesh, b, ring, hash);
     if (b.u && top > 6) portico(mesh, b);
     let gate = b.k === Kind.house;
     ring.forEach((from, i) => {
@@ -499,8 +503,8 @@ function worship(mesh: Mesher, ring: Vector2[], y: number, faith: 'mosque' | 'ch
   }
 }
 
-/** Lift rooms and air conditioners along the longest wall of a flat roof. */
-function rooftop(mesh: Mesher, ring: Vector2[], holes: Vector2[][], y: number, hash: number, wall: Color, roof: Color) {
+/** Lift rooms and air conditioners along the longest wall of a flat roof: their corners, and whether it is the big one. */
+export function liftRooms(ring: Vector2[], holes: Vector2[][], hash: number) {
   let longest = 0;
   const side = (i: number) => ring[i].distanceTo(ring[(i + 1) % ring.length]);
   for (let i = 1; i < ring.length; i++) if (side(i) > side(longest)) longest = i;
@@ -509,21 +513,28 @@ function rooftop(mesh: Mesher, ring: Vector2[], holes: Vector2[][], y: number, h
   const d = b.clone().sub(a).normalize();
   const inward = new Vector2(-d.y, d.x);
   const free = (p: Vector2) => contains(ring, p) && !holes.some(h => contains(h, p));
+  const rooms: { corners: Vector2[]; height: number; big: boolean }[] = [];
   for (let at = 7; at < length - 6; at += 15 + (hash % 5)) {
     const big = Math.round(at) % 2 === 0;
-    const [l, w, h] = big ? [2, 1.6, 2.4] : [0.9, 0.7, 1.1];
+    const [l, w, height] = big ? [2, 1.6, 2.4] : [0.9, 0.7, 1.1];
     const centre = a.clone().addScaledVector(d, at).addScaledVector(inward, 5);
     const corners = [[-l, -w], [l, -w], [l, w], [-l, w]].map(([u, v]) => centre.clone().addScaledVector(d, u).addScaledVector(inward, v));
-    if (!corners.every(free)) continue;
+    if (corners.every(free)) rooms.push({ corners, height, big });
+  }
+  return rooms;
+}
+
+function rooftop(mesh: Mesher, ring: Vector2[], holes: Vector2[][], y: number, hash: number, wall: Color, roof: Color) {
+  for (const { corners, height, big } of liftRooms(ring, holes, hash)) {
     corners.forEach((p, i) => {
       const q = corners[(i + 1) % 4];
-      mesh.triangle([p.x, y, p.y], [p.x, y + h, p.y], [q.x, y, q.y], big ? wall : WHITE, undefined, y);
-      mesh.triangle([q.x, y, q.y], [p.x, y + h, p.y], [q.x, y + h, q.y], big ? wall : WHITE, undefined, y);
+      mesh.triangle([p.x, y, p.y], [p.x, y + height, p.y], [q.x, y, q.y], big ? wall : WHITE, undefined, y);
+      mesh.triangle([q.x, y, q.y], [p.x, y + height, p.y], [q.x, y + height, q.y], big ? wall : WHITE, undefined, y);
     });
-    mesh.flat(corners, [], y + h, big ? roof : WHITE);
+    mesh.flat(corners, [], y + height, big ? roof : WHITE);
   }
 }
-function contains(ring: Vector2[], p: Vector2) {
+export function contains(ring: Vector2[], p: Vector2) {
   let within = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
     const [a, b] = [ring[i], ring[j]];
@@ -532,8 +543,8 @@ function contains(ring: Vector2[], p: Vector2) {
   return within;
 }
 
-/** Four slopes meeting in a ridge along the long side: the usual mahalla house. */
-function hippedRoof(mesh: Mesher, ring: Vector2[], y: number, tint: Color) {
+/** Four slopes meeting in a ridge along the long side: the usual mahalla house. Each as two points of the eave and two of the ridge. */
+export function hippedFaces(ring: Vector2[], y: number): [V3, V3, V3, V3][] {
   const [a, b, c, d] = ring[0].distanceTo(ring[1]) >= ring[1].distanceTo(ring[2]) ? ring : [ring[1], ring[2], ring[3], ring[0]];
   const width = Math.min(a.distanceTo(d), b.distanceTo(c));
   const from = a.clone().add(d).multiplyScalar(0.5);
@@ -544,12 +555,14 @@ function hippedRoof(mesh: Mesher, ring: Vector2[], y: number, tint: Color) {
   const q = to.clone().lerp(from, inset);
   const at = (v: Vector2, h: number): V3 => [v.x, h, v.y];
   const [A, B, C, D, P, Q] = [at(a, y), at(b, y), at(c, y), at(d, y), at(p, rise), at(q, rise)];
-  mesh.triangle(A, P, B, tint);
-  mesh.triangle(B, P, Q, tint);
-  mesh.triangle(C, Q, D, tint);
-  mesh.triangle(D, Q, P, tint);
-  mesh.triangle(B, Q, C, tint);
-  mesh.triangle(D, P, A, tint);
+  // The two short slopes are triangles: their ridge is one point.
+  return [[A, B, Q, P], [C, D, P, Q], [B, C, Q, Q], [D, A, P, P]];
+}
+function hippedRoof(mesh: Mesher, ring: Vector2[], y: number, tint: Color) {
+  for (const [A, B, Q, P] of hippedFaces(ring, y)) {
+    mesh.triangle(A, P, B, tint);
+    if (P !== Q) mesh.triangle(B, P, Q, tint);
+  }
 }
 
 /** Shrinks the outline towards its centre: round for a dome, straight for a cone or pyramid. */
