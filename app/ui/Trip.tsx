@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import type { CityScene } from '../../engine/scene.ts';
-import { bikeWay, avenueShare, BIKE_KMH } from '../../engine/traffic/cycle.ts';
+import { avenueShare, bikeWay, BIKE_KMH } from '../../engine/traffic/cycle.ts';
 import { childWay, CHILD_PACE } from '../../engine/traffic/school.ts';
 import type { Walkways } from '../../engine/traffic/route.ts';
 import type { ParksData } from '../../engine/ground/parks-layout.ts';
-import type { SearchEntry, Transport } from '../../engine/types.ts';
+import type { Crossing, Streets } from '../../engine/traffic/streets.ts';
+import type { SearchEntry, Transport, WalkEdge } from '../../engine/types.ts';
 import { type Kind, placesOf } from './places.ts';
-import { loadStreets } from './streets-load.ts';
+import { loadCity } from './streets-load.ts';
 import { loadWalkways } from './walkways.ts';
 import './tools.css';
 
@@ -14,11 +15,29 @@ const json = (file: string) => fetch(`${import.meta.env.BASE_URL}city/${file}.js
 type Place = ReturnType<typeof placesOf>[number];
 export type TripMode = 'school' | 'bike';
 const SHOWN = 5;
+const GREEN = '#1a7f37';
+const RED = '#d6336c';
+/** Minutes as people say them: a short trip is less than a minute. */
+const minutes = (m: number) => (m < 1 ? 'меньше минуты' : `${Math.round(m)} мин`);
+
+interface Result {
+  points: number[];
+  length: number;
+  minutes: number;
+  /** School: metres that run beside an avenue. */
+  along: number;
+  /** School: crossings of avenues and the number without a light. */
+  crossings: Crossing[];
+  unlit: number;
+  /** Bicycle: share of the way along avenues, and of the shortest way. */
+  avenue: number;
+  shortAvenue: number;
+}
 
 /** The way to school on foot, or the way on a bicycle to a place nearby: the route on the map, and what is on it. */
 export function Trip({ mode, scene, onClose }: { mode: TripMode; scene: CityScene; onClose(): void }) {
   const [from] = useState(() => scene.whereAmI() ?? { x: 0, z: 0 });
-  const [ready, setReady] = useState<{ options: Place[]; results: Map<Place, Shown> } | null>(null);
+  const [ready, setReady] = useState<{ options: Place[]; results: Map<Place, Result> } | null>(null);
   const [failed, setFailed] = useState(false);
   const [chosen, setChosen] = useState<Place | null>(null);
 
@@ -30,12 +49,11 @@ export function Trip({ mode, scene, onClose }: { mode: TripMode; scene: CityScen
       const kinds: Kind[] = mode === 'school' ? ['school'] : ['school', 'metro', 'park'];
       const dist = (p: Place) => Math.hypot(p.x - from.x, p.z - from.z);
       const candidates = places.filter(p => kinds.includes(p.kind)).sort((a, b) => dist(a) - dist(b)).slice(0, SHOWN);
-      // The streets are read once for all of them; only the places a way leads to are offered.
-      const streets = await loadStreets([from, ...candidates]);
-      const results = new Map<Place, Shown>();
+      const city = await loadCity([from, ...candidates]);
+      const results = new Map<Place, Result>();
       for (const place of candidates) {
-        const shown = compute(mode, ways, streets, from, place);
-        if (shown.route) results.set(place, shown);
+        const r = compute(mode, ways, ways.edges as WalkEdge[], city.streets, from, place);
+        if (r) results.set(place, r);
       }
       if (stale) return;
       setReady({ options: candidates.filter(p => results.has(p)), results });
@@ -52,14 +70,14 @@ export function Trip({ mode, scene, onClose }: { mode: TripMode; scene: CityScen
   }, [ready, chosen]);
 
   const shown = ready && chosen ? ready.results.get(chosen) ?? null : null;
-  // The route is drawn while the panel is open; its crossings are marked with points of danger.
+  // The route is drawn while the panel is open; crossings are marked: green with a light, red without.
   useEffect(() => {
-    if (!shown?.route) return;
+    if (!shown) return;
     scene.showRoute('trip', shown.points, mode === 'school' ? '#1fbf62' : '#2166ac', 30);
-    shown.danger.forEach((d, i) => scene.mark(`danger${i}`, d, '#d6336c', 60));
+    shown.crossings.forEach((c, i) => scene.mark(`cross${i}`, c, c.light ? GREEN : RED, 60));
     return () => {
       scene.showRoute('trip', null);
-      for (let i = 0; i < shown.danger.length; i++) scene.mark(`danger${i}`, null);
+      shown.crossings.forEach((_, i) => scene.mark(`cross${i}`, null));
     };
   }, [scene, shown, mode]);
 
@@ -76,39 +94,42 @@ export function Trip({ mode, scene, onClose }: { mode: TripMode; scene: CityScen
           {ready.options.map((p, i) => <button key={`${p.kind}${p.name}${i}`} aria-pressed={chosen === p} onClick={() => setChosen(p)}>{p.name}</button>)}
         </div>
       )}
-      {shown?.route && (
+      {shown && mode === 'school' && (
         <>
           <p role="status">
-            {mode === 'school'
-              ? `До «${chosen?.name}»: ${Math.round(shown.length)} м, примерно ${minutes(shown.length / (CHILD_PACE * 1000 / 60))} пешком (${CHILD_PACE} км в час). Переходов через дорогу: ${shown.danger.length}, из них со светофором: ${shown.lit}. Вдоль магистрали: ${Math.round(shown.along)} м.`
-              : `До «${chosen?.name}» на велосипеде, ${BIKE_KMH} км в час: ${Math.round(shown.length)} м, примерно ${minutes(shown.length / (BIKE_KMH * 1000 / 60))}. Магистралей в пути: ${Math.round(shown.avenue * 100)}%, по кратчайшему пути: ${Math.round(shown.shortAvenue * 100)}%.`}
+            До «{chosen?.name}»: {Math.round(shown.length)} м, примерно {minutes(shown.minutes)} пешком ({CHILD_PACE} км в час).
+            Переходов магистрали: {shown.crossings.length}, из них без светофора: {shown.unlit}. Вдоль магистрали: {Math.round(shown.along)} м.
           </p>
-          {mode === 'school' && <p><b>Пройдите этот путь вместе со взрослым и проверьте его.</b> Красные точки — переходы через дорогу.</p>}
-          {mode === 'bike' && <p>В данных карты нет велодорожек, запретов и ограничений для велосипедов: они не учтены. Вести по этому пути и смотреть самому.</p>}
+          {shown.unlit > 0 && <p role="alert">Без перехода магистрали без светофора сюда не дойти.</p>}
+          <ul className="fifteen-legend">
+            <li><i style={{ background: GREEN }} aria-hidden="true" />переход со светофором</li>
+            <li><i style={{ background: RED }} aria-hidden="true" />переход без светофора</li>
+          </ul>
+          <p><b>Пройдите этот путь вместе со взрослым и проверьте его.</b></p>
+        </>
+      )}
+      {shown && mode === 'bike' && (
+        <>
+          <p role="status">
+            До «{chosen?.name}» на велосипеде, {BIKE_KMH} км в час: {Math.round(shown.length)} м, примерно {minutes(shown.minutes)}.
+            Магистралей в пути: {Math.round(shown.avenue * 100)}%, по кратчайшему пути: {Math.round(shown.shortAvenue * 100)}%.
+          </p>
+          <p>В данных карты нет велодорожек, запретов и ограничений для велосипедов. Они не учтены: смотрите по сторонам сами.</p>
         </>
       )}
     </section>
   );
 }
 
-type Shown = ReturnType<typeof compute>;
-/** Minutes as people say them: a short trip is less than a minute. */
-const minutes = (m: number) => (m < 1 ? 'меньше минуты' : `${Math.round(m)} мин`);
 /** The route and what is on it, for one trip. */
-function compute(mode: TripMode, ways: Walkways, streets: Awaited<ReturnType<typeof loadStreets>>, from: { x: number; z: number }, to: { x: number; z: number }) {
+function compute(mode: TripMode, ways: Walkways, walk: WalkEdge[], streets: Streets, from: { x: number; z: number }, to: { x: number; z: number }): Result | null {
   if (mode === 'school') {
-    const way = childWay(ways, ways.edges, streets, from, to);
-    if (!way) return { route: null, length: 0, points: [], danger: [], lit: 0, along: 0, avenue: 0, shortAvenue: 0 };
-    return {
-      route: way.route, length: way.route.length, points: way.route.points, along: way.along, avenue: 0, shortAvenue: 0,
-      danger: way.crossings.map(c => ({ x: c.x, z: c.z })), lit: way.crossings.filter(c => c.light).length,
-    };
+    const way = childWay(ways, walk, streets, from, to);
+    if (!way) return null;
+    return { points: way.route.points, length: way.route.length, minutes: way.route.length / (CHILD_PACE * 1000 / 60), along: way.along, crossings: way.crossings, unlit: way.unlit, avenue: 0, shortAvenue: 0 };
   }
-  const way = bikeWay(ways, ways.edges, streets, from, to);
-  if (!way) return { route: null, length: 0, points: [], danger: [], lit: 0, along: 0, avenue: 0, shortAvenue: 0 };
+  const way = bikeWay(ways, walk, streets, from, to);
+  if (!way) return null;
   const shortest = ways.find(from, to, 'feet');
-  return {
-    route: way.route, length: way.route.length, points: way.route.points, along: 0, danger: [], lit: 0,
-    avenue: way.avenue, shortAvenue: shortest ? avenueShare(shortest, ways.edges, streets) : 0,
-  };
+  return { points: way.route.points, length: way.route.length, minutes: way.minutes, along: 0, crossings: [], unlit: 0, avenue: way.avenue, shortAvenue: shortest ? avenueShare(shortest, streets) : 0 };
 }

@@ -1,38 +1,58 @@
-// What the foot network of the city does not say: which streets are avenues, where a road is one-way, where the lights are.
-// The foot network has every junction (walk.json); the cells of the city have the road classes and the lights.
-import { WALK, type WalkEdge } from '../types.ts';
+// The streets of the city as lines, for what the foot network does not say: where an avenue is crossed and whether it has a light,
+// how far a way runs along an avenue, and which streets are one-way. Roads on bridges and in tunnels (`y`) are left out of crossings.
 
-/** Squares of this many metres hold the avenues and the one-way streets, so a lookup is one key. */
-const SQUARE = 5;
-/** Every two metres of a road is looked at. */
-const STEP = 2;
-/** A footpath that crosses an avenue without a light is not crossed by a child; with one, it costs this many metres more. */
-export const CROSSING_METRES = 60;
-/** A light this close to a crossing is the one for it. */
-const LIGHT_NEAR = 25;
+/** A road of a cell: flat x, z pairs in decimetres from the corner of the cell; the class (0 street, 1 avenue, 2 railway, 4 runway); one-way when `o`; raised or sunk when `y`. */
+export interface CellRoad { p: number[]; c: number; o?: 1; y?: number[] }
+export interface Crossing { x: number; z: number; light: boolean }
 
-/** A road of a cell, in decimetres from the origin of the cell, with its class (1 is an avenue) and its one-way mark. */
-export interface CellRoad { p: number[]; c: number; o?: 1 }
+/** Squares of this many metres index the segments, so a query reads a few squares. */
+const SQUARE = 50;
+/** A path is moved this much so that a point that lies on a road line is not counted twice. */
+const NUDGE: [number, number] = [0.31, 0.17];
+/** Crossings of one avenue closer than this along the way are one crossing: its carriageways. */
+const SAME_CROSSING = 40;
+/** A light this close to any point of a crossing is the light of that crossing. */
+const LIGHT_NEAR = 40;
+/** A way beside an avenue closer than this, and at most this far off parallel, runs along it. */
+const BESIDE = 3;
+const PARALLEL = Math.cos((20 * Math.PI) / 180);
 
-const key = (x: number, z: number) => `${Math.floor(x / SQUARE)}_${Math.floor(z / SQUARE)}`;
+interface Segment { ax: number; az: number; bx: number; bz: number; c: number; oneway: [number, number] | null; y: boolean }
+
+const square = (v: number) => Math.floor(v / SQUARE);
+const key = (x: number, z: number) => `${square(x)}_${square(z)}`;
+
+/** Distance from a point to a segment, and the unit direction of the segment. */
+function aside(s: Segment, x: number, z: number): [number, number, number] {
+  const [dx, dz] = [s.bx - s.ax, s.bz - s.az];
+  const long = Math.hypot(dx, dz) || 1;
+  const t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / (long * long)));
+  return [Math.hypot(s.ax + dx * t - x, s.az + dz * t - z), dx / long, dz / long];
+}
 
 export class Streets {
-  private avenue = new Set<string>();
-  private oneway = new Map<string, [number, number]>();
+  private cells = new Map<string, Segment[]>();
   /** Traffic lights in metres: x and z of each. */
   private lights: [number, number][] = [];
 
-  /** Roads of one cell, whose origin is in metres. Call it for every cell the way may take. */
+  /** Adds the roads of one cell, whose corner is at (ox, oz) metres. */
   add(roads: CellRoad[], ox: number, oz: number) {
     for (const road of roads) {
       for (let i = 0; i + 3 < road.p.length; i += 2) {
         const [ax, az, bx, bz] = [ox + road.p[i] / 10, oz + road.p[i + 1] / 10, ox + road.p[i + 2] / 10, oz + road.p[i + 3] / 10];
-        const long = Math.hypot(bx - ax, bz - az);
-        const [dx, dz] = [(bx - ax) / (long || 1), (bz - az) / (long || 1)];
-        for (let s = 0; s <= long; s += STEP) {
-          const [x, z] = [ax + dx * s, az + dz * s];
-          if (road.c === 1) this.avenue.add(key(x, z));
-          if (road.o) this.oneway.set(key(x, z), [dx, dz]);
+        const s: Segment = { ax, az, bx, bz, c: road.c, oneway: null, y: !!road.y };
+        if (road.o) {
+          const [dx, dz] = [s.bx - s.ax, s.bz - s.az];
+          const long = Math.hypot(dx, dz) || 1;
+          s.oneway = [dx / long, dz / long];
+        }
+        const [x0, x1] = [square(Math.min(s.ax, s.bx)), square(Math.max(s.ax, s.bx))];
+        const [z0, z1] = [square(Math.min(s.az, s.bz)), square(Math.max(s.az, s.bz))];
+        for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
+          const k = `${x}_${z}`;
+          const list = this.cells.get(k);
+          if (list) list.push(s);
+          else this.cells.set(k, [s]);
         }
       }
     }
@@ -44,67 +64,95 @@ export class Streets {
     for (let i = 0; i + 4 < list.length; i += 5) this.lights.push([list[i], list[i + 1]]);
   }
 
-  onAvenue(x: number, z: number) {
-    return this.avenue.has(key(x, z));
+  /** Segments of the squares round a point, within `reach` metres of it. */
+  private near(x: number, z: number, reach: number): Segment[] {
+    const out = new Set<Segment>();
+    for (let i = square(x - reach); i <= square(x + reach); i++) for (let j = square(z - reach); j <= square(z + reach); j++) {
+      for (const s of this.cells.get(`${i}_${j}`) ?? []) out.add(s);
+    }
+    return [...out];
   }
-  /** The way a one-way street goes at this point, or null. */
-  direction(x: number, z: number): [number, number] | null {
-    return this.oneway.get(key(x, z)) ?? null;
+
+  private avenues(x: number, z: number, reach: number) {
+    return this.near(x, z, reach).filter(s => s.c === 1 && !s.y);
   }
-  lightNear(x: number, z: number) {
-    return this.lights.some(([lx, lz]) => Math.hypot(lx - x, lz - z) <= LIGHT_NEAR);
+
+  /** The crossings of avenues along a way: where, and whether a light is at it. Avenues on bridges and in tunnels are not crossed. */
+  crossings(points: [number, number][]): Crossing[] {
+    const hits: { run: number; x: number; z: number }[] = [];
+    let run = 0;
+    for (let i = 1; i < points.length; i++) {
+      const [ax, az] = [points[i - 1][0] + NUDGE[0], points[i - 1][1] + NUDGE[1]];
+      const [bx, bz] = [points[i][0] + NUDGE[0], points[i][1] + NUDGE[1]];
+      const len = Math.hypot(bx - ax, bz - az);
+      for (const s of this.avenues((ax + bx) / 2, (az + bz) / 2, len / 2 + 1)) {
+        const [cx, cz, dx, dz] = [s.ax, s.az, s.bx, s.bz];
+        const d = (bx - ax) * (dz - cz) - (bz - az) * (dx - cx);
+        if (Math.abs(d) < 1e-9) continue;
+        const t = ((cx - ax) * (dz - cz) - (cz - az) * (dx - cx)) / d;
+        const u = ((cx - ax) * (bz - az) - (cz - az) * (bx - ax)) / d;
+        if (t >= 0 && t < 1 && u >= 0 && u < 1) hits.push({ run: run + t * len, x: ax + (bx - ax) * t, z: az + (bz - az) * t });
+      }
+      run += len;
+    }
+    hits.sort((p, q) => p.run - q.run);
+    const groups: { run: number; x: number; z: number }[][] = [];
+    for (const h of hits) {
+      const g = groups.at(-1);
+      if (g && h.run - g.at(-1)!.run < SAME_CROSSING) g.push(h);
+      else groups.push([h]);
+    }
+    return groups.map(g => ({
+      x: g[0].x,
+      z: g[0].z,
+      light: g.some(h => this.lights.some(([lx, lz]) => Math.hypot(lx - h.x, lz - h.z) < LIGHT_NEAR)),
+    }));
   }
-}
 
-/** What one piece of the foot network is, for those who walk or ride along the city. */
-export interface Meeting {
-  /** What one metre of the piece costs: 1 for a quiet street, Infinity for a crossing that may not be made. */
-  factor: number;
-  /** Runs along an avenue. */
-  main: boolean;
-  /** Where a main road is crossed on foot, and whether a light is there. */
-  crossing?: { x: number; z: number; light: boolean };
-}
-
-/** Looks at one piece of the foot network: what it runs along and what it crosses. */
-function meetingOf(streets: Streets, { p, f }: WalkEdge): Meeting {
-  const points: [number, number][] = [];
-  let length = 0;
-  for (let i = 0; i + 3 < p.length; i += 2) {
-    const [ax, az, bx, bz] = [p[i] / 10, p[i + 1] / 10, p[i + 2] / 10, p[i + 3] / 10];
-    const long = Math.hypot(bx - ax, bz - az);
-    length += long;
-    for (let s = 0; s <= long; s += STEP) points.push([ax + ((bx - ax) * s) / (long || 1), az + ((bz - az) * s) / (long || 1)]);
+  /** Metres of the way that run beside an avenue, nearly parallel to it. */
+  along(points: [number, number][]): number {
+    let metres = 0;
+    for (let i = 1; i < points.length; i++) {
+      const [ax, az, bx, bz] = [points[i - 1][0], points[i - 1][1], points[i][0], points[i][1]];
+      const len = Math.hypot(bx - ax, bz - az);
+      const [ux, uz] = [(bx - ax) / (len || 1), (bz - az) / (len || 1)];
+      for (let s = 0; s <= len; s += 2) {
+        const [x, z] = [ax + ux * s, az + uz * s];
+        if (this.avenues(x, z, BESIDE).some(seg => {
+          const [dist, sx, sz] = aside(seg, x, z);
+          return dist <= BESIDE && Math.abs(sx * ux + sz * uz) >= PARALLEL;
+        })) metres += Math.min(2, len - s);
+      }
+    }
+    return metres;
   }
-  const on = points.map(([x, z]) => streets.onAvenue(x, z));
-  const inside = on.filter(Boolean).length;
-  const share = points.length ? inside / points.length : 0;
-  // Where the footpath stands on an avenue away from its ends: a footpath that only reaches an avenue is a junction, not a crossing.
-  const at = on.findIndex((v, i) => v && i >= 3 && i < on.length - 3);
-  const first = at >= 0 ? points[at] : null;
-  // A road of the map meets an avenue at a junction, so it runs along one when most of it lies on one.
-  if (f & WALK.road) return { factor: share > 0.5 ? 3 : 1, main: share > 0.5 };
-  if (share > 0.5) return { factor: 2, main: true };
-  if (!first) return { factor: 1, main: false };
-  // A footpath that crosses an avenue: with a light, the crossing costs CROSSING_METRES more; without one, it is not made.
-  const crossing = { x: first[0], z: first[1], light: streets.lightNear(first[0], first[1]) };
-  const factor = crossing.light ? (length + CROSSING_METRES) / (length || 1) : Infinity;
-  return { factor, main: false, crossing };
-}
 
-/** The pieces priced once each: an avenue costs more, a crossing without a light is not made. */
-export function meeting(streets: Streets, walk: WalkEdge[]) {
-  const cache = new Map<number, Meeting>();
-  return (edge: number) => {
-    let found = cache.get(edge);
-    if (!found) cache.set(edge, (found = meetingOf(streets, walk[edge])));
-    return found;
-  };
-}
+  /** The unit direction of the nearest one-way street within BESIDE metres that runs the same way as (dx, dz), or null. */
+  direction(x: number, z: number, dx: number, dz: number): [number, number] | null {
+    const long = Math.hypot(dx, dz) || 1;
+    let best: [number, number] | null = null;
+    let near = BESIDE;
+    for (const seg of this.near(x, z, BESIDE)) {
+      if (!seg.oneway) continue;
+      const [dist, sx, sz] = aside(seg, x, z);
+      if (dist > near || Math.abs(sx * dx + sz * dz) / long < PARALLEL) continue;
+      near = dist;
+      best = seg.oneway;
+    }
+    return best;
+  }
 
-/** Length of a piece in metres, from its points in decimetres. */
-export function lengthOf(p: number[]) {
-  let total = 0;
-  for (let i = 2; i + 1 < p.length; i += 2) total += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]) / 10;
-  return total;
+  /** The unit direction of the avenue nearest to a point within `reach` metres, or null. Used to tell a way along it from one that crosses it. */
+  axisAt(x: number, z: number, reach: number): [number, number] | null {
+    let best: [number, number] | null = null;
+    let near = reach;
+    for (const seg of this.avenues(x, z, reach)) {
+      const [dist, sx, sz] = aside(seg, x, z);
+      if (dist <= near) {
+        near = dist;
+        best = [sx, sz];
+      }
+    }
+    return best;
+  }
 }
