@@ -6,6 +6,7 @@ import { Streets } from './streets.ts';
 import { Walkways } from './route.ts';
 import { WALK, type WalkEdge } from '../types.ts';
 import { read, seeded, streetsOf, walkEdges } from '../../tools/checks/city-files.ts';
+import { pace } from '../../tools/pace.ts';
 
 // A one-way street from A (0,0) to B (100,0), and a loop back through C (50,50). Coming back to A on the one-way is not allowed.
 const loop: WalkEdge[] = [
@@ -71,9 +72,10 @@ test('on the real streets fifteen bicycle trips of 1 to 5 km keep to no more ave
     trips.push({ route: bike.route.length, backwards, ms, avenue: bike.avenue, shortAvenue: legal.avenue });
   }
   assert.equal(trips.length, 15, `${trips.length} trips`);
+  const most = 2000 * pace();
   for (const t of trips) {
     assert.ok(t.avenue <= t.shortAvenue + 1e-9, `${t.avenue} against ${t.shortAvenue}`);
     assert.equal(t.backwards, 0, 'a one-way street ridden backwards');
-    assert.ok(t.ms < 2000, `${Math.round(t.ms)} ms`);
+    assert.ok(t.ms < most, `${Math.round(t.ms)} ms, at most ${Math.round(most)} on a core that is as slow as this one is now`);
   }
 });
