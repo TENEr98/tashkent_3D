@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { cityIndex } from './cityIndex.ts';
 import { answers, labelled } from '../../../shared/lib/find.ts';
+import { pace } from '../../../../../tools/pace.ts';
 
 const read = (file: string) => JSON.parse(readFileSync(new URL(`../../../../public/city/${file}.json`, import.meta.url), 'utf8'));
 const city = cityIndex(read('search'), read('addresses'), read('old-names'), read('transport').metro);
@@ -71,16 +72,17 @@ const ASKED: [query: string, answer: RegExp][] = [
 test('fifty queries of living people: at least 47 are answered among the first three, each within 100 ms', () => {
   assert.equal(ASKED.length, 50);
   answers(city, 'разогрев');
+  const most = 100 * pace();
   const missed = ASKED.flatMap(([query, answer]) => {
     // Processor time, the best of three: the clock on the wall also counts what the tests run beside this one take.
     let [three, took] = [[] as string[], Infinity];
-    for (let turn = 0; turn < 3 && !(took < 100); turn++) {
+    for (let turn = 0; turn < 3 && !(took < most); turn++) {
       const from = process.cpuUsage();
       three = lines(query).slice(0, 3);
       const { user, system } = process.cpuUsage(from);
       took = Math.min(took, (user + system) / 1000);
     }
-    assert.ok(took < 100, `${query}: ${took} ms`);
+    assert.ok(took < most, `${query}: ${took} ms, at most ${most.toFixed(0)} on a core that is as slow as this one is now`);
     return three.some(line => answer.test(line)) ? [] : [`${query}: ${three.join('; ')}`];
   });
   assert.ok(missed.length <= 3, missed.join('\n'));
