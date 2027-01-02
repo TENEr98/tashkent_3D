@@ -15,6 +15,7 @@ import { STREET } from './street.ts';
 import { type Obstacles, obstacles } from './walk.ts';
 import { apron, BRUSHES, clearWashes, onWash, type Wash, washGeometry, washLights, washLooks, washParts, washWalls } from './wash.ts';
 import { YARD } from './yard.ts';
+import { stationary } from './stationary.ts';
 
 /** What the scene lends, and what it wants to be told. */
 interface Scene {
@@ -60,7 +61,7 @@ const close = (map: THREE.Camera) => (map as THREE.OrthographicCamera).right < F
  * streets and of the yards, car washes. It is made near the viewer and bit by bit, so that no frame waits for it.
  */
 export class Surroundings {
-  readonly group = new THREE.Group();
+  readonly group = stationary(new THREE.Group());
   /** Lamps over the gates and under the roofs of the washes, as LampLight takes them. */
   readonly lamps = new Map<Plot, { x: number; z: number; spots: number[] }>();
   private scene: Scene;

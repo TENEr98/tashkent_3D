@@ -54,7 +54,7 @@ const FOOT = Object.fromEntries(Object.entries(THINGS).map(([kind, thing]) => {
 })) as Record<YardKind, number[][]>;
 
 /** Segments of a line in metres of the city. */
-function segments(p: number[], [ox, oz]: number[], closed = false) {
+function segments(p: number[], [ox, oz]: readonly number[], closed = false) {
   const n = p.length / 2;
   return Array.from({ length: closed ? n : n - 1 }, (_, i) => {
     const j = (i + 1) % n;
@@ -108,7 +108,7 @@ test('yards of real blocks: nothing in the way, five kinds, neighbours differ, q
       ...around.flatMap(c => c.cell.areas.filter(a => a.k !== 'green').map(a => [a.p, ...(a.o ?? [])].map(r => segments(r, c.at, true)).flat())),
       ...parks.map(p => p.p.map(r => segments(r, [0, 0], true)).flat()),
     ];
-    const points = (list: number[], step: number, at: number[]) => Array.from({ length: list.length / step }, (_, i) => [at[0] + list[i * step] / 10, at[1] + list[i * step + 1] / 10, list[i * step + 2]]);
+    const points = (list: number[], step: number, at: readonly number[]) => Array.from({ length: list.length / step }, (_, i) => [at[0] + list[i * step] / 10, at[1] + list[i * step + 1] / 10, list[i * step + 2]]);
     const cars = around.flatMap(c => points(c.cell.parked, 3, c.at));
     const trees = around.flatMap(c => points(c.cell.trees, 2, c.at));
     const furniture = (['playground', 'bench'] as const).flatMap(k => Array.from({ length: transport.things[k]!.length / 4 }, (_, i) => transport.things[k]!.slice(i * 4, i * 4 + 2)));

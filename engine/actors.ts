@@ -7,7 +7,7 @@ import { benchShadows, CONTACT_RADIUS, CONTACT_VIEW } from './ground/benchShadow
 import type { Dropper, Parked } from './ground/droppings.ts';
 import { planeAt } from './traffic/flights.ts';
 import { bridgeGeometry, deckGeometry, ON_RAILS, ribbonGeometry, siteFloors, siteGeometry, viaductRails } from './ground/geometry.ts';
-import { stationary } from './ground/stationary.ts';
+import { stationary, StillGroup } from './ground/stationary.ts';
 import { city } from './city.ts';
 import { placeOf, roleName } from './people/errands.ts';
 import * as models from './models/models.ts';
@@ -278,8 +278,8 @@ export interface View { x: number; z: number; distance: number; hour: number; cl
 
 /** Everything in the city that moves, plus stops and metro. */
 export class Actors {
-  group = new THREE.Group();
-  metro = new THREE.Group();
+  group = stationary(new THREE.Group());
+  metro = new StillGroup();
   cars: Crowd;
   /** Near enough for moving things to cast shadows. */
   close = false;
@@ -297,7 +297,7 @@ export class Actors {
   get busServices(): readonly Service[] {
     return this.buses;
   }
-  private street = new THREE.Group();
+  private street = stationary(new THREE.Group());
   private runways: Transport['runways'] = [];
   private solid = models.actorMaterial();
   private folk: People;
@@ -358,7 +358,7 @@ export class Actors {
   /** Headlights are on. */
   private dark = false;
   private beams = new THREE.MeshBasicMaterial({ fog: false, color: '#ffe9bd', map: textures.spot(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.5 });
-  private cones = new THREE.MeshBasicMaterial({ fog: false, color: '#fff0cf', map: textures.fade(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: 0 });
+  private cones = new THREE.MeshBasicMaterial({ fog: false, color: '#fff0cf', map: textures.fade(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, opacity: 0 });
   /** What the visitor drives. */
   own: Car = carNamed('nexia') ?? carOf(0);
   private ownColour = new THREE.Color('#f7f7f5');
@@ -470,7 +470,10 @@ export class Actors {
       for (const { walls, parked } of this.roadCells.values()) {
         if (Math.abs(walls.x + CELL / 2 - x) > CELL || Math.abs(walls.z + CELL / 2 - z) > CELL) continue;
         if (blocked([walls], x, z)) return true;
-        for (let i = 0; i < parked.length; i += 3) if (Math.hypot(walls.x + parked[i] / 10 - x, walls.z + parked[i + 1] / 10 - z) < 3) return true;
+        for (let i = 0; i < parked.length; i += 3) {
+          const dx = walls.x + parked[i] / 10 - x;
+          if (dx < 3 && dx > -3 && Math.hypot(dx, walls.z + parked[i + 1] / 10 - z) < 3) return true;
+        }
       }
       return false;
     };
@@ -874,14 +877,14 @@ export class Actors {
   /** The light around its lamps at night. */
   private glare({ front, tail }: Hearts, x: number, y: number, z: number, heading: number, pitch: number, shines: number) {
     if (!(shines & SHINE.lit)) return;
-    const [dx, dz, climb] = [Math.cos(heading), Math.sin(heading), Math.tan(pitch)];
-    for (const side of [1, -1]) {
+    const dx = Math.cos(heading), dz = Math.sin(heading), climb = Math.tan(pitch), { glare } = this.fleet;
+    for (let side = 1; side > -2; side -= 2) {
       const blinks = shines & (side > 0 ? SHINE.right : SHINE.left);
-      for (const end of [1, -1]) {
-        const [far, up, aside] = end > 0 ? front : tail, [ahead, out] = [far * end, aside * side];
-        const at = [x + dx * ahead - dz * out, y + up + climb * ahead, z + dz * ahead + dx * out, up, dx * end, dz * end] as const;
-        this.fleet.glare.put(...at, end > 0 ? GLARE.head : shines & SHINE.brake ? GLARE.brake : GLARE.tail);
-        if (blinks) this.fleet.glare.put(...at, GLARE.blink);
+      for (let end = 1; end > -2; end -= 2) {
+        const place = end > 0 ? front : tail, up = place[1], ahead = place[0] * end, out = place[2] * side;
+        const px = x + dx * ahead - dz * out, py = y + up + climb * ahead, pz = z + dz * ahead + dx * out;
+        glare.put(px, py, pz, up, dx * end, dz * end, end > 0 ? GLARE.head : shines & SHINE.brake ? GLARE.brake : GLARE.tail);
+        if (blinks) glare.put(px, py, pz, up, dx * end, dz * end, GLARE.blink);
       }
     }
   }
@@ -898,7 +901,7 @@ export class Actors {
   /** Cars waiting for fuel: every 50 seconds the first one leaves and the rest move up. */
   private queue(view: View) {
     for (let i = 0; i < this.queues.length; i += 4) {
-      const [x, z, degrees, places] = this.queues.slice(i, i + 4);
+      const x = this.queues[i], z = this.queues[i + 1], degrees = this.queues[i + 2], places = this.queues[i + 3];
       if (Math.hypot(x - view.x, z - view.z) > 1500) continue;
       const a = (degrees * Math.PI) / 180;
       const turnover = (view.clock + i * 13) / 50;
@@ -1098,6 +1101,7 @@ export class Actors {
       if (running) {
         for (const [number, service] of this.buses.entries()) {
           for (const s of service.positions(view.clock)) {
+            if (away(along(service.path, s, HERE), view) > 5050) continue;
             const at = pose(service.path, s, 4);
             const { x, z, heading } = kerbside(at);
             if (Math.hypot(x - view.x, z - view.z) > 5000) continue;
@@ -1177,9 +1181,9 @@ export class Actors {
       // Two vehicles stand ready at every station.
       this.services.forEach((list, kind) => {
         for (let i = 0; i < list.length; i += 4) {
-          const [x, z, degrees] = list.slice(i, i + 3);
+          const x = list[i], z = list[i + 1];
           if (Math.hypot(x - view.x, z - view.z) > 1500) continue;
-          const a = (degrees * Math.PI) / 180;
+          const a = (list[i + 2] * Math.PI) / 180;
           for (const side of [4, 8]) services[kind].put(x - Math.sin(a) * side, 0, z + Math.cos(a) * side, a, 0);
         }
       });
@@ -1204,6 +1208,8 @@ export class Actors {
       for (const kind of STOCK) this.carriages[kind].begin();
       this.railways.forEach((service, n) => {
         for (const s of service.positions(view.clock)) {
+          // No train is longer than 330 metres: one that is far off as a whole need not be looked at car by car.
+          if (away(along(service.path, s, HERE), view) > 5400) continue;
           const goods = (Math.floor((view.clock - s / 15) / 540) + n) % 2 === 0;
           let back = 0;
           for (let i = 0; i < (goods ? 22 : 11); i++) {
@@ -1298,11 +1304,15 @@ export class Actors {
   }
 }
 
+const HERE = { x: 0, z: 0, dx: 0, dz: 0, y: 0, climb: 0 }, BACK = { ...HERE }, AHEAD = { ...HERE };
+const away = (at: { x: number; z: number }, view: { x: number; z: number }) => Math.hypot(at.x - view.x, at.z - view.z);
 function pose(path: Path, s: number, half: number) {
-  const at = along(path, s);
-  const [a, b] = [along(path, s - half), along(path, s + half)];
-  const length = Math.hypot(b.x - a.x, b.z - a.z);
-  return length ? { ...at, dx: (b.x - a.x) / length, dz: (b.z - a.z) / length } : at;
+  const at = along(path, s), a = along(path, s - half, BACK), b = along(path, s + half, AHEAD), length = away(b, a);
+  if (length) {
+    at.dx = (b.x - a.x) / length;
+    at.dz = (b.z - a.z) / length;
+  }
+  return at;
 }
 function reversed(p: number[]) {
   const result: number[] = [];

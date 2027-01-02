@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { stationary } from './stationary.ts';
 
 /** Something too heavy to keep for the whole city: it is built when the viewer comes near and dropped when they have gone. */
 export interface Plot {
@@ -14,7 +15,7 @@ export interface Plot {
 
 /** Walls of the mahallas with their gates, and car washes. */
 export class Plots {
-  readonly group = new THREE.Group();
+  readonly group = stationary(new THREE.Group());
   private lists = new Map<string, Plot[]>();
   private built = new Map<Plot, THREE.Mesh>();
   private changed: (plot: Plot, stands: boolean) => void;

@@ -10,7 +10,7 @@ const { values, positionals: builds } = parseArgs({ allowPositionals: true, opti
 /** Counts what is handed to the video card and what is given back, by the kind of thing. */
 const WATCH = `(() => {
   const all = window.__gpu = { texture: 0, target: 0, samples: 0, buffer: 0, top: 0, list: new Map() }, P = WebGL2RenderingContext.prototype, sizes = new WeakMap(), bound = new WeakMap();
-  const BYTES = { 32856: 4, 35907: 4, 34842: 8, 34836: 16, 33321: 1, 33323: 2, 32849: 3, 35905: 3, 6408: 4, 6407: 3, 6403: 1, 33319: 2, 33189: 2, 33190: 4, 36012: 4, 35056: 4, 36013: 8, 33325: 2, 33326: 4, 33327: 4, 33328: 8, 35898: 4, 34843: 6, 32857: 4, 36208: 16, 36226: 16 };
+  const BYTES = { 32856: 4, 35907: 4, 34842: 8, 34836: 16, 33321: 1, 33323: 2, 32849: 3, 35905: 3, 6408: 4, 6407: 3, 6403: 1, 33319: 2, 33189: 2, 33190: 4, 36012: 4, 35056: 4, 36013: 8, 33325: 2, 33326: 4, 33327: 4, 33328: 8, 35898: 4, 34843: 6, 32857: 4, 36208: 16, 36226: 16, 37808: 1, 37840: 1 };
   const state = gl => { if (!bound.has(gl)) bound.set(gl, { unit: 0, tex: {}, buf: {}, rb: null }); return bound.get(gl); };
   const count = (kind, thing, bytes, what) => { if (!thing) return; const was = sizes.get(thing); if (was) all[was.kind] -= was.bytes; sizes.set(thing, { kind, bytes, what }); all[kind] += bytes; all.list.set(thing, { kind, bytes, what }); all.top = Math.max(all.top, all.texture + all.target + all.samples + all.buffer); };
   const drop = thing => { const was = thing && sizes.get(thing); if (was) { all[was.kind] -= was.bytes; sizes.delete(thing); all.list.delete(thing); } };

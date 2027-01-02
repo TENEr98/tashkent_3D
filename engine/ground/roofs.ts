@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { type Many, standing } from '../models/many.ts';
 import { type Building, Kind } from '../types.ts';
 import { contains, hashOf, hippedFaces, isHipped, liftRooms, roofTop, wind } from './geometry.ts';
+import { stationary } from './stationary.ts';
 
 const paint = (g: THREE.BufferGeometry, css: string) => {
   const colour = new THREE.Color(css);
@@ -137,7 +138,7 @@ export function roofThings(b: Building): RoofThing[] {
 
 /** The things of all roofs near the viewer: one Many for a kind, made anew when a square of the city comes or goes. */
 export class Roofs {
-  readonly group = new THREE.Group();
+  readonly group = stationary(new THREE.Group());
   private squares = new Map<string, { x: number; z: number; things: RoofThing[] }>();
   private shapes = new Map<RoofKind, THREE.BufferGeometry>();
   private material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });

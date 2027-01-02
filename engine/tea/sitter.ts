@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadGltf } from '../models/assets.ts';
 import { once } from '../once.ts';
 import { bytes } from '../people/motions.ts';
 
@@ -87,7 +87,7 @@ export class Sitter {
   }
 
   static async load(name: string) {
-    const [{ scene }, all] = await Promise.all([new GLTFLoader().loadAsync(`${near()}${name}.glb`), moves()]);
+    const [{ scene }, all] = await Promise.all([loadGltf(`${near()}${name}.glb`, 8), moves()]);
     return new Sitter(scene, all);
   }
 
@@ -103,7 +103,6 @@ export class Sitter {
       const look = o.material as THREE.MeshStandardMaterial;
       look.vertexColors = true;
       look.needsUpdate = true;
-      if (look.map) look.map.anisotropy = 8;
       // Creases of the skin and ribs of the wool, as far as the picture tells them.
       Object.assign(look, { bumpMap: look.map, bumpScale: 1.2 });
     });

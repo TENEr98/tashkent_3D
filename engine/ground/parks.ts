@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { waterMaterial } from './fountains.ts';
+import { handOverPictures } from './handOver.ts';
 import { bar, box, glow, type Kind, KINDS, lit, painted, type Part, part, textured } from './parks-models.ts';
 import { type ParksData, type Pool, PROPS, type Slide } from './parks-layout.ts';
 import { dressed, People } from '../people/people.ts';
 import type { Points } from '../types.ts';
+import { stationary } from './stationary.ts';
 
 interface View { x: number; z: number; distance: number; hour: number }
 /** x, z and radius in metres of something built on the first approach. */
@@ -103,7 +105,7 @@ class Copies {
 
 /** Parks, zoo, rides and water parks from parks.json. */
 export class Parks {
-  readonly group = new THREE.Group();
+  readonly group = stationary(new THREE.Group());
   readonly data: ParksData;
   private copies: { when: Kind['when']; copies: Copies }[] = [];
   private plots: Plot[] = [];
@@ -412,6 +414,7 @@ function sign(name: string, x: number, z: number, degrees: number) {
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
+  handOverPictures(map);
   const group = new THREE.Group();
   const look = new THREE.MeshStandardMaterial({ map, roughness: 0.6, emissive: '#fff', emissiveMap: map, emissiveIntensity: 0.12 });
   for (const s of [1, -1]) {

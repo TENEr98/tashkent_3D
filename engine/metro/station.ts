@@ -2,6 +2,7 @@ import { cityNow } from '../sky/sun.ts';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { readGltf } from '../models/assets.ts';
 import { dressed, People } from '../people/people.ts';
 import { domeArt, floorArt, lettering, marble, PANELS, panelArt, ribArt, signArt, vaultArt, wallArt } from './stationArt.ts';
 import type { Ceiling, Design, Rings } from './design.ts';
@@ -516,7 +517,7 @@ export function buildStation(design: Design, colour: string, month = Number(city
 
   const passengers = waiting(design, posts);
   for (const { x, z } of passengers) posts.push([x, z, 0.2]);
-  const crowd = new People(dressed(month), 8);
+  const crowd = new People(dressed(month), 8, readGltf);
   group.add(...kit.meshes(materials), crowd.group);
   const { hemisphere, spots, sky } = lights(above, design.light ?? 1, design.side ? 6.4 : 0);
   group.add(hemisphere, ...spots);
@@ -576,7 +577,7 @@ export function furnished(model: StationModel, design: Design, colour: string, m
     return [];
   }));
   // All that stands still, without people and trains.
-  const shell = [...group.children], crowd = new People(dressed(month), 8);
+  const shell = [...group.children], crowd = new People(dressed(month), 8, readGltf);
   group.add(crowd.group);
   const half = bay ? bay.half : Math.max(...trains.map(({ at }) => Math.max(floor.box.max.x - at.x, at.x - floor.box.min.x)));
   const [{ at: door }] = exits, moves = lively(group, trains, crowd, people, [], half);

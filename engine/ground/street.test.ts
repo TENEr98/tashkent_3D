@@ -52,7 +52,7 @@ function toSegment(x: number, z: number, [ax, az, bx, bz]: number[]) {
 }
 
 /** Segments of a line in metres of the city, with whatever else is told about the line. */
-function segments(p: number[], [ox, oz]: number[], closed = false) {
+function segments(p: number[], [ox, oz]: readonly number[], closed = false) {
   const n = p.length / 2;
   return Array.from({ length: closed ? n : n - 1 }, (_, i) => {
     const j = (i + 1) % n;
@@ -81,7 +81,7 @@ test('things on real streets stand in nobody\'s way', () => {
     const walls = around.flatMap(c => c.cell.buildings.flatMap(b => [b.p, ...(b.o ?? [])].flatMap(r => segments(r, c.at, true))));
     const houses = around.flatMap(c => c.cell.buildings.map(b => ({ kind: b.k, rings: [b.p, ...(b.o ?? [])].map(r => segments(r, c.at, true)) })));
     const pavements = around.flatMap(c => c.cell.pavements.flatMap(p => segments(p, c.at)));
-    const points = (list: number[], step: number, at: number[]) => Array.from({ length: list.length / step }, (_, i) => [at[0] + list[i * step] / 10, at[1] + list[i * step + 1] / 10]);
+    const points = (list: number[], step: number, at: readonly number[]) => Array.from({ length: list.length / step }, (_, i) => [at[0] + list[i * step] / 10, at[1] + list[i * step + 1] / 10]);
     const lamps = around.flatMap(c => points(c.cell.lamps, 3, c.at));
     const crossings = around.flatMap(c => points(c.cell.crossings, 4, c.at));
     const trees = around.flatMap(c => points(c.cell.trees, 2, c.at));

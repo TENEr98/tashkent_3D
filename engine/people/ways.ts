@@ -10,6 +10,8 @@ const STEP = 0.5;
 const square = (x: number, z: number) => Math.floor(x / 8) * 100_003 + Math.floor(z / 8);
 /** A trunk, a lamp, a post of the lights. */
 export const TRUNK = [-0.15, 0.15, -0.15, 0.15] as const;
+/** The middle of somebody who walks and both elbows. */
+const ELBOWS = [0, -0.4, 0.4];
 /** From the middle of somebody who squeezes past a thing to its edge. */
 const SHOULDER = 0.18;
 /** Plan of a square of the city in cells of half a metre: what one may walk on. */
@@ -27,7 +29,7 @@ export class Ground {
     this.cells = new Uint8Array(this.n * this.n);
   }
   at(x: number, z: number) {
-    const [i, j] = [Math.floor((x - this.x0) / STEP), Math.floor((z - this.z0) / STEP)];
+    const i = Math.floor((x - this.x0) / STEP), j = Math.floor((z - this.z0) / STEP);
     return i < 0 || j < 0 || i >= this.n || j >= this.n ? WALL : this.cells[j * this.n + i];
   }
   /** Puts down a thing that people walk round: exactly in the list, roughly on the plan. */
@@ -55,8 +57,11 @@ export class Ground {
   }
   /** Rings in metres, a flat list each; the inner ones are holes. */
   fill(rings: number[][], value: number) {
-    let [low, high] = [Infinity, -Infinity];
-    for (const p of rings) for (let i = 1; i < p.length; i += 2) [low, high] = [Math.min(low, p[i]), Math.max(high, p[i])];
+    let low = Infinity, high = -Infinity;
+    for (const p of rings) for (let i = 1; i < p.length; i += 2) {
+      if (p[i] < low) low = p[i];
+      if (p[i] > high) high = p[i];
+    }
     const last = Math.min(this.n - 1, Math.floor((high - this.z0) / STEP - 0.5));
     const xs: number[] = [];
     for (let row = Math.max(0, Math.ceil((low - this.z0) / STEP - 0.5)); row <= last; row++) {
@@ -65,7 +70,13 @@ export class Ground {
       for (const p of rings) for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
         if (p[i + 1] > z !== p[j + 1] > z) xs.push(p[i] + ((p[j] - p[i]) * (z - p[i + 1])) / (p[j + 1] - p[i + 1]));
       }
-      xs.sort((a, b) => a - b);
+      // Mostly two numbers: sorted by hand, for there are hundreds of thousands of rows.
+      for (let k = 1; k < xs.length; k++) {
+        const v = xs[k];
+        let m = k - 1;
+        for (; m >= 0 && xs[m] > v; m--) xs[m + 1] = xs[m];
+        xs[m + 1] = v;
+      }
       for (let k = 1; k < xs.length; k += 2) {
         const from = Math.max(0, Math.ceil((xs[k - 1] - this.x0) / STEP - 0.5));
         const to = Math.min(this.n, Math.floor((xs[k] - this.x0) / STEP - 0.5) + 1);
@@ -122,7 +133,7 @@ export class Ground {
     if (length < 0.05) return 0;
     const [ux, uz] = [(bx - ax) / length, (bz - az) / length];
     let [first, last] = [-1, 0];
-    for (let d = 0; d <= length; d += 0.4) for (const side of [0, -0.4, 0.4]) {
+    for (let d = 0; d <= length; d += 0.4) for (const side of ELBOWS) {
       const what = this.at(ax + ux * d - uz * side, az + uz * d + ux * side);
       if (what >= WALL || what === WATER || what === ROAD || (what === THING && d > 0.35 && d < length - 0.35)) return Infinity;
       if (side || what !== LANE) continue;

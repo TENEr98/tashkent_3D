@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { hoursOf, openAt } from '../hours.ts';
 import { placeOf } from '../people/errands.ts';
 import type { SearchEntry } from '../types.ts';
+import { stationary } from './stationary.ts';
 
 export interface Pharmacy { x: number; z: number; hours?: string }
 /** A house of the map: its outline, decimetres from `ox`, `oz`. */
@@ -56,7 +57,7 @@ const cross = () => {
 const SEEN = 250;
 
 export class PharmacySigns {
-  readonly group = new THREE.Group();
+  readonly group = stationary(new THREE.Group());
   private all: Pharmacy[] = [];
   private on = new THREE.InstancedMesh(cross(), new THREE.MeshBasicMaterial({ color: '#35e07a', toneMapped: false }), 64);
   private off = new THREE.InstancedMesh(this.on.geometry, new THREE.MeshLambertMaterial({ color: '#2c7a4b' }), 64);

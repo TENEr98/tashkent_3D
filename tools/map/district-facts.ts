@@ -27,13 +27,13 @@ export interface DistrictFacts {
   known: number;
 }
 
-const ring = (p: number[], [ox, oz]: [number, number] = [0, 0]) => Array.from({ length: p.length / 2 }, (_, i): Pt => [ox + p[i * 2] / 10, oz + p[i * 2 + 1] / 10]);
+const ring = (p: number[], [ox, oz]: readonly [number, number] = [0, 0]) => Array.from({ length: p.length / 2 }, (_, i): Pt => [ox + p[i * 2] / 10, oz + p[i * 2 + 1] / 10]);
 
 export function districtFacts(only?: string): DistrictFacts[] {
   const all = read<District[]>('districts');
   const chosen = only ? all.filter(d => d.id === only) : all;
-  const buildings: [Building, [number, number]][] = [];
-  const greens: [Area, [number, number]][] = [];
+  const buildings: [Building, readonly [number, number]][] = [];
+  const greens: [Area, readonly [number, number]][] = [];
   const take = (key: string, cell: Partial<Cell>) => {
     const origin = cellOrigin(key);
     for (const b of cell.buildings ?? []) buildings.push([b, origin]);

@@ -5,6 +5,7 @@ import { along, type Path } from '../traffic/net.ts';
 import { kerbside } from '../people/walkers.ts';
 import type { Service } from '../traffic/traffic.ts';
 import type { Transport } from '../types.ts';
+import { stationary } from './stationary.ts';
 
 export interface Call { ref: string; to: string; service: Service; /** Metres along the line where the bus stands. */ s: number }
 export interface Stop { x: number; z: number; /** Degrees towards the road, from +x to +z, as in transport.json. */ turn: number; calls: Call[] }
@@ -56,7 +57,7 @@ const SEEN = 60;
 interface Shown { mesh: THREE.Group; canvas: HTMLCanvasElement; map: THREE.CanvasTexture; text: string }
 
 export class StopBoards {
-  readonly group = new THREE.Group();
+  readonly group = stationary(new THREE.Group());
   private stops: Stop[] = [];
   private shown = new Map<Stop, Shown>();
   private at = new THREE.Vector3(Infinity, 0, 0);

@@ -3,6 +3,7 @@ import { city } from '../city.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ARCH, areaDepth, areaOf, boxOf, circle, GRAVITY, inset, jetsOf, LEVEL, ROUND } from './fountains-layout.ts';
 import type { Points } from '../types.ts';
+import { StillGroup } from './stationary.ts';
 
 /** One fountain of transport.json, decimetres from the city centre. */
 export interface Fountain {
@@ -263,7 +264,8 @@ void main() {
 
 /** All fountains of the city. Squares of 250 m are built when first approached, three draw calls each. */
 export class Fountains {
-  readonly group = new THREE.Group();
+  /** Only the water moves, and that is done by its looks. */
+  readonly group = new StillGroup();
   private tiles = new Map<string, Tile>();
   private uniforms = { time: { value: 0 }, night: { value: 0 }, wind: { value: new THREE.Vector2() } };
   private running = true;

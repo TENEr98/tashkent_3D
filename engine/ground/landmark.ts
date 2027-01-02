@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { city } from '../city.ts';
 import { entranceIndex } from '../metro/stationEntrances.ts';
-import { firstView } from '../models/assets.ts';
+import { firstView, loadGltf } from '../models/assets.ts';
 import { type Building, CELL, type Cell, cellOrigin, Kind, type Stadium, type Transport } from '../types.ts';
 import { projection } from './geo.ts';
 import { stadium } from './stadium.ts';
+import { StillGroup } from './stationary.ts';
 
 export interface Landmark {
   name: string;
@@ -188,7 +188,7 @@ export function fromFile(place: Place, model: string): Landmark {
     face: [Math.sin(turn), Math.cos(turn)],
     since: place.since,
     build() {
-      const group = new THREE.Group();
+      const group = new StillGroup();
       group.position.set(x, 0, z);
       group.rotation.y = turn;
       const [front, height, depth] = place.size;
@@ -197,7 +197,7 @@ export function fromFile(place: Place, model: string): Landmark {
       box.visible = false;
       group.add(box);
       // shortcut: every model is loaded once the city stands, by distance when there are more than about fifty.
-      firstView.then(() => new GLTFLoader().loadAsync(model)).then(
+      firstView.then(() => loadGltf(model)).then(
         ({ scene }) => {
           scene.traverse(o => { o.castShadow = o.receiveShadow = true; });
           group.add(scene);

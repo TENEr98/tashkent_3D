@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { counted, firstView } from '../models/assets.ts';
+import { counted, firstView, loadGltf } from '../models/assets.ts';
 import { Many } from '../models/many.ts';
 import { once } from '../once.ts';
 import { bake, BONES, bytes, type Clips, FEET, type Motion, MOTIONS, ON_MAT, readClips, type Rig, RIGHT_HAND, skeleton } from './motions.ts';
 import { bowl, china } from '../tea/china.ts';
+import { stationary } from '../ground/stationary.ts';
 
 /** Files in public/models/people; a name stands twice when one meets such people more often. */
 export const TOWNSFOLK = [
@@ -105,8 +105,8 @@ class Look {
   private poses: { value: THREE.DataTexture } | null = null;
   private rig: Rig & { sex: 'm' | 'f'; lift: Record<string, number> } | null = null;
   private asked = false;
-  constructor(name: Name, capacity: number, group: THREE.Group) {
-    firstView.then(() => new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/people/${name}.glb`)).then(
+  constructor(name: Name, capacity: number, group: THREE.Group, load: typeof loadGltf) {
+    firstView.then(() => load(`${import.meta.env.BASE_URL}models/people/${name}.glb`)).then(
       ({ scene }) => {
         const source = scene.getObjectByName('p') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
         const { bones, poses, rig, scale, sex, lift, stride, frames, idle } = source.userData as { bones: number; poses: string; rig: string; scale: number; sex: 'm' | 'f'; lift: Record<string, number>; stride: number; frames: number; idle: number };
@@ -114,7 +114,6 @@ class Look {
         this.rig = { sex, lift, scale, bones: Array.from(new Uint16Array(bytes(rig)), THREE.DataUtils.fromHalfFloat) };
         const texture = (this.poses = { value: table(new Uint16Array(bytes(poses)), bones) });
         const { material, geometry } = source;
-        if (material.map) material.map.anisotropy = 4;
         pose(material, texture, frames, true);
         const shadow = new THREE.MeshDepthMaterial({ map: material.map, alphaTest: 0.5, side: THREE.DoubleSide });
         pose(shadow, texture, frames, false);
@@ -168,7 +167,7 @@ const size = new THREE.Vector3();
  * Give each one a place every frame between begin and end: whether they walk or stand follows from that.
  */
 export class People {
-  group = new THREE.Group();
+  group = stationary(new THREE.Group());
   private looks = new Map<Name, Look>();
   private gaits = new Map<number, Walker>();
   /** Who is about; may change with the season. */
@@ -177,9 +176,12 @@ export class People {
   private now = 0;
   private dt = 0;
   private bowls: THREE.InstancedMesh | null = null;
-  constructor(names: readonly Name[], capacity: number) {
+  private load: typeof loadGltf;
+  /** `load`: readGltf for people who are drawn by another renderer than the city's. */
+  constructor(names: readonly Name[], capacity: number, load = loadGltf) {
     this.names = names;
     this.capacity = capacity;
+    this.load = load;
   }
   private serve(look: Look, frame: number, person: THREE.Matrix4) {
     if (!this.bowls) {
@@ -227,7 +229,7 @@ export class People {
     const { name } = gait;
     let look = this.looks.get(name);
     // Loaded when first met.
-    if (!look) this.looks.set(name, (look = new Look(name, this.capacity, this.group)));
+    if (!look) this.looks.set(name, (look = new Look(name, this.capacity, this.group, this.load)));
     pace(gait, x, z, this.dt);
     const { mesh, frames } = look;
     if (!mesh || mesh.count >= this.capacity || !mesh.sees(x, y, z)) return;
