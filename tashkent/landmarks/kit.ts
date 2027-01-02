@@ -34,6 +34,13 @@ function metric(g: THREE.BufferGeometry) {
 /** Corners of a box one metre wide and the ways its faces look, in the order three.js gives them. Most of a famous place is boxes, thousands of them. */
 const [CORNERS, FACES] = (() => { const { position, normal } = new THREE.BoxGeometry().toNonIndexed().attributes; return [position.array, normal.array]; })();
 
+/** The pavement under tables, metres: no thicker, for topchans and the shoes beside them stand on the ground. */
+const FLOOR = 0.03;
+/** A picture of leaves: where it is and where it looks. */
+type Card = [x: number, y: number, z: number, nx: number, ny: number, nz: number];
+/** The same look, so many times as bright. */
+const shaded = (look: Look, by: number) => look.replace(/#.*/, css => `#${new THREE.Color(css).multiplyScalar(by).getHexString()}`) as Look;
+
 /** Normals and colours in bytes, as the houses of the city have them: two fifths less to keep in memory. */
 function slim(g: THREE.BufferGeometry) {
   for (const [key, Bytes, one] of [['normal', Int8Array, 127], ['color', Uint8Array, 255]] as const) {
@@ -98,8 +105,15 @@ export class Model {
     draw();
     this.roofed = false;
   }
-  /** A table for the guests. The waiter keeps to the wall until abreast of the next aisle. */
+  /** Tables on the bare ground, by the axes they were laid in. */
+  private bare = new Map<string, { at: THREE.Matrix4; spots: XZ[] }>();
+  /** A table for the guests. The waiter keeps to the wall until abreast of the next aisle. Where it would stand on the bare ground it is paved, see build(). */
   lay(x: number, z: number, y: number, table: Omit<Laid, 'x' | 'y' | 'z' | 'heading' | 'way'>, turn = 0) {
+    if (!y) {
+      const key = this.at.elements.join(), { spots } = this.bare.get(key) ?? this.bare.set(key, { at: this.at.clone(), spots: [] }).get(key)!;
+      spots.push([x, z]);
+      y = FLOOR;
+    }
     const way = this.door && ([this.door, [x + 1.3, this.door[1]], [x + 1.3, z]] as XZ[]).flatMap(([a, b]) => { const p = this.placed(a, y, b); return [p.x, p.z]; });
     this.hosting.tables.push({ ...this.placed(x, y, z, turn), ...table, roofed: this.roofed || undefined, way: way ?? undefined });
   }
@@ -220,7 +234,7 @@ export class Model {
     if (sides <= 12 && Math.max(top, bottom) > 1) (g = g.toNonIndexed()).computeVertexNormals();
     this.add(look, g, true);
   }
-  /** Turned on a lathe: pairs of radius and height. `ribs` swell the surface like a melon. */
+  /** Turned on a lathe: pairs of radius and height. `ribs` swell the surface like a melon. What has the colour of a leaf is a plant and gets twigs. */
   turned(look: Look, profile: XZ[], x = 0, y = 0, z = 0, sides = 40, ribs = 0) {
     const g = new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(Math.max(0, r), h)), sides);
     const [p, uv] = [g.getAttribute('position'), g.getAttribute('uv')];
@@ -233,7 +247,49 @@ export class Model {
       p.setXYZ(i, p.getX(i) * swell, p.getY(i), p.getZ(i) * swell);
     }
     if (ribs) g.computeVertexNormals();
-    this.add(look, g.translate(x, y, z), true);
+    const plant = look.startsWith('leaf#');
+    this.add(plant ? shaded(look, 0.45) : look, g.translate(x, y, z), true);
+    if (!plant) return;
+    // All over it, or it would look like plastic; nobody sees that from afar.
+    const size = Math.min(0.5, 0.12 + 0.55 * wide), cards: Card[] = [];
+    profile.slice(1).forEach(([r1, h1], k) => {
+      const [r0, h0] = profile[k], side = Math.hypot(r1 - r0, h1 - h0) || 1;
+      for (let left = (Math.PI * (r0 + r1) * side * 2.4) / size ** 2; left > 0; left--) {
+        // These two steps spread points over a surface without rows or bare patches.
+        const t = (cards.length * 0.754878) % 1, a = cards.length * 0.56984 * Math.PI * 2, [c, s] = [Math.cos(a), Math.sin(a)];
+        const [r, out, up] = [r0 + (r1 - r0) * t, (h1 - h0) / side, (r0 - r1) / side];
+        cards.push([x + c * (r + out * size * 0.15), y + h0 + (h1 - h0) * t + up * size * 0.15, z + s * (r + out * size * 0.15), c * out, up, s * out]);
+      }
+    });
+    const before = this.small;
+    this.small = '~';
+    this.leaves(look, cards, size);
+    this.small = before;
+  }
+  /** Pictures of leaves, `size` across, in three shades: where each is and about where it looks; every one is turned its own way. */
+  leaves(look: Look, cards: Card[], size: number) {
+    const [out, face, a, b, up] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(0, 1, 0)];
+    for (const [third, shade] of [1.1, 1.5, 2].entries()) {
+      const position: number[] = [], normal: number[] = [], uv: number[] = [];
+      for (let i = third; i < cards.length; i += 3) {
+        const [x, y, z, nx, ny, nz] = cards[i];
+        out.set(nx, ny, nz);
+        face.set(Math.sin(i * 1.7), Math.sin(i * 2.9), Math.sin(i * 4.3)).multiplyScalar(0.5).add(out).normalize();
+        a.set(face.y, face.z, face.x).cross(face).normalize().applyAxisAngle(face, i).multiplyScalar(size / 2);
+        b.crossVectors(face, a);
+        // Lit as the round plant it belongs to, a little more from above.
+        out.addScaledVector(up, 0.4).normalize();
+        for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) {
+          position.push(x + a.x * u + b.x * v, y + a.y * u + b.y * v, z + a.z * u + b.z * v);
+          normal.push(out.x, out.y, out.z);
+          uv.push((u + 1) / 2, (v + 1) / 2);
+        }
+      }
+      if (!position.length) continue;
+      const g = new THREE.BufferGeometry();
+      for (const [name, list, n] of [['position', position, 3], ['normal', normal, 3], ['uv', uv, 2]] as const) g.setAttribute(name, new THREE.Float32BufferAttribute(list, n));
+      this.put(shaded(look.replace('leaf', 'twig') as Look, shade), g.applyMatrix4(this.at));
+    }
   }
   /** A slab with the given plan. */
   slab(look: Look, plan: XZ[], y: number, h: number) {
@@ -270,6 +326,12 @@ export class Model {
   /** The city around needs one group, a mesh for each material. */
   build() {
     const group = new THREE.Group();
+    for (const { at, spots } of this.bare.values()) {
+      // From the wall, which is where z is 0, to a step behind the last chair.
+      const [xs, zs] = [0, 1].map(k => spots.map(s => s[k])), [x0, x1, z0, z1] = [Math.min(...xs) - 1.3, Math.max(...xs) + 1.3, Math.min(0, Math.min(...zs) - 1.3), Math.max(...zs) + 1.3];
+      this.at = at;
+      this.box('stone#b9b2a6', x1 - x0, FLOOR, z1 - z0, (x0 + x1) / 2, 0, (z0 + z1) / 2);
+    }
     for (const [name, list] of this.parts) {
       const mesh = new THREE.Mesh(slim(mergeGeometries(list).applyMatrix4(this.origin)), looks()[name.replace('~', '') as keyof ReturnType<typeof looks>]);
       mesh.castShadow = mesh.receiveShadow = true;

@@ -218,6 +218,9 @@ export class Dining {
     });
   }
 
+  /** Is somebody in, or a feast on? */
+  awake = (v: Venue, hour: number, rest: boolean) => busy(hour, v.hours, rest) > 0 || !!this.feast(v, hour);
+
   /** `people` is between begin and end. */
   serve(view: Now, people: People) {
     const { hour, clock, rest, day } = view;

@@ -46,7 +46,7 @@ export function blueDomes() {
   m.slab(tile, block(5.4, -4, 17.4, 5.4), 1, 2.7);
   m.slab(tile, block(-9.2, -14, 17.4, -4), 1, 2.7);
   walls(m, block(-9.2, -14, 17.4, 5.4), length => {
-    m.pane('glazing', length, 0.5, 0, 3.65, -0.2, Math.round(length / 2), 1);
+    m.pane('salon', length, 0.5, 0, 3.65, -0.2, Math.round(length / 2), 1);
     m.fine(() => {
       for (const y of [1.6, 2.3, 3]) m.box('#cfccc0', length, 0.05, 0.05, 0, y, 0.01);
       for (let i = -1; i <= 1; i++) { const [x, y, r] = [i * length * 0.28, i ? 1.75 : 2.3, i ? 0.4 : 0.78]; for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; m.bar('#ffffff', [x + Math.cos(a) * r * 0.35, y + Math.sin(a) * r * 0.35, 0.03], [x + Math.cos(a + 0.4) * r, y + Math.sin(a + 0.4) * r, 0.03], 0.05, 0.07, 4); } }
@@ -101,7 +101,7 @@ export function plovMuseum() {
     m.box(beam, length + 1.2, 0.34, 0.7, 0, h - 0.04, 0.3);
     m.fine(() => { for (let i = 0; i < length / 0.8; i++) m.box(beam, 0.2, 0.3, 0.9, -length / 2 + 0.4 + i * 0.8, h - 0.34, 0.3); });
     const n = Math.round(length / 4.4);
-    for (let i = 0; i < n; i++) { const x = ((i - (n - 1) / 2) * length) / n; if (side === 2 && Math.abs(x) < 6.6) continue; for (const y of [0.9, 4.1]) opening(m, side === 3 ? 'lobby' : 'glazing', WOOD, 1.4, 2.2, x, y); }
+    for (let i = 0; i < n; i++) { const x = ((i - (n - 1) / 2) * length) / n; if (side === 2 && Math.abs(x) < 6.6) continue; for (const y of [0.9, 4.1]) opening(m, side === 3 ? 'lobby' : 'salon', WOOD, 1.4, 2.2, x, y); }
   });
   m.within(0, d / 2 + 1.3, 0, () => {
     const brackets = (x: number, y: number, wide: number) => { m.box(beam, wide, 0.3, 2.2, x, y, -0.5); m.box(roof, wide + 0.3, 0.16, 2.5, x, y + 0.3, -0.5); m.fine(() => { for (let i = 0; i < wide / 0.6; i++) m.box(beam, 0.2, 0.34, 2.5, x - wide / 2 + 0.3 + i * 0.6, y - 0.32, -0.45); }); };
@@ -126,7 +126,8 @@ export function plovMuseum() {
       m.box('#7d6a58', 2.4, 0.2, 0.9, x, 3.9, 0.3);
       m.box(DARK_WOOD, 1.3, 2.9, 0.14, x, 0.2, 0.02);
       for (const k of [-0.95, 0.95]) carved(m, x + k, 0.1, 0.36, 3.8);
-      for (let i = 0; i < 44; i++) { const [a, y] = [((i * 0.618) % 1) - 0.5, 0.3 + (i / 44) * 5.6]; const k = 0.3 + (i % 3) * 0.08; m.plate(i % 3 ? 'leaf#44702f' : 'leaf#6b9a3f', [[s * 2.4 + a * 1.1 - k, y, 0.12], [s * 2.4 + a * 1.1 + k, y + 0.1, 0.2], [s * 2.4 + a * 1.1 + k * 0.8, y + 0.62, 0.16], [s * 2.4 + a * 1.1 - k * 0.7, y + 0.5, 0.22]]); }
+      // Ivy climbs the pillars.
+      m.leaves('leaf#44702f', Array.from({ length: 150 }, (_, i) => [s * 2.4 + (((i * 0.618) % 1) - 0.5) * (1.3 - i / 300), 0.2 + (i / 150) * 6, 0.1 + (i % 5) * 0.04, 0, 0, 1]), 0.46);
       for (const [px, pot] of [[1.75, '#6a4430'], [3.5, '#a3262c'], [5.2, '#a3262c']] as const) { m.turned(pot, [[0.3, 0], [0.42, 0.6], [0.36, 0.6]], s * px, 0, 2.6, 12); m.turned('leaf#5e8c34', [[0.2, 0.55], [0.5, 0.9], [0.52, 1.3], [0.28, 1.75], [0, 1.95]], s * px, 0, 2.6, 10); }
       m.turned('leaf#8ba19c', [[0.3, 0], [1, 0.5], [0.7, 2.6], [0, 5.2]], s * 7, 0, 1.4, 10);
     }
@@ -170,7 +171,7 @@ export function beshQozon() {
     for (let i = 0; i < n; i++) {
       const x = (i - (n - 1) / 2) * step, hole = moved(arch(step - 2.2, 6.7, 2.6, true), x, 0.02);
       m.pierced('stone#8a6248', [[x - step / 2, 0], [x + step / 2, 0], [x + step / 2, h], [x - step / 2, h]], [hole], 1, 0.85);
-      m.pane(side === 2 ? 'lobby' : 'glazing', step - 2.2, 6.7, x, 0, 0.14, 6, 3);
+      m.pane(side === 2 ? 'lobby' : 'salon', step - 2.2, 6.7, x, 0, 0.14, 6, 3);
       m.panel(shell, brow(step * 1.03, 2.5), 8, x, h - 1.3, -5.2);
       m.panel(gold, brow(step * 1.05, 2.66), 0.24, x, h - 1.3, 2.8, [brow(step * 0.99, 2.3)]);
       m.fine(() => { for (const k of [-0.3, -0.1, 0.1, 0.3]) m.bar(gold, [x + k * step, h - 1.2 + 2.4 * (1 - 3.2 * k * k), 2.82], [x + k * step * 0.5, h - 1 + 2.5, -3.6], 0.05, 0.05, 4); });
@@ -239,7 +240,7 @@ export function ugolok() {
     m.turned(brick, [[0.37, 1.5], [0.34, 6.6], [0.42, 6.8], [0.36, 7], [0.46, 7.3], [0.4, 7.5], [0.62, 8.3]], x, 0, z, 16);
   }
   const front = (xs: number[]) => xs.forEach(x => {
-    opening(m, 'glazing', dark, 1.25, 2.5, x, 5.1);
+    opening(m, 'salon', dark, 1.25, 2.5, x, 5.1);
     m.fine(() => { m.pane('sash', 1.2, 0.5, x, 5.15, 0.08, 2, 1); for (let i = 0; i < 7; i++) { const a = [i, i + 1].map(k => ((k / 7) * Math.PI)); m.plate('#1f8a5a', [[x + Math.cos(a[0]) * 0.62, 6.95 + Math.sin(a[0]) * 0.62, 0.1], [x + Math.cos(a[1]) * 0.62, 6.95 + Math.sin(a[1]) * 0.62, 0.1], [x + Math.cos(a[1]) * 0.66, 6.6 + Math.sin(a[1]) * 0.3, 0.42], [x + Math.cos(a[0]) * 0.66, 6.6 + Math.sin(a[0]) * 0.3, 0.42]]); } });
   });
   m.within(0, z1, 0, () => {
@@ -437,7 +438,7 @@ export function irishPub() {
   m.box(cream, w, 7, d, 0, 0, -d / 2);
   for (const s of [-1, 1]) m.plate(brown, [[-w / 2 - 0.3, 7, s > 0 ? 0.2 : -d - 0.5], [w / 2 + 0.5, 7, s > 0 ? 0.2 : -d - 0.5], [w / 2 - 2, 10.4, -d / 2], [-w / 2 - 0.3, 10.4, -d / 2]]);
   m.plate(brown, [[w / 2 + 0.5, 7, 0.2], [w / 2 + 0.5, 7, -d - 0.5], [w / 2 - 2, 10.4, -d / 2], [w / 2 - 2, 10.4, -d / 2]]);
-  m.within(w / 2, -d / 2, -90, () => { m.box('#f4efe4', d, 0.34, 0.5, 0, 6.8, 0.1); m.box(rock, d, 3.3, 0.14, 0, 0, 0); for (const x of [-3.6, 0, 3.6]) { opening(m, 'glazing', frame, 1.4, 2.2, x, 0.9); opening(m, 'glazing', '#f4efe4', 1.4, 2.2, x, 3.9); } });
+  m.within(w / 2, -d / 2, -90, () => { m.box('#f4efe4', d, 0.34, 0.5, 0, 6.8, 0.1); m.box(rock, d, 3.3, 0.14, 0, 0, 0); for (const x of [-3.6, 0, 3.6]) { opening(m, 'salon', frame, 1.4, 2.2, x, 0.9); opening(m, 'salon', '#f4efe4', 1.4, 2.2, x, 3.9); } });
   const [left, right] = [-w / 2, 1.8], mid = (left + right) / 2, wide = right - left;
   m.box(rock, wide, 3.5, 0.3, mid, 0, 0.1);
   m.box(frame, 2.8, 2.6, 0.2, left + 2.1, 0.5, 0.2);
@@ -460,7 +461,7 @@ export function irishPub() {
   });
   for (let i = 0; i < 4; i++) m.box(IRON, 0.05, 2.5, 0.05, left + 0.3 + (i * (wide - 0.6)) / 3, 4, 1.45);
   m.box(cream, wide, 3.1, 0.1, mid, 3.6, 0.02);
-  opening(m, 'glazing', frame, 2.3, 1.9, left + 2.6, 3.8);
+  opening(m, 'salon', frame, 2.3, 1.9, left + 2.6, 3.8);
   m.box(frame, 1.5, 2.2, 0.1, left + 5.7, 3.62, 0.06);
   m.pane('lobby', 1.3, 2, left + 5.7, 3.64, 0.14, 2, 2);
   for (const x of [left + 0.8, left + 4.3, left + 7.4]) { m.turned(IRON, [[0.05, 0.16], [0.17, 0]], x, 5.1, 0.3, 8); m.turned(BULB, [[0.02, 0], [0.07, 0.05], [0.03, 0.12]], x, 5, 0.3, 6); m.shine(x, 2); }
@@ -475,8 +476,9 @@ export function irishPub() {
   m.turned(brown, [[r + 0.66, 0], [0.06, 5.1]], tx, 9.7, tz, 18);
   m.fine(() => { for (let i = 0; i < 18; i++) { const a = (i / 18) * Math.PI * 2; m.bar('#6a574d', [tx + Math.cos(a) * (r + 0.66), 9.72, tz + Math.sin(a) * (r + 0.66)], [tx, 14.8, tz], 0.06, 0.02, 4); } for (let k = 1; k < 9; k++) m.turned('#6a574d', [[(r + 0.7) * (1 - k / 9.4), 0], [(r + 0.66) * (1 - k / 9.4) - 0.05, 0.1]], tx, 9.7 + k * 0.54, tz, 18); });
   m.bar(IRON, [tx, 14.7, tz], [tx, 15.5, tz], 0.05, 0.02, 5);
-  for (const turn of [24, -24, -74]) m.within(tx, tz, turn, () => opening(m, 'bronzeGlazing', frame, 1.5, 4.5, 0, 3.1, true, r - 0.08));
-  m.within(tx, tz, 62, () => m.pierced('glazing', [[-0.9, 5.3], [0.7, 5.3], [0.7, 6.9], [0, 6.7], [-0.6, 6.1]], [], r + 0.14, 0));
+  // The wall is round and the windows are flat: each sits in a block of stone that comes out of it.
+  for (const turn of [24, -24, -74]) m.within(tx, tz, turn, () => { m.panel(frame, arch(2.06, 4.78, 4.5 - 0.75, true), 0.4, 0, 3.1, r - 0.34); opening(m, 'salon', frame, 1.5, 4.5, 0, 3.1, true, r + 0.07); });
+  m.within(tx, tz, 62, () => m.pierced('salon', [[-0.9, 5.3], [0.7, 5.3], [0.7, 6.9], [0, 6.7], [-0.6, 6.1]], [], r + 0.14, 0));
   m.fine(() => { m.bar(IRON, [tx - 1.1, 7.9, tz + r - 0.4], [tx - 1.1, 7.9, tz + r + 1.3], 0.04, 0.04, 5); m.bar(IRON, [tx - 1.1, 7.2, tz + r - 0.2], [tx - 1.1, 7.9, tz + r + 1.1], 0.03, 0.03, 5); m.box('#4a3324', 0.08, 1.5, 0.9, tx - 1.1, 6.1, tz + r + 0.7); m.bar('#8a5a33', [tx - 1.1, 5.7, tz + r + 0.3], [tx - 1.1, 5.7, tz + r + 1.15], 0.3, 0.3, 12); });
   // Before the door: a fence of green cloth, tables and parasols.
   m.door = [-1.5, 0.8];

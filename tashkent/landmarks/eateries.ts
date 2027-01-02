@@ -30,7 +30,7 @@ const LOOKS: Record<Eatery['kind'], (m: Model, f: Front) => void> = {
     const { w, h, room, sign, tone } = f;
     const wall = (['#dcbd8e', '#e8d9b8', '#c99a6b'] as Look[])[tone % 3];
     const deep = Math.min(3, room - 0.6);
-    wallsOf(m, f, wall, '#f0e2c4', 'glazing', true);
+    wallsOf(m, f, wall, '#f0e2c4', 'salon', true);
     onRoof(m, w, f.d, h + 0.14, -f.d / 2);
     const n = Math.max(2, Math.round(w / 3.6));
     const tall = Math.min(h - 0.6, 6.4);
@@ -56,7 +56,7 @@ const LOOKS: Record<Eatery['kind'], (m: Model, f: Front) => void> = {
   glass(m, f) {
     const { w, h, floors, room, sign, tone } = f;
     const [frame, slat] = ([['#2a2c2f', '#9a6b43'], ['#383330', '#c7b79c'], ['#2d3a38', '#6e7f73']] as [Look, Look][])[tone % 3];
-    wallsOf(m, f, frame, '#1f2123', 'glazing');
+    wallsOf(m, f, frame, '#1f2123', 'salon');
     onRoof(m, w, f.d, h + 0.14, -f.d / 2);
     m.pane('lobby', w - 0.8, h - 1.6, 0, 0.2, 0.12, Math.round(w / 1.7), floors);
     for (const s of [-1, 1]) m.box(frame, 0.5, h, 0.7, s * (w / 2 - 0.25), 0, 0.2);
@@ -104,11 +104,11 @@ const LOOKS: Record<Eatery['kind'], (m: Model, f: Front) => void> = {
   roof(m, f) {
     const { w, d, h, floors, room, sign, tone } = f;
     const [wall, trim] = ([['#e7dfd0', '#5a4a3e'], ['#b9a58b', '#f1e9da'], ['#8f9aa0', '#e9ecee']] as [Look, Look][])[tone % 3];
-    wallsOf(m, f, wall, trim, 'glazing');
+    wallsOf(m, f, wall, trim, 'salon');
     const n = Math.max(2, Math.round(w / 3.6));
     for (let i = 0; i < n; i++) for (let l = 0; l < floors; l++) {
       const x = ((i - (n - 1) / 2) * w) / n;
-      m.pane(l ? 'glazing' : 'lobby', (w / n) * 0.74, l ? 2.3 : 2.8, x, l ? 0.9 + l * 3.5 : 0.3, 0.08, 2, 1);
+      m.pane(l ? 'salon' : 'lobby', (w / n) * 0.74, l ? 2.3 : 2.8, x, l ? 0.9 + l * 3.5 : 0.3, 0.08, 2, 1);
       m.fine(() => m.box(trim, (w / n) * 0.8, 0.14, 0.3, x, l ? 0.76 + l * 3.5 : 3.14, 0.12));
     }
     for (let i = 1; i < n; i++) m.box(trim, 0.3, h, 0.24, -w / 2 + (i * w) / n, 0, 0.08);

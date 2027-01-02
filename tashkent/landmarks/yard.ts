@@ -49,7 +49,7 @@ export const garland = (m: Model, a: [number, number, number], b: [number, numbe
 };
 
 export const moved = (p: XZ[], x: number, y: number) => p.map(([a, b]): XZ => [a + x, b + y]);
-const GLASS = /sash|lazing|mirror|lobby|drapes|Hall/;
+const GLASS = /sash|lazing|salon|mirror|lobby|drapes|Hall/;
 /** A window or a doorway under an arch, pointed or round, in a raised frame; glass wider than a door has bars of its own. */
 export const opening = (m: Model, look: Look, trim: Look, w: number, h: number, x: number, y: number, round = true, z = 0.05) => {
   const spring = h - w * (round ? 0.5 : 0.62);
@@ -107,13 +107,9 @@ export const pergola = (m: Model, w: number, d: number, x: number, z: number, h 
   for (let i = 0; i <= n; i++) for (const s of [-1, 1]) m.box(WOOD, 0.18, h, 0.18, x - w / 2 + (i * w) / n, 0, z + (s * d) / 2);
   for (const s of [-1, 1]) m.box(WOOD, w + 0.6, 0.2, 0.16, x, h, z + (s * d) / 2);
   for (let i = 0; i <= w / 0.9; i++) m.box(WOOD, 0.1, 0.16, d + 0.8, x - w / 2 + i * 0.9, h + 0.2, z);
-  for (let i = 0; i < w * d * 3.4; i++) {
-    const [a, b, turn, k] = [((i * 0.618034) % 1) - 0.5, ((i * 0.754878) % 1) - 0.5, i * 2.4, 0.15 + (i % 4) * 0.05];
-    // Here and there the sky shows through.
-    if (Math.sin(a * w * 1.3) * Math.cos(b * d * 1.7 + a * 4) > 0.55) continue;
-    const [px, py, pz, c, s, lean] = [x + a * w, h + 0.34 + (i % 7) * 0.025, z + b * d, Math.cos(turn) * k, Math.sin(turn) * k, Math.sin(i * 1.7) * 0.09];
-    m.plate(VINE[i % 4], [[px - c, py - lean, pz - s], [px + s, py + lean, pz - c], [px + c, py + lean, pz + s], [px - s, py - lean, pz + c]]);
-  }
+  const at = (i: number) => [((i * 0.56984) % 1) - 0.5, ((i * 0.754878) % 1) - 0.5] as const;
+  // Here and there the sky shows through.
+  m.leaves('leaf#5b8040', Array.from({ length: Math.round(w * d * 5) }, (_, i) => i).filter(i => { const [a, b] = at(i); return Math.sin(a * w * 1.3) * Math.cos(b * d * 1.7 + a * 4) <= 0.55; }).map(i => { const [a, b] = at(i); return [x + a * w, h + 0.34 + (i % 7) * 0.025, z + b * d, 0, 1, 0]; }), 0.55);
   // Shoots hang down at the edge.
   m.fine(() => { for (let i = 0; i < w * 1.6; i++) for (let k = 0; k < 4; k++) { const px = x - w / 2 + i / 1.6 + Math.sin(i + k) * 0.1, y = h + 0.3 - k * (0.1 + ((i * 7) % 5) * 0.05), e = z + d / 2 + 0.2 + (k % 2) * 0.08; m.plate(VINE[(i + k) % 4], [[px - 0.12, y, e], [px, y + 0.09, e + 0.04], [px + 0.12, y - 0.02, e], [px + 0.01, y - 0.16, e + 0.05]]); } });
 };

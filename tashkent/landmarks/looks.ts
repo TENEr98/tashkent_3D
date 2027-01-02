@@ -211,11 +211,12 @@ const windows = (wall: string, glass: string, w: number, h: number, seed: number
 };
 
 export interface Sign { text: string; w: number; h: number; color: string; /** Modern places write without serifs, some as if by hand. */ plain?: boolean | 'hand' }
-/** All names of a landmark on one page, a line for each; the material shows them on nothing. */
+/** All names of a landmark on one page, a line for each; the material shows them on nothing. Where the longest is no more than four metres half a page is as sharp. */
 export function letters(signs: Sign[]) {
-  const map = canvas(1024, 128 * signs.length, c => signs.forEach(({ text, w, h, color, plain }, i) => {
+  const page = Math.max(...signs.map(s => s.w)) > 4 ? 1024 : 512;
+  const map = canvas(page, 128 * signs.length, c => signs.forEach(({ text, w, h, color, plain }, i) => {
     const ratio = w / h;
-    c.setTransform(1024 / (128 * ratio), 0, 0, 1, 0, 128 * i);
+    c.setTransform(page / (128 * ratio), 0, 0, 1, 0, 128 * i);
     c.fillStyle = color;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
@@ -337,6 +338,26 @@ const railings = () => canvas(256, 128, c => {
   for (let x = 32; x < 288; x += 32) { c.beginPath(); c.arc(x, 93, 10, 0, 7); c.stroke(); }
 }, [3.2, 1.6]);
 
+/** A handful of leaves on nothing; grey, for every plant gives them its own green. */
+const sprays = () => canvas(128, 128, c => {
+  const random = dice(67);
+  c.lineWidth = 1.5;
+  for (let i = 0; i < 64; i++) {
+    const v = 120 + i * 1.8 + random() * 20, long = 11 + random() * 6;
+    c.setTransform(1, 0, 0, 1, 16 + random() * 96, 16 + random() * 96);
+    c.rotate(random() * 7);
+    c.fillStyle = `rgb(${v},${v},${v * 0.88})`;
+    c.beginPath();
+    c.ellipse(0, 0, long, long * 0.42, 0, 0, 7);
+    c.fill();
+    c.strokeStyle = 'rgba(30,40,20,.3)';
+    c.beginPath();
+    c.moveTo(-long, 0);
+    c.lineTo(long, 0);
+    c.stroke();
+  }
+}, [1, 1]);
+
 type Params = THREE.MeshStandardMaterialParameters;
 /** `flood`: washed with warm light from below at night; `lit`: shines by itself; `glow`: faintly by day too. */
 const look = (name: '' | 'flood' | 'lit' | 'crown', p: Params) => {
@@ -416,6 +437,8 @@ const make = () => {
     // Windows with frames of their own in the picture: old houses, modern walls of glass, halls that are always lit.
     sash: panes(pane('#e9e6dc', ['#2b3a44', '#55656c'], [['x', 0.5, 7], ['y', 0.3, 5]], 8, true), 0.5),
     glazing: panes(pane('#2b2f33', ['#3f5e72', '#2a3f4c'], [], 4), 0.42),
+    // The same where guests sit: in the evening nearly all of it is lit.
+    salon: panes(pane('#2b2f33', ['#3f5e72', '#2a3f4c'], [], 4), 0.9),
     blueGlazing: panes(pane('#20303f', ['#6f9dbb', '#46708d'], [], 4), 0.42),
     tealGlazing: panes(pane('#14282f', ['#5e9aa6', '#2f6470'], [], 4), 0.2),
     drapes: panes(drapes, 1),
@@ -430,12 +453,13 @@ const make = () => {
     rock: look('flood', { map: rubble(), vertexColors: true, roughness: 0.95 }),
     // Plants and cloth: no lamp washes them from below.
     leaf: look('', { vertexColors: true, roughness: 1 }),
+    twig: look('', { map: sprays(), alphaTest: 0.4, side: THREE.DoubleSide, vertexColors: true, roughness: 1 }),
     shine: look('', { vertexColors: true, roughness: 0.38, metalness: 0.35 }),
     glow: look('crown', { vertexColors: true, emissive: '#fff', emissiveIntensity: 0.15 }),
   };
 };
 type Made = ReturnType<typeof make>;
-type Coloured = 'stone' | 'bricks' | 'rock' | 'leaf' | 'shine' | 'glow';
+type Coloured = 'stone' | 'bricks' | 'rock' | 'leaf' | 'twig' | 'shine' | 'glow';
 export type Look = Exclude<keyof Made, 'paint' | Coloured> | `${'' | Coloured}#${string}`;
 let made: Made | undefined;
 export const looks = () => (made ??= make());

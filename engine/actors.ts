@@ -415,7 +415,7 @@ export class Actors {
     };
     this.cars = this.crowd();
     this.people = this.walkers();
-    this.folk = new People([], 120);
+    this.folk = new People([], 120, light);
     this.dining = new Dining(light);
     this.topchans = [new Closeup('topchan', light ? 2 : 6), new Closeup('topchan-mid', light ? 6 : 24)];
     loadModel('shoes').then(pairs => {

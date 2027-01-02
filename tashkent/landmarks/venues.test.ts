@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type * as THREE from 'three';
 import { open } from '../../engine/city.ts';
-import { footprint, openTrees, plain } from '../../engine/ground/landmark.ts';
+import { clearThings, darken, footprint, openCars, openTrees, plain } from '../../engine/ground/landmark.ts';
 import { chairsOf, type Hosting } from '../../engine/people/dining.ts';
-import { BARE, type Building, type Cell, cellKey, cellOrigin } from '../../engine/types.ts';
+import { BARE, type Building, type Cell, cellKey, cellOrigin, type Road, type Transport } from '../../engine/types.ts';
 import { tashkent } from '../index.ts';
 import { LANDMARKS } from './index.ts';
 
@@ -24,6 +24,9 @@ const gap = (p: XZ[], x: number, z: number) => p.slice(1).reduce((least, [bx, bz
   return Math.min(least, Math.hypot(ax + dx * t - x, az + dz * t - z));
 }, Infinity);
 
+/** A road that climbs on a bridge is in the way as long as it lies on the ground. */
+const low = (r: Road): Road[] => (r.y ? r.y.slice(1).flatMap((y, i) => (Math.max(Math.abs(y), Math.abs(r.y![i])) < 15 ? [{ ...r, p: r.p.slice(i * 2, i * 2 + 4) }] : [])) : [r]);
+
 interface Shape { line: XZ[]; box: [x0: number, x1: number, z0: number, z1: number] }
 const shape = (points: XZ[], more = 1): Shape => { const [xs, zs] = [0, 1].map(k => points.map(p => p[k])); return { line: points, box: [Math.min(...xs) - more, Math.max(...xs) + more, Math.min(...zs) - more, Math.max(...zs) + more] }; };
 const within = ({ box: [x0, x1, z0, z1] }: Shape, x: number, z: number) => x > x0 && x < x1 && z > z0 && z < z1;
@@ -37,7 +40,8 @@ function read(key: string) {
   for (const b of houses) if (!stays.includes(b)) kept.delete(b);
   return {
     houses: houses.map(b => ({ b, ring: shape(line([...b.p, b.p[0], b.p[1]], ox, oz)), stays: kept.has(b) })),
-    streets: [...(overview[key]?.roads ?? []), ...cell.roads].filter(r => r.c < 3 && !r.y).map(r => ({ path: shape(line(r.p, ox, oz), r.w / 20), half: r.w / 20 })),
+    streets: [...(overview[key]?.roads ?? []), ...cell.roads].filter(r => r.c < 3).flatMap(low).map(r => ({ path: shape(line(r.p, ox, oz), r.w / 20), half: r.w / 20 })),
+    cars: openCars(key, cell).flatMap((v, i, all) => (i % 3 ? [] : [{ x: ox + v / 10, z: oz + all[i + 1] / 10, angle: (all[i + 2] * Math.PI) / 180 }])),
   };
 }
 /** A long street is kept in the square where it begins. */
@@ -46,7 +50,8 @@ const around = ([x, z]: readonly number[]) => [-1000, 0, 1000].flatMap(a => [-10
 function taken(group: THREE.Group) {
   const flat = footprint(group), points: XZ[] = Array.from({ length: flat.length / 2 }, (_, i) => [flat[i * 2], flat[i * 2 + 1]]);
   const { tables, topchans, bays, posts } = (group.userData.hosting ?? { tables: [], topchans: [], bays: [], posts: [] }) as Hosting;
-  for (const t of tables) if (t.y < 2) for (const c of chairsOf(t)) points.push([c.x, c.z]);
+  // A table on the ground stands on a pavement, which ends a step behind the chairs.
+  for (const t of tables) if (t.y < 2) for (const c of chairsOf(t)) points.push(t.y < 0.1 ? [2 * c.x - t.x, 2 * c.z - t.z] : [c.x, c.z]);
   for (const { x, z } of topchans) for (const [a, b] of [[-1.4, -1.4], [1.4, -1.4], [1.4, 1.4], [-1.4, 1.4]]) points.push([x + a, z + b]);
   for (const p of posts) points.push([p.x, p.z]);
   for (let i = 0; i < bays.length; i += 3) {
@@ -59,7 +64,7 @@ function taken(group: THREE.Group) {
 
 const venues = LANDMARKS.filter(l => l.kind === 'restaurant' || l.kind === 'hall');
 
-test('no front, terrace or place for cars of a restaurant or a hall stands in another house or on a carriageway', () => {
+test('no front, terrace or place for cars of a restaurant or a hall stands in another house, on a carriageway or in a car of the yard', () => {
   assert.ok(venues.length > 100, `${venues.length} places`);
   for (const l of venues) {
     const points = taken(l.build()), near = around(l.clear[0]);
@@ -71,6 +76,10 @@ test('no front, terrace or place for cars of a restaurant or a hall stands in an
     for (const { ring, b } of houses.filter(h => h.stays)) for (const [x, z] of points) if (within(ring, x, z)) assert.ok(!inside(ring.line, x, z) || gap(ring.line, x, z) <= lean, `${l.name}: in ${b.n ?? b.a ?? 'a house'} at ${x.toFixed(1)}, ${z.toFixed(1)}`);
     // Where the map itself has a corner of this house in the street, it stays as it is.
     for (const { path, half } of near.flatMap(c => c.streets)) for (const [x, z] of points) if (within(path, x, z)) assert.ok(gap(path.line, x, z) > half - 0.05 || own.some(h => inside(h.ring.line, x, z) || gap(h.ring.line, x, z) < 0.7), `${l.name}: on a street at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+    for (const { x, z, angle } of near.flatMap(c => c.cars)) for (const [px, pz] of points) if (Math.hypot(px - x, pz - z) < 2.5) {
+      const [c, s] = [Math.cos(angle), Math.sin(angle)];
+      assert.ok(Math.abs((px - x) * c + (pz - z) * s) > 2.2 || Math.abs((pz - z) * c - (px - x) * s) > 0.87, `${l.name}: a car stands in it at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+    }
   }
 });
 
@@ -83,14 +92,27 @@ test('only the house of the place itself gives way, and from afar it stands ther
     for (const b of plain(key, { ...cell, buildings: [...(overview[key]?.buildings ?? []), ...cell.buildings] })) if (b.by === l.name) {
       assert.equal(b.c, l.close!.c);
       assert.equal(b.n, l.name);
+      assert.ok(b.h > 20, `${l.name}: ${b.h} high`);
       assert.ok(inside(line(b.p, ox, oz), ...l.clear[0].slice(0, 2) as XZ) || gap(line(b.p, ox, oz), l.clear[0][0], l.clear[0][1]) < 25, `${l.name}: takes a house of somebody else`);
       names.set(l.name, (names.get(l.name) ?? 0) + 1);
     }
   }
   for (const l of small) assert.ok(names.get(l.name) ?? 0, `${l.name}: no house stands for it`);
-  // Trees do not grow through a terrace.
+  // Trees do not grow through a terrace, and no bench of the map stands on it.
   const { open: [[x, z]] } = { open: small[0].open! }, key = cellKey(x, z), [ox, oz] = cellOrigin(key);
   assert.deepEqual(openTrees(key, { ...BARE, trees: [(x - ox) * 10, (z - oz) * 10] }), []);
+  const things = { bench: [x, z, 90, 0, x + 400, z + 4000, 90, 0] };
+  clearThings({ things } as unknown as Transport);
+  assert.deepEqual(things.bench, [x + 400, z + 4000, 90, 0]);
+});
+
+test('a place that has shut is dark, and has its own lights again when it opens', () => {
+  const group = LANDMARKS.find(l => l.name === 'Музей плова')!.build(), looks = () => group.children.map(part => (part as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>).material);
+  const open = looks();
+  assert.ok(open.filter(m => m.name === 'lit').length > 1, 'windows and a name');
+  assert.deepEqual([darken(group, true), darken(group, true)], [true, false]);
+  assert.ok(looks().every((m, i) => (open[i].name === 'lit' ? m.name !== 'lit' && !m.emissiveIntensity && m.map === open[i].map : m === open[i])));
+  assert.ok(darken(group, false) && looks().every((m, i) => m === open[i]));
 });
 
 test('halls next to each other do not look alike, and there are at least five looks', () => {

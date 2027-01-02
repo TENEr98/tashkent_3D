@@ -12,7 +12,7 @@ import { CellWindow } from './ground/cellWindow.ts';
 import { worn } from './ground/asphalt.ts';
 import { buildingGeometry, DECK, frontOf, PAVEMENT, ribbonGeometry, shutNear, YEAR_ZERO } from './ground/geometry.ts';
 import { city } from './city.ts';
-import { arena, card, clearThings, footprint, type Landmark, measured, openTrees, plain, seenFrom } from './ground/landmark.ts';
+import { arena, card, clearThings, darken, footprint, type Landmark, measured, openCars, openTrees, plain, seenFrom } from './ground/landmark.ts';
 import * as models from './models/models.ts';
 import { closer, lookFrom, Many } from './models/many.ts';
 import type { Glance } from './metro/underground.ts';
@@ -413,7 +413,8 @@ export class CityScene {
   private chalk = this.flat('#f1efe8', { transparent: true });
   private net = new THREE.MeshStandardMaterial({ map: textures.netting(), transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.6 });
   private goal = new THREE.MeshStandardMaterial({ color: '#f5f6f6', roughness: 0.5 });
-  private landmarks = new THREE.Group();
+  /** They stand still, but for the hands of their clocks, see wind(). */
+  private landmarks = new StillGroup();
   private unbuilt = [...(city.landmarks ?? [])];
   private bays: Many | null = null;
   private fountains: Fountains | null = null;
@@ -920,6 +921,7 @@ export class CityScene {
   private group(key: string) {
     const group = new StillGroup(), [x, z] = cellOrigin(key);
     group.position.set(x, 0, z);
+    group.userData.key = key;
     return stationary(group);
   }
   /** Lays a part where it belongs. */
@@ -930,6 +932,7 @@ export class CityScene {
     mesh.renderOrder = order;
     mesh.receiveShadow = true;
     mesh.castShadow = !!solid;
+    if (order < 0) (group.userData.flat ??= []).push(mesh);
     group.add(mesh);
     return mesh;
   }
@@ -950,6 +953,7 @@ export class CityScene {
       mesh.customDepthMaterial = this.wallDepth;
       const list = part.houses.which.map(i => ordinary[i]);
       mesh.userData = { ...part.houses, list, by: list.flatMap((b, i) => (b.by ? [[b.by, i]] : [])) };
+      if (mesh.userData.by.length) this.erected = '';
       this.pickable.push(mesh);
     }
     if (cell.parked.length) {
@@ -970,7 +974,6 @@ export class CityScene {
     if (cell.lamps.length || cell.bridgeLamps) {
       group.userData.unlit = cell; // their kind depends on the main roads, which may come later
     }
-    group.userData.key = key;
     const solid = obstacles(x, z, cell.buildings);
     group.userData.obstacles = solid;
     for (const road of cell.roads) if (road.y) this.bridges.push({ key, id: group.id, path: makePath(road.p, [x, z], road.w / 10, false, false, road.y), cover: road.cover });
@@ -1128,7 +1131,9 @@ export class CityScene {
       json<Cell>(`${key}.json`, stop.signal).then(
         async came => {
           if (stop.signal.aborted) return;
-          const cell = this.around.clear(key, { ...BARE, ...came }), built = await this.order(key, cell);
+          const cell = this.around.clear(key, { ...BARE, ...came });
+          cell.parked = openCars(key, cell);
+          const built = await this.order(key, cell);
           if (!stop.signal.aborted) this.ready.push({ key, cell, built });
         },
       ).catch(
@@ -1341,14 +1346,22 @@ export class CityScene {
     }
   }
 
+  /** From where and when the famous places were last looked over; nothing when something new has come since. */
+  private erected = '';
   /** Builds the famous places one a frame, nearest first, and hides those too far or not yet standing. */
   private erect() {
     if (!this.standing) return;
     const from = this.camera.position;
+    // Who is there, and how finely, changes when one has gone a few steps or the clock is turned.
+    const look = [Math.round(from.x / 5), Math.round(from.z / 5), this.hour, this.date, shared.upTo.value, this.loading, this.unbuilt.length].join();
+    if (look === this.erected && !this.frozen) return this.fillBays();
+    this.erected = look;
     const away = ({ clear: [[x, z]] }: Landmark) => Math.hypot(x - from.x, z - from.z);
+    // On a phone the house of the map looks the same from nearer already, as balconies do, see refine().
+    const small = ({ within }: NonNullable<Landmark['close']>) => within * (this.light ? 0.6 : 1);
     // While the first view is on its way only what stands in it is built. The many small ones, which have no page, always wait until one comes near,
     // and nobody is built before he can be seen.
-    const due = this.unbuilt.filter(l => away(l) < (l.close ? l.close.within + 150 : this.loading ? 1500 : Math.min(l.page === false ? 4000 : Infinity, seenFrom(l.high ?? 40) * 1.05)));
+    const due = this.unbuilt.filter(l => away(l) < (l.close ? small(l.close) + 150 : this.loading ? 1500 : Math.min(l.page === false ? 4000 : Infinity, seenFrom(l.high ?? 40) * 1.05)));
     if (due.length) {
       const next = due.reduce((a, b) => (away(b) < away(a) ? b : a));
       this.unbuilt.splice(this.unbuilt.indexOf(next), 1);
@@ -1361,11 +1374,10 @@ export class CityScene {
       this.actors.people.block([x, z], () => [...footprint(group), ...Dining.solid(hosting?.tables ?? [])], hosting?.topchans.map(t => ({ ...t, name: next.name })));
       // Shapes that several of them share are drawn by instances and stay whole.
       group.traverse(o => { if (o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh)) handOver(o.geometry as THREE.BufferGeometry, { look: o.material, keep: PICKED }); });
-      this.glow();
+      this.glow(group);
       this.redraw();
     }
-    const standing = new Set<string>();
-    const open: Venue[] = [];
+    const standing = new Set<string>(), open: Venue[] = [], rest = dayOff(this.date);
     for (const group of this.landmarks.children as THREE.Group[]) {
       const { landmark, building } = group.userData as { landmark?: Landmark; building: Building };
       if (!landmark) continue;
@@ -1373,14 +1385,18 @@ export class CityScene {
       // Of a small place without a year nobody knows when it opened: in the city of the past its house stands there.
       const known = building.y || !landmark.close ? (building.y ?? YEAR_ZERO) - YEAR_ZERO <= shared.upTo.value : shared.upTo.value >= 254;
       // Whether it is there at all; whether it is in the picture is found out before every one, see conceal().
-      const there = group.visible = group.userData.there = far < (landmark.close?.within ?? seenFrom(building.h / 10)) && known;
+      const there = group.visible = group.userData.there = far < (landmark.close ? small(landmark.close) : seenFrom(building.h / 10)) && known;
       if (landmark.close && there) standing.add(landmark.name);
-      if (group.userData.venue && there && far < 700) open.push(group.userData.venue);
+      if (group.userData.venue && there && far < 700) {
+        open.push(group.userData.venue);
+        if (darken(group, !this.actors.dining.awake(group.userData.venue, this.hour, rest))) this.dirty = true;
+      }
       for (const part of group.children) if (part.name === 'fine') part.visible = far < (landmark.close ? 260 : 500);
       if (!landmark.near || group.userData.met || far > 700) continue;
       group.userData.met = true;
       void landmark.near(group).then(() => {
         group.userData.bounds = undefined;
+        this.landmarks.updateMatrixWorld(true);
         this.answer(group);
         this.redraw();
       });
@@ -1441,6 +1457,7 @@ export class CityScene {
     if (date !== this.date) return;
     this.actors.dining.invite(occasions);
     this.actors.people.learn({ occasions });
+    this.erected = '';
   }
 
   /** Whatever part of a famous place is clicked, its card opens. */
@@ -1572,6 +1589,7 @@ export class CityScene {
     if (Math.floor(clock / 10) === this.wound) return;
     this.wound = Math.floor(clock / 10);
     this.landmarks.traverse(o => { if (o.name === 'hand') o.rotation.z = (-clock / 3600 / o.userData.hours) * Math.PI * 2; });
+    this.landmarks.updateMatrixWorld(true);
     this.dirty = true;
   }
 
@@ -1612,9 +1630,16 @@ export class CityScene {
     // A tower of a hundred and seventy metres throws its shadow so far.
     const long = 170 * Math.min(6, Math.hypot(this.sunDirection.x, this.sunDirection.z) / Math.max(0.01, this.sunDirection.y));
     const lit = [this.sun, this.wide].filter(({ shadow }) => shadow.needsUpdate).map(({ target: { position }, shadow }) => ({ x: position.x, z: position.z, reach: shadow.camera.right * 1.5 + long }));
+    const { x: ex, y: ey, z: ez } = this.camera.position, point = 2 / (this.camera.projectionMatrix.elements[5] * this.renderer.domElement.height);
     const look = (group?: THREE.Group | null, bounds = (group as StillGroup | null | undefined)?.bounds) => {
       if (!group || !bounds) return;
-      const { min, max } = bounds;
+      const { min, max } = bounds, { key, flat, thin = false } = group.userData as { key?: string; flat?: THREE.Mesh[]; thin?: boolean };
+      if (flat) {
+        // All the ground of a far square is thinner than a point of the screen: from the street that begins two kilometres away.
+        const away = cellAway(key!, ex, ez), now = ey * (1 / away - 1 / (away + CELL * 1.5)) < point;
+        if (now !== thin) for (const mesh of flat) mesh.visible = !now;
+        group.userData.thin = now;
+      }
       group.visible = bounds.isEmpty() || view.intersectsBox(bounds) || lit.some(({ x, z, reach }) => Math.hypot(Math.max(min.x - x, 0, x - max.x), Math.max(min.z - z, 0, z - max.z)) < reach);
     };
     for (const group of this.cells.values()) look(group);
@@ -2196,8 +2221,8 @@ export class CityScene {
   }
   private night = 0;
   /** Lamps, windows and floodlights of the famous places. */
-  private glow() {
-    this.landmarks.traverse(o => {
+  private glow(those: THREE.Object3D = this.landmarks) {
+    those.traverse(o => {
       const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
       if (m?.name === 'lit') m.emissiveIntensity = this.night * 0.9;
       if (m?.name === 'crown') m.emissiveIntensity = 0.15 + this.night * 1.6;

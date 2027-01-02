@@ -90,7 +90,7 @@ const FRONTS: Record<Hall['kind'], (m: Model, f: Front) => void> = {
     for (const s of [-1, 1]) {
       for (let i = 0; i < n; i++) {
         const x = s * (pw / 2 + 0.6 + ((i + 0.5) * free) / n);
-        for (const [y, high, great] of rows(floors)) great ? opening(m, 'lobby', trim, 1.9, high, x, y) : m.pane('glazing', 1.6, high, x, y, 0.06, 1, 1);
+        for (const [y, high, great] of rows(floors)) great ? opening(m, 'lobby', trim, 1.9, high, x, y) : m.pane('salon', 1.6, high, x, y, 0.06, 1, 1);
         m.box(trim, 0.7, h - 1.2, 0.34, s * (pw / 2 + 0.6 + ((i + 1) * free) / n - 0.35), 0.8, 0.1);
       }
       balustrade(m, trim, Math.min(s * (pw / 2 + 1), (s * w) / 2), Math.max(s * (pw / 2 + 1), (s * w) / 2), h + 0.3, 0.1);
@@ -204,7 +204,7 @@ const FRONTS: Record<Hall['kind'], (m: Model, f: Front) => void> = {
     const step = (w - cw) / 2 / n;
     for (const s of [-1, 1]) for (let i = 0; i < n; i++) {
       const x = s * (cw / 2 + (i + 0.5) * step);
-      for (const [y, high, great] of rows(floors)) great ? opening(m, 'lobby', trim, Math.min(2.6, step * 0.6), high, x, y) : m.pane('glazing', Math.min(2.4, step * 0.55), high, x, y, 0.06, 2, 1);
+      for (const [y, high, great] of rows(floors)) great ? opening(m, 'lobby', trim, Math.min(2.6, step * 0.6), high, x, y) : m.pane('salon', Math.min(2.4, step * 0.55), high, x, y, 0.06, 2, 1);
       for (const k of [-0.42, 0.42]) m.box(trim, 0.36, h - 1.3, 0.3, x + k * step, 0.8, 0.1);
       m.box('#d8ae4a', step * 0.5, 0.14, 0.1, x, h - 1.1, 0.12);
     }
@@ -246,7 +246,7 @@ function hall({ name, at, face, w, d, floors, kind, wall, trim, light = 'glow#ff
     for (let i = 0; i < n; i++) {
       const x = ((i - (n - 1) / 2) * length) / n;
       if (kind === 'glass') { m.pane('blueGlazing', (length / n) * 0.82, h - 3, x, 1.2, 0.06, 2, floors); continue; }
-      for (const [y, high, great] of rows(floors)) great ? opening(m, 'glazing', trim, 1.7, high, x, y, round) : m.pane('glazing', 1.5, high, x, y, 0.06, 1, 1);
+      for (const [y, high, great] of rows(floors)) great ? opening(m, 'salon', trim, 1.7, high, x, y, round) : m.pane('salon', 1.5, high, x, y, 0.06, 1, 1);
       if (i) m.box(trim, 0.5, h - 1.6, 0.24, x - length / n / 2, 0.8, 0.06);
     }
   });
@@ -327,11 +327,11 @@ export function versal() {
     m.box(pale, length + 0.7, 0.22, 0.8, 0, h - 1.6, 0.1);
     m.within(0, 0.34, 0, () => swags(m, pale, length, h - 0.5, 0, 2.3));
     if (side === 2) return;
-    for (let i = 0, n = Math.round(length / 5.1); i < n; i++) { const x = (i - (n - 1) / 2) * (length / n); opening(m, 'glazing', grey, 2, 4.4, x, 1.9); if (i) m.box(grey, 0.8, h - 2.8, 0.34, x - length / n / 2, 1.2, 0.1); }
+    for (let i = 0, n = Math.round(length / 5.1); i < n; i++) { const x = (i - (n - 1) / 2) * (length / n); opening(m, 'salon', grey, 2, 4.4, x, 1.9); if (i) m.box(grey, 0.8, h - 2.8, 0.34, x - length / n / 2, 1.2, 0.1); }
   });
   for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
     const x = s * (11.1 + i * 4.6);
-    opening(m, 'tealGlazing', grey, 2.3, 5.1, x, 1.7);
+    opening(m, 'drapes', grey, 2.3, 5.1, x, 1.7);
     m.fine(() => { for (const k of [-0.38, 0.38]) m.box('#2c3430', 0.08, 4, 0.06, x + k, 1.75, 0.1); m.box('#2c3430', 2.2, 0.08, 0.06, x, 4.9, 0.1); });
     for (const k of [-2.3, 2.3]) { m.box(grey, 0.95, h - 2.8, 0.5, x + k, 1.2, 0.15); m.box(pale, 1.3, 0.4, 0.8, x + k, h - 2, 0.15); m.box(pale, 1.2, 0.34, 0.7, x + k, 1.2, 0.15); }
   }
@@ -468,8 +468,8 @@ export function obiHayot() {
     m.box(wood, 7, 1.2, 0.2, 0, 4.9, 4.8);
     hosts(m, 6.6);
   });
-  // The jug: water runs from its spout into the basin, two bowls glow in the evening.
-  m.within(11, 17, 0, () => {
+  // The jug on the lawn at the corner: water runs from its spout into the basin, two bowls glow in the evening.
+  m.within(28, -0.5, 0, () => {
     m.turned('stone#b6a890', [[6.2, 0], [6.2, 0.7], [5.6, 0.7], [5.6, 0.35]], 0, 0, 0, 40);
     m.cylinder('#5fa3b8', 5.6, 5.6, 0.06, 0, 0.5, 0, 40);
     m.turned(copper, [[1.5, 0.3], [2.2, 0.8], [2.5, 1.6], [2.3, 2.5], [1.6, 3.5], [0.95, 4.3], [0.8, 4.6], [0.72, 5.2], [0.98, 6.6], [1.06, 6.8], [0.9, 7], [0.5, 7.5], [0.16, 8], [0.26, 8.2], [0, 8.5]], 0, 0, 0, 36);
@@ -482,7 +482,7 @@ export function obiHayot() {
     for (const s of [-1, 1]) m.shine(s * 4, 3);
   });
   for (const x of [-12, 0, 20]) lamp(m, x, 9);
-  for (const x of [-16, -13, 3, 21]) tree(m, x, 6.4, 2.8);
+  for (const x of [-16, -13, 3, 21]) tree(m, x, 5.2, 2.8);
   parked(m, PARKING['Ресторан Obi Hayot']);
   return m.build();
 }
@@ -598,7 +598,7 @@ export function bahor() {
     if (side === 3) return;
     cornice(length, 9);
     if (length < 4) return;
-    for (let i = 0, n = Math.round(length / 3.6); i < n; i++) { const x = ((i - (n - 1) / 2) * length) / n; m.pane('glazing', 1.4, 2.2, x, 2, 0.06, 1, 1); opening(m, 'glazing', white, 1.5, 3, x, 5.2, false); }
+    for (let i = 0, n = Math.round(length / 3.6); i < n; i++) { const x = ((i - (n - 1) / 2) * length) / n; m.pane('salon', 1.4, 2.2, x, 2, 0.06, 1, 1); opening(m, 'salon', white, 1.5, 3, x, 5.2, false); }
   });
   m.box(cream, 35.8, h - 1, 26, -0.3, 1, 5.4);
   m.box('#a8a49b', 35, 0.2, 25.4, -0.3, h, 5.4);
@@ -607,14 +607,14 @@ export function bahor() {
     const bay = 3.5;
     for (let i = -4; i <= 4; i++) {
       const x = i * bay;
-      opening(m, 'glazing', white, 1.75, 3.8, x, 6.7, false);
+      opening(m, 'salon', white, 1.75, 3.8, x, 6.7, false);
       m.fine(() => {
         // A second arch round each window, and its bars.
         m.pierced(white, moved(arch(3, 5.3, 3.2), x, 6.4), [moved(arch(2.66, 5, 3.2), x, 6.42)], 0.12, 0.12);
         m.box('#3a4148', 0.08, 3.3, 0.06, x, 6.7, 0.1);
         for (const y of [7.8, 9]) m.box('#3a4148', 1.7, 0.08, 0.06, x, y, 0.1);
       });
-      if (Math.abs(i) > 1) { m.box(white, 1.9, 3.1, 0.14, x, 1.7, 0.02); m.pane('glazing', 1.4, 2.6, x, 1.95, 0.12, 1, 1); }
+      if (Math.abs(i) > 1) { m.box(white, 1.9, 3.1, 0.14, x, 1.7, 0.02); m.pane('salon', 1.4, 2.6, x, 1.95, 0.12, 1, 1); }
     }
     for (const s of [-1, 1]) for (const k of [2.5, 3.5, 4.5]) { m.box(white, 0.85, h - 2.6, 0.45, s * k * bay, 1.1, 0.1); m.panel(white, [[-0.8, 0], [0.8, 0], [0.43, 1.5], [-0.43, 1.5]], 0.45, s * k * bay, 1.1, 0); m.box(white, 1.15, 0.4, 0.6, s * k * bay, h - 1.9, 0.1); }
     // Balcony on the roof of the porch, the name along its edge.
@@ -656,7 +656,7 @@ export function yakkasaroy() {
   m.slab(sand, body, 1, h - 1);
   m.slab('#a8a49b', body, h, 0.12);
   const bay = (x: number, rich: boolean) => {
-    opening(m, rich ? 'lobby' : 'glazing', pale, 2.1, 4.3, x, 1.3);
+    opening(m, rich ? 'lobby' : 'salon', pale, 2.1, 4.3, x, 1.3);
     if (rich) m.fine(() => {
       for (const k of [-0.35, 0.35]) m.box('#6b4027', 0.09, 3.4, 0.08, x + k, 1.3, 0.1);
       for (const y of [2.6, 3.9]) m.box('#6b4027', 2.05, 0.09, 0.08, x, y, 0.1);
@@ -766,7 +766,7 @@ export const WEDDING_HALLS: Landmark[] = ([
   { name: 'Тойхона Yakkasaroy', face: [0.4, -0.92], about: `Большой дом для свадеб на улице Абдуллы Каххара: портик из светлого камня, арочные окна и несколько залов. ${RITE}`, sources: ['https://www.afisha.uz/ru/places/yakkasaroy', 'https://www.goldenpages.uz/company/?Id=71085'], clear: [[-1573, 3555, 16], [-1590, 3553, 34], [-1614.4, 3561.2, 44], [-1655, 3560, 38], [-1625, 3595, 34], [-1560, 3576, 18]], build: yakkasaroy },
   { name: 'Тойхона Versal', face: [0.6, -0.8], about: `Дом торжеств у проспекта Беруни: серый камень, глубокая арка на парных колоннах и бронзовое окно во всю её высоту. ${RITE}`, sources: ['https://www.afisha.uz/ru/places/versal'], clear: [[-4610.8, -1866.4, 5]], open: [[-4582, -1893, 13], [-4592, -1886, 12], [-4573, -1880, 11], [-4602, -1900, 11]], close: near('#a06f60', 92), build: versal },
   { name: 'Тойхона Behruz', face: [-0.534, -0.845], about: `Дом торжеств на улице Олтинтепа: светлый камень и круглый портик в два яруса колонн на углу. ${RITE}`, sources: ['https://www.afisha.uz/ru/places/behruz'], clear: [[4021, 64, 6]], open: [[4004, 40, 8], [3992, 47, 9], [4014, 33, 7]], close: near('#eee0c2', 105), build: behruz },
-  { name: 'Ресторан Obi Hayot', face: [-0.39, -0.92], about: `Ресторан с залом для торжеств на Джаркурганской. Перед домом фонтан в виде медного кувшина, из носика льётся вода. ${RITE}`, sources: ['https://www.afisha.uz/ru/places/obi-hayot'], clear: [[3333, 4884, 9]], open: [[3321, 4845, 12], [3313, 4850, 10], [3336, 4842, 10], [3309, 4838, 9]], close: near('#d9a45f', 68), build: obiHayot },
+  { name: 'Ресторан Obi Hayot', face: [-0.39, -0.92], about: `Ресторан с залом для торжеств на Джаркурганской. Перед домом фонтан в виде медного кувшина, из носика льётся вода. ${RITE}`, sources: ['https://www.afisha.uz/ru/places/obi-hayot'], clear: [[3333, 4884, 9]], open: [[3321, 4845, 12], [3313, 4850, 10], [3336, 4842, 10], [3299, 4868, 9]], close: near('#d9a45f', 68), build: obiHayot },
   { name: 'Ресторан Nurafshon', face: [-0.996, -0.086], about: `Дом из бежевого камня на Северном Алмазаре: внизу зал торжеств, сбоку кованые ворота в сад с фонтаном. ${RITE}`, sources: ['https://www.afisha.uz/ru/places/nurafshon-restaurant'], clear: [[-2269, -3971, 7]], open: [[-2295, -3974, 7], [-2296, -3964, 7], [-2291, -3953, 9], [-2281, -3950, 9]], close: near('#dac6a0', 124), build: nurafshon },
   { name: 'Ресторан Sultan Suleyman', face: [-0.862, -0.507], about: 'Ресторан восточной кухни на улице Олтинтепа: белый дом с подковообразными окнами, башенкой с часами и синей неоновой надписью.', sources: ['https://www.afisha.uz/ru/places/sultan-suleyman'], clear: [[5695, -1374, 5]], open: [[5680, -1382, 8], [5686, -1390, 7], [5677, -1373, 7]], close: near('#f5f3ec', 106), build: sultanSuleyman },
   ...HALLS.map(typical),
