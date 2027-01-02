@@ -22,7 +22,7 @@ It is a city, not a set of renders. Streets have traffic, crossings have lights,
 
 - **80 landmarks**, from Chorsu Bazaar to Magic City, with every museum and the big hotels, and over a hundred restaurants and wedding halls with guests at the tables
 - **Streets with life in them:** cars, buses, traffic lights, pedestrians, ambulances and fire engines
-- **The metro:** walk into any station; 37 are modelled after photographs
+- **The metro:** walk into any station; 15 are built in detail after photographs, the others say that they are still being built
 - **A free camera**, from bird's-eye view down to the pavement, or on foot and behind the wheel
 - **Real data:** streets, buildings and bus routes from OpenStreetMap, live weather, and building sites from the public register
 
@@ -71,7 +71,7 @@ Streets, building outlines, parks, metro lines and bus routes come from the map.
 - [ ] Districts with their own character: mahallas, Soviet blocks, business towers
 - [x] Trees with real crowns, plane trees and poplars, through all four seasons
 - [ ] The cars Tashkent actually drives: Cobalt, Gentra, Spark
-- [x] All the museums
+- [x] All the museums, the big hotels, restaurants and wedding halls
 
 Everything else is in the [issues](https://github.com/TENEr98/tashkent_3D/issues), each with its limits and acceptance criteria.
 
