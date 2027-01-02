@@ -21,10 +21,10 @@ export function wheeled(geometries: THREE.BufferGeometry[], axles: Axle[]) {
     const [p, n] = [geometry.getAttribute('position'), geometry.getAttribute('normal')], wheel = new Uint8Array(p.count);
     for (let i = 0; i + 2 < p.count; i += 3) {
       const k = hubs.findIndex((h, k) => {
-        const [, , r, from, to, askew = 0] = axles[k >> 1], angle = (askew * Math.PI) / 180;
+        const axle = axles[k >> 1], reach = axle[2] * 1.04, half = (axle[4] - axle[3]) / 2 + 0.02, angle = ((axle[5] ?? 0) * Math.PI) / 180, cos = Math.cos(angle), sin = Math.sin(angle);
         for (let c = i; c < i + 3; c++) {
-          turned.fromBufferAttribute(p, c).sub(new THREE.Vector3(h.x, h.y, h.z)).applyAxisAngle(up, angle);
-          if (Math.hypot(turned.x, turned.y) > r * 1.04 || Math.abs(turned.z) > (to - from) / 2 + 0.02) return false;
+          const x = p.getX(c) - h.x, y = p.getY(c) - h.y, z = p.getZ(c) - h.z;
+          if (Math.hypot(x * cos + z * sin, y) > reach || Math.abs(z * cos - x * sin) > half) return false;
         }
         return true;
       });

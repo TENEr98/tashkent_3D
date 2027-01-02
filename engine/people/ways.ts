@@ -196,15 +196,23 @@ export class Ways {
   }
   /** Nodes within so many metres, nearest first. */
   around(x: number, z: number, reach: number) {
-    const found: [number, number][] = [];
-    const n = Math.ceil(reach / 8);
+    const found: number[] = [], far: number[] = [], n = Math.ceil(reach / 8);
     for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
-      for (const k of this.grid.get(square(x + i * 8, z + j * 8)) ?? []) {
+      const list = this.grid.get(square(x + i * 8, z + j * 8));
+      if (list) for (const k of list) {
         const d = Math.hypot(this.xs[k] - x, this.zs[k] - z);
-        if (d <= reach) found.push([d, k]);
+        if (d > reach) continue;
+        // Each goes to its place at once: there are a dozen of them, and a hundred thousand times.
+        let at = found.length;
+        for (; at && far[at - 1] > d; at--) {
+          far[at] = far[at - 1];
+          found[at] = found[at - 1];
+        }
+        far[at] = d;
+        found[at] = k;
       }
     }
-    return found.sort((a, b) => a[0] - b[0]).map(f => f[1]);
+    return found;
   }
   /** Can one go straight from here to some way? A lonely node is none. */
   leads = (x: number, z: number, reach: number) => this.around(x, z, reach).some(k => this.links[k].length && this.ground.straight(x, z, this.xs[k], this.zs[k]) < Infinity);
@@ -441,7 +449,7 @@ export class Ways {
     cost[a] = 0;
     queue.push(ahead(a), a);
     while (queue.size) {
-      const [estimate, at] = queue.pop();
+      const at = queue.pop(), estimate = queue.cost;
       if (at === b) break;
       if (estimate > cost[at] + ahead(at) + 1e-6) continue;
       const links = this.links[at];

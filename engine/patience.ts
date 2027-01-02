@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 
 interface Program { isReady(): boolean; getUniforms(): unknown }
-type Look = THREE.Material & { drawnAs?: number; map?: unknown };
+/** `drawnAs`: a bit for every way in which it has been drawn, see wayOf(); `awaits`: for every way the shader that is being made. */
+type Look = THREE.Material & { drawnAs?: number; awaits?: (Program | undefined)[]; map?: unknown };
 /** Thrown and caught here only: the shader of this thing is not ready. */
 const LATER = new Error('later');
 
@@ -18,6 +19,8 @@ export class Patience {
   private scene: THREE.Scene | null = null;
   /** May the thing that is being drawn be left out? */
   private may = false;
+  /** The shader that was not ready. */
+  private missed: Program | undefined;
   /** While a card makes shaders it answers slowly even whether one is ready: so long it is asked in one picture. */
   private until = 0;
 
@@ -29,7 +32,10 @@ export class Patience {
       for (const program of made) {
         const ask = program.getUniforms;
         program.getUniforms = () => {
-          if (this.may && (performance.now() > this.until || !program.isReady())) throw LATER;
+          if (this.may && !this.ready(program)) {
+            this.missed = program;
+            throw LATER;
+          }
           program.getUniforms = ask;
           return ask.call(program);
         };
@@ -37,7 +43,7 @@ export class Patience {
       return push.apply(programs, made);
     };
     renderer.renderBufferDirect = (camera, scene, geometry, material, object, group) => {
-      const look = material as Look, way = wayOf(look, object);
+      const look = material as Look, n = wayOf(look, object), way = 1 << n;
       // What has been seen once must not vanish when its look changes: that is waited for. So is a picture that this one needs first, as the sky that is mirrored.
       if (!this.scene || (scene && scene !== this.scene) || (look.drawnAs ?? 0) & way) {
         const was = this.may;
@@ -46,17 +52,22 @@ export class Patience {
         this.may = was;
         return;
       }
+      const awaited = look.awaits?.[n];
+      if (awaited && !this.ready(awaited)) return void this.late++;
       this.may = true;
       try {
         draw(camera, scene, geometry, material, object, group);
         look.drawnAs = (look.drawnAs ?? 0) | way;
       } catch (error) {
         if (error !== LATER) throw error;
+        (look.awaits ??= [])[n] = this.missed;
         this.late++;
       }
       this.may = false;
     };
   }
+
+  private ready = (program: Program) => performance.now() <= this.until && program.isReady();
 
   /** Draws the scene without what is not ready. */
   render(scene: THREE.Scene, camera: THREE.Camera) {
@@ -73,5 +84,5 @@ export class Patience {
 /** One look has several shaders: for single things and for copies with and without colours of their own. That of shadows is lent to everybody and changes with the thing. */
 function wayOf(look: Look, object: THREE.Object3D) {
   const copies = object instanceof THREE.InstancedMesh ? (object.instanceColor ? 2 : 1) : 0;
-  return 1 << (look instanceof THREE.MeshDepthMaterial ? copies + 3 * ((look.side === THREE.DoubleSide ? 1 : 0) + (look.map ? 2 : 0) + (look.alphaTest > 0 ? 4 : 0)) : copies);
+  return look instanceof THREE.MeshDepthMaterial ? copies + 3 * ((look.side === THREE.DoubleSide ? 1 : 0) + (look.map ? 2 : 0) + (look.alphaTest > 0 ? 4 : 0)) : copies;
 }

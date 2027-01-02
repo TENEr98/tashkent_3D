@@ -21,36 +21,48 @@ export function effort(f: number, who: Walker) {
   return (f & WALK.rough ? 3 : 1) * (f & WALK.road ? 1.25 : 1);
 }
 
-/** Smallest first; a binary heap of [cost, node]. */
+/** Smallest first: a binary heap of costs and the node of each. Two lists of numbers and no pairs, for a way through a district puts in tens of thousands. */
 export class Queue {
-  private items: [number, number][] = [];
+  private costs: number[] = [];
+  private nodes: number[] = [];
+  /** What the one that was taken out last costs. */
+  cost = 0;
   get size() {
-    return this.items.length;
+    return this.costs.length;
   }
   push(cost: number, node: number) {
-    const a = this.items;
-    let i = a.push([cost, node]) - 1;
-    while (i && a[(i - 1) >> 1][0] > a[i][0]) {
-      [a[i], a[(i - 1) >> 1]] = [a[(i - 1) >> 1], a[i]];
-      i = (i - 1) >> 1;
+    const { costs, nodes } = this;
+    let i = costs.length;
+    for (let up = (i - 1) >> 1; i && costs[up] > cost; up = (i - 1) >> 1) {
+      costs[i] = costs[up];
+      nodes[i] = nodes[up];
+      i = up;
     }
+    costs[i] = cost;
+    nodes[i] = node;
   }
+  /** Takes out the node that costs least. */
   pop() {
-    const a = this.items;
-    const top = a[0];
-    const last = a.pop()!;
-    if (a.length) {
-      a[0] = last;
-      for (let i = 0; ; ) {
-        const [l, r] = [i * 2 + 1, i * 2 + 2];
-        let least = i;
-        if (l < a.length && a[l][0] < a[least][0]) least = l;
-        if (r < a.length && a[r][0] < a[least][0]) least = r;
-        if (least === i) break;
-        [a[i], a[least]] = [a[least], a[i]];
-        i = least;
+    const { costs, nodes } = this, top = nodes[0];
+    this.cost = costs[0];
+    const cost = costs.pop()!, node = nodes.pop()!, { length } = costs;
+    if (!length) return top;
+    let i = 0;
+    for (;;) {
+      const l = i * 2 + 1, r = l + 1;
+      let least = i, smallest = cost;
+      if (l < length && costs[l] < smallest) {
+        least = l;
+        smallest = costs[l];
       }
+      if (r < length && costs[r] < smallest) least = r;
+      if (least === i) break;
+      costs[i] = costs[least];
+      nodes[i] = nodes[least];
+      i = least;
     }
+    costs[i] = cost;
+    nodes[i] = node;
     return top;
   }
 }
@@ -154,7 +166,7 @@ export class Walkways {
     cost[start] = 0;
     queue.push(ahead(start), start);
     while (queue.size) {
-      const [estimate, at] = queue.pop();
+      const at = queue.pop(), estimate = queue.cost;
       if (at === goal) break;
       if (estimate > cost[at] + ahead(at) + 1e-6) continue;
       for (const { edge, to: next } of this.ends[at]) {
@@ -277,7 +289,7 @@ export class Walkways {
       offer(b, start.gap + this.lengths[start.edge] - start.along);
     }
     while (queue.size) {
-      const [cost, node] = queue.pop();
+      const node = queue.pop(), { cost } = queue;
       if (cost > at[node]) continue;
       for (const { edge, to } of this.ends[node]) {
         if (effort(this.edges[edge].f, 'feet') === Infinity) continue;
@@ -320,7 +332,7 @@ export class Walkways {
     }
     const touched = new Set<number>();
     while (queue.size) {
-      const [cost, node] = queue.pop();
+      const node = queue.pop(), { cost } = queue;
       if (cost > at[node]) continue;
       for (const { edge, to } of this.ends[node]) {
         if (effort(this.edges[edge].f, 'feet') === Infinity) continue;

@@ -6,6 +6,7 @@ import { defineConfig, type Plugin, transformWithOxc } from 'vite';
 import { early } from './tools/site/early.ts';
 import { feeds } from './tools/site/feeds.ts';
 import { pages, sitemap } from './tools/site/pages.ts';
+import { plain } from './tools/site/plain.ts';
 
 const landmarkPages: Plugin = {
   name: 'landmark-pages',
@@ -56,11 +57,20 @@ const offline: Plugin = {
   },
 };
 
+/** Lists that live for one line are taken out of our own code. */
+const thrifty: Plugin = {
+  name: 'thrifty',
+  apply: 'build',
+  enforce: 'post',
+  transform: (code, id) => (/\/(engine|tashkent|app)\/[^?]*\.tsx?(\?|$)/.test(id) && !id.includes('/node_modules/') ? { code: plain(code), map: null } : null),
+};
+
 export default defineConfig({
   root: 'app',
   // Whole paths: the town in engine/example is served with the same settings.
   publicDir: join(import.meta.dirname, 'public'),
-  plugins: [react(), landmarkPages, siteFeeds, headStart, offline],
+  plugins: [react(), landmarkPages, siteFeeds, headStart, offline, thrifty],
+  worker: { plugins: () => [thrifty] },
   // Trial builds and the copies agents work in lie inside this folder: without this every one of them would reload the open page.
   server: { fs: { allow: [import.meta.dirname] }, watch: { ignored: ['**/.studio/**', '**/.claude/**', '**/data-cache/**'] } },
   // three.js alone is about 700 kB before gzip.

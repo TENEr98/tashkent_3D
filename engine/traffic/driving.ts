@@ -114,6 +114,9 @@ function seconds(speed: number, metres: number, top: number) {
   const till = ((speed + Math.max(speed, top)) / 2) * gain;
   return metres < till ? (Math.sqrt(speed * speed + 4.4 * metres) - speed) / 2.2 : gain + (metres - till) / Math.max(speed, top);
 }
+const NOBODY: readonly Pose[] = [];
+/** The point a car steers after and the road under it, see lay(). */
+const AIM = { x: 0, z: 0, dx: 0, dz: 0, y: 0, climb: 0 }, UNDER = { ...AIM };
 
 export class Driving {
   /** What stands on the road and has to be driven round: x, z, x, z, ... */
@@ -144,8 +147,9 @@ export class Driving {
     else this.grid[state].set(k, [pose]);
   }
   /** Poses of others that lie across this one. */
-  private across(pose: Pose, state: 'planned' | 'taken') {
-    const found: Pose[] = [];
+  private across(pose: Pose, state: 'planned' | 'taken'): readonly Pose[] {
+    // Mostly there is nobody, and it is asked thousands of times a second.
+    let found: Pose[] | null = null;
     const { x, z, owner } = pose;
     const reach = halfLength(owner) + SPARE + 5.1;
     const [left, right, top, bottom] = [Math.floor((x - reach) / CELL), Math.floor((x + reach) / CELL), Math.floor((z - reach) / CELL), Math.floor((z + reach) / CELL)];
@@ -156,10 +160,10 @@ export class Driving {
         const other = list[k];
         const dx = other.x - x;
         const dz = other.z - z;
-        if (dx * dx + dz * dz < reach * reach && other.owner !== owner && meet(pose, other)) found.push(other);
+        if (dx * dx + dz * dz < reach * reach && other.owner !== owner && meet(pose, other)) (found ??= []).push(other);
       }
     }
-    return found;
+    return found ?? NOBODY;
   }
 
   /** Puts a car on the road; false where there is no room for it. */
@@ -283,7 +287,7 @@ export class Driving {
     let [x, z, away, y, climb, astray, pushed] = [0, 0, 0, 0, 0, 0, false];
     for (let tries = 0; ; tries++) {
       const { path, dir, to } = pilot.route[0];
-      const at = along(path, pilot.s);
+      const at = along(path, pilot.s, AIM);
       const [dx, dz] = [at.dx * dir, at.dz * dir];
       const over = dir * (pilot.s < 0 ? pilot.s : Math.max(0, pilot.s - path.length));
       [x, z] = [at.x + dx * over - dz * pilot.offset - last.x, at.z + dz * over + dx * pilot.offset - last.z];
@@ -302,7 +306,7 @@ export class Driving {
       astray = Math.abs(x * dz - z * dx);
       // As high as the road is here, not as it looks from the point ahead: behind the top of a ramp that would be a jump.
       const back = Math.min(away, REACH);
-      const here = (pilot.s - pilot.since) * dir > back ? along(path, pilot.s - dir * back) : null;
+      const here = (pilot.s - pilot.since) * dir > back ? along(path, pilot.s - dir * back, UNDER) : null;
       climb = (here ?? at).climb * dir;
       y = here?.y ?? at.y - climb * back;
       // The point always moves on, or a car could circle round it for ever.
@@ -386,7 +390,7 @@ export class Driving {
     let far = need;
     while (a.taken < far) {
       const run: Pose[] = [];
-      const before: Pose[][] = [];
+      const before: (readonly Pose[])[] = [];
       let crossed: Set<Agent> | null = null;
       let edge = 0;
       while (!crossed && run.length < 120) {
@@ -448,7 +452,7 @@ export class Driving {
    * The place in the order in which cars pass: after all who have taken a piece of the same way, but before those of the last of them
    * who will not have come to it by the time this one is through. One order for all, so nobody waits for himself.
    */
-  private turnOf(a: Agent, run: Pose[], before: Pose[][]) {
+  private turnOf(a: Agent, run: Pose[], before: (readonly Pose[])[]) {
     const rivals = new Map<Agent, { first: number; last: number; near: number; through: number }>();
     let least = a.track[a.taken - a.track[0].n].ticket;
     before.forEach((list, i) => {

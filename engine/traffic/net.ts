@@ -298,7 +298,7 @@ export class Network {
     const costs: number[] = [];
     for (const way of this.ways(path, i, dir)) go(way, -1, 0);
     while (queue.size) {
-      const [, n] = queue.pop();
+      const n = queue.pop();
       const { way, end, length } = list[n];
       // At the goal, or leaving the roads looked at towards a goal beyond them.
       if (end === -1 || (end === -2 && !goal.path)) {

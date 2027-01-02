@@ -1093,7 +1093,7 @@ export class Actors {
       // Cars wait while a train comes and passes; the longest one is 340 m.
       this.railways.forEach((service, n) => {
         const trains = service.positions(view.clock);
-        for (const { s, ...place } of this.levels[n]) if (trains.some(head => head > s - 150 && head < s + 350)) neighbours.add({ ...place, speed: 0 });
+        for (const level of this.levels[n]) if (trains.some(head => head > level.s - 150 && head < level.s + 350)) neighbours.add({ ...level, speed: 0 });
       });
       buses.begin();
       bus.begin();

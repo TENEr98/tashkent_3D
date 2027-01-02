@@ -6,6 +6,7 @@ import { papersOf } from './papers.ts';
 import type { Station } from './station.ts';
 import { along } from '../traffic/net.ts';
 import { ON_RAILS } from '../ground/geometry.ts';
+import { editions } from '../models/edition.ts';
 import { Patience } from '../patience.ts';
 import { every, type Hours, LineTimes, spanAt } from './service.ts';
 import { AWAY, TOP } from './timetable.ts';
@@ -192,9 +193,15 @@ export class Underground {
     this.look(now);
     const picture = this.pictures.shift();
     if (picture) this.renderer.initTexture(picture);
+    // The same stone lies there in one piece and in copies.
+    if (now - this.editedAt > 2000) {
+      this.editedAt = now;
+      editions(this.scene);
+    }
     this.patience.render(this.scene, camera);
     return out;
   }
+  private editedAt = -Infinity;
   /** Is everything in the picture that belongs there? On a first visit much of it is still being made ready. */
   get whole() {
     return !!this.hall && !this.patience.late;
