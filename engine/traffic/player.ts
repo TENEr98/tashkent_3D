@@ -10,6 +10,36 @@ const KEYS: Record<string, Command> = {
 };
 export const commandFor = (code: string): Command | undefined => KEYS[code];
 
+const between = (v: number) => Math.max(-1, Math.min(1, v));
+/** What the hands of the visitor do: the keys they hold down, and where the left thumb leads on a touch screen. */
+export class Hands extends Set<Command> {
+  /** Forward and to the right, -1 to 1. */
+  thumb = { ahead: 0, aside: 0 };
+  hold(command: Command, on: boolean) {
+    if (on) this.add(command);
+    else this.delete(command);
+  }
+  lead(ahead: number, aside: number, fast: boolean) {
+    this.thumb = { ahead, aside };
+    this.hold('fast', fast);
+  }
+  /** Lets go of everything. */
+  override clear() {
+    super.clear();
+    this.thumb = { ahead: 0, aside: 0 };
+  }
+  axis(plus: Command, minus: Command) {
+    return Number(this.has(plus)) - Number(this.has(minus));
+  }
+  /** Keys and thumb together: how much they want to go forward, and to the right, -1 to 1. */
+  get ahead() {
+    return between(this.axis('up', 'down') + this.thumb.ahead);
+  }
+  get aside() {
+    return between(this.axis('right', 'left') + this.thumb.aside);
+  }
+}
+
 /** What a car can do: kilometres an hour at most, and seconds from standing to a hundred; its length, height and width, metres. */
 export interface Drive { top?: number; brisk?: number; size?: [number, number, number] }
 /** Metres a second each second: the brake pedal pressed right down on dry asphalt, a foot laid on it, and backwards. */
@@ -21,7 +51,7 @@ export class Player {
   pitch = 0;
   /** Hard knocks so far. */
   crashes = 0;
-  held = new Set<Command>();
+  held = new Hands();
   /** How hard the car brakes just now, and how its front wheels stand, radians to the right. */
   foot = 0;
   steer = 0;
@@ -33,11 +63,10 @@ export class Player {
       for (let i = 0; i < parts; i++) this.step(mode, dt / parts, cells, cars, { top, brisk, size });
       return;
     }
-    const axis = (plus: Command, minus: Command) => Number(this.held.has(plus)) - Number(this.held.has(minus));
-    const { body } = this;
+    const { body, held } = this;
     if (mode === 'walk') {
-      const [ahead, aside] = [axis('up', 'down'), axis('right', 'left')];
-      body.speed = ahead || aside ? (this.held.has('fast') ? 9 : 3.2) : 0;
+      const { ahead, aside } = held;
+      body.speed = Math.min(1, Math.hypot(ahead, aside)) * (held.has('fast') ? 9 : 3.2);
       const direction = body.heading + Math.atan2(aside, ahead);
       const x = body.x + Math.cos(direction) * body.speed * dt;
       const z = body.z + Math.sin(direction) * body.speed * dt;
@@ -46,19 +75,21 @@ export class Player {
       if (!blocked(cells, body.x, z)) body.z = z;
       return;
     }
-    const pedal = axis('up', 'down'), fast = Math.abs(body.speed), most = top / 3.6;
-    const wanted = this.held.has('brake') ? BRAKES : pedal * body.speed < -0.1 ? SLOWING : 0;
+    // A thumb that steers wavers up and down: only when it is pushed well that way it is meant for a pedal. Steering is finer near the middle.
+    const push = held.thumb.ahead, pedal = held.axis('up', 'down') || Math.sign(push) * Math.max(0, Math.abs(push) * 2 - 1), turn = held.aside * Math.abs(held.aside);
+    const fast = Math.abs(body.speed), most = top / 3.6;
+    const wanted = held.has('brake') ? BRAKES : pedal * body.speed < -0.1 ? SLOWING * Math.abs(pedal) : 0;
     // A foot takes a moment to press the pedal down.
     this.foot += (wanted - this.foot) * Math.min(1, dt * (wanted ? 5 : 15));
     if (wanted) body.speed -= Math.sign(body.speed) * Math.min(fast, this.foot * dt);
     // The push grows weaker towards the top speed, so that a hundred is there in the seconds the catalogue says.
-    else if (pedal > 0) body.speed += (most / brisk) * Math.atanh(Math.min(0.97, 100 / top)) * (1 - (body.speed / most) ** 2) * dt;
-    else if (pedal < 0) body.speed -= BACK * dt;
+    else if (pedal > 0) body.speed += pedal * (most / brisk) * Math.atanh(Math.min(0.97, 100 / top)) * (1 - (body.speed / most) ** 2) * dt;
+    else if (pedal < 0) body.speed += pedal * BACK * dt;
     else body.speed -= Math.sign(body.speed) * Math.min(fast, (0.7 + fast * 0.03) * dt);
     body.speed = Math.max(-7, body.speed);
-    this.steer += (axis('right', 'left') * Math.max(0.12, 0.6 - fast * 0.02) - this.steer) * Math.min(1, dt * 8);
+    this.steer += (turn * Math.max(0.12, 0.6 - fast * 0.02) - this.steer) * Math.min(1, dt * 8);
     const grip = Math.min(1, fast / 6) * Math.min(Math.max(0.5, 1.6 - fast * 0.035), 19 / Math.max(1, fast));
-    const heading = body.heading + axis('right', 'left') * grip * Math.sign(body.speed) * dt;
+    const heading = body.heading + turn * grip * Math.sign(body.speed) * dt;
     const [dx, dz] = [Math.cos(heading), Math.sin(heading)];
     const x = body.x + dx * body.speed * dt;
     const z = body.z + dz * body.speed * dt;

@@ -6,13 +6,12 @@ import { buildStation, loadStation } from '../../../../engine/metro/station.ts';
 import type { View } from '../../../../engine/metro/trip.ts';
 import { type Outside, Underground } from '../../../../engine/metro/underground.ts';
 import { once } from '../../../../engine/once.ts';
-import { type Command, commandFor } from '../../../../engine/traffic/player.ts';
+import { commandFor, Hands } from '../../../../engine/traffic/player.ts';
 import type { Transport } from '../../../../engine/types.ts';
 import { placeOf } from '../../../../tashkent/station-names.ts';
 import { designOf } from '../../../../tashkent/stations.ts';
+import { Stick } from '../../../shared/ui/Stick.tsx';
 import './station.css';
-
-const PAD: [Command, string, string][] = [['up', '▲', 'Вперёд'], ['left', '◀', 'Влево'], ['down', '▼', 'Назад'], ['right', '▶', 'Вправо']];
 
 const loadLines = once((): Promise<Line[]> => fetch(`${import.meta.env.BASE_URL}city/transport.json`).then(res => (res.ok ? res.json() : Promise.reject(new Error(`transport.json: HTTP ${res.status}`))))
   .then(({ metro }: Transport) => linesOf(metro, city.metro?.changes)));
@@ -25,7 +24,7 @@ export function Station({ name, line, colour, date, hour = 12, outside = null, w
   const screen = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const door = useRef<HTMLButtonElement>(null);
-  const held = useRef(new Set<Command>());
+  const hands = useRef(new Hands());
   const close = useRef(onClose);
   close.current = onClose;
   const under = useRef<Underground | null>(null);
@@ -99,8 +98,8 @@ export function Station({ name, line, colour, date, hour = 12, outside = null, w
     renderer.setAnimationLoop(now => {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      const on = (c: Command) => Number(held.current.has(c));
-      if (metro.frame(dt, now, { yaw, pitch }, { ahead: on('up') - on('down'), aside: on('right') - on('left'), fast: held.current.has('fast') })) return leave(true);
+      const { ahead, aside } = hands.current;
+      if (metro.frame(dt, now, { yaw, pitch }, { ahead, aside, fast: hands.current.has('fast') })) return leave(true);
       if (!metro.trip) return;
       if (came !== null && (metro.whole || now - came > 8000)) {
         came = null;
@@ -171,10 +170,9 @@ export function Station({ name, line, colour, date, hour = 12, outside = null, w
       if (!command) return;
       e.stopImmediatePropagation();
       e.preventDefault();
-      if (e.type === 'keydown') held.current.add(command);
-      else held.current.delete(command);
+      hands.current.hold(command, e.type === 'keydown');
     };
-    const still = () => held.current.clear();
+    const still = () => hands.current.clear();
     window.addEventListener('keydown', key, true);
     window.addEventListener('keyup', key, true);
     window.addEventListener('blur', still);
@@ -233,7 +231,7 @@ export function Station({ name, line, colour, date, hour = 12, outside = null, w
       </div>
       <p className="hint">WASD или стрелки: идти, Shift: быстрее, щелчок и мышь: осмотреться, E: войти и выйти, Esc: наверх</p>
       {problem && <p className="problem" role="alert">{problem}</p>}
-      {/* On a phone the lower corner belongs to the thumbs: there the story of the station waits behind its own name. */}
+      {/* On a phone the lower corner belongs to the thumb: there the story of the station waits behind its own name. */}
       <details className="note" open={roomy}>
         <summary>О станции</summary>
         {design.build
@@ -241,16 +239,7 @@ export function Station({ name, line, colour, date, hour = 12, outside = null, w
           : <>{design.sure ? 'Пока здесь упрощённый зал: цвета и форма похожи, подробную станцию строим по фотографиям.' : 'Пока здесь условный вид, подробную станцию ещё построим.'}{design.source && <> <a href={design.source} target="_blank" rel="noreferrer">Источник</a></>}</>}
         {' '}Интервалы поездов примерные.
       </details>
-      <div className="pad">
-        {PAD.map(([command, sign, label]) => (
-          <button
-            key={command} className={command} aria-label={label}
-            onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); held.current.add(command); }}
-            onLostPointerCapture={() => held.current.delete(command)}
-            onContextMenu={e => e.preventDefault()}
-          >{sign}</button>
-        ))}
-      </div>
+      <Stick name="Куда идти" hint="Кружок ведёт туда, куда его толкнуть. Другим пальцем осматривайтесь." onLead={(...way) => hands.current.lead(...way)} />
     </section>
   );
 }

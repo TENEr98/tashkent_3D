@@ -5,15 +5,15 @@ import { inside, type Layout, layout, levelsOf, type RoomKind, turn } from '../.
 import { bumps, furnish, solids, standIn } from '../../../../engine/rooms/interiorFurniture.ts';
 import { disposeInterior, interiorScene } from '../../../../engine/rooms/interiorScene.ts';
 import { Patience } from '../../../../engine/patience.ts';
-import { type Command, commandFor } from '../../../../engine/traffic/player.ts';
+import { commandFor, Hands } from '../../../../engine/traffic/player.ts';
 import type { Building } from '../../../../engine/types.ts';
+import { Stick } from '../../../shared/ui/Stick.tsx';
 import './interior.css';
 
 const NAMES: Record<RoomKind, string> = {
   landing: 'Площадка', stair: 'Лестница', corridor: 'Коридор', hall: 'Прихожая', living: 'Гостиная', bedroom: 'Спальня', studio: 'Комната с кухней', kitchen: 'Кухня', bath: 'Санузел',
   store: 'Кладовая', loggia: 'Лоджия', lobby: 'Вестибюль', office: 'Кабинет', class: 'Класс', wc: 'Туалет', open: 'Зал',
 };
-const PAD: [Command, string, string][] = [['up', '▲', 'Вперёд'], ['left', '◀', 'Влево'], ['down', '▼', 'Назад'], ['right', '▶', 'Вправо']];
 const EYES = 1.62;
 const STOREY = 3;
 
@@ -38,7 +38,7 @@ class InteriorView {
   private look: Look = 'above';
   private place = { x: 0, z: 0, heading: 0 };
   private pitch = 0;
-  private held = new Set<Command>();
+  readonly held = new Hands();
   private dirty = true;
   private then = 0;
   private stop = new AbortController();
@@ -80,12 +80,18 @@ class InteriorView {
     }, { signal, capture: true });
     addEventListener('blur', () => this.held.clear(), { signal });
     const canvas = renderer.domElement;
-    canvas.addEventListener('pointerdown', e => this.look === 'walk' && canvas.setPointerCapture(e.pointerId), { signal });
+    let finger = { id: -1, x: 0, y: 0 };
+    canvas.addEventListener('pointerdown', e => {
+      if (this.look !== 'walk') return;
+      canvas.setPointerCapture(e.pointerId);
+      finger = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    }, { signal });
     canvas.addEventListener('pointermove', e => {
-      if (this.look !== 'walk' || !canvas.hasPointerCapture(e.pointerId)) return;
+      if (this.look !== 'walk' || e.pointerId !== finger.id || !canvas.hasPointerCapture(e.pointerId)) return;
       // The picture follows the hand, as on a street panorama.
-      this.place.heading -= e.movementX * 0.005;
-      this.pitch = Math.max(-1.2, Math.min(1.2, this.pitch + e.movementY * 0.005));
+      this.place.heading -= (e.clientX - finger.x) * 0.005;
+      this.pitch = Math.max(-1.2, Math.min(1.2, this.pitch + (e.clientY - finger.y) * 0.005));
+      finger = { id: e.pointerId, x: e.clientX, y: e.clientY };
       this.dirty = true;
     }, { signal });
 
@@ -178,11 +184,6 @@ class InteriorView {
     controls.update();
   }
 
-  hold(command: Command, on: boolean) {
-    if (on) this.held.add(command);
-    else this.held.delete(command);
-  }
-
   private frame(now: number) {
     const dt = Math.min(0.05, (now - this.then) / 1000);
     this.then = now;
@@ -202,13 +203,11 @@ class InteriorView {
   }
 
   private walk(dt: number) {
-    const axis = (plus: Command, minus: Command) => Number(this.held.has(plus)) - Number(this.held.has(minus));
-    const ahead = axis('up', 'down');
-    const aside = axis('right', 'left');
+    const { ahead, aside } = this.held;
     if (!ahead && !aside) return;
     const { place } = this;
     const direction = place.heading + Math.atan2(aside, ahead);
-    const step = (this.held.has('fast') ? 3.6 : 1.9) * dt;
+    const step = Math.min(1, Math.hypot(ahead, aside)) * (this.held.has('fast') ? 3.6 : 1.9) * dt;
     const x = place.x + Math.cos(direction) * step;
     const z = place.z + Math.sin(direction) * step;
     // One axis at a time, so walking into a wall at an angle slides along it.
@@ -308,18 +307,7 @@ export function Interior({ building, onClose }: { building: Building; onClose():
         <p>Типовая планировка: настоящих планов этого дома в открытых данных нет.</p>
         <p className="keys">{look === 'walk' ? 'WASD или стрелки: идти, Shift: быстрее, тяните мышью: осмотреться' : 'Тяните мышью: повернуть, правой кнопкой: сдвинуть, колесо: ближе. Щёлкните по комнате, чтобы войти'}</p>
       </footer>
-      {look === 'walk' && (
-        <div className="pad">
-          {PAD.map(([command, sign, name]) => (
-            <button
-              key={command} className={command} aria-label={name}
-              onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); view.current?.hold(command, true); }}
-              onLostPointerCapture={() => view.current?.hold(command, false)}
-              onContextMenu={e => e.preventDefault()}
-            >{sign}</button>
-          ))}
-        </div>
-      )}
+      {look === 'walk' && <Stick name="Куда идти" hint="Кружок ведёт туда, куда его толкнуть. Другим пальцем осматривайтесь." onLead={(...way) => view.current?.held.lead(...way)} />}
       {problem && <p className="problem" role="alert">Браузер не смог включить 3D ещё раз. Закройте лишние вкладки и попробуйте снова.</p>}
     </dialog>
   );

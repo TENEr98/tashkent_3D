@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type Drive, Player } from './player.ts';
+import { type Drive, Hands, Player } from './player.ts';
 import { Kind } from '../types.ts';
 import { obstacles } from '../ground/walk.ts';
 
@@ -47,7 +47,7 @@ test('the brake stops a car as a brake does, neither like a wall nor like a hill
   const player = new Player();
   const stop = (speed: number, command: 'brake' | 'down') => {
     Object.assign(player.body, { x: 0, z: 0, speed: speed / 3.6, heading: 0 });
-    player.held = new Set([command]);
+    player.held = new Hands([command]);
     player.foot = 0;
     let [before, hardest] = [player.body.speed, 0];
     until(player, {}, p => { hardest = Math.max(hardest, (before - p.body.speed) / 0.02); before = p.body.speed; return p.body.speed <= 0.01; });
@@ -58,12 +58,34 @@ test('the brake stops a car as a brake does, neither like a wall nor like a hill
   assert.ok(full.metres > 17 && full.metres < 26 && full.hardest < 8.2, `${full.metres} m, ${full.hardest} m/s²`);
   assert.ok(soft.metres > 35 && soft.metres < 60 && soft.hardest < 3.5, `${soft.metres} m`);
   const { x } = player.body;
-  player.held = new Set(['brake', 'up']);
+  player.held = new Hands(['brake', 'up']);
   until(player, {}, () => false, 2);
   assert.ok(Math.abs(player.body.x - x) < 0.05, 'the brake is stronger than the engine');
-  player.held = new Set(['down']);
+  player.held = new Hands(['down']);
   until(player, {}, () => false, 3);
   assert.ok(player.body.speed < -1, 'held on, S goes backwards');
+});
+
+test('a thumb leads to where it is pushed, the further the faster, and letting go stops', () => {
+  const walk = (ahead: number, aside: number, fast = false) => go('walk', 1, p => { p.body.x = -50; p.held.lead(ahead, aside, fast); });
+  const [slow, full, run] = [walk(0.5, 0), walk(1, 0), walk(1, 0, true)].map(b => b.x + 50);
+  assert.ok(Math.abs(slow - 1.6) < 0.1 && Math.abs(full - 3.2) < 0.1 && Math.abs(run - 9) < 0.3, `${slow}, ${full}, ${run}`);
+  assert.ok(Math.abs(walk(0, 1).z - 3.2) < 0.1, 'to the right is south for who looks east');
+  // Keys and thumb together are not faster than either.
+  assert.ok(Math.abs(go('walk', 1, p => { p.body.x = -50; p.held.add('up'); p.held.lead(1, 0, false); }).x + 50 - 3.2) < 0.1);
+  const hands = new Hands(['up', 'left']);
+  hands.lead(0.4, 0.9, true);
+  hands.clear();
+  assert.deepEqual([hands.size, hands.ahead, hands.aside], [0, 0, 0]);
+});
+
+test('the same thumb drives: sideways it only steers, pushed well ahead it goes, pulled back it stops and backs', () => {
+  const drive = (ahead: number, aside: number, speed: number, seconds = 1) => go('drive', seconds, p => { Object.assign(p.body, { x: -400, speed }); p.held.lead(ahead, aside, false); });
+  const [straight, wavers] = [drive(0, 0, 10), drive(0.3, 0.6, 10)];
+  assert.ok(Math.abs(straight.speed - wavers.speed) < 0.05 && wavers.heading > 0.1, `${straight.speed}, ${wavers.speed}, ${wavers.heading}`);
+  assert.ok(drive(0, 0.5, 10).heading < drive(0, 1, 10).heading / 3, 'gently near the middle');
+  assert.ok(drive(1, 0, 0).speed > 1.5);
+  assert.ok(drive(-1, 0, 10, 2).speed < 5 && drive(-1, 0, 0, 2).speed < -2);
 });
 
 test('a fast car does not fly through a wall between two frames', () => {

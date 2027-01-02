@@ -16,7 +16,6 @@
 .station .note summary { display: none; }
 .station .problem { position: absolute; left: 50%; top: 40%; z-index: 1; transform: translateX(-50%); width: min(420px, calc(100% - 24px)); margin: 0; padding: 12px 16px; border-radius: 8px; background: #0a1a20f0; text-align: center; }
 .station .hint { top: auto; bottom: 12px; left: auto; right: 12px; max-width: calc(100% - 496px); transform: none; font-size: 13px; }
-.station .pad button { color: var(--ink); }
 .station .coming { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; padding: 24px; text-align: center; color: #fff; font-size: clamp(28px, 7vw, 64px); font-weight: 700; pointer-events: none; }
 
 .station .acts { position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); display: grid; gap: 10px; justify-items: center; width: min(760px, calc(100% - 24px)); pointer-events: none; }
@@ -37,10 +36,11 @@
 @media (max-width: 700px) {
   .station .hint { display: none; }
 }
-/* The thumbs have the lower corner, and there is no key to press. */
+/* The left thumb has the lower corner, what can be done lies under the right one, and there is no key to press. */
 @media (pointer: coarse), (max-width: 700px) {
-  .station .pad { bottom: 12px; }
-  .station .acts { bottom: 134px; }
+  .station { --stick: 66px; }
+  .station .acts { left: auto; right: 12px; bottom: 16px; transform: none; justify-items: end; width: calc(100% - 168px); }
+  .station .acts > div { flex-direction: column; align-items: end; }
   .station .acts kbd { display: none; }
   .station .note { z-index: 1; padding: 0 12px; }
   .station .note[open] { padding-bottom: 10px; }

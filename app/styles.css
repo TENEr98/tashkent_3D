@@ -55,6 +55,12 @@ small { color: #4a5e64; font-size: 13px; }
   .tools button:is(:hover, :focus-visible)::after { content: attr(aria-label); position: absolute; right: 50px; padding: 6px 10px; border-radius: 6px; background: var(--ink); color: #fff; font-size: 13px; font-weight: 400; white-space: nowrap; pointer-events: none; }
   .tools button[aria-expanded='true']::after { display: none; }
 }
+/* A finger does not hover: there the names stand under the signs, if the screen is high enough. */
+.tools small { display: none; }
+@media (pointer: coarse) and (min-height: 560px) {
+  .tools button { height: 50px; align-content: center; gap: 2px; }
+  .tools small { display: block; font-size: 10px; line-height: 1; letter-spacing: -.2px; }
+}
 .modes.out { justify-items: end; }
 .modes.out > button { padding: 10px 12px; border: 0; border-radius: 8px; background: #fffffff0; }
 .more, .garage { position: absolute; top: 0; right: 50px; border-radius: 10px; background: #fff; box-shadow: 0 6px 20px #0004; }
@@ -111,11 +117,20 @@ small { color: #4a5e64; font-size: 13px; }
 .garage button { width: 100%; min-height: 40px; border: 0; border-radius: 8px; background: #0b6b78; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
 .speed { padding: 10px 12px; border-radius: 8px; background: var(--ink); color: #fff; font-size: 20px; font-variant-numeric: tabular-nums; }
 .hint { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); width: max-content; max-width: min(820px, calc(100vw - 400px)); box-sizing: border-box; margin: 0; padding: 8px 14px; border-radius: 8px; background: #0d2b33d9; color: #fff; }
-.pad { display: none; position: fixed; right: 16px; bottom: 60px; grid-template-areas: 'brake up .' 'left down right'; grid-template-columns: repeat(3, 60px); gap: 6px; }
-.pad button { height: 60px; padding: 0; border: 0; border-radius: 12px; background: #ffffffd9; font-size: 20px; touch-action: none; user-select: none; -webkit-user-select: none; }
-.pad .brake { grid-area: brake; background: #ffe3dfe6; color: #8c1d12; font-size: 12px; font-weight: 700; }
-.pad .up { grid-area: up; } .pad .down { grid-area: down; } .pad .left { grid-area: left; } .pad .right { grid-area: right; }
-@media (pointer: coarse) { .pad { display: grid; } .hint { display: none; } }
+.pedals { display: none; position: fixed; right: 14px; bottom: 60px; align-items: end; gap: 8px; }
+.pedals button { width: 70px; height: 72px; padding: 0; border: 0; border-radius: 16px; background: #ffe3dff0; color: #8c1d12; font-size: 14px; font-weight: 700; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.pedals button:last-child { height: 112px; background: #0b6b78f0; color: #fff; font-size: 17px; }
+.pedals button:active { filter: brightness(.85); }
+@media (pointer: coarse) { .pedals { display: flex; } .hint { display: none; } }
+/* A phone that lies on its side: everything lower, and two fingers do what the buttons of the camera do. */
+@media (pointer: coarse) and (max-height: 480px) {
+  :root { --stick: 56px; }
+  .pedals { bottom: 44px; }
+  .pedals button, .pedals button:last-child { height: 64px; }
+  .zoom { display: none; }
+}
+/* Opened on a walk, the clock takes the place of the handle for as long. */
+body:has(.moment:not(.brief)) .city ~ :is(.stick, .stick-hint, .pedals) { display: none; }
 
 .status { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); color: #fff; text-shadow: 0 1px 4px #000; pointer-events: none; }
 .problem { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(420px, calc(100% - 24px)); padding: 16px; background: #fff; border-radius: 10px; box-shadow: 0 6px 24px #0006; }
@@ -198,9 +213,6 @@ small { color: #4a5e64; font-size: 13px; }
   .card, .history { left: 12px; right: 12px; width: auto; bottom: var(--shelf); }
   .card { max-height: 46vh; overflow-y: auto; }
   .site, .sites { right: 12px; max-height: 46vh; }
-  .pad { right: 10px; bottom: 50px; grid-template-columns: repeat(3, 48px); }
-  .pad button { height: 52px; }
-  .pad .brake { font-size: 11px; }
 }
 
 .report { position: fixed; inset: 0; z-index: 10; overflow-y: auto; padding: 16px; background: #fff; }

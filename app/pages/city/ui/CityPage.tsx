@@ -10,6 +10,7 @@ import { Access } from '../../../features/access/index.ts';
 import { BuildingCard, ParkCard, StationCard, WalkerCard } from '../../../widgets/cards/index.ts';
 import type { Park } from '../../../../engine/ground/parks-layout.ts';
 import { Icon } from '../../../shared/ui/Icon.tsx';
+import { Stick } from '../../../shared/ui/Stick.tsx';
 import { Guide } from '../../../features/guide/index.ts';
 import { History } from '../../../features/history/index.ts';
 import type { Asked } from '../../../shared/lib/asked.ts';
@@ -61,7 +62,6 @@ const EmbedCode = lazy(() => import('../../../features/embed-code/ui/EmbedCode.t
 /** The developer's window, never offered to a visitor. */
 const developer = typeof location !== 'undefined' && new URLSearchParams(location.search).has('state');
 const TOOLS = [['tour', 'Экскурсии'], ['spots', 'Куда сходить'], ['lesson', 'Уроки'], ['history', 'Как рос город'], ['house', 'Новый дом и солнце'], ['access', 'Пешие маршруты'], ['people', 'Известные ташкентцы'], ['districts', 'Сравнить районы'], ['graphics', 'Графика'], ['offline', 'Без интернета'], ['riddle', 'Загадка дня'], ['fixes', 'Что исправили благодаря вам'], ['guess', 'Игра «Угадай место»'], ['poster', 'Плакат района'], ['fifteen', 'Город пятнадцати минут'], ['school', 'Дорога в школу'], ['bike', 'На велосипеде'], ['noise', 'Шум у дома']] as const;
-const PAD: [Command, string, string][] = [['brake', 'Тормоз', 'Тормоз'], ['up', '▲', 'Вперёд'], ['left', '◀', 'Влево'], ['down', '▼', 'Назад'], ['right', '▶', 'Вправо']];
 
 export function CityPage() {
   const container = useRef<HTMLDivElement>(null);
@@ -414,6 +414,17 @@ export function CityPage() {
     return () => removeEventListener('keydown', press);
   }, [stop, station, inside, mode]);
 
+  /** A button that works as long as a finger is on it. */
+  const pedal = (command: Command) => ({
+    onPointerDown(e: React.PointerEvent<HTMLButtonElement>) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      scene.current?.hold(command, true);
+    },
+    // It may mean something else by now than when it was pressed.
+    onLostPointerCapture: () => { for (const c of command === 'up' ? ['up'] as const : ['brake', 'down'] as const) scene.current?.hold(c, false); },
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+  });
+
   function showStop(stop: Stop | null) {
     setAsked(stop && (stop.date || stop.hour !== undefined) ? { date: stop.date, hour: stop.hour } : null);
     toggleMetro(!!stop?.metro);
@@ -439,12 +450,12 @@ export function CityPage() {
       ) : mode === 'fly' ? (
         <div className="modes">
           <div className="tools">
-            <button aria-label="Пройтись пешком" onClick={() => enter('walk')}><Icon name="walk" /></button>
-            <button aria-label="Присесть на чай" title="Присесть на чай" onClick={forTea}><Icon name="tea" /></button>
-            <button aria-label="Сесть за руль" aria-expanded={garage} onClick={() => { setMore(false); setGarage(!garage); }}><Icon name="car" /></button>
-            <button aria-label="Метро" aria-pressed={metro} onClick={() => toggleMetro(!metro)}><Icon name="metro" /></button>
-            <button aria-label="Стройки" aria-pressed={tool === 'sites'} onClick={() => toggle('sites')}><Icon name="site" /></button>
-            <button aria-label="Ещё" aria-expanded={more} onClick={() => { setGarage(false); setMore(!more); }}><Icon name="menu" /></button>
+            <button aria-label="Пройтись пешком" onClick={() => enter('walk')}><Icon name="walk" /><small>Пешком</small></button>
+            <button aria-label="Присесть на чай" title="Присесть на чай" onClick={forTea}><Icon name="tea" /><small>Чай</small></button>
+            <button aria-label="Сесть за руль" aria-expanded={garage} onClick={() => { setMore(false); setGarage(!garage); }}><Icon name="car" /><small>За руль</small></button>
+            <button aria-label="Метро" aria-pressed={metro} onClick={() => toggleMetro(!metro)}><Icon name="metro" /><small>Метро</small></button>
+            <button aria-label="Стройки" aria-pressed={tool === 'sites'} onClick={() => toggle('sites')}><Icon name="site" /><small>Стройки</small></button>
+            <button aria-label="Ещё" aria-expanded={more} onClick={() => { setGarage(false); setMore(!more); }}><Icon name="menu" /><small>Ещё</small></button>
           </div>
           {garage && <Garage ride={ride.current} onDrive={drive} />}
           {more && (
@@ -471,16 +482,17 @@ export function CityPage() {
             {mode === 'drive' && <output className="speed">{speed} км/ч</output>}
           </div>
           <p className="hint">{mode === 'walk' ? 'WASD или стрелки: идти, Shift: бежать. Щёлкните, чтобы осматриваться мышью. M: карта, Esc: выход' : 'W или ↑: газ, пробел: тормоз, S или ↓: назад, A и D: руль, M: карта, Esc: выход'}</p>
-          <div className="pad">
-            {PAD.filter(([command]) => mode === 'drive' || command !== 'brake').map(([command, sign, name]) => (
-              <button
-                key={command} className={command} aria-label={name}
-                onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); scene.current?.hold(command, true); }}
-                onLostPointerCapture={() => scene.current?.hold(command, false)}
-                onContextMenu={e => e.preventDefault()}
-              >{sign}</button>
-            ))}
-          </div>
+          <Stick
+            key={mode} name={mode === 'walk' ? 'Куда идти' : 'Руль'} onLead={(...way) => scene.current?.lead(...way)}
+            hint={mode === 'walk' ? 'Кружок ведёт туда, куда его толкнуть. Другим пальцем осматривайтесь.' : 'Кружок рулит, справа педали.'}
+          />
+          {mode === 'drive' && (
+            <div className="pedals">
+              {/* As long as the car runs this pedal stops it; pressed again when it stands, it goes backwards. */}
+              <button {...pedal(speed > 0 ? 'brake' : 'down')}>{speed > 0 ? 'Тормоз' : 'Назад'}</button>
+              <button {...pedal('up')}>Газ</button>
+            </div>
+          )}
         </>
       )}
 
@@ -541,7 +553,7 @@ export function CityPage() {
       {shut && !station && <p className="to-station" role="status">Станция «{shut.name}» закрыта. Откроют в {shut.opens}:00</p>}
       {stop && !station && !inside && <button className="to-station" style={{ borderColor: stop.colour }} onClick={goDown}>Войти на станцию «{stop.name}»{mode === 'walk' && <kbd>E</kbd>}</button>}
       {station && <Suspense><Station date={date} hour={hour} name={station.name} line={station.line} colour={station.colour} walked={station.walked} outside={scene.current} onClose={comeUp} /></Suspense>}
-      <Moment asked={asked} paused={paused} onPause={setPaused} onChange={(day, hour, weather) => { setDate(day); setHour(hour); scene.current?.setMoment(day, hour, weather); }} onHaze={on => scene.current?.setHaze(on)} onConstellations={on => scene.current?.showConstellations(on)} />
+      <Moment asked={asked} paused={paused} busy={mode !== 'fly' && matchMedia('(pointer: coarse)').matches} onPause={setPaused} onChange={(day, hour, weather) => { setDate(day); setHour(hour); scene.current?.setMoment(day, hour, weather); }} onHaze={on => scene.current?.setHaze(on)} onConstellations={on => scene.current?.showConstellations(on)} />
       {!served && !problem && !trouble && <Tea share={built} onServed={() => setServed(true)} />}
       <div className={served ? 'status' : 'status unseen'} role="status">{loading && !problem && !trouble && 'Строим город…'}</div>
       {problem && (

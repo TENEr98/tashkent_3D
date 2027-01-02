@@ -178,7 +178,7 @@ export class Underground {
   frame(dt: number, now: number, { yaw, pitch }: Look, { ahead, aside, fast }: Feet) {
     const { trip, hall, trains, camera } = this;
     if (!trip || !hall) return false;
-    const step = ahead || aside ? (dt * (fast ? 6 : 2.8)) / Math.hypot(ahead, aside) : 0;
+    const step = (dt * (fast ? 6 : 2.8)) / Math.max(1, Math.hypot(ahead, aside));
     const out = trip.step(dt, (-Math.sin(yaw) * ahead + Math.cos(yaw) * aside) * step, (-Math.cos(yaw) * ahead - Math.sin(yaw) * aside) * step);
     const { at } = trip, way = trip.way, speed = way?.speed ?? 0, share = speed / TOP;
     const pull = dt ? ((speed - this.speed) / dt) * (way?.way ?? 1) : 0;

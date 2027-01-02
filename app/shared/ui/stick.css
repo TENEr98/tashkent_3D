@@ -1,0 +1,8 @@
+/* The lower left corner belongs to the thumb. --stick: how far over the bottom it begins. */
+.stick, .stick-hint { display: none; position: fixed; left: 14px; bottom: var(--stick, 92px); z-index: 1; }
+.stick { box-sizing: border-box; width: 124px; height: 124px; border: 2px solid #ffffffb3; border-radius: 50%; background: #0d2b3380; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.stick svg { position: absolute; inset: 0; fill: none; stroke: #fff; stroke-width: .7; stroke-linecap: round; stroke-linejoin: round; }
+.stick i { position: absolute; inset: 0; width: 52px; height: 52px; margin: auto; border-radius: 50%; background: #fffffff2; box-shadow: 0 2px 10px #0006; }
+.stick-hint { bottom: calc(var(--stick, 92px) + 134px); max-width: min(290px, calc(100vw - 28px)); box-sizing: border-box; margin: 0; padding: 8px 12px; border-radius: 8px; background: #0d2b33e6; color: #fff; font-size: 14px; pointer-events: none; }
+@media (pointer: coarse) { .stick, .stick-hint { display: block; } }
+@media (max-height: 480px) { .stick-hint { left: 150px; bottom: calc(var(--stick, 92px) + 8px); } }

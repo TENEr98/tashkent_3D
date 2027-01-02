@@ -21,8 +21,9 @@
 
 @media (max-width: 700px) {
   .history.tool { right: 12px; width: auto; max-height: 46vh; }
-  /* While one walks the lower corner belongs to the thumbs: an open window stands above the arrows. */
-  body:has(.pad) .history.tool { bottom: 172px; max-height: 38vh; }
+  /* While one walks the lower corner belongs to the thumb: an open window stands above its handle. */
+  body:has(.stick) .history.tool { bottom: 226px; max-height: 34vh; }
+  body:has(.history.tool) .stick-hint { display: none; }
   /* The column of buttons with the speedometer is on the right. */
   .taxi { top: 60px; left: 12px; transform: none; width: auto; max-width: calc(100vw - 206px); padding: 8px 10px; font-size: 13px; }
 }

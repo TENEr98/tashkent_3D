@@ -633,20 +633,22 @@ export class CityScene {
     this.camera.position.set(-520, 620, 1250);
 
     const { signal } = this.abort;
-    let down = [0, 0];
+    let down = [0, 0], finger = { id: -1, x: 0, y: 0 };
     canvas.addEventListener('pointerdown', e => {
       down = [e.clientX, e.clientY];
+      finger = { id: e.pointerId, x: e.clientX, y: e.clientY };
       if (this.mode !== 'fly') canvas.setPointerCapture(e.pointerId);
       // With a mouse the view follows it freely; Esc gives the pointer back.
       if (this.mode === 'walk' && e.pointerType === 'mouse' && document.pointerLockElement !== canvas) void Promise.resolve(canvas.requestPointerLock()).catch(() => {});
     });
     canvas.addEventListener('pointermove', e => {
       const locked = document.pointerLockElement === canvas;
-      if (this.mode !== 'walk' || !(locked || canvas.hasPointerCapture(e.pointerId))) return;
-      // A finger pulls the picture along, as in street panoramas; a free mouse turns the head.
-      const turn = locked ? -0.0024 : 0.004;
-      this.player.body.heading -= e.movementX * turn;
-      this.player.pitch = THREE.MathUtils.clamp(this.player.pitch + e.movementY * turn, -1.2, 1.3);
+      if (this.mode !== 'walk' || !(locked || (e.pointerId === finger.id && canvas.hasPointerCapture(e.pointerId)))) return;
+      // A finger pulls the picture along, as in street panoramas; a free mouse turns the head. Older iPhones do not say how far a finger has moved.
+      const turn = locked ? -0.0024 : 0.004, [dx, dy] = locked ? [e.movementX, e.movementY] : [e.clientX - finger.x, e.clientY - finger.y];
+      finger = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      this.player.body.heading -= dx * turn;
+      this.player.pitch = THREE.MathUtils.clamp(this.player.pitch + dy * turn, -1.2, 1.3);
     });
     canvas.addEventListener('pointerup', e => {
       if (e.button === 0 && this.mode === 'fly' && this.looked === null && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 5) this.pick(e);
@@ -1848,7 +1850,7 @@ export class CityScene {
     const { player, camera } = this;
     const { table, from, since } = this.seat!;
     // Whoever starts to walk gets up first.
-    if ((['up', 'down', 'left', 'right'] as const).some(c => player.held.has(c))) return this.rise();
+    if (player.held.ahead || player.held.aside) return this.rise();
     const [x, y, z] = eyes(table);
     const { heading, pitch } = look(table, player.body.heading, player.pitch);
     Object.assign(player.body, { x, z, heading });
@@ -1869,8 +1871,11 @@ export class CityScene {
   // ---------- controls for the page ----------
 
   hold(command: Command, on: boolean) {
-    if (on) this.player.held.add(command);
-    else this.player.held.delete(command);
+    this.player.held.hold(command, on);
+  }
+  /** Where the thumb leads, see Hands. */
+  lead(ahead: number, aside: number, fast: boolean) {
+    this.player.held.lead(ahead, aside, fast);
   }
 
   /** Steps down to the street at the middle of the view. */

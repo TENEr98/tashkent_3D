@@ -5,9 +5,8 @@ import { addDays, airQuality, CHOICES, type Choice, dayOrCalm, type Weather, wea
 
 const clock = (h: number) => `${String(Math.floor(h) % 24).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
 
-
 /** Calendar, clock, weather and air of the chosen moment. */
-export function Moment({ asked, paused, onPause, onChange, onHaze, onConstellations }: { asked: Asked | null; /** The city stands still. */ paused: boolean; onPause(on: boolean): void; onChange(date: string, hour: number, weather: Weather | null): void; onHaze(on: boolean): void; onConstellations(on: boolean): void }) {
+export function Moment({ asked, paused, busy, onPause, onChange, onHaze, onConstellations }: { asked: Asked | null; /** The city stands still. */ paused: boolean; /** The thumbs have something to do where this window lies: it closes. */ busy: boolean; onPause(on: boolean): void; onChange(date: string, hour: number, weather: Weather | null): void; onHaze(on: boolean): void; onConstellations(on: boolean): void }) {
   const [live, setLive] = useState(true);
   const [{ date, hour }, setMoment] = useState(cityNow);
   const [day, setDay] = useState<{ date: string; hours: (Weather | null)[]; calm: boolean } | null>(null);
@@ -16,6 +15,7 @@ export function Moment({ asked, paused, onPause, onChange, onHaze, onConstellati
   const [haze, setHaze] = useState(true);
   const [open, setOpen] = useState(false);
   const [figures, setFigures] = useState(false);
+  useEffect(() => { if (busy) setOpen(false); }, [busy]);
 
   const [borrowed, setBorrowed] = useState(false);
   useEffect(() => {
