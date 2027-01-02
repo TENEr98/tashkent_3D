@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { inside, type Layout, layout, levelsOf, type RoomKind, turn } from '../../../../engine/rooms/interior.ts';
 import { bumps, furnish, solids, standIn } from '../../../../engine/rooms/interiorFurniture.ts';
 import { disposeInterior, interiorScene } from '../../../../engine/rooms/interiorScene.ts';
+import { Patience } from '../../../../engine/patience.ts';
 import { type Command, commandFor } from '../../../../engine/traffic/player.ts';
 import type { Building } from '../../../../engine/types.ts';
 import './interior.css';
@@ -21,6 +22,7 @@ type Look = 'above' | 'walk';
 /** The small scene of one floor. Everything stands around the middle of the building. */
 class InteriorView {
   private renderer = new THREE.WebGLRenderer({ antialias: true });
+  private patience = new Patience(this.renderer);
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(50, 1, 0.05, 900);
   private controls: OrbitControls;
@@ -193,7 +195,9 @@ class InteriorView {
       this.camera.rotation.set(this.pitch, -heading - Math.PI / 2, 0);
       this.lamp.position.copy(this.camera.position).setY(2.3);
     }
-    this.renderer.render(this.scene, this.camera);
+    this.patience.render(this.scene, this.camera);
+    // What was not ready comes with the next picture, and its shadow too.
+    if (this.patience.late) this.dirty = this.renderer.shadowMap.needsUpdate = true;
     if (this.look === 'above') this.write();
   }
 

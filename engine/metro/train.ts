@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import type { Patience } from '../patience.ts';
 import { carAt, CARS, DOORS, DOORWAY } from './car.ts';
 import { type Papers, type Part, roomsAt, type Salon, salonOf } from './salon.ts';
 
@@ -95,7 +96,7 @@ export class Trains {
   private waste: { dispose(): void }[] = [];
   private eye = 0;
 
-  constructor(renderer: THREE.WebGLRenderer, papers: Papers, most = 2) {
+  constructor(papers: Papers, most = 2) {
     const loader = new GLTFLoader();
     this.ready = Promise.all([loader.loadAsync(`${FILES}carriage.glb`), loader.loadAsync(`${FILES}salon.glb`), new THREE.TextureLoader().loadAsync(`${FILES}salon-light.webp`)]).then(([carriage, inside, light]) => {
       const salon = salonOf(inside.scene, light, papers);
@@ -117,10 +118,15 @@ export class Trains {
         shell: copies(shell), leaves: leaves.map(l => ({ ...l, copies: copies(l.parts) })), far: three('far'), near: three('near'),
         doors: [copies(salon.leaves[0], DOORS.length * 2), copies(salon.leaves[1], DOORS.length * 2)], handles: copies(salon.handle, salon.handles.length / 3),
       };
-      salon.reflect(renderer);
       this.salon = salon;
     });
   }
+
+  /** All that shines in the salon gets a picture of it, as soon as that can be taken. `among`: the scene the trains are in. True once, when it is done. */
+  look(maker: THREE.PMREMGenerator, among: THREE.Scene, patience: Patience) {
+    return !!this.salon && !this.looked && (this.looked = this.salon.reflect(maker, among, patience));
+  }
+  private looked = false;
 
   private every() {
     const c = this.copies!;

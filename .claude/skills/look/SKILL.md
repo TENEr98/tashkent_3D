@@ -29,6 +29,8 @@ node tools/look/build.mjs rare --only onix,tracker     улицы полны э�
 | Модель рядом с фотографией, с того же места | `node tools/look/beside.mjs лист.jpg onix замер.json "фото.jpg=#f4f4f2"` |
 | Станции метро | `node tools/look/stations.mjs Космонавтов Пахтакор` |
 | Скорость до и после | `node tools/look/cost.mjs before now` |
+| Телефон: сколько весит, за сколько открывается | `node tools/look/phone.mjs before now` |
+| То же в движке Safari, как на айфоне: полминуты за рулём, первый вход в метро | `node tools/look/safari.mjs now --drive`, `--metro` |
 | Пробки, столкновения, красный свет за 3 минуты | `node tools/checks/traffic.ts` |
 | Люди: кто застрял, кто вышел на дорогу | `node tools/checks/people.ts` |
 

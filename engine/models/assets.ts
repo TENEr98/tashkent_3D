@@ -190,7 +190,13 @@ const skins = new Map<string, Promise<THREE.Texture>>();
 /** A model as it is in its file. Its colours are read in `sharp` places when one looks along them. */
 export async function readGltf(url: string, sharp = 4) {
   const gltf = await new GLTFLoader().loadAsync(url);
-  gltf.scene.traverse(o => { if (o instanceof THREE.Mesh) for (const m of [o.material].flat()) if (m.map) m.map.anisotropy = sharp; });
+  gltf.scene.traverse(o => {
+    if (o instanceof THREE.Mesh) for (const m of [o.material].flat()) {
+      if (m.map) m.map.anisotropy = sharp;
+      // Glass with two sides would be drawn twice, and in every frame a shader would be chosen anew for each of them.
+      m.forceSinglePass = true;
+    }
+  });
   return gltf;
 }
 /** The same for the city itself: the card holds its pictures once and pressed, and no other renderer can draw them. */

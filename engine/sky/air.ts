@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Patience } from '../patience.ts';
 
 // What every material of the city shares: haze, the light of street lamps, fallen leaves, and two shadow maps. It is written into the
 // shader chunks of three.js, so nothing has to be added to a material by hand.
@@ -24,6 +25,8 @@ export const air = {
   airFire: { value: new Float32Array(16) },
   /** Their colours times their strength. */
   airFireTint: { value: new Float32Array(12) },
+  /** x: 1 while a picture is drawn that something else will show, 0 for the screen; y: 1 when it goes without haze. See aside(). */
+  airAside: { value: { x: 0, y: 0 } },
 };
 Object.assign(THREE.UniformsLib.fog, air);
 for (const { uniforms } of Object.values(THREE.ShaderLib)) if ('fogColor' in uniforms) Object.assign(uniforms, air);
@@ -36,7 +39,7 @@ const chunk = THREE.ShaderChunk as Record<string, string>;
 chunk.fog_pars_vertex = '#ifdef USE_FOG\nvarying vec3 vCity;\n#endif';
 chunk.fog_vertex = '#ifdef USE_FOG\nvCity = cameraPosition + transpose(mat3(viewMatrix)) * mvPosition.xyz;\n#endif';
 chunk.fog_pars_fragment = `#ifdef USE_FOG
-uniform float fogNear, fogFar; uniform vec4 airLamps, airWide, airLeaves, airFire[4]; uniform vec3 airFireTint[4]; uniform vec2 airSnow; uniform sampler2D lampMap[1], leafMap[1]; varying vec3 vCity;
+uniform float fogNear, fogFar; uniform vec4 airLamps, airWide, airLeaves, airFire[4]; uniform vec3 airFireTint[4]; uniform vec2 airSnow, airAside; uniform sampler2D lampMap[1], leafMap[1]; varying vec3 vCity;
 ${HAZE}
 float cityLuck(vec2 p) { p = fract(p * vec2(0.1031, 0.103)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
 float cityNoise(vec2 p) {
@@ -51,9 +54,22 @@ chunk.fog_fragment = `#ifdef USE_FOG
   // The air thins out with height: one looks down through less of it than along the streets.
   float a = max(cameraPosition.y, 0.0) / 900.0, b = max(vCity.y, 0.0) / 900.0;
   float thick = abs(b - a) < 0.001 ? exp(-a) : (exp(-a) - exp(-b)) / (b - a);
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, haze(ray / max(away, 0.001)), 1.0 - exp(-1.7 * thick * max(away - fogNear * 0.3, 0.0) / fogFar));
+  vec3 veil = haze(ray / max(away, 0.001));
+  if (airAside.x > 0.5) veil = sRGBTransferEOTF(vec4(veil, 1.0)).rgb;
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, veil, (1.0 - exp(-1.7 * thick * max(away - fogNear * 0.3, 0.0) / fogFar)) * (1.0 - airAside.y));
 }
 #endif`;
+// Light is written down for the eye on a screen, and as it is in a picture for something else. One shader does both, see aside().
+chunk.tonemapping_fragment = `#ifdef TONE_MAPPING
+#ifdef USE_FOG
+if (airAside.x < 0.5)
+#endif
+gl_FragColor.rgb = toneMapping(gl_FragColor.rgb);
+#endif`;
+chunk.colorspace_fragment = `#ifdef USE_FOG
+if (airAside.x < 0.5)
+#endif
+gl_FragColor = linearToOutputTexel(gl_FragColor);`;
 /** Leaves and snow lie on what is UNDER_SKY: floors, and streets where cars leave nothing lying, are not. Leaves are drawn one by one close by, further off as the colour they have together. */
 chunk.normal_fragment_maps += `
 #if defined(USE_FOG) && defined(UNDER_SKY)
@@ -240,14 +256,14 @@ export class LampLight {
     this.camera.up.set(0, 0, -1);
   }
 
-  /** `spots`: x, z, kind, ... in city metres, by square, a hundredth of the closing hour added to the kind of a shop; `version` changes with them; `shops`: how bright those are. */
-  update(renderer: THREE.WebGLRenderer, x: number, z: number, distance: number, now: number, version: number, shops: number, hour: number, cells: Iterable<{ x: number; z: number; spots: number[] }>) {
+  /** `spots`: x, z, kind, ... in city metres, by square, a hundredth of the closing hour added to the kind of a shop; `version` changes with them; `shops`: how bright those are. False when it is not ready and has to be asked for again. */
+  update(renderer: THREE.WebGLRenderer, x: number, z: number, distance: number, now: number, version: number, shops: number, hour: number, cells: Iterable<{ x: number; z: number; spots: number[] }>, patience?: Patience) {
     // Steps, so that the picture is drawn again now and then and not on every move.
     const size = 500 * 2 ** Math.max(0, Math.ceil(Math.log2((distance * 2.4) / 500)));
     const [cx, cz] = [x, z].map(v => Math.round(v / (size / 8)) * (size / 8));
     const weak = distance > 300 ? 1 : sickly(now);
     const key = `${size}_${cx}_${cz}_${version}_${weak}_${shops.toFixed(1)}_${Math.floor(hour * 4)}`;
-    if (key === this.drawn) return;
+    if (key === this.drawn) return true;
     this.drawn = key;
     const [matrix, tint] = [new THREE.Matrix4(), new THREE.Color()];
     let count = 0;
@@ -274,8 +290,11 @@ export class LampLight {
     this.camera.lookAt(cx, 0, cz);
     Object.assign(air.airLamps.value, { x: cx, y: cz, z: size });
     renderer.setRenderTarget(this.target);
-    renderer.render(this.scene, this.camera);
+    // Not ready yet: it is tried again with the next picture.
+    if (!patience) renderer.render(this.scene, this.camera);
+    else if (patience.render(this.scene, this.camera)) this.drawn = '';
     renderer.setRenderTarget(null);
+    return !!this.drawn;
   }
 
   dispose() {

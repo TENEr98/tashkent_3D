@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { aside, like } from '../aside.ts';
 
 // What the surfaces of a hall are made of, and how light plays on them. Nothing here asks a lamp: how much light falls on a place, of what
 // colour and from where, was worked out beforehand (tools/metro/light.ts) and comes with the shape. Polished things show the hall around
@@ -54,16 +55,16 @@ export class Room {
       around: { value: null }, aroundSize: { value: 0 }, low: { value: this.low }, high: { value: this.high }, heart: { value: this.heart }, bay: { value: step },
     };
   }
-  /** Looks around from the middle, once. `hall` is all that stands still. */
-  reflect(renderer: THREE.WebGLRenderer, hall: THREE.Object3D, size = 512) {
+  /** Looks around from the middle, once. `hall` is all that stands still, `among` the scene it is seen in. */
+  reflect(renderer: THREE.WebGLRenderer, hall: THREE.Object3D, among: THREE.Scene, size = 512) {
     this.target ??= new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
-    const eye = new THREE.CubeCamera(0.05, 200, this.target), stage = new THREE.Scene();
+    const eye = new THREE.CubeCamera(0.05, 200, this.target), stage = like(among);
     eye.position.copy(this.heart);
     const home = hall.parent;
     stage.add(hall);
     // What is seen in a mirror has no mirrors itself.
     this.uniforms.aroundSize.value = 0;
-    eye.update(renderer, stage);
+    aside(stage, () => eye.update(renderer, stage));
     stage.remove(hall);
     home?.add(hall);
     this.uniforms.around.value = this.target.texture;

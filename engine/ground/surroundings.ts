@@ -270,18 +270,6 @@ export class Surroundings {
     return wash;
   }
 
-  /** Has the looks of what is built on the way compiled ahead, or the first wall or garage would hold up the picture. */
-  warm(compile: (samples: THREE.Group) => unknown) {
-    const samples = new THREE.Group(), box = new THREE.BoxGeometry(), { trim, leaves } = this.scene;
-    for (const [material, tinted] of [[trim, false], [trim, true], [this.plaster, true]] as const) {
-      const mesh = new THREE.InstancedMesh(box, material, 1);
-      if (tinted) mesh.setColorAt(0, new THREE.Color());
-      samples.add(mesh);
-    }
-    samples.add(new THREE.Mesh(box, leaves));
-    compile(samples);
-  }
-
   /** A guest comes to private houses by the street and not over somebody's wall: the nearest street, if there are walls about, and which way along it is nearer to the wanted one. */
   lane(x: number, z: number, wanted: number): [x: number, z: number, heading: number] | null {
     const key = cellKey(x, z), [ox, oz] = cellOrigin(key);

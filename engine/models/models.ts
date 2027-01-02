@@ -231,7 +231,6 @@ export const OWN = made({
   },
 });
 export type Own = keyof typeof OWN;
-export const OWN_NAMES = Object.keys(OWN) as Own[];
 
 export const bus = () =>
   mergeGeometries([

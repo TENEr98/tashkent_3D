@@ -589,11 +589,11 @@ export function furnished(model: StationModel, design: Design, colour: string, m
     start: { x: trains[0].at.x - 40, z: [1.7, 0.9, 0, trains[0].at.z - 2.4, trains[0].at.z - 3.4].find(z => clear(floor, trains[0].at.x - 40, z)) ?? 0 },
     top: { x: door.x, y: door.y, z: door.z },
     leaves: (x: number, y = 0, z = 0) => exits.some(({ at }) => Math.abs(at.y - y) < 1 && Math.hypot(at.x - x, at.z - z) < 0.6),
-    reflect(renderer: THREE.WebGLRenderer, strong: boolean) {
+    reflect(renderer: THREE.WebGLRenderer, among: THREE.Scene, strong: boolean) {
       if (!rooms.length) return;
       for (const up of ups) if (up) up.visible = true;
       const hall = new THREE.Group().add(...shell);
-      for (const room of rooms) room.reflect(renderer, hall, strong ? 512 : 256);
+      for (const room of rooms) room.reflect(renderer, hall, among, strong ? 512 : 256);
       group.add(...hall.children);
       if (strong) still(...shell);
     },
@@ -663,8 +663,8 @@ export interface Station extends Omit<ReturnType<typeof buildStation>, 'top' | '
   top: { x: number; y?: number; z: number } | null;
   /** `now` in milliseconds; `eye` where along the platform somebody looks from. */
   update(now: number, eye: number, around?: Around): void;
-  /** Once, before it is seen: lets its polished stone see the hall. `strong`: this computer can draw floors like still water. */
-  reflect?(renderer: THREE.WebGLRenderer, strong: boolean): void;
+  /** Once, before it is seen: lets its polished stone see the hall. `among`: the scene it will be in; `strong`: this computer can draw floors like still water. */
+  reflect?(renderer: THREE.WebGLRenderer, among: THREE.Scene, strong: boolean): void;
 }
 
 /** The station from its own file, or null when that is missing or has faults: then it is built of the usual hall. */

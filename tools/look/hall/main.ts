@@ -46,7 +46,7 @@ Object.assign(window, {
     }
     scene.add(hall);
     const built = performance.now() - started;
-    for (const room of (model.userData as { rooms: Room[] }).rooms) room.reflect(renderer, hall);
+    for (const room of (model.userData as { rooms: Room[] }).rooms) room.reflect(renderer, hall, scene);
     if (mirrors) still(hall);
     const all = performance.now() - started;
     return { ...(broken.length && { broken }), fault, built: Math.round(built), all: Math.round(all), painted: Math.round(await painted) };

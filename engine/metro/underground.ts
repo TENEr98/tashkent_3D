@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { CARS, PITCH } from './car.ts';
 import type { Line, Stop } from './line.ts';
 import { papersOf } from './papers.ts';
 import type { Station } from './station.ts';
 import { along } from '../traffic/net.ts';
 import { ON_RAILS } from '../ground/geometry.ts';
 import { editions } from '../models/edition.ts';
+import { like } from '../aside.ts';
 import { Patience } from '../patience.ts';
 import { every, type Hours, LineTimes, spanAt } from './service.ts';
 import { AWAY, TOP } from './timetable.ts';
@@ -48,9 +48,13 @@ export class Underground {
   private trains: Trains | null = null;
   private dressed: Line | null = null;
   private tunnel = new Tunnel(40);
-  private around: THREE.WebGLRenderTarget;
+  private around: THREE.WebGLRenderTarget | null = null;
+  /** What makes surroundings out of pictures. One for all: a second would have its shaders made while everything waits. */
+  private maker: THREE.PMREMGenerator;
   /** Pictures on their way to the video card: one a frame, so that nothing stumbles. */
   private pictures: THREE.Texture[] = [];
+  /** Halls whose polished stone has not looked around yet. */
+  private blind = new Set<Station>();
   private gone = false;
   /** A phone does not draw the hall a second time for its floor. */
   private strong = !matchMedia('(pointer: coarse)').matches;
@@ -71,12 +75,8 @@ export class Underground {
   constructor(renderer: THREE.WebGLRenderer, build: (stop: Stop) => Station | Promise<Station>, trouble: (what: 'trains' | 'hall', error: unknown) => void, outside: Outside | null = null) {
     [this.renderer, this.build, this.trouble, this.outside] = [renderer, build, trouble, outside];
     this.patience = new Patience(renderer);
+    this.maker = new THREE.PMREMGenerator(renderer);
     renderer.setClearColor(0, 0);
-    const maker = new THREE.PMREMGenerator(renderer), room = new RoomEnvironment();
-    this.around = maker.fromScene(room, 0.04);
-    room.dispose();
-    maker.dispose();
-    this.scene.environment = this.around.texture;
     this.camera.rotation.order = 'YXZ';
     this.scene.fog = this.fog;
     this.scene.add(this.tunnel.group);
@@ -84,7 +84,10 @@ export class Underground {
 
   /** Into the hall of a station, down its stairs or right onto the platform. */
   async enter(stop: Stop, walked = false) {
-    const hall = await this.ready(stop);
+    const coming = this.ready(stop);
+    // Everything stands still for this, so it is done while the files of the hall are on their way.
+    this.around ??= this.surround();
+    const hall = await coming;
     if (this.gone) return;
     this.show(hall);
     this.clock = this.outside?.seconds ?? this.moment.hour * 3600;
@@ -98,12 +101,19 @@ export class Underground {
       this.trains?.dispose();
       if (this.trains) this.scene.remove(this.trains.group);
       this.dressed = stop.line;
-      this.trains = new Trains(this.renderer, papersOf(stop.line));
+      this.trains = new Trains(papersOf(stop.line));
       this.scene.add(this.trains.group);
       this.trains.ready.catch(error => this.trouble('trains', error));
     }
   }
 
+  /** What shines shows a bright room. */
+  private surround() {
+    const room = new RoomEnvironment(), around = this.maker.fromScene(room, 0.04);
+    room.dispose();
+    this.scene.environment = around.texture;
+    return around;
+  }
   /** The timetable of a hall. */
   private plan = (stop: Stop, ways: number[], clock: number) => {
     const { rush, hours } = this.service(stop.line.name), times = this.lines.get(stop.line) ?? new LineTimes(stop.line);
@@ -113,7 +123,7 @@ export class Underground {
   private ready(stop: Stop) {
     for (const [other, hall] of this.coming) if (other !== stop) {
       this.coming.delete(other);
-      hall.then(h => h !== this.hall && h.dispose(), () => {});
+      hall.then(h => h !== this.hall && this.drop(h), () => {});
     }
     let hall = this.coming.get(stop);
     if (!hall) {
@@ -131,19 +141,18 @@ export class Underground {
       if (o instanceof THREE.Mesh) for (const material of [o.material].flat()) for (const value of Object.values(material as THREE.Material)) if (value instanceof THREE.Texture) seen.add(value);
     });
     this.pictures.push(...seen);
-    const stage = new THREE.Scene();
-    Object.assign(stage, { environment: this.scene.environment, fog: this.scene.fog });
-    stage.add(hall.group);
-    this.renderer.compile(stage, this.camera);
-    stage.remove(hall.group);
-    hall.reflect?.(this.renderer, this.strong);
+    this.blind.add(hall);
+  }
+  private drop(hall: Station) {
+    this.blind.delete(hall);
+    hall.dispose();
   }
 
   private show(hall: Station) {
     if (this.hall === hall) return;
     if (this.hall) {
       this.scene.remove(this.hall.group);
-      this.hall.dispose();
+      this.drop(this.hall);
     }
     for (const [stop, coming] of this.coming) void coming.then(h => h === hall && this.coming.delete(stop), () => {});
     this.hall = hall;
@@ -193,6 +202,13 @@ export class Underground {
     this.look(now);
     const picture = this.pictures.shift();
     if (picture) this.renderer.initTexture(picture);
+    // Polished things look around once, as soon as all they will see has its shaders: what is not ready would be waited for.
+    for (const hall of this.blind) if (this.patience.prepared(hall.group, camera, null, like(this.scene))) {
+      this.blind.delete(hall);
+      hall.reflect?.(this.renderer, this.scene, this.strong);
+    }
+    // Another line has other trains: then it is made once more.
+    if (trains?.look(this.maker, this.scene, this.patience)) this.maker.dispose();
     // The same stone lies there in one piece and in copies.
     if (now - this.editedAt > 2000) {
       this.editedAt = now;
@@ -202,9 +218,9 @@ export class Underground {
     return out;
   }
   private editedAt = -Infinity;
-  /** Is everything in the picture that belongs there? On a first visit much of it is still being made ready. */
+  /** Is all of the hall in the picture? On a first visit much of it is still being made ready. Trains and people come when they come. */
   get whole() {
-    return !!this.hall && !this.patience.late;
+    return !!this.hall && !this.blind.has(this.hall);
   }
 
   /** How far the visitor is from the next place in the open, metres; 0 where the train runs above the streets. */
@@ -256,7 +272,8 @@ export class Underground {
     this.hall?.dispose();
     this.trains?.dispose();
     this.tunnel.dispose();
-    this.around.dispose();
+    this.maker.dispose();
+    this.around?.dispose();
   }
 }
 const [eye, spin, toSun] = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Vector3()];
@@ -286,5 +303,3 @@ export function placeIn(stop: Stop, { x, y, z }: { x: number; y: number; z: numb
   const [back, here, ahead] = [-2, 0, 2].map(d => trackAt(stop, x + d, rails.z)), turn = Math.atan2(ahead.z - back.z, ahead.x - back.x), aside = z - rails.z;
   return { place: new THREE.Vector3(here.x - Math.sin(turn) * aside, here.y + ON_RAILS + y - rails.y, here.z + Math.cos(turn) * aside), turn };
 }
-/** Half the length of a train, metres. */
-export const HALF_TRAIN = (CARS * PITCH) / 2;

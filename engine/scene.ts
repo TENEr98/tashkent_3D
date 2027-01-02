@@ -680,12 +680,14 @@ export class CityScene {
     this.renderer.setAnimationLoop(now => this.frame(now));
   }
 
-  /** The looks of houses and streets are made ready on the video card while the first files are on their way: later the city would stop for each of them. */
+  /** What a city is made of is made ready on the video card first, while the files are on their way: all else follows a few at a time, see patience.ts. */
   private rehearse() {
     const patch = new THREE.PlaneGeometry(0.01, 0.01), { count } = patch.attributes.position, cast = new THREE.Group();
     patch.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(count * 3).fill(255), 3, true)).setAttribute('lane', new THREE.BufferAttribute(new Float32Array(count * 3), 3)).setAttribute('when', new THREE.BufferAttribute(new Uint8Array(count * 2), 2));
-    for (const look of [this.walls, this.glass, this.green, this.water, this.bank, this.path, this.street, this.avenue, this.deck, this.concrete, this.kerb, this.pavement, this.paint, this.dashes, this.plaza, this.railing, this.chalk, this.turf, this.court, this.rail, this.ballast]) cast.add(new THREE.Mesh(patch, look));
-    this.renderer.compileAsync(cast, this.camera, this.scene).catch(() => {}).finally(() => patch.dispose());
+    for (const look of [this.dome.material, this.walls, this.ground, this.avenue, this.street, this.green, this.glass]) cast.add(new THREE.Mesh(patch, look));
+    // Only ordered: to ask after them every ten milliseconds, as compileAsync() does, would hold up those files.
+    this.renderer.compile(cast, this.camera, this.scene);
+    patch.dispose();
   }
 
   private async start() {
@@ -711,7 +713,6 @@ export class CityScene {
       this.standing = true;
       performance.mark('city-stands');
       this.redraw();
-      this.around.warm(samples => this.renderer.compileAsync(samples, this.camera, this.scene));
       // Only now, or it would hold up the city itself.
       await firstView;
       const [lines, cards] = await Promise.all([json<Transport>('transport.json', signal), json<SiteCard[]>('sites.json', signal)]);
@@ -1157,7 +1158,7 @@ export class CityScene {
       );
     }
     // Once the blocks around the viewer stand, the rest arrives without a word.
-    const waiting = !this.standing || nearby.some(key => !this.cells.get(key) && distance(key) < 1100) || (this.loading && this.patience.late > 0);
+    const waiting = !this.standing || nearby.some(key => !this.cells.get(key) && distance(key) < 1100) || (this.loading && this.patience.late > this.patience.drawn);
     if (!waiting) loadModels();
     if (!waiting && this.loading) this.events.onProgress(1);
     if (waiting !== this.loading) this.events.onLoading((this.loading = waiting));
@@ -1548,7 +1549,7 @@ export class CityScene {
       this.trees.stir();
       this.dirty = true;
     }
-    const grown = this.trees.update(this.renderer, this.camera, dt);
+    const grown = this.trees.update(this.renderer, this.camera, dt, this.frozen ? undefined : this.patience);
     if (grown === 'new') this.redraw();
     else if (grown) this.dirty = true;
     // Much comes as copies of one thing in looks that others wear too, see editions().
@@ -1633,15 +1634,14 @@ export class CityScene {
     this.shade(distance);
     // Lamps stand only in the blocks that are loaded: from high up the avenues shine by themselves.
     this.avenue.emissiveIntensity = this.night * 0.035 * THREE.MathUtils.smoothstep(distance, 1200, 4000);
-    if (this.bulb.visible) this.lampLight.update(this.renderer, target.x, target.z, distance, this.ticks(now), this.lampVersion, shared.shops.value, this.hour, [...this.lampCells.values(), ...this.around.lamps.values()]);
+    const lit = !this.bulb.visible || this.lampLight.update(this.renderer, target.x, target.z, distance, this.ticks(now), this.lampVersion, shared.shops.value, this.hour, [...this.lampCells.values(), ...this.around.lamps.values()], this.frozen ? undefined : this.patience);
     this.conceal();
     const eye = this.camera.position;
     this.cover.update(this.camera, this.mode === 'fly' ? null : this.cells.get(cellKey(eye.x, eye.z)), shared.upTo.value);
     // A picture that is taken from outside has to be whole.
     if (this.frozen) this.renderer.render(this.scene, this.camera);
     else {
-      this.patience.render(this.scene, this.camera);
-      if (this.patience.late) this.redraw();
+      if (this.patience.render(this.scene, this.camera) || !lit) this.redraw();
     }
     this.actors.shades(true);
   }

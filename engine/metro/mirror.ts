@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { aside } from '../aside.ts';
 import { SkinMaterial } from './skin.ts';
 
 // One mirror does not show what another one shows. `own` counts the pictures drawn for mirrors: what is left of all pictures are those for us.
@@ -54,7 +55,7 @@ function polish(material: SkinMaterial, floors: THREE.Mesh[], size = 1024) {
     renderer.shadowMap.autoUpdate = false;
     renderer.setRenderTarget(target);
     renderer.clear();
-    renderer.render(scene, eye);
+    aside(scene, () => renderer.render(scene, eye), true);
     own++;
     renderer.setRenderTarget(null);
     renderer.shadowMap.autoUpdate = shadows;

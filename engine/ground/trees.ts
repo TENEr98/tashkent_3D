@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { counted, firstView } from '../models/assets.ts';
 import { mayBeSeen, unseenFrom } from '../models/many.ts';
+import type { Patience } from '../patience.ts';
 import { air } from '../sky/air.ts';
 import { treeCards } from './treeCards.ts';
 import type { Grove } from './planting.ts';
@@ -231,16 +232,19 @@ export class Trees {
   }
 
   /** Whether the picture has changed; 'new' when trees have come, gone or put on other leaves. `dt` in seconds. To be called after lookFrom(). */
-  update(renderer: THREE.WebGLRenderer, camera: THREE.Camera, dt: number): boolean | 'new' {
+  update(renderer: THREE.WebGLRenderer, camera: THREE.Camera, dt: number, patience?: Patience): boolean | 'new' {
     if (!this.far || !this.middle) return false;
-    const fresh = this.replant || this.repaint;
     if (this.replant) this.lay();
-    if (this.repaint) this.photograph(renderer);
-    this.replant = this.repaint = false;
-    if (air.airLeaves.value.w) this.rake(renderer, camera);
+    const waits = this.repaint && !this.photograph(renderer, patience), fresh = this.replant || (this.repaint && !waits);
+    this.replant = false;
+    this.repaint = waits;
+    // Far trees are made of these pictures: before the first ones are taken there is nothing to show.
+    this.group.visible = !!this.views;
+    if (!this.views) return false;
+    const raked = !!air.airLeaves.value.w && this.rake(renderer, camera, patience);
     const { shared, picked, wanted } = this;
     const [at, ahead, scale] = [shared.eye.value.copy(camera.position), camera.getWorldDirection(new THREE.Vector3()), unseenFrom(1)];
-    let changed = fresh;
+    let changed = fresh || raked;
     if (fresh || picked.scale !== scale || picked.at.distanceTo(at) > STEP || picked.ahead.distanceTo(ahead) > TURN) {
       picked.at.copy(at);
       picked.ahead.copy(ahead);
@@ -305,12 +309,12 @@ export class Trees {
   }
 
   /** Draws the map of fallen leaves round the place looked at, in steps, so that it is not drawn on every move. */
-  private rake(renderer: THREE.WebGLRenderer, camera: THREE.Camera) {
+  private rake(renderer: THREE.WebGLRenderer, camera: THREE.Camera, patience?: Patience) {
     const size = 250 * 2 ** Math.max(0, Math.ceil(Math.log2((camera.position.y * 8) / 250)));
     const ahead = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize().multiplyScalar(size * 0.3).add(camera.position);
     const [x, z] = [ahead.x, ahead.z].map(v => Math.round(v / (size / 8)) * (size / 8));
     const key = `${size}_${x}_${z}`;
-    if (key === this.raked) return;
+    if (key === this.raked) return false;
     if (this.heapsDirty) this.packHeaps();
     this.raked = key;
     Object.assign(air.airLeaves.value, { x, y: z, z: size });
@@ -318,15 +322,18 @@ export class Trees {
     const [colour, alpha] = [renderer.getClearColor(new THREE.Color()), renderer.getClearAlpha()];
     renderer.setClearColor('#000', 0);
     renderer.setRenderTarget(this.yard);
-    renderer.render(this.heaps, FLAT);
+    // Without a shader yet they are raked again at the next look.
+    const draw = (leaves: THREE.Object3D) => void (patience ? patience.render(leaves, FLAT) && this.stir() : renderer.render(leaves, FLAT));
+    draw(this.heaps);
     if (this.litter) {
       const clears = renderer.autoClear;
       renderer.autoClear = false;
-      renderer.render(this.litter, FLAT);
+      draw(this.litter);
       renderer.autoClear = clears;
     }
     renderer.setRenderTarget(null);
     renderer.setClearColor(colour, alpha);
+    return this.raked !== '';
   }
 
   /** Hands the models out to the trees round the viewer. */
@@ -379,17 +386,23 @@ export class Trees {
     }
   }
 
-  /** Takes the pictures the far trees are made of, all of them anew whenever the leaves or the snow have changed. */
-  private photograph(renderer: THREE.WebGLRenderer) {
-    const { size } = this;
-    const [wide, high] = [size * SIDES, size * SLOPES];
-    this.views ??= new THREE.WebGLRenderTarget(wide * ACROSS, high * (this.simple.length / ACROSS), { depthBuffer: false, colorSpace: THREE.SRGBColorSpace, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+  /** What the pictures are taken with, while its shaders are being made. */
+  private studio: ReturnType<Trees['setUp']> | null = null;
+  private setUp() {
+    const wide = this.size * SIDES, high = this.size * SLOPES;
     // Twice as big at first: thin branches come out as half covered instead of broken lines.
     const draft = new THREE.WebGLRenderTarget(wide * 2, high * 2, { colorSpace: THREE.SRGBColorSpace, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, samples: 4 });
     const film = filmLook(this.shared, this.pictures.value!);
     const print = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { map: { value: draft.texture } }, vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'uniform sampler2D map; varying vec2 at; void main() { gl_FragColor = texture2D(map, at); }' });
-    const [scene, paper, camera] = [new THREE.Scene(), new THREE.Mesh(new THREE.PlaneGeometry(2, 2), print), FLAT];
-    paper.frustumCulled = false;
+    const model = new THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>(this.simple[0], film), paper = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), print);
+    model.frustumCulled = paper.frustumCulled = false;
+    return { wide, high, draft, film, print, model, paper, scene: new THREE.Scene().add(model, paper) };
+  }
+  /** Takes the pictures the far trees are made of, all of them anew whenever the leaves or the snow have changed. False when it is not time yet. */
+  private photograph(renderer: THREE.WebGLRenderer, patience?: Patience) {
+    const { wide, high, draft, film, print, model, paper, scene } = (this.studio ??= this.setUp());
+    if (patience && !patience.prepared(scene, FLAT, draft)) return false;
+    const views = (this.views ??= new THREE.WebGLRenderTarget(wide * ACROSS, high * (this.simple.length / ACROSS), { depthBuffer: false, colorSpace: THREE.SRGBColorSpace, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }));
     const [colour, alpha, shadows] = [renderer.getClearColor(new THREE.Color()), renderer.getClearAlpha(), renderer.shadowMap.enabled];
     renderer.setClearColor('#000', 0);
     renderer.shadowMap.enabled = false;
@@ -400,29 +413,27 @@ export class Trees {
       many.instanceCount = SIDES * SLOPES;
       film.uniforms.shape.value.copy(this.shared.shapes.value[n]);
       film.uniformsNeedUpdate = true;
-      const model = new THREE.Mesh(many, film);
-      model.frustumCulled = false;
-      scene.add(model);
+      model.geometry = many;
+      [model.visible, paper.visible] = [true, false];
       renderer.setRenderTarget(draft);
-      renderer.render(scene, camera);
-      scene.remove(model);
+      renderer.render(scene, FLAT);
       many.dispose();
-      const views = this.views!;
       const place = [(n % ACROSS) * wide, Math.floor(n / ACROSS) * high, wide, high] as const;
       views.viewport.set(...place);
       views.scissor.set(...place);
       views.scissorTest = true;
       views.texture.generateMipmaps = n === this.simple.length - 1;
-      scene.add(paper);
+      [model.visible, paper.visible] = [false, true];
       renderer.setRenderTarget(views);
-      renderer.render(scene, camera);
-      scene.remove(paper);
+      renderer.render(scene, FLAT);
     });
     renderer.setRenderTarget(null);
     renderer.setClearColor(colour, alpha);
     renderer.shadowMap.enabled = shadows;
-    this.shared.views.value = this.views.texture;
+    this.shared.views.value = views.texture;
     for (const thing of [draft, film, print, paper.geometry]) thing.dispose();
+    this.studio = null;
+    return true;
   }
 
   dispose() {

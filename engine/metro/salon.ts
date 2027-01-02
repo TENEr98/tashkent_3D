@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { aside, like } from '../aside.ts';
+import type { Patience } from '../patience.ts';
 import { FLOOR, PITCH } from './car.ts';
 
 // The inside of a car as it is drawn: one shape for everything painted, and what shines showing the salon around it.
@@ -128,12 +130,12 @@ export interface Salon {
   handles: number[];
   materials: THREE.MeshStandardMaterial[];
   pane: THREE.MeshStandardMaterial;
-  /** Takes the picture of the salon that all its shining things show. */
-  reflect(renderer: THREE.WebGLRenderer): void;
+  /** Takes the picture of the salon that all its shining things show. `among`: the scene it is seen in. False while its shaders are not ready. */
+  reflect(maker: THREE.PMREMGenerator, among: THREE.Scene, patience: Patience): boolean;
   dispose(): void;
 }
 
-const LAMP = new THREE.Color(1.55, 1.53, 1.47);
+const LAMP = new THREE.Color(1.55, 1.53, 1.47), EYE = new THREE.PerspectiveCamera();
 
 export function salonOf(scene: THREE.Object3D, light: THREE.Texture, papers: Papers): Salon {
   scene.updateMatrixWorld(true);
@@ -190,35 +192,44 @@ export function salonOf(scene: THREE.Object3D, light: THREE.Texture, papers: Pap
   const bays = at.map((x, i) => ({ x, stretch: (doors[i + 1] - doors[i]) / length }));
   const hung = [...bays.flatMap(({ x, stretch }) => handles.map((v, i) => (i % 3 ? v : x + v * stretch))), ...(scene.getObjectByName('tail')!.userData as { handles: number[] }).handles];
   const materials = [painted, small, chrome, plastic, pane, ...Object.values(pictures)];
-  let around: THREE.WebGLRenderTarget | null = null;
+  let around: THREE.WebGLCubeRenderTarget | null = null, room: THREE.Scene | null = null;
+  /** One car alone, in copies of one as it is drawn in a train: so the same shaders do. */
+  const alone = (among: THREE.Scene) => {
+    const room = like(among);
+    // Lamps of a station do not reach inside, but shaders count them.
+    among.traverseVisible(o => o instanceof THREE.Light && room.add(o.clone()));
+    const put = (list: Part[], x = 0, stretch = 1, turn = 0) => list.forEach(({ geometry, material }) => {
+      const mesh = new THREE.InstancedMesh(geometry, material, 1);
+      mesh.position.x = x;
+      mesh.scale.x = stretch;
+      mesh.rotation.y = turn;
+      room.add(mesh);
+    });
+    for (const { far, near } of [pieces.cab, pieces.tail]) put([...far, ...near]);
+    for (const { x, stretch } of bays) put([...pieces.bay.far, ...pieces.bay.near], x, stretch);
+    for (const x of doors) for (const turn of [0, Math.PI]) for (const side of [right, left]) put(side, x, 1, turn);
+    room.background = new THREE.Color('#050607');
+    return room;
+  };
 
   return {
     pieces, leaves: [right, left], handle, bays, handles: hung, materials, pane,
-    reflect(renderer) {
-      const room = new THREE.Scene();
-      const put = (list: Part[], x = 0, stretch = 1, turn = 0, z = 1) => list.forEach(({ geometry, material }) => {
-        const mesh = new THREE.Mesh(geometry, material);
-        mesh.position.x = x;
-        mesh.scale.x = stretch;
-        mesh.rotation.y = turn;
-        if (z) room.add(mesh);
-      });
-      for (const { far, near } of [pieces.cab, pieces.tail]) put([...far, ...near]);
-      for (const { x, stretch } of bays) put([...pieces.bay.far, ...pieces.bay.near], x, stretch);
-      for (const x of doors) for (const turn of [0, Math.PI]) for (const side of [right, left]) put(side, x, 1, turn);
-      room.background = new THREE.Color('#050607');
-      const maker = new THREE.PMREMGenerator(renderer);
+    reflect(maker, among, patience) {
+      room ??= alone(among);
+      if (!patience.prepared(room, EYE, null)) return false;
+      const stand = rooms.value;
+      // For the time of it there is no train but this car.
+      rooms.value = stand.map(() => new THREE.Vector3(-PITCH / 2, 0, 0));
       // Twice: in the second picture the chrome already has something to show.
-      for (let i = 0; i < 2; i++) {
-        const next = maker.fromScene(room, 0, 0.05, 30, { size: 256, position: new THREE.Vector3(0, FLOOR + 1.25, 0) });
-        for (const material of materials) {
-          material.envMap = next.texture;
-          material.needsUpdate = true;
-        }
+      for (let i = 0; i < 2; i++) aside(room, () => {
+        const next = maker.fromScene(room!, 0, 0.05, 30, { size: 256, position: new THREE.Vector3(0, FLOOR + 1.25, 0) });
+        for (const material of materials) material.envMap = next.texture;
         around?.dispose();
         around = next;
-      }
-      maker.dispose();
+      });
+      rooms.value = stand;
+      for (const o of room.children) if (o instanceof THREE.InstancedMesh) o.dispose();
+      return true;
     },
     dispose() {
       around?.dispose();

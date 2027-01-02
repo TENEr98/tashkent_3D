@@ -14,7 +14,7 @@ const ALLOWED: [file: string, line: RegExp, why: string][] = [
   ['engine/ground/surroundings.ts', /until/, 'how long a frame may work'],
   ['engine/people/walkers.ts', /until/, 'how long a frame may work'],
   ['engine/ground/trees.ts', /until/, 'how long the page may work before it breathes'],
-  ['engine/patience.ts', /until/, 'how long in one picture a card may be asked whether its shaders are ready'],
+  ['engine/patience.ts', /now|asked/, 'how often a card may be asked whether its shaders are ready'],
   ['app/widgets/station/ui/Station.tsx', /last|came/, 'steps of the frames inside a station, and how long its name may stay on the screen'],
   ['app/widgets/where/ui/Where.tsx', /where\.at/, 'how long the visitor has been in a place'],
   ['app/features/sites/ui/Sites.tsx', /Date\.now/, 'terms and news of the register go by the calendar of the reader'],
