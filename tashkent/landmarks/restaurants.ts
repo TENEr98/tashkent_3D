@@ -586,7 +586,7 @@ export function georgianYard() {
     for (const x of [4.6, 7.4]) opening(m, 'lobby', '#6f4a31', 2, 2.3, x, floor + 0.8, true, 2.84);
     for (let i = 0; i < 3; i++) m.bar('#c98f3e', [3.6 + i * 2.4, 0, 0.4], [3.4 + i * 2.6, floor, 2.6], 0.1, 0.1, 6);
     // Red creeper over the edge of the gallery.
-    m.fine(() => { for (let i = 0; i < 150; i++) { const x = -11.4 + ((i * 0.618) % 1) * 12.4, l = 0.5 + ((i * 7) % 5) * 0.22, z = 2.1 + (i % 3) * 0.05; for (let k = 0; k < 4; k++) { const y = floor + 0.2 - (l * k) / 3, u = x + Math.sin(i + k * 2) * 0.12; m.plate((['leaf#5d7c38', 'leaf#75923f', 'leaf#4b6a2f', 'leaf#9c4a31'] as Look[])[(i + k) % 4], [[u, y, z], [u + 0.13, y + 0.05, z + 0.05], [u + 0.2, y - 0.1, z + 0.03], [u + 0.06, y - 0.17, z]]); } } });
+    for (const [n, look] of (['vine#5d7c38', 'vine#75923f', 'vine#4b6a2f', 'vine#9c4a31'] as Look[]).entries()) m.fine(() => m.leaves(look, Array.from({ length: 150 }, (_, i) => { const k = (n + 600 - i) % 4; return [-11.4 + ((i * 0.618) % 1) * 12.4 + Math.sin(i + k * 2) * 0.12, floor + 0.2 - ((0.5 + ((i * 7) % 5) * 0.22) * k) / 3, 2.1 + (i % 3) * 0.05, 0, 0, 1]; }), 0.3));
     board(m, 'ГРУЗИНСКИЙ ДВОРИК', 6.4, 0.62, -5.1, 6.15, 2.16, '#23405f', '#f3dfae');
     m.door = [1.2, 0.8];
     for (let i = 0; i < 6; i++) table(m, -10 + i * 3.6, 4, 0, '#7d4c2a', '#4a2f1f');

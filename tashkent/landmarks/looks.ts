@@ -359,8 +359,8 @@ const sprays = () => canvas(128, 128, c => {
 }, [1, 1]);
 
 type Params = THREE.MeshStandardMaterialParameters;
-/** `flood`: washed with warm light from below at night; `lit`: shines by itself; `glow`: faintly by day too. */
-const look = (name: '' | 'flood' | 'lit' | 'crown', p: Params) => {
+/** `flood`: washed with warm light from below at night; `lit`: shines by itself; `crown`: faintly by day too; `vine`: bare in winter. */
+const look = (name: '' | 'flood' | 'lit' | 'crown' | 'vine', p: Params) => {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.85, ...p });
   m.name = name;
   m.userData.places = false; // what is added below asks for none, see readsPlaces()
@@ -385,6 +385,7 @@ const look = (name: '' | 'flood' | 'lit' | 'crown', p: Params) => {
 
 /** Made once, on first use: the browser needs a canvas for them. */
 const make = () => {
+  const leaves: Params = { map: sprays(), alphaTest: 0.4, side: THREE.DoubleSide, vertexColors: true, roughness: 1 };
   const glaze = (color: string): Params => ({ color, roughness: 0.28, metalness: 0.05 });
   return {
     brick: look('flood', { map: brickwork([224, 198, 156]) }),
@@ -453,13 +454,14 @@ const make = () => {
     rock: look('flood', { map: rubble(), vertexColors: true, roughness: 0.95 }),
     // Plants and cloth: no lamp washes them from below.
     leaf: look('', { vertexColors: true, roughness: 1 }),
-    twig: look('', { map: sprays(), alphaTest: 0.4, side: THREE.DoubleSide, vertexColors: true, roughness: 1 }),
+    twig: look('', leaves),
+    vine: look('vine', leaves),
     shine: look('', { vertexColors: true, roughness: 0.38, metalness: 0.35 }),
     glow: look('crown', { vertexColors: true, emissive: '#fff', emissiveIntensity: 0.15 }),
   };
 };
 type Made = ReturnType<typeof make>;
-type Coloured = 'stone' | 'bricks' | 'rock' | 'leaf' | 'twig' | 'shine' | 'glow';
+type Coloured = 'stone' | 'bricks' | 'rock' | 'leaf' | 'twig' | 'vine' | 'shine' | 'glow';
 export type Look = Exclude<keyof Made, 'paint' | Coloured> | `${'' | Coloured}#${string}`;
 let made: Made | undefined;
 export const looks = () => (made ??= make());

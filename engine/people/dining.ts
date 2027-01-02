@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { Many } from '../models/many.ts';
 import { type Chair, thing, type Thing } from '../models/tables.ts';
-import { chance, type Occasion } from './errands.ts';
+import { chance, FROST, type Occasion } from './errands.ts';
 import type { Motion } from './motions.ts';
 import { type People, WAITERS } from './people.ts';
 import type { Table } from './places.ts';
@@ -63,8 +63,8 @@ export function busy(hour: number, [open, close] = USUAL, rest = false) {
   return Math.min(0.95, share * (rest ? 1.15 : 1)) * Math.min(1, (close + LAST - h) / LAST);
 }
 
-/** Colder than this nobody sits outside; it takes some degrees more until all do. */
-const [FROST, MILD, HEAT] = [7, 13, 30];
+/** It takes some degrees more than FROST until all sit outside. */
+const [MILD, HEAT] = [13, 30];
 /** Which tables are taken, by number: as many as the hour asks for, but nobody sits out in frost or in the rain, and in the heat all look for shade. */
 export function taken(tables: Laid[], share: number, air: Air, seed: number): number[] {
   const warm = THREE.MathUtils.clamp((air.temperature - FROST) / (MILD - FROST), 0, 1);

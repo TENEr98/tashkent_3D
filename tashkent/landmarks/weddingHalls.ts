@@ -95,7 +95,9 @@ const FRONTS: Record<Hall['kind'], (m: Model, f: Front) => void> = {
       }
       balustrade(m, trim, Math.min(s * (pw / 2 + 1), (s * w) / 2), Math.max(s * (pw / 2 + 1), (s * w) / 2), h + 0.3, 0.1);
     }
-    if (room > 9) fountain(m, 0, deep + 2 + Math.min(room - deep - 2, 9) / 2, 2.4);
+    // Guests pass between the steps and the fountain.
+    const foot = deep + 2, r = Math.min(2.4, (room - foot - 1.9) / 2);
+    if (r > 1) fountain(m, 0, foot + Math.max(1.5 + r, Math.min(room - foot, 9) / 2), r);
   },
   /** Tall portal with a deep pointed niche between walls of latticed arches. */
   portal(m, { w, h, floors, wall, trim, sign, room }) {

@@ -4,7 +4,7 @@ import type { Look } from './looks.ts';
 
 // Things that stand before the doors, and pieces of fronts that several kinds of houses share.
 
-const WOOD: Look = '#7d4c2a', LEAF: Look = 'leaf#4f7238', VINE: Look[] = ['leaf#4f7238', 'leaf#6d8f47', 'leaf#5b8040', 'leaf#7f9c4c'], IRON: Look = '#23262a';
+const WOOD: Look = '#7d4c2a', LEAF: Look = 'leaf#4f7238', IRON: Look = '#23262a';
 
 /** Flags on poles before the doors; the first is the one of the country. */
 const FLAGS: [Look, Look, Look][] = [['#1f8fd0', '#f2f2ee', '#2f9a4e'], ['#c8342b', '#f2f2ee', '#2b4fa0'], ['#f2f2ee', '#c8342b', '#f2f2ee'], ['#2b4fa0', '#e8c23a', '#2b4fa0'], ['#c8342b', '#c8342b', '#c8342b'], ['#2f9a4e', '#f2f2ee', '#c8342b']];
@@ -109,9 +109,9 @@ export const pergola = (m: Model, w: number, d: number, x: number, z: number, h 
   for (let i = 0; i <= w / 0.9; i++) m.box(WOOD, 0.1, 0.16, d + 0.8, x - w / 2 + i * 0.9, h + 0.2, z);
   const at = (i: number) => [((i * 0.56984) % 1) - 0.5, ((i * 0.754878) % 1) - 0.5] as const;
   // Here and there the sky shows through.
-  m.leaves('leaf#5b8040', Array.from({ length: Math.round(w * d * 5) }, (_, i) => i).filter(i => { const [a, b] = at(i); return Math.sin(a * w * 1.3) * Math.cos(b * d * 1.7 + a * 4) <= 0.55; }).map(i => { const [a, b] = at(i); return [x + a * w, h + 0.34 + (i % 7) * 0.025, z + b * d, 0, 1, 0]; }), 0.55);
+  m.leaves('vine#5b8040', Array.from({ length: Math.round(w * d * 5) }, (_, i) => i).filter(i => { const [a, b] = at(i); return Math.sin(a * w * 1.3) * Math.cos(b * d * 1.7 + a * 4) <= 0.55; }).map(i => { const [a, b] = at(i); return [x + a * w, h + 0.34 + (i % 7) * 0.025, z + b * d, 0, 1, 0]; }), 0.55);
   // Shoots hang down at the edge.
-  m.fine(() => { for (let i = 0; i < w * 1.6; i++) for (let k = 0; k < 4; k++) { const px = x - w / 2 + i / 1.6 + Math.sin(i + k) * 0.1, y = h + 0.3 - k * (0.1 + ((i * 7) % 5) * 0.05), e = z + d / 2 + 0.2 + (k % 2) * 0.08; m.plate(VINE[(i + k) % 4], [[px - 0.12, y, e], [px, y + 0.09, e + 0.04], [px + 0.12, y - 0.02, e], [px + 0.01, y - 0.16, e + 0.05]]); } });
+  m.fine(() => m.leaves('vine#6d8f47', Array.from({ length: Math.round(w * 6.4) }, (_, n) => { const [i, k] = [n >> 2, n % 4]; return [x - w / 2 + i / 1.6 + Math.sin(i + k) * 0.1, h + 0.3 - k * (0.1 + ((i * 7) % 5) * 0.05), z + d / 2 + 0.2 + (k % 2) * 0.08, 0, 0, 1]; }), 0.34));
 };
 /** Striped cloth over a window. */
 export const awning = (m: Model, x: number, y: number, z: number, w: number, look: Look, out = 1.2) => {

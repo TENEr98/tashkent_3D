@@ -1,6 +1,6 @@
 import { chance, type Occasion, type Place, placeOf, roomIn, useOf, usual, type When, WHOLE } from './errands.ts';
 import { hoursOf, openAt } from '../hours.ts';
-import { entrancesOf } from '../ground/geometry.ts';
+import { entrancesOf, KERB } from '../ground/geometry.ts';
 import { type Park, type ParksData, type Prop, reach } from '../ground/parks-layout.ts';
 import type { Motion } from './motions.ts';
 import type { Dressed } from '../ground/furnish.ts';
@@ -45,7 +45,7 @@ export interface Atlas {
   /** Kiosks and bins, swings and garages, walls with their gates, by square. */
   things: Map<string, Dressed>;
   /** Models of famous places, whose walls are not quite those of the map: where they stand, their topchans, and the squares they take, found out when first needed. */
-  models: { x: number; z: number; topchans: Table[]; shape: () => number[]; points?: number[] }[];
+  models: { x: number; z: number; topchans: Table[]; shape: () => number[]; points?: number[]; /** Those who meet the guests of a feast. */ hosts?: { x: number; z: number }[]; /** How high one stands there. */ floor?: (x: number, z: number) => number }[];
   names: SearchEntry[];
   /** Opening hours of the map, by "x,z" of a name. */
   hours?: Map<string, string>;
@@ -266,20 +266,38 @@ export class Neighbourhood {
     for (const { name, clear: [[x, z, r]], face: [fx, fz] } of atlas.sights) {
       if (!near(x, z)) continue;
       yield;
-      // One arrives from the side of the front and comes up to its wall.
-      let wall = 0;
-      for (let d = 0; d < r + 70 && !(d > r && d - wall > 3); d += 0.5) if (ways.ground.at(x + fx * d, z + fz * d) === WALL) wall = d;
+      const model = atlas.models.find(m => m.x === x && m.z === z), { hosts = [], floor = () => 0 } = model ?? {};
+      const mean = (of: (u: number, v: number) => number) => hosts.reduce((sum, h) => sum + of(h.x - x, h.z - z) / hosts.length, 0);
+      const [ahead, aside] = [mean((u, v) => u * fx + v * fz), mean((u, v) => v * fx - u * fz)];
+      const at = (d: number): [x: number, z: number] => [x + fx * d - fz * aside, z + fz * d + fx * aside];
+      const solid = (d: number) => ways.ground.at(...at(d)) === WALL;
+      // One arrives from the side of the front and comes up to its wall: where the hosts stand, as the door is not always in the middle.
+      let wall: number | undefined;
+      if (hosts.length) for (let d = ahead; d > ahead - 15 && wall === undefined; d -= 0.5) wall = solid(d) ? d : undefined;
+      else for (let d = 0; d < r + 70 && !(d > r && d - (wall ?? 0) > 3); d += 0.5) if (solid(d)) wall = d;
       const kind = placeOf(name);
       const event = atlas.occasions.find(o => o.inside && Math.hypot(o.x - x, o.z - z) < 5);
       const door: Spot[] = [];
-      for (let d = wall + 1.1; wall && ((kind && kind !== 'sight') || event) && !door.length && d < wall + 8; d += 0.8) door.push(...this.spot(x + fx * d, z + fz * d, { door: true, tail: [x + fx * (wall - 0.6), z + fz * (wall - 0.6), 0] }, 60));
+      if (wall !== undefined && ((kind && kind !== 'sight') || event)) {
+        // Out of the door over its landing and down the steps; what drops at once is a thing on the ground.
+        let [d, steps] = [wall + 1.1, [] as number[]];
+        for (let y = floor(...at(d)), next; y > KERB && d < wall + 20; y = next) {
+          steps.unshift(...at(d), y);
+          next = floor(...at((d += 0.3)));
+          yield;
+          if (Math.abs(next - y) < 0.3) continue;
+          [d, steps] = [wall + 1.1, []];
+          break;
+        }
+        const tail = [...steps, ...at(wall - 0.6), steps.at(-1) ?? 0];
+        for (const far = d + 6.9; !door.length && d < far; d += 0.4) if (ways.leads(...at(d), 60)) door.push(...this.spot(...at(d), { door: true, tail }, 60));
+      }
       if (kind) this.add(kind, usual(kind) * 2, x, z, door, name);
       const feast = event && this.add('event', event.guests, x, z, door, name);
       if (feast) feast.event = event;
-      const model = atlas.models.find(m => m.x === x && m.z === z);
       if (model) laid(model, null, x, z, name);
       const angle = Math.atan2(fz, fx);
-      const away = Math.max(wall, r * 0.5) + 7;
+      const away = Math.max(wall ?? 0, r * 0.5) + 7;
       if (kind === 'bazaar' && !wall) this.add(kind, usual(kind) * 2, x, z, this.stalls(model?.points ?? []), name);
       this.add('sight', 60, x, z, [-0.5, -0.2, 0.1, 0.4].flatMap(a => this.spot(x + Math.cos(angle + a) * away, z + Math.sin(angle + a) * away, { turn: angle + a + Math.PI }, 60)), name);
     }

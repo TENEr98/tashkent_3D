@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { open } from '../../engine/city.ts';
 import { dressed, furnish } from '../../engine/ground/furnish.ts';
 import { finish, toSegment, whole } from '../../engine/ground/kit.ts';
-import { footprint } from '../../engine/ground/landmark.ts';
+import { floorOf, footprint, openCars } from '../../engine/ground/landmark.ts';
 import { tashkent } from '../../tashkent/index.ts';
 import { LANDMARKS } from '../../tashkent/landmarks/index.ts';
 import { along, makePath, Network } from '../../engine/traffic/net.ts';
@@ -11,6 +11,7 @@ import { entranceKind, PITS } from '../../engine/metro/stationEntrances.ts';
 import { sizeFor } from '../../engine/traffic/cars.ts';
 import { type Body, Crowd, Neighbours, Signals } from '../../engine/traffic/traffic.ts';
 import { type Cell, cellOrigin, type CityIndex, type SiteCard, type Transport } from '../../engine/types.ts';
+import type { Hosting } from '../../engine/people/dining.ts';
 import { busLines, kerbside, type Walker, Walkers } from '../../engine/people/walkers.ts';
 import type { Ways } from '../../engine/people/ways.ts';
 
@@ -102,8 +103,8 @@ for (const [name, x, z] of PLACES) {
   for (const l of LANDMARKS) {
     const [lx, lz] = l.clear[0];
     if (Math.hypot(lx - x, lz - z) > 800) continue;
-    const points = footprint(l.build());
-    people.block([lx, lz], () => points);
+    const group = l.build(), points = footprint(group);
+    people.block([lx, lz], () => points, { hosts: (group.userData.hosting as Hosting | undefined)?.posts.filter(p => p.feast), floor: (px, pz) => floorOf(group, px, pz) });
     for (let i = 0; i < points.length; i += 2) taken.add(third(points[i], points[i + 1]));
   }
   const roads = new Network();
@@ -119,6 +120,7 @@ for (const [name, x, z] of PLACES) {
     let detail: Cell | null = null;
     try {
       detail = read<Cell>(key);
+      detail.parked = openCars(key, detail);
       people.set(key, { ox, oz, cell: detail });
       // Walls with gates and the things of the yards, as the city builds them around the viewer.
       if (Math.abs(ox + 500 - x) < 900 && Math.abs(oz + 500 - z) < 900) {

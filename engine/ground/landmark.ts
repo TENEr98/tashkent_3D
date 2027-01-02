@@ -174,6 +174,13 @@ export function measured({ name, face }: Landmark, group: THREE.Object3D) {
   return { name, at: { x, y: 0, z }, heading, size: { x: size.x, y: box.max.y, z: size.z } };
 }
 
+const DOWN = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
+/** How high one stands at a place of the city before a model: on the ground, a step or a landing. */
+export function floorOf(group: THREE.Object3D, x: number, z: number) {
+  DOWN.ray.origin.set(x, 2, z);
+  return DOWN.intersectObjects(group.children.filter(c => c.name !== 'fine'))[0]?.point.y ?? 0;
+}
+
 /** Where a model stands in the way of somebody on foot, between the knee and the head: points every third of a metre, x and z by turns. */
 export function footprint(group: THREE.Object3D) {
   const points: number[] = [];

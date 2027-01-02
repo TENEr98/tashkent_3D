@@ -12,7 +12,7 @@ import { CellWindow } from './ground/cellWindow.ts';
 import { worn } from './ground/asphalt.ts';
 import { buildingGeometry, DECK, frontOf, PAVEMENT, ribbonGeometry, shutNear, YEAR_ZERO } from './ground/geometry.ts';
 import { city } from './city.ts';
-import { arena, card, clearThings, darken, footprint, type Landmark, measured, openCars, openTrees, plain, seenFrom } from './ground/landmark.ts';
+import { arena, card, clearThings, darken, floorOf, footprint, type Landmark, measured, openCars, openTrees, plain, seenFrom } from './ground/landmark.ts';
 import * as models from './models/models.ts';
 import { closer, lookFrom, Many } from './models/many.ts';
 import type { Glance } from './metro/underground.ts';
@@ -1371,7 +1371,9 @@ export class CityScene {
       group.userData = { landmark: next, building: card(next, group), venue: hosting && { ...hosting, name: next.name, x, z, hours: next.hours } };
       this.answer(group);
       this.landmarks.add(group);
-      this.actors.people.block([x, z], () => [...footprint(group), ...Dining.solid(hosting?.tables ?? [])], hosting?.topchans.map(t => ({ ...t, name: next.name })));
+      this.actors.people.block([x, z], () => [...footprint(group), ...Dining.solid(hosting?.tables ?? [])], {
+        topchans: hosting?.topchans.map(t => ({ ...t, name: next.name })) ?? [], hosts: hosting?.posts.filter(p => p.feast), floor: (px, pz) => floorOf(group, px, pz),
+      });
       // Shapes that several of them share are drawn by instances and stay whole.
       group.traverse(o => { if (o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh)) handOver(o.geometry as THREE.BufferGeometry, { look: o.material, keep: PICKED }); });
       this.glow(group);
@@ -2220,13 +2222,15 @@ export class CityScene {
     return { night: this.night, sun: this.sunDirection };
   }
   private night = 0;
-  /** Lamps, windows and floodlights of the famous places. */
+  /** Lamps, windows and floodlights of the famous places, and the leaves of their vines. */
   private glow(those: THREE.Object3D = this.landmarks) {
+    const month = Number(this.date.slice(5, 7));
     those.traverse(o => {
       const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
       if (m?.name === 'lit') m.emissiveIntensity = this.night * 0.9;
       if (m?.name === 'crown') m.emissiveIntensity = 0.15 + this.night * 1.6;
       if (m?.name === 'flood') m.emissiveIntensity = this.night * 0.85;
+      if (m?.name === 'vine') m.visible = month > 3 && month < 12;
     });
   }
   private relight() {

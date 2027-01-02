@@ -195,6 +195,8 @@ export class Ways {
     }
     return found.sort((a, b) => a[0] - b[0]).map(f => f[1]);
   }
+  /** Can one go straight from here to some way? A lonely node is none. */
+  leads = (x: number, z: number, reach: number) => this.around(x, z, reach).some(k => this.links[k].length && this.ground.straight(x, z, this.xs[k], this.zs[k]) < Infinity);
   /** Ties a node to the nearest ones it can be left for, at most one on each side. */
   tie(i: number, reach: number, most = 6) {
     const [x, z] = [this.xs[i], this.zs[i]];

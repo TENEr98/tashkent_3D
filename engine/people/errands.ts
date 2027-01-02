@@ -268,6 +268,9 @@ export function formation(stand: Stand, i: number, n: number): [ahead: number, a
 /** Guests are there half an hour before it begins, and leave in the last quarter of an hour. */
 export const guestsAt = ({ from, to, guests }: Occasion, hour: number) => Math.round(guests * Math.max(0, Math.min(1, (hour - from + 0.5) / 0.5, (to - hour) / 0.25)));
 
+/** Colder than this, degrees, nobody sits outside. */
+export const FROST = 7;
+
 // ---------- what a place is ----------
 /** Streets and quarters named after a school or a bazaar, and places that are no more. */
 const NOT = /kochasi|\bkocha\b|\bulisa|\bproezd|passage|otish|\btupik|\bberk\b|street|dead end|mahall|massiv|dahasi|mavzesi|pereulok|kvartal|bivsh|internet|pleysteyshn|playstation/;

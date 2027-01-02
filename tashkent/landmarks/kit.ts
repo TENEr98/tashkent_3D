@@ -266,7 +266,7 @@ export class Model {
     this.leaves(look, cards, size);
     this.small = before;
   }
-  /** Pictures of leaves, `size` across, in three shades: where each is and about where it looks; every one is turned its own way. */
+  /** Pictures of leaves, `size` across, in three shades: where each is and about where it looks; every one is turned its own way. 'vine#' loses them for the winter. */
   leaves(look: Look, cards: Card[], size: number) {
     const [out, face, a, b, up] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(0, 1, 0)];
     for (const [third, shade] of [1.1, 1.5, 2].entries()) {

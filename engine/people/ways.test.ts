@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Building, Cell } from '../types.ts';
+import type { Building, Cell, Transport } from '../types.ts';
 import { Kind } from '../types.ts';
 import { type Eye, Walkers } from './walkers.ts';
 import { LANE, PAVED, ROAD, WALL, Ways } from './ways.ts';
@@ -137,4 +137,48 @@ test('guests of a feast indoors go in at the door of its hall, and come out when
   }
   assert.ok(seen.to.size >= 8 && seen.from.size >= 4, `${seen.to.size} came, ${seen.from.size} left`);
   assert.equal(seen.early + seen.standing, 0, 'nobody leaves before the end or waits outside');
+});
+
+test('guests climb the steps to the door where the hosts stand', () => {
+  const people = new Walkers(60);
+  people.atlas.sights = [{ name: 'Зал', clear: [[275, 166, 8]] as [number, number, number][], face: [0, 1] as const }];
+  const hall = block(2600, 1600, { k: Kind.public }), wall = Math.max(...hall.p.filter((_, i) => i % 2)) / 10;
+  people.set('0_0', { ...quarter, cell: { ...cell, buildings: [...cell.buildings.slice(0, 3), hall] } });
+  // A landing three metres deep and five steps of 0.4 m, all along the front; the third one is as high as a knee.
+  const floor = (_: number, z: number) => (z < wall ? 0 : Math.max(0, Math.min(0.9, Math.ceil((wall + 5 - z) / 0.4) * 0.18)));
+  const knee = Array.from({ length: 60 }, (_, i) => [260 + i / 2, wall + 3.8]).flat();
+  people.block([275, 166], () => knee, { hosts: [{ x: 266, z: wall + 6 }, { x: 270, z: wall + 6 }], floor });
+  people.learn({ occasions: [{ x: 275, z: 166, from: 18, to: 22, guests: 20, who: ['clerk', 'parent'], stand: 'crowd', walk: 'party', inside: true, words: ['на свадьбу', 'на свадьбе', 'со свадьбы'] }] });
+  // No bus comes to the stop beside it: those who live around come all the same.
+  people.learn({ halts: [{ x: 300, z: 205 }], transport: { busStops: [300, 208.4, -90], posts: [], things: {}, sites: [], stadiums: [], entrances: [], metro: [] } as unknown as Transport });
+  const eye: Eye = { x: 200, z: 200, clock: 17.45 * 3600, month: 10, rest: false };
+  const up = new Set<number>();
+  for (let t = 0; t < 2400; t += 0.1) {
+    eye.clock += 0.1;
+    people.update(0.1, eye, 160, { signals: null, cars: [], buses: [] }, 20);
+    for (const w of people.agents) if (w.z < wall + 2.5 && w.z > wall && w.errand.to === 'event') {
+      up.add(w.id);
+      assert.ok(Math.abs(w.x - 268) < 1.5 && Math.abs(w.y - 0.9) < 0.1, `at ${w.x}, ${w.y} high`);
+    }
+  }
+  assert.ok(people.area!.kinds.get('stop') && up.size >= 4, `${up.size} came up`);
+});
+
+test('friends have tea on the topchans of a garden on a warm evening, and nobody does in frost', () => {
+  const seated = (temperature: number) => {
+    const people = new Walkers(60);
+    people.atlas.sights = [{ name: 'Сад', clear: [[275, 166, 8]] as [number, number, number][], face: [0, 1] as const }];
+    people.block([275, 166], () => [], { topchans: [262, 268, 282, 288].map(x => ({ x, z: 184, angle: Math.PI / 2, name: 'Сад' })) });
+    people.set('0_0', { ...quarter, cell: { ...cell, buildings: [...cell.buildings.slice(0, 3), block(2600, 1600, { k: Kind.public })] } });
+    const eye: Eye = { x: 240, z: 200, clock: 19 * 3600, month: 6, rest: true, air: { temperature } };
+    let most = 0;
+    for (let t = 0; t < 1500; t += 0.1) {
+      eye.clock += 0.1;
+      people.update(0.1, eye, 160, { signals: null, cars: [], buses: [] }, 20);
+      most = Math.max(most, people.agents.filter(w => w.doing === 'stay' && /^tea/.test(w.motion)).length);
+    }
+    return most;
+  };
+  assert.ok(seated(24) > 1);
+  assert.equal(seated(-4), 0);
 });
