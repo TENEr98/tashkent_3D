@@ -239,7 +239,8 @@ class Picture:
         return img
 
 
-PLATES = ['01 H 702 RA', '01 A 318 KB', '01 D 059 PB', '10 C 447 EA', '01 S 926 MC', '01 Z 135 TA', '01 K 780 OA', '01 B 264 NB', '01 F 591 LA', '10 A 083 HB', '01 P 672 DA', '01 M 409 SB', '01 R 857 UA', '30 E 216 BA', '01 T 534 GC', '01 L 971 VA']
+# Made up, never copied off a photograph: that would be somebody's car. 000 is not given to anybody.
+PLATES = ['01 A 000 AA', '01 A 318 KB', '01 B 000 BB', '10 C 447 EA', '01 S 926 MC', '01 Z 135 TA', '01 K 780 OA', '01 B 264 NB', '01 F 591 LA', '10 A 083 HB', '01 P 672 DA', '01 M 409 SB', '01 R 857 UA', '30 E 216 BA', '01 T 534 GC', '01 L 971 VA']
 
 
 def number_plates(numbers=PLATES):

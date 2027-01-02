@@ -155,6 +155,8 @@ nose = body.s(1.22)
 edge = body.wrap(np.column_stack([k := np.linspace(0, nose, 30), body.top(k)]))[:, :2]
 coat.line(np.concatenate([edge[:-1] + [-0.016, -0.016], [[1.115, 0.690]]]), 0.0036, SEAM)
 coat.line(rounded([(-1.735, 0), (-1.70, 0.35), (-1.65, 0.585), (-1.80, 0.625), (-2.2, 0.60)], 0.06, closed=False), 0.0036, SEAM)
+# The thin dark seal around the glass of the headlamp.
+coat.line(np.vstack([HEADLAMP, HEADLAMP[:1]]), 0.016, '#15171a')
 coat.at = 'cabin'
 coat.line(rounded([(0.90, 1.0), (0.89, 1.06), (0.62, 1.26), (0.36, 1.378), (0.10, 1.425), (-0.3, 1.44), (-0.72, 1.43), (-0.98, 1.355), (-1.17, 1.24), (-1.265, 1.14), (-1.275, 1.0)], 0.12, closed=False), 0.0036, SEAM)
 coat.line([(-0.212, 1.0), (-0.212, 1.44)], 0.0036, SEAM)
@@ -162,9 +164,9 @@ coat.line([(-0.212, 1.0), (-0.212, 1.44)], 0.0036, SEAM)
 atlas = Picture('trim', 512, 512).swatches({
     'wall': ('#222426', 0.85, 0), 'dark': ('#08090a', 0.8, 0), 'black': ('#111214', 0.32, 0), 'mat': ('#1c1e20', 0.75, 0), 'grey': ('#55585b', 0.5, 0.2), 'chrome': ('#dfe4e7', 0.07, 1), 'gold': ('#d9a441', 0.2, 0.75),
     'rim': ('#dcdfe1', 0.28, 0.35), 'rimside': ('#63676b', 0.4, 0.5), 'cap': ('#c3c7ca', 0.4, 0.15), 'brake': ('#4b4e51', 0.4, 0.7), 'inside': ('#3a3e42', 0.85, 0), 'seat': ('#565b60', 0.9, 0), 'orange': ('#e08a1e', 0.2, 0), 'red': ('#d01d14', 0.12, 0),
-    'pipe': ('#77797b', 0.35, 0.8), 'bulb': ('#fbfdff', 0.1, 0), 'house': ('#737c83', 0.2, 0.9), 'bezel': ('#8e969c', 0.2, 0.8), 'glassmirror': ('#a9bac6', 0.04, 1), 'yellow': ('#f5b800', 0.35, 0)})
-atlas.tile('bowl', 12, 64, colour='#0b0d0f', finish=(0.10, 0.9))
-for z, css in ((0.45, '#23292d'), (0.62, '#59636a'), (0.80, '#aeb8be'), (0.95, '#eef2f4')):
+    'pipe': ('#77797b', 0.35, 0.8), 'bulb': ('#fbfdff', 0.1, 0), 'house': ('#aab3b9', 0.24, 0.6), 'bezel': ('#c0c8cd', 0.24, 0.5), 'glassmirror': ('#a9bac6', 0.04, 1), 'yellow': ('#f5b800', 0.35, 0)})
+atlas.tile('bowl', 12, 64, colour='#6d777e', finish=(0.24, 0.45))
+for z, css in ((0.40, '#98a2a8'), (0.60, '#c2cbd0'), (0.80, '#e3e9ec'), (0.95, '#f6f9fa')):
     atlas.shade(lambda x, y: (y - z + 0.17) / 0.17, css)
 BOWL = [atlas.uv('bowl', [[0.5, z]])[0] for z in (1, 0.72, 0.34, 0)]
 atlas.tile('sticker', 32, 32, colour='#f3f5f4', finish=(0.4, 0)).fill([(0, 0.70), (1, 0.70), (1, 1), (0, 1)], '#1f8f4e').fill([(0, 0), (1, 0), (1, 0.12), (0, 0.12)], '#1c86bd').text('26', 0.20, 0.24, 0.36, '#15171a', 0.8)
@@ -191,9 +193,10 @@ for name, lo, hi in CLUSTER:
         atlas.line([(x, z0), (x, z1)], 0.0035, {'stop': '#8c0c0e', 'white': '#9aa1a6', 'turn': '#a8380d'}[name], soft=0.003, alpha=0.8)
     c = (s0 + s1) / 2, (z0 + z1) / 2
     atlas.fill(circle(*c, 0.030, 20, 0.021), glow, soft=0.012, alpha=0.75).fill(circle(*c, 0.009, 12), '#fff6ea', soft=0.004)
-atlas.tile('blinker', 48, 32, box(BLINKER), '#f0a236', (0.15, 0.35))
+# By day its bulb does not show through the clear glass.
+atlas.tile('blinker', 48, 32, box(BLINKER), '#cdd2d4', (0.2, 0.5))
 for x in np.arange(BLINKER[:, 0].min(), BLINKER[:, 0].max(), 0.014):
-    atlas.line([(x, 0.8), (x, 1)], 0.005, '#a8640f', soft=0.004)
+    atlas.line([(x, 0.8), (x, 1)], 0.005, '#9aa2a6', soft=0.004)
 
 atlas.tile('grille', 220, 76, box(GRILLE), '#16181a', (0.4, 0))
 for row in range(10):
@@ -246,7 +249,7 @@ def assemble(trim='base', fine=True):
     arches = [arch(x, 26 if fine else 13) for x in (FRONT, REAR)]
     red = ('Rest', flat('red'))
     if fine:
-        lamps = [hole(HEADLAMP, ('Rest', flat('house')), depth=0.125, wall=('Rest', flat('bezel')), cover=CLEAR), hole(FANG, seal, depth=0.004, wall=chrome, cover=CLEAR), hole(BLINKER, ('Rest', on('blinker')), depth=0.022, wall=('Rest', flat('bezel')), cover=CLEAR),
+        lamps = [hole(HEADLAMP, ('Rest', flat('house')), depth=0.15, wall=('Rest', flat('bezel')), cover=CLEAR), hole(FANG, seal, depth=0.004, wall=chrome, cover=CLEAR), hole(BLINKER, ('Rest', on('blinker')), depth=0.022, wall=('Rest', flat('bezel')), cover=CLEAR),
                  hole(TAILLAMP, red, depth=-0.004, wall=red), *[hole(bar(lo, hi), ('Rest', on(name)), depth=0.022, wall=('Rest', flat('bezel')), cover=CLEAR) for name, lo, hi in CLUSTER]]
     else:
         lamps = [hole(HEADLAMP, ('Rest', flat('bezel'))), hole(FANG[::2], seal), hole(TAILLAMP, red), hole(bar(0.868, 0.980), ('Rest', flat('cap')))]
@@ -338,7 +341,7 @@ def assemble(trim='base', fine=True):
     lean = lambda k: lambda p: p - np.column_stack([p[:, 2] * k, 0 * p[:, 0], 0 * p[:, 0]])
     # Reflectors stand in the dark housing of the headlamp, behind the clear cover.
     for centre, radius in BOWLS:
-        car.bowl('Rest', centre, AHEAD, radius, radius * 0.85, BOWL, 18 if radius > 0.05 else 12)
+        car.bowl('Rest', centre, AHEAD, radius, radius * (0.6 if radius > 0.05 else 0.85), BOWL, 18 if radius > 0.05 else 12)
         car.blob('Rest', centre - AHEAD * radius * 0.50, [0.026 if radius > 0.05 else 0.016] * 3, flat('bulb'), 1, 4, 6, None, True)
     car.blob('Rest', body.deck(np.array([[0.36, 0]]))[0] - [0.05, 0, 0.10], (0.04, 0.22, 0.065), flat('black'), 0.6, 4, 8)
     for x, wide in ((-0.02, 0.48), (-0.98, 0.60)):

@@ -157,35 +157,35 @@
   "title": "Chevrolet Cobalt",
   "author": "Живой Ташкент",
   "licence": "CC BY",
-  "bytes": 494684,
+  "bytes": 497576,
   "triangles": 13399
  },
  "cars/cobalt-far": {
   "title": "Chevrolet Cobalt, для дали",
   "author": "Живой Ташкент",
   "licence": "CC BY",
-  "bytes": 135208,
+  "bytes": 137740,
   "triangles": 2170
  },
  "cars/cobalt-ltz": {
   "title": "Chevrolet Cobalt, дорогая комплектация",
   "author": "Живой Ташкент",
   "licence": "CC BY",
-  "bytes": 534716,
+  "bytes": 537608,
   "triangles": 13899
  },
  "cars/cobalt-taxi": {
   "title": "Chevrolet Cobalt, такси",
   "author": "Живой Ташкент",
   "licence": "CC BY",
-  "bytes": 496484,
+  "bytes": 499328,
   "triangles": 13429
  },
  "cars/cobalt-taxi-far": {
   "title": "Chevrolet Cobalt, такси, для дали",
   "author": "Живой Ташкент",
   "licence": "CC BY",
-  "bytes": 137872,
+  "bytes": 140404,
   "triangles": 2252
  },
  "cars/cx5": {
@@ -353,42 +353,42 @@
   "title": "Daewoo Matiz",
   "author": "Живой Ташкент",
   "licence": "CC BY",
-  "bytes": 507864,
+  "bytes": 508276,
   "triangles": 13655
  },
  "cars/matiz-best": {
   "title": "Daewoo Matiz, лучшая комплектация",
   "author": "Живой Ташкент",
   "licence": "CC BY",
-  "bytes": 522720,
+  "bytes": 523132,
   "triangles": 13759
  },
  "cars/matiz-far": {
   "title": "Daewoo Matiz, для дали",
   "author": "Живой Ташкент",
   "licence": "CC BY",
-  "bytes": 143544,
+  "bytes": 143956,
   "triangles": 2356
  },
  "cars/matiz-old": {
   "title": "Daewoo Matiz, старая",
   "author": "Живой Ташкент",
   "licence": "CC BY",
-  "bytes": 519024,
+  "bytes": 519436,
   "triangles": 13947
  },
  "cars/matiz-taxi": {
   "title": "Daewoo Matiz, такси",
   "author": "Живой Ташкент",
   "licence": "CC BY",
-  "bytes": 510576,
+  "bytes": 510988,
   "triangles": 13737
  },
  "cars/matiz-taxi-far": {
   "title": "Daewoo Matiz, такси, для дали",
   "author": "Живой Ташкент",
   "licence": "CC BY",
-  "bytes": 145056,
+  "bytes": 145468,
   "triangles": 2398
  },
  "cars/mazda3": {
