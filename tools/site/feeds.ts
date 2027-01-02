@@ -2,7 +2,7 @@
 // is built (vite.config.ts) from what the weekly update has noted in sites.json.
 import { DISTRICT_IDS } from '../../tashkent/districts.ts';
 import type { SiteCard } from '../../engine/types.ts';
-import { REGISTER, TERMS } from '../../app/ui/report.ts';
+import { REGISTER, TERMS } from '../../app/entities/site/model/register.ts';
 import { SITE } from './pages.ts';
 
 // Control characters are not allowed in XML at all, not even escaped.

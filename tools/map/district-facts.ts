@@ -2,7 +2,7 @@
 // Run: node tools/map/district-facts.ts, after districts.ts (the city build runs it too).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { type District, districtOf } from '../../engine/ground/where.ts';
-import { kindOfName } from '../../app/ui/places.ts';
+import { kindOfName } from '../../app/entities/place/model/kinds.ts';
 import { type Area, type Building, type Cell, cellOrigin, type CityIndex, type SearchEntry, type SiteCard, type Transport } from '../../engine/types.ts';
 import { inside, type Pt, signedArea } from './geo.ts';
 

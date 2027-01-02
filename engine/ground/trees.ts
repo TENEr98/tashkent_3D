@@ -9,6 +9,15 @@ import { type Model, treeGeometry, unpack } from './treeModels.ts';
 
 const spot = new THREE.Vector3();
 const pause = () => new Promise(resolve => setTimeout(resolve));
+/** Lets the page breathe, but only after some milliseconds of work: while a city opens every breath is as long as a frame, and dozens of them kept its trees away for seconds. */
+function breaths(most = 8) {
+  let until = performance.now() + most;
+  return async () => {
+    if (performance.now() < until) return;
+    await pause();
+    until = performance.now() + most;
+  };
+}
 
 /** One sheet of pictures, six in a row, colours above and masks below, as layers of one texture. */
 async function pictures(url: string, size: number) {
@@ -38,6 +47,8 @@ async function pictures(url: string, size: number) {
   sheet.close();
   const texture = new THREE.DataArrayTexture(data, size, size, layers);
   Object.assign(texture, { colorSpace: THREE.SRGBColorSpace, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, anisotropy: 4, needsUpdate: true });
+  // The card has them now.
+  texture.onUpdate = () => { texture.onUpdate = null; (texture.image as { data: Uint8Array | null }).data = null; };
   return texture;
 }
 
@@ -193,10 +204,10 @@ export class Trees {
 
   /** One after another with a breath between them: the city goes on moving. */
   private async build(models: Model[], far: boolean) {
-    const geometries: THREE.BufferGeometry[] = [];
+    const geometries: THREE.BufferGeometry[] = [], breathe = breaths();
     for (const model of models) {
       geometries.push(treeGeometry(model, far));
-      await pause();
+      await breathe();
     }
     return geometries;
   }
@@ -204,11 +215,11 @@ export class Trees {
   /** Every model of a distance in one mesh, drawn with one call. */
   private async batch(geometries: THREE.BufferGeometry[], most: number, material: THREE.Material) {
     const total = (n: (g: THREE.BufferGeometry) => number) => geometries.reduce((sum, g) => sum + n(g), 0);
-    const mesh = new THREE.BatchedMesh(most, total(g => g.getAttribute('position').count), total(g => g.index!.count), material);
+    const mesh = new THREE.BatchedMesh(most, total(g => g.getAttribute('position').count), total(g => g.index!.count), material), breathe = breaths();
     for (const g of geometries) {
       g.computeBoundingSphere();
       mesh.addGeometry(g);
-      await pause();
+      await breathe();
     }
     for (let i = 0; i < most; i++) mesh.setVisibleAt(mesh.addInstance(0), false);
     mesh.setColorAt(0, new THREE.Vector4());

@@ -1247,14 +1247,13 @@ export class CityScene {
   private refine(distance: (key: string) => number) {
     this.exchange(distance);
     lookFrom(this.scene, this.camera, this.renderer.domElement.height, this.frozen);
-    let planted = false;
+    const until = this.frozen ? Infinity : performance.now() + 5;
     for (const [key, group] of this.cells) {
       const parked = group?.userData.parked as Many | undefined;
-      // What grows where depends on the main roads, which may come later; one square a frame, for it takes some milliseconds.
-      if (group?.userData.unplanted && !planted && this.knows(key)) {
+      // What grows where depends on the main roads, which may come later; a square or two a frame, for each takes some milliseconds.
+      if (group?.userData.unplanted && performance.now() < until && this.knows(key)) {
         group.userData.unplanted();
         group.userData.unplanted = undefined;
-        planted = !this.frozen;
         this.redraw();
       }
       if (group?.userData.unlit && distance(key) < 3000 && this.knows(key)) {
@@ -1348,7 +1347,7 @@ export class CityScene {
 
   /** From where and when the famous places were last looked over; nothing when something new has come since. */
   private erected = '';
-  /** Builds the famous places one a frame, nearest first, and hides those too far or not yet standing. */
+  /** Builds the famous places, nearest first and as many as a few milliseconds of a frame allow, and hides those too far or not yet standing. */
   private erect() {
     if (!this.standing) return;
     const from = this.camera.position;
@@ -1361,9 +1360,10 @@ export class CityScene {
     const small = ({ within }: NonNullable<Landmark['close']>) => within * (this.light ? 0.6 : 1);
     // While the first view is on its way only what stands in it is built. The many small ones, which have no page, always wait until one comes near,
     // and nobody is built before he can be seen.
-    const due = this.unbuilt.filter(l => away(l) < (l.close ? small(l.close) + 150 : this.loading ? 1500 : Math.min(l.page === false ? 4000 : Infinity, seenFrom(l.high ?? 40) * 1.05)));
-    if (due.length) {
+    const due = this.unbuilt.filter(l => away(l) < (l.close ? small(l.close) + 150 : this.loading ? 1500 : Math.min(l.page === false ? 4000 : Infinity, seenFrom(l.high ?? 40) * 1.05))), until = performance.now() + 8;
+    while (due.length && (this.frozen || performance.now() < until)) {
       const next = due.reduce((a, b) => (away(b) < away(a) ? b : a));
+      due.splice(due.indexOf(next), 1);
       this.unbuilt.splice(this.unbuilt.indexOf(next), 1);
       const group = next.build();
       const { hosting } = group.userData as { hosting?: Hosting };
