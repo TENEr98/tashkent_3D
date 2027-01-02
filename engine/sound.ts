@@ -182,6 +182,18 @@ export class Sound {
   honk() {
     if (this.ctx && this.on && !document.hidden) this.fire('horn');
   }
+  /** Compressed air lets go: the doors of a bus. */
+  hiss() {
+    const { ctx } = this;
+    if (!ctx || !this.on || document.hidden) return;
+    const now = ctx.currentTime, air = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.7), ctx.sampleRate), data = air.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.min(1, i / 900) * (1 - i / data.length) ** 2;
+    const tone = new BiquadFilterNode(ctx, { type: 'highpass', frequency: 2600 });
+    tone.frequency.exponentialRampToValueAtTime(900, now + 0.6);
+    const source = new AudioBufferSourceNode(ctx, { buffer: air });
+    source.connect(tone).connect(new GainNode(ctx, { gain: 0.16 })).connect(this.master);
+    source.start();
+  }
   /** Metal on metal, `blow` metres a second fast: a dull thud, and the harder it was the longer things rattle. */
   bang(blow: number) {
     const { ctx } = this;

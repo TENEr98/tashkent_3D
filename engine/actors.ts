@@ -5,12 +5,12 @@ import { spinning, wheeled } from './traffic/wheels.ts';
 import { AXLES } from './models/axles.ts';
 import { benchShadows, CONTACT_RADIUS, CONTACT_VIEW } from './ground/benchShadows.ts';
 import type { Dropper, Parked } from './ground/droppings.ts';
-import { opened } from './traffic/coach.ts';
+import { opened, SEATS } from './traffic/coach.ts';
 import { planeAt } from './traffic/flights.ts';
 import { bridgeGeometry, deckGeometry, ON_RAILS, ribbonGeometry, siteFloors, siteGeometry, viaductRails } from './ground/geometry.ts';
 import { stationary, StillGroup } from './ground/stationary.ts';
 import { city } from './city.ts';
-import { placeOf, roleName } from './people/errands.ts';
+import { LOOKS, placeOf, roleName } from './people/errands.ts';
 import { PLAIN, saloon, setBoards } from './models/bus.ts';
 import * as models from './models/models.ts';
 import { closer, Many, type Part, standing } from './models/many.ts';
@@ -34,7 +34,7 @@ import { lampLook, lampsOfPost, lampsOfWalk, REACHES, signalPost, walkPost } fro
 import { collide, dent, depth, type Hit, SCAR, type Street, type Wreck, wreck } from './traffic/crash.ts';
 import { dentable, OWN, wounds } from './traffic/wounds.ts';
 import { type Cabin, cabinOf } from './traffic/cabin.ts';
-import { type Blow, noRoom, Riders } from './traffic/riders.ts';
+import { type Blow, noRoom, type Passenger, Riders } from './traffic/riders.ts';
 import { Ride, type Spot, Surface } from './traffic/ride.ts';
 import { Places, placesOf } from './traffic/trips.ts';
 import { CELL, type Cell, cellOrigin, type SiteCard, STOCK, type Stock, type Thing, type Transport } from './types.ts';
@@ -271,6 +271,8 @@ function paint(css: string) {
 }
 
 /** Does the register say that somebody builds there? Sites it does not know are on the map, so they are taken to be alive. */
+/** Who rides in a bus. */
+const RIDING = ['clerk', 'student', 'worker', 'pensioner', 'parent', 'schoolchild'] as const;
 /** In every eleventh car somebody has turned the music up. */
 const plays = ({ taste, rank }: Agent) => rank % 13 !== 6 && !isCourier(rank) && (taste * 613) % 1 < 0.09;
 const atWork = ({ s }: Transport['sites'][number], cards: SiteCard[]) => s === undefined || cards[s]?.status === 'building';
@@ -380,6 +382,7 @@ export class Actors {
   parked: Parked[] = [];
   shoved = new Map<number, Wreck>();
   private riders = new Riders();
+  private stops: [x: number, z: number, degrees: number][] = [];
   private scooters = new Closeup('scooter', 80, 'Box', { front: [0, 0.995, 0.055], tail: [0, 0.67, 0.035], blink: [0.13, 0.62, 0.022], old: true });
   /** What lies in the roads around the viewer, how the cars there ride over it, and what a wheel of the visitor's car has dropped into since somebody asked. */
   surface = new Surface();
@@ -600,7 +603,8 @@ export class Actors {
   setTransport(t: Transport, cards: SiteCard[]) {
     this.runways = t.runways;
     const { material } = this.solid;
-    this.stand(fixed(models.busStop(), material, triples(t.busStops)));
+    this.stops = triples(t.busStops);
+    this.stand(fixed(models.busStop(), material, this.stops));
     const doors = triples(t.entrances).map(place => ({ place, kind: entranceKind(t.metro, place[0], place[1]) }));
     const below = doors.filter(d => PITS.has(d.kind)).map(d => d.place);
     const mask = fixed(models.metroMask(), new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide }), below);
@@ -910,6 +914,41 @@ export class Actors {
     for (let i = 0; i < dents.length; i += SCAR) if (dents[i + 3] > dents[deepest + 3]) deepest = i;
     return { stood: a.loose.stood, stands: standsFor(a), ahead: dents[deepest], right: dents[deepest + 2], long: a.loose.long, wide: a.loose.wide };
   }
+  /** The bus of the visitor: how far its doors are open, what its boards say, and who sits where. */
+  private coach: { open: number; route: number; seats: (Passenger | null)[] } = { open: 0, route: -1, seats: [] };
+  /** Doors of buses close by that have begun to open or to shut since somebody listened. */
+  doors = 0;
+  /** At a stop its doors open, and whoever waits there gets on. */
+  private attend(body: Body, view: View, dt: number, halted: Body[]) {
+    const { coach } = this;
+    if (coach.route < 0) {
+      // The route that passes closest by, and some who are on their way already.
+      let least = Infinity;
+      for (const [number, { path }] of this.buses.entries()) {
+        const { distance } = nearestOn(path, body.x, body.z);
+        if (distance < least) [coach.route, least] = [number, distance];
+      }
+      coach.route = Math.max(0, coach.route);
+      coach.seats = SEATS.map((_, i) => (this.luck() < 0.4 ? { id: 9_000_000 + i, names: this.look(LOOKS[RIDING[Math.floor(this.luck() * RIDING.length)]]) } : null));
+    }
+    const stands = Math.abs(body.speed) < 0.25 && this.stops.some(([x, z]) => Math.hypot(x - body.x, z - body.z) < 13), was = coach.open;
+    coach.open = Math.min(1, Math.max(0, was + (stands ? dt : -dt) / 1.3));
+    if (dt && ((stands && was === 0) || (!stands && was === 1))) this.doors++;
+    if (coach.open < 0.9) return;
+    halted.push({
+      x: body.x, z: body.z, heading: body.heading, speed: 0,
+      took: ({ id, look }) => {
+        const empty = coach.seats.flatMap((who, i) => (who ? [] : i));
+        if (empty.length) coach.seats[empty[Math.floor(this.luck() * empty.length)]] = { id, names: this.look(look as readonly Name[]) };
+      },
+      gives: () => {
+        const taken = coach.seats.flatMap((who, i) => (who ? i : []));
+        if (!taken.length) return false;
+        coach.seats[taken[Math.floor(this.luck() * taken.length)]] = null;
+        return true;
+      },
+    });
+  }
   /** What goes on in a car close by: a blow, somebody who has got in, a word through the window. */
   private inside = (a: Agent) => ({ blow: this.blow(a), fare: a.fare && { id: a.fare.id, names: this.look(a.fare.look as readonly Name[]) }, talks: !!a.halt?.stood });
   /** Those who wait behind a car that was hit sound the horn: how many have done so since somebody listened. */
@@ -917,8 +956,8 @@ export class Actors {
   /** For how many seconds the visitor has held up those behind. */
   private keeps = 0;
   private impatient(dt: number, view: View, visitor: { body: Body; driving: boolean } | null) {
-    // The visitor stands though it is green, or in the middle of a street.
-    const me = visitor?.driving && Math.abs(visitor.body.speed) < 0.3 ? visitor.body : null;
+    // The visitor stands though it is green, or in the middle of a street; a bus that lets people on may.
+    const me = visitor?.driving && Math.abs(visitor.body.speed) < 0.3 && !this.coach.open ? visitor.body : null;
     this.keeps = me && this.signals?.ahead(me, view.clock) === Infinity ? this.keeps + dt : 0;
     if (this.keeps > 2.5 && this.luck() < dt * 0.35) this.cars.urge(me!);
     for (const a of this.cars.honks.splice(0)) if (Math.hypot(a.x - view.x, a.z - view.z) < 80) this.horns++;
@@ -984,6 +1023,7 @@ export class Actors {
   /** The next car of the visitor. */
   setOwn(model: ModelName, css: string) {
     this.own = carNamed(model) ?? this.own;
+    this.coach = { open: 0, route: -1, seats: [] };
     this.ownColour.set(css);
     wounds.mend(OWN);
   }
@@ -1263,7 +1303,8 @@ export class Actors {
     if (near) {
       const running = view.hour >= 6 && view.hour < 23;
       const neighbours = new Neighbours();
-      if (visitor) neighbours.add(visitor.body);
+      const ownBus = visitor?.driving && this.own.model === 'bus';
+      if (visitor) neighbours.add(ownBus ? { ...visitor.body, long: this.own.size[0] / 2 - 2.3, wide: this.own.size[2] / 2 } : visitor.body);
       // Cars wait while a train comes and passes; the longest one is 340 m.
       this.railways.forEach((service, n) => {
         const trains = service.positions(view.clock);
@@ -1295,6 +1336,7 @@ export class Actors {
             if (view.distance < 700 * lens && Math.hypot(x - view.x, z - view.z) < 400 * lens && bus.put(x, at.y, z, heading, pitch, shines, undefined, 0, s)) {
               this.beam(bus, x, at.y, z, heading, pitch, shines);
               // Out of sight it is not in the list, and nobody sees who rides in it.
+              if (away(at, view) < 40 && ((since > 0.5 && since - dt <= 0.5) || (left > 0 && left < 2.3 && left + dt >= 2.3))) this.doors++;
               if (bus.count > before) {
                 bus.extras.coach?.array.set([opened(since, left), number], before * 2);
                 this.riders.coach(number * 1009 + (run % 997), stands(x, at.y, z, heading, pitch), since ? 0 : 8, view.hour, saloon.value);
@@ -1310,7 +1352,7 @@ export class Actors {
         }
       }
       buses.end();
-      bus.end();
+      if (ownBus) this.attend(visitor!.body, view, dt, halted);
 
       const reach = THREE.MathUtils.clamp(view.distance * 1.6, 500, 2600);
       // Streets nearby are the fullest: from afar nobody counts the cars.
@@ -1337,13 +1379,17 @@ export class Actors {
         if (dt) drove.dip += (THREE.MathUtils.clamp(((speed - drove.speed) / dt) * 0.0022, -0.018, 0.012) - drove.dip) * Math.min(1, dt * 7);
         if (dt) drove.speed = speed;
         const sway = this.sway(OWN, dt, view, x, z, heading, speed, this.roadUnder(x, z)), [up, roll] = [y + (sway?.up ?? 0), sway?.roll ?? 0];
-        const [mine, pitch] = [this.model(this.own.model), Math.atan(climb) + drove.dip + (sway?.nod ?? 0)];
+        const [mine, pitch] = [ownBus ? bus : this.model(this.own.model), Math.atan(climb) + drove.dip + (sway?.nod ?? 0)];
         this.blot(view, x, y, z, heading, this.own.size[0] + 0.9, this.own.size[2] + 0.95);
         const shines = lit + (brakes ? SHINE.brake : 0) + (speed < -0.1 ? SHINE.back : 0) + (visitor.signal ?? 0);
         drove.gone += speed * dt;
         if (mine.put(x, up, z, heading, pitch, shines, this.ownColour, 0, drove.gone, visitor.steer, wounds.of(OWN), roll)) {
           this.beam(mine, x, up, z, heading, pitch, shines);
           if (mine.cabin) this.riders.add(-1, mine.cabin, stands(x, up, z, heading, pitch, roll), visitor.steer ?? 0, Math.abs(speed), 'driver');
+          if (ownBus && bus.count) {
+            bus.extras.coach?.array.set([this.coach.open, this.coach.route], (bus.count - 1) * 2);
+            this.riders.coach(0, stands(x, up, z, heading, pitch, roll), Math.abs(speed), view.hour, saloon.value, { turned: visitor.steer ?? 0, seats: this.coach.seats });
+          }
         }
         else cars.put(this.ownColour, x, y, z, heading, pitch, sizeOf(this.own));
       }
@@ -1409,7 +1455,7 @@ export class Actors {
       glare.end();
       for (const c of this.garage.values()) c.end();
       this.scooters.end();
-      for (const l of [...services, ...lorries]) l.end();
+      for (const l of [...services, ...lorries, bus]) l.end();
       for (const { lamps, of } of this.lights) {
         const count = of === cars.mesh ? awake : of.count;
         Object.assign(lamps, { count, visible: this.dark && count > 0 });

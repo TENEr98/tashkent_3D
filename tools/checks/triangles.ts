@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { SOURCES } from '../../engine/models/assets.ts';
+import { makeBus, PLAIN } from '../../engine/models/bus.ts';
 
 /** For tests: the triangles of a model of frontend/public/models that faces +x, fitted as loadModel in assets.ts fits them. */
 export function triangles(name: string, length: number) {
+  if (name === 'bus') return makeBus(PLAIN).flatMap(({ geometry }) => Array.from(geometry.getAttribute('position').array));
   const glb = readFileSync(new URL(`../../frontend/public/models/${SOURCES[name as keyof typeof SOURCES].folder}/${name}.glb`, import.meta.url));
   const size = glb.readUInt32LE(12);
   const json = JSON.parse(glb.subarray(20, 20 + size).toString());

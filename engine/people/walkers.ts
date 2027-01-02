@@ -35,6 +35,8 @@ export interface Walker extends Body {
   /** Would rather ride than walk so far, and the car they are after. */
   rides: boolean;
   lift: Lift | null;
+  /** Which one they are getting on. */
+  bus?: Body;
   /** What people.ts is to show while they do not walk. */
   motion: Motion;
   /** Clock at which a wait began, or a stay or a talk is over. */
@@ -673,10 +675,10 @@ export class Walkers {
         for (const w of this.agents) if (w.end.id === stop.id && w.doing === 'wait') {
           const at = doorFor((w.x - bus.x) * c + (w.z - bus.z) * s);
           const door = { x: bus.x + c * at - s * 0.9, z: bus.z + s * at + c * 0.9, turn: bus.heading - Math.PI / 2 };
-          if (Math.hypot(door.x - w.x, door.z - w.z) < 9) Object.assign(w, { doing: 'board', post: door, seat: null, motion: 'stand' });
+          if (Math.hypot(door.x - w.x, door.z - w.z) < 9) Object.assign(w, { doing: 'board', post: door, seat: null, motion: 'stand', bus });
         }
         const trip = clock - halt.last > 1.4 && this.aboard.get(stop.id)?.shift();
-        if (trip) {
+        if (trip && bus.gives?.() !== false) {
           halt.last = clock;
           this.send(area, trip, eye, reach, 0, bus);
         }
@@ -744,7 +746,10 @@ export class Walkers {
         if (w.seat && this.guest && Math.hypot(w.seat.x - this.guest.x, w.seat.z - this.guest.z) < 1.3) w.until = Math.max(w.until, clock + 120);
         if (there && w.seat?.motion === 'tea') w.motion = (Math.floor(clock / 80 + (w.seed % 7) / 7) + w.nth) % 2 ? 'tea' : 'teachat';
         if (w.doing === 'board') {
-          if (there) this.gone(w);
+          if (there) {
+            w.bus?.took?.({ id: w.id, look: w.look });
+            this.gone(w);
+          }
         } else if (w.doing === 'hail') this.hail(w, dt, clock, cars);
         else if (w.doing === 'rise') {
           if (!w.steps.length) w.doing = 'walk';

@@ -224,3 +224,25 @@ test('somebody raises a hand at the kerb, a car stops, they have a word and ride
   const { free, drops } = people as unknown as { free: number[]; drops: { open: number }[] };
   assert.equal(free.length + people.agents.length + drops.filter(d => !d.open).length, 60, 'nobody is lost');
 });
+
+test('whoever waits at a stop gets on the bus that opens its doors there, and it is told who; others get off', () => {
+  const people = new Walkers(60);
+  people.set('0_0', { ...quarter, cell: { ...cell, buildings: cell.buildings.slice(0, 3) } });
+  people.learn({ halts: [{ x: 300, z: 205 }], transport: { busStops: [300, 208.4, -90], posts: [], things: {}, sites: [], stadiums: [], entrances: [], metro: [] } as unknown as Transport });
+  people.crowd(12);
+  // In the morning they leave, in the evening they come home.
+  const eye: Eye = { x: 260, z: 200, clock: 8 * 3600, month: 10, rest: false }, on: number[] = [];
+  let [off, here, waited] = [0, false, 0];
+  const bus = { x: 297, z: 205.3, heading: 0, speed: 0, took: ({ id, look }: { id: number; look: readonly string[] }) => { assert.ok(look.length); on.push(id); }, gives: () => { off++; return true; } };
+  for (let t = 0; t < 1800; t += 0.1) {
+    eye.clock = (t < 900 ? 8 : 18) * 3600 + t;
+    // It comes every two minutes and stands for a quarter of one.
+    here = t % 120 > 100 && t % 120 < 115;
+    const there = new Set(people.agents.map(w => w.id));
+    waited = Math.max(waited, people.agents.filter(w => w.doing === 'wait').length);
+    people.update(0.1, eye, 160, { signals: null, cars: [], buses: here ? [bus] : [] }, 20);
+    for (const id of on.slice(-3)) assert.ok(there.has(id) || !people.agents.some(w => w.id === id), 'in the bus and on the street');
+  }
+  assert.ok(waited > 1 && on.length > 3 && new Set(on).size === on.length, `${waited} waited, ${on.length} got on`);
+  assert.ok(off > 1, `${off} got off`);
+});

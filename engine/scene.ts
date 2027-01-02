@@ -109,6 +109,8 @@ export interface SceneEvents {
   onCrash(blow: number): void;
   /** Somebody close by sounds the horn. */
   onHorn(): void;
+  /** The doors of a bus close by open or shut. */
+  onDoors(): void;
   /** So many birds have taken wing close by. */
   onWings(birds: number): void;
   /** A wheel of the visitor's car has dropped so many metres into something; a lid may rattle. */
@@ -1603,6 +1605,7 @@ export class CityScene {
     }
     if (this.actors.update(dt, now, view, visitor)) this.dirty = true;
     for (; this.actors.horns > 0; this.actors.horns--) this.events.onHorn();
+    for (; this.actors.doors > 0; this.actors.doors--) this.events.onDoors();
     if (this.actors.wings) this.events.onWings(this.actors.wings);
     this.actors.wings = 0;
     const { bumped } = this.actors;
@@ -1793,11 +1796,13 @@ export class CityScene {
       camera.rotation.set(player.pitch, -body.heading - Math.PI / 2, 0);
     } else {
       const [dx, dz] = [Math.cos(body.heading), Math.sin(body.heading)];
-      camera.position.lerp(new THREE.Vector3(body.x - dx * 8.5, y + 3.4, body.z - dz * 8.5), 1 - Math.exp(-dt * 7));
+      // From behind a bus one has to see over it.
+      const more = Math.max(0, this.actors.own.size[0] - 5.2);
+      camera.position.lerp(new THREE.Vector3(body.x - dx * (8.5 + more * 1.1), y + 3.4 + more * 0.36, body.z - dz * (8.5 + more * 1.1)), 1 - Math.exp(-dt * 7));
       // A blow goes through whoever sits in the car, and is over in half a second.
       this.jolt *= Math.exp(-dt * 7);
       const beat = this.ticks(), shake = [Math.sin(beat / 23), Math.sin(beat / 17 + 1)].map(v => v * this.jolt);
-      camera.lookAt(body.x + dx * 5 - dz * shake[0], y + 1.3 + shake[1] * 0.6, body.z + dz * 5 + dx * shake[0]);
+      camera.lookAt(body.x + dx * 5 - dz * shake[0], y + 1.3 + more * 0.13 + shake[1] * 0.6, body.z + dz * 5 + dx * shake[0]);
       const kmh = Math.round(Math.abs(body.speed) * 3.6);
       if (kmh !== this.spoken) this.events.onSpeed((this.spoken = kmh));
     }

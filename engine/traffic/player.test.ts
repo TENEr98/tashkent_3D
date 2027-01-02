@@ -64,6 +64,28 @@ test('every car pulls and runs as its catalogue says', () => {
   }
 });
 
+test('a bus turns in a circle wider than itself, on its wheels behind, where a car needs half of that', () => {
+  const circle = (size: [number, number, number]) => {
+    const player = new Player(), car = { top: 80, brisk: 34, size }, path: [number, number][] = [], axle = size[0] * 0.22;
+    player.held.add('up');
+    until(player, car, p => p.body.speed > 5);
+    player.held.delete('up');
+    player.held.add('right');
+    for (let i = 0; i < 1600; i++) {
+      player.body.speed = 5;
+      const was = { ...player.body };
+      player.step('drive', 0.02, [], none, car);
+      const { x, z, heading } = player.body, mid = (heading + was.heading) / 2, tail = (b: Body) => [b.x - axle * Math.cos(b.heading), b.z - axle * Math.sin(b.heading)], [[ax, az], [bx, bz]] = [tail(was), tail(player.body)];
+      if (size[0] > 7) assert.ok(Math.abs((bx - ax) * -Math.sin(mid) + (bz - az) * Math.cos(mid)) < 0.012, 'the wheels behind slip sideways');
+      if (i > 60) path.push([x, z]);
+    }
+    return Math.max(...path.map(p => p[1])) - Math.min(...path.map(p => p[1]));
+  };
+  const [bus, car] = [circle([12.17, 3.3, 2.55]), circle([4.5, 1.5, 1.8])];
+  assert.ok(bus > 20 && bus < 32, `${bus.toFixed(1)} m across`);
+  assert.ok(car < bus * 0.6, `a car ${car.toFixed(1)} m`);
+});
+
 test('the brake stops a car as a brake does, neither like a wall nor like a hill, and holds it', () => {
   const player = new Player();
   const stop = (speed: number, command: 'brake' | 'down') => {

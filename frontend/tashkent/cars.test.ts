@@ -17,13 +17,13 @@ test('a number always means the same car, and all models are met as often as the
   const total = CARS.reduce((sum, c) => sum + c.often, 0);
   const met = new Map<string, number>();
   for (let i = 0; i < total; i++) met.set(carOf(i).model, (met.get(carOf(i).model) ?? 0) + 1);
-  for (const c of CARS) assert.equal(met.get(c.model), c.often, c.model);
+  for (const c of CARS) assert.equal(met.get(c.model) ?? 0, c.often, c.model);
   assert.ok(carOf(-12.5));
   assert.ok(new Set(Array.from({ length: 500 }, (_, i) => carOf(i, true))).size <= 10);
 });
 
-test('every car has its file', () => {
-  for (const c of CARS) assert.ok(existsSync(`frontend/public/models/cars/${c.model}.glb`), c.model);
+test('every car has its file, but for the bus, which is made of numbers', () => {
+  for (const c of CARS) if (c.model !== 'bus') assert.ok(existsSync(`frontend/public/models/cars/${c.model}.glb`), c.model);
 });
 
 test('every car has lamps, and they lie on its body', () => {

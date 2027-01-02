@@ -127,6 +127,7 @@ export function CityPage() {
         onSignal: signals => { setSignals(signals); if (signals.signal || signals.hazard) sound.current?.tick(signals.lit); },
         onCrash: blow => sound.current?.bang(blow),
         onHorn: () => sound.current?.honk(),
+        onDoors: () => sound.current?.hiss(),
         onBump: (deep, rattles) => sound.current?.bump(deep, rattles),
         onWings: birds => sound.current?.wings(birds),
         onPoint: setPoint,

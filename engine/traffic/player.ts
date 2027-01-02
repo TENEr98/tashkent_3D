@@ -46,6 +46,9 @@ export interface Drive { top?: number; brisk?: number; size?: [number, number, n
 const [BRAKES, SLOWING, BACK] = [8, 3.2, 2.6];
 
 /** The visitor on foot or at the wheel. */
+/** Longer than this is a bus. */
+const LONG = 7;
+
 export class Player {
   body: Body = { x: 0, z: 0, heading: 0, speed: 0 };
   pitch = 0;
@@ -104,7 +107,10 @@ export class Player {
     body.speed = Math.max(-7, body.speed);
     this.steer += (turn * Math.max(0.12, 0.6 - fast * 0.02) - this.steer) * Math.min(1, dt * 8);
     const grip = Math.min(1, fast / 6) * Math.min(Math.max(0.5, 1.6 - fast * 0.035), 19 / Math.max(1, fast));
-    const turning = turn * grip * Math.sign(body.speed) * dt;
+    // A long one turns in no smaller circle than its own length, and its tail follows the wheels behind.
+    const turning = turn * (size[0] > LONG ? Math.min(grip, fast / (size[0] * 0.95)) : grip) * Math.sign(body.speed) * dt, axle = size[0] > LONG ? size[0] * 0.22 : 0;
+    body.x += axle * (Math.cos(body.heading + turning) - Math.cos(body.heading));
+    body.z += axle * (Math.sin(body.heading + turning) - Math.sin(body.heading));
     body.heading += turning;
     this.turned += turning;
     // As in a real car the lever springs back when the turn is done and the wheel is straight again.

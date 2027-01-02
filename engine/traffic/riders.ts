@@ -42,6 +42,8 @@ const crowded = (number: number) => luck(number, 5) < 0.22;
 /** Who has no room for somebody at the kerb. */
 export const noRoom = ({ rank }: { rank: number }) => isLorry(rank) || isCourier(rank) || crowded(rank);
 
+/** Somebody who has got on, as they looked at the stop. */
+export interface Passenger { id: number; names: readonly Name[] }
 interface Rider { id: number; seat: THREE.Matrix4; steer: number | null; look: number; light: number; who: 'men' | 'women' | 'children'; /** Somebody in particular: what they may look like. */ names?: readonly Name[]; /** On a scooter, in a helmet; while it stands with one foot on the road. */ moto?: 'moto' | 'stop'; /** Not in the car: on foot beside it. */ out?: { heading: number; motion: 'stand' | 'talk' } }
 
 export class Riders {
@@ -86,16 +88,21 @@ export class Riders {
     if (behind && !fare && crowded(number)) sit(2, 1, 1, luck(number, 6) < 0.55 ? 'children' : 'women');
     if (behind && luck(number, 7) < 0.14) sit(3, 1, -1, luck(number, 8) < 0.6 ? 'children' : 'men');
   }
-  /** A bus: its driver, who steers all the time, and as many passengers as there are at this hour. `lit`: how bright its lamps are. */
-  coach(run: number, place: THREE.Matrix4, speed: number, hour: number, lit: number) {
+  /**
+   * A bus: its driver, who steers all the time, and as many passengers as there are at this hour. `lit`: how bright its lamps are. That of the visitor has wheels
+   * that are `turned`, radians to the right, and those who have got on, seat by seat.
+   */
+  coach(run: number, place: THREE.Matrix4, speed: number, hour: number, lit: number, own?: { turned: number; seats: (Passenger | null)[] }) {
     const [x, y, z] = place.elements.slice(12), [wheels] = this.things;
     if (Math.hypot(x - this.eye.x, y - this.eye.y, z - this.eye.z) > this.reach + COACH.long / 2 || wheels.count >= 80) return;
     const id = IN_BUSES + (run % 40_000) * 40, share = FULL.findLast(([from]) => hour >= from)![1], light = 0.75 + lit * 7;
-    const steer = speed ? Math.sin(this.now / 900 + run) * 0.05 : 0, at = (ax: number, ay: number, az: number) => new THREE.Matrix4().makeTranslation(ax, ay, az).premultiply(place);
+    const steer = own ? THREE.MathUtils.clamp(own.turned / LOCK, -1, 1) : speed ? Math.sin(this.now / 900 + run) * 0.05 : 0, at = (ax: number, ay: number, az: number) => new THREE.Matrix4().makeTranslation(ax, ay, az).premultiply(place);
     wheels.setMatrixAt(wheels.count++, helmAt(new THREE.Matrix4(), place, WHEEL, steer));
     this.list.push({ id, seat: seatAt(new THREE.Matrix4(), place, WHEEL), steer, look: glance(this.now, id, speed, 0), light, who: 'men' });
     SEATS.forEach((seat, i) => {
-      if (luck(run, i + 20) < share) this.list.push({ id: id + 1 + i, seat: at(...seat), steer: null, look: glance(this.now, id + 1 + i, 9, 0), light, who: luck(run, i + 60) < 0.46 ? 'men' : luck(run, i + 60) < 0.92 ? 'women' : 'children' });
+      const mine = own?.seats[i];
+      if (mine) this.list.push({ ...mine, seat: at(...seat), steer: null, look: glance(this.now, mine.id, 9, 0), light, who: 'men' });
+      else if (!own && luck(run, i + 20) < share) this.list.push({ id: id + 1 + i, seat: at(...seat), steer: null, look: glance(this.now, id + 1 + i, 9, 0), light, who: luck(run, i + 60) < 0.46 ? 'men' : luck(run, i + 60) < 0.92 ? 'women' : 'children' });
     });
   }
   /** A courier on a scooter that stands as `place`. */

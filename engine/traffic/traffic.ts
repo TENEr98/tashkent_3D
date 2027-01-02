@@ -23,6 +23,9 @@ export interface Body {
   wide?: number;
   /** A person rather than a vehicle. */
   slim?: boolean;
+  /** Of a bus that stands at a stop: told of everybody who gets on, and asked whether somebody gets off. */
+  took?(who: { id: number; look: readonly string[] }): void;
+  gives?(): boolean;
   /** Not on the road yet, but with one foot: only those stop who still can without standing on the brake. */
   asks?: boolean;
 }
