@@ -7,6 +7,7 @@ import { type Grove, modelOf } from './planting.ts';
 import { fallen, monthOf } from './treeLooks.ts';
 import { type Many, standing } from '../models/many.ts';
 import { KINDS } from './planting.ts';
+import { stationary } from './stationary.ts';
 
 export interface Tree { x: number; z: number; kind: number; radius: number; height: number }
 const COLOURS = ['#c99a2e', '#b9832a', '#d2b238', '#a2662a', '#c4551f'].map(css => new THREE.Color(css));
@@ -119,7 +120,7 @@ interface Square { trees: Tree[]; lines: Points[]; x: number; z: number; /** Wha
 const NEAR = 500;
 
 export class Leaves {
-  readonly group = new THREE.Group();
+  readonly group = stationary(new THREE.Group());
   /** Drawn by Trees into its map of the ground, over the heaps under the crowns. */
   readonly litter: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   private squares = new Map<string, Square>();

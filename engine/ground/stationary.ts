@@ -17,8 +17,12 @@ export class StillGroup extends Group {
   private told = false;
 
   override add(...things: Object3D[]) {
-    this.told = false;
+    this.stir();
     return super.add(...things);
+  }
+  /** Something in it has moved after all, or has come deeper down than add() can see. */
+  stir() {
+    for (let group: Object3D | null = this; group; group = group.parent) if (group instanceof StillGroup) group.told = false;
   }
   override updateMatrixWorld(force?: boolean) {
     if (this.told && !force && !this.matrixWorldNeedsUpdate) return;

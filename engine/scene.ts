@@ -7,6 +7,8 @@ import { air, awake, HAZE, health, LAMPS, LampLight, relate, skyAt, TRADING } fr
 import { Actors, type Found } from './actors.ts';
 import { keepsFineDepth, slimShadow } from './card.ts';
 import { counted, firstView, loadModel, loadModels, type Model, type ModelName, photo, seenOutline, type Stand, standIn } from './models/assets.ts';
+import { editions } from './models/edition.ts';
+import { Press, pressWith } from './models/press.ts';
 import { carOf, colourOf, driveIn } from './traffic/cars.ts';
 import { CellWindow } from './ground/cellWindow.ts';
 import { worn } from './ground/asphalt.ts';
@@ -285,6 +287,7 @@ type Heard = Pick<Cell, 'trees' | 'areas' | 'waterways'>;
 export class CityScene {
   private cover = new WallCover();
   private renderer: THREE.WebGLRenderer;
+  private press: Press;
   // Rebuilding the identity at the root would force every child to update its world matrix.
   private scene = stationary(new THREE.Scene());
   private camera = new THREE.PerspectiveCamera(45, 1, 5, 40_000);
@@ -336,7 +339,8 @@ export class CityScene {
   private lampLight: LampLight;
   /** Offices keep other hours than homes. */
   private offices = { value: 0 };
-  private bridges: (Deck & { key: string; id: number })[] = [];
+  /** With the number of the square they are in, from west to east and from north to south. */
+  private bridges: (Deck & { i: number; j: number; id: number })[] = [];
   private highlight: THREE.Mesh | null = null;
   private flight: { from: THREE.Vector3[]; to: THREE.Vector3[]; start: number; length: number } | null = null;
   private dirty = true;
@@ -411,7 +415,8 @@ export class CityScene {
   private court = this.flat('#ffffff', { map: photo('street.jpg'), vertexColors: true, transparent: true });
   // Transparent like the turf under it: opaque things are drawn first, whatever their order.
   private chalk = this.flat('#f1efe8', { transparent: true });
-  private net = new THREE.MeshStandardMaterial({ map: textures.netting(), transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.6 });
+  // In one go: in two, three.js would work out its shader anew for each.
+  private net = new THREE.MeshStandardMaterial({ map: textures.netting(), transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, roughness: 0.6 });
   private goal = new THREE.MeshStandardMaterial({ color: '#f5f6f6', roughness: 0.5 });
   /** They stand still, but for the hands of their clocks, see wind(). */
   private landmarks = new StillGroup();
@@ -493,6 +498,7 @@ export class CityScene {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1;
     this.renderer.shadowMap.enabled = true;
+    pressWith((this.press = new Press(this.renderer, firstView)));
     const canvas = this.renderer.domElement;
     canvas.tabIndex = 0;
     canvas.addEventListener('webglcontextlost', () => this.events.onError(new Error('webglcontextlost')));
@@ -976,7 +982,8 @@ export class CityScene {
     }
     const solid = obstacles(x, z, cell.buildings);
     group.userData.obstacles = solid;
-    for (const road of cell.roads) if (road.y) this.bridges.push({ key, id: group.id, path: makePath(road.p, [x, z], road.w / 10, false, false, road.y), cover: road.cover });
+    const [i, j] = key.split('_').map(Number);
+    for (const road of cell.roads) if (road.y) this.bridges.push({ i, j, id: group.id, path: makePath(road.p, [x, z], road.w / 10, false, false, road.y), cover: road.cover });
     this.walls3x3.set(key, [...(this.walls3x3.get(key) ?? []), solid]);
     return group;
   }
@@ -1398,7 +1405,7 @@ export class CityScene {
       group.userData.met = true;
       void landmark.near(group).then(() => {
         group.userData.bounds = undefined;
-        this.landmarks.updateMatrixWorld(true);
+        this.landmarks.stir();
         this.answer(group);
         this.redraw();
       });
@@ -1541,7 +1548,13 @@ export class CityScene {
     const grown = this.trees.update(this.renderer, this.camera, dt);
     if (grown === 'new') this.redraw();
     else if (grown) this.dirty = true;
+    // Much comes as copies of one thing in looks that others wear too, see editions().
+    if (this.standing && now - this.editedAt > 3000) {
+      this.editedAt = now;
+      editions(this.scene);
+    }
   }
+  private editedAt = -Infinity;
 
   /** The city lives for `dt` seconds more, till `now` in milliseconds. In no time nobody moves, but all are shown where they are. */
   live(given: number, frame: number) {
@@ -1591,7 +1604,7 @@ export class CityScene {
     if (Math.floor(clock / 10) === this.wound) return;
     this.wound = Math.floor(clock / 10);
     this.landmarks.traverse(o => { if (o.name === 'hand') o.rotation.z = (-clock / 3600 / o.userData.hours) * Math.PI * 2; });
-    this.landmarks.updateMatrixWorld(true);
+    this.landmarks.stir();
     this.dirty = true;
   }
 
@@ -1642,7 +1655,12 @@ export class CityScene {
         if (now !== thin) for (const mesh of flat) mesh.visible = !now;
         group.userData.thin = now;
       }
-      group.visible = bounds.isEmpty() || view.intersectsBox(bounds) || lit.some(({ x, z, reach }) => Math.hypot(Math.max(min.x - x, 0, x - max.x), Math.max(min.z - z, 0, z - max.z)) < reach);
+      let seen = bounds.isEmpty() || view.intersectsBox(bounds);
+      for (let i = 0; i < lit.length && !seen; i++) {
+        const { x, z, reach } = lit[i], dx = Math.max(min.x - x, 0, x - max.x), dz = Math.max(min.z - z, 0, z - max.z);
+        seen = dx * dx + dz * dz < reach * reach;
+      }
+      group.visible = seen;
     };
     for (const group of this.cells.values()) look(group);
     for (const group of this.afar.values()) look(group);
@@ -1720,7 +1738,7 @@ export class CityScene {
     // With the eyes at the level of the street it would be cut by the screen and leave a gap.
     this.lid.visible = !stairs;
     const [cx, cz] = cellKey(x, z).split('_').map(Number);
-    const decks = stairs ? [] : this.bridges.filter(({ key }) => key.split('_').map(Number).every((n, i) => Math.abs(n - [cx, cz][i]) < 2));
+    const decks = stairs ? [] : this.bridges.filter(({ i, j }) => Math.abs(i - cx) < 2 && Math.abs(j - cz) < 2);
     const under = footing(decks, body.x, body.z, body.y ?? 0);
     if (stairs) { /* stands on them */ }
     else if (under) Object.assign(body, { y: under.y + (under.y ? DECK : 0), climb: under.climb * (under.dx * Math.cos(body.heading) + under.dz * Math.sin(body.heading) > 0 ? 1 : -1) });
@@ -2851,6 +2869,8 @@ export class CityScene {
     this.scene.traverse(o => o instanceof THREE.Mesh && o.geometry.dispose());
     this.environment?.dispose();
     this.reflections.dispose();
+    pressWith(null);
+    this.press.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

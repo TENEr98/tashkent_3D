@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { hash } from './kit.ts';
+import { stationary } from './stationary.ts';
 
 export interface Dressed { kind: string; x: number; z: number; angle: number }
 /** `leaves`: what wears the leaves of the trees; `tints` are for the rest. */
@@ -14,7 +15,7 @@ const farOf = (reach: number) => FAR * Math.max(1, reach / 1.3);
 
 /** Small things near the viewer, of the streets or of the yards: one mesh for each kind, whatever the number of squares. */
 export class Dressing {
-  readonly group = new THREE.Group();
+  readonly group = stationary(new THREE.Group());
   private cells = new Map<string, Dressed[]>();
   /** Of every kind, the thing itself and its leaves if it has any. */
   private shapes = new Map<string, THREE.BufferGeometry[]>();

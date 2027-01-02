@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { press } from '../models/press.ts';
 
 /**
  * The one way by which shapes reach the video card. What nobody reads is left out, each corner is kept once, and once the card has the numbers
@@ -142,21 +143,27 @@ export function write(a: THREE.BufferAttribute | THREE.InterleavedBufferAttribut
 
 /** Who still has to get each picture. */
 const waiting = new WeakMap<THREE.Texture['source'], Set<THREE.Texture>>();
+/** Once the card has a picture, the page lets go of its own copy. One that several looks share goes when all of them have it. */
+export function share(...textures: THREE.Texture[]) {
+  for (const texture of textures) {
+    (waiting.get(texture.source) ?? waiting.set(texture.source, new Set()).get(texture.source)!).add(texture);
+    texture.onUpdate = () => dismiss(texture);
+  }
+}
 /**
- * Pictures that nobody paints anew. Once the card has them, the page lets go of its own copies: painted walls, boards and the skins of models
- * are a quarter of a gigabyte. A picture that several looks share goes when all of them have it.
+ * Pictures that nobody paints anew: walls, boards, the skins of models. They do not wait until somebody looks at them: as soon as the city stands
+ * they go to the card one by one and are pressed there, see models/press.ts. A page full of painted sheets is a quarter of a gigabyte.
  */
 export function handOverPictures<T extends THREE.Texture>(...textures: T[]) {
-  for (const texture of textures) {
-    const { source } = texture, those = (waiting.get(source) ?? waiting.set(source, new Set()).get(source)!).add(texture);
-    texture.onUpdate = () => {
-      texture.onUpdate = null;
-      those.delete(texture);
-      if (those.size) return;
-      const picture: unknown = source.data;
-      if (typeof ImageBitmap !== 'undefined' && picture instanceof ImageBitmap) picture.close();
-      else if (typeof HTMLCanvasElement !== 'undefined' && picture instanceof HTMLCanvasElement) picture.width = picture.height = 0;
-    };
-  }
+  share(...textures);
+  for (const texture of textures) void press(texture);
   return textures[0];
+}
+/** This one has its picture, or will never ask for it. */
+export function dismiss(texture: THREE.Texture) {
+  const { source } = texture, those = waiting.get(source), picture: unknown = source.data;
+  texture.onUpdate = null;
+  if (!those?.delete(texture) || those.size) return;
+  if (typeof ImageBitmap !== 'undefined' && picture instanceof ImageBitmap) picture.close();
+  else if (typeof HTMLCanvasElement !== 'undefined' && picture instanceof HTMLCanvasElement) picture.width = picture.height = 0;
 }

@@ -28,8 +28,9 @@ export function makePath(points: Points, [ox, oz]: readonly [number, number], wi
   return { p, at, length: at.at(-1)!, width, oneway, pavement, ...(y && { y: y.map(h => h / 10) }) };
 }
 
-/** Point and unit direction at `s` metres along the path. */
-export function along({ p, at, length, y }: Path, s: number) {
+export interface Along { x: number; z: number; dx: number; dz: number; y: number; climb: number }
+/** Point and unit direction at `s` metres along the path. Whoever asks thousands of times a second brings something to write them `into`. */
+export function along({ p, at, length, y }: Path, s: number, into: Along = { x: 0, z: 0, dx: 0, dz: 0, y: 0, climb: 0 }): Along {
   const d = Math.max(0, Math.min(length, s));
   let low = 0;
   let high = at.length - 1;
@@ -40,25 +41,34 @@ export function along({ p, at, length, y }: Path, s: number) {
   }
   const span = at[high] - at[low] || 1;
   const t = (d - at[low]) / span;
-  const [ax, az, bx, bz] = [p[low * 2], p[low * 2 + 1], p[high * 2], p[high * 2 + 1]];
-  return { x: ax + (bx - ax) * t, z: az + (bz - az) * t, dx: (bx - ax) / span, dz: (bz - az) / span, y: y ? y[low] + (y[high] - y[low]) * t : 0, climb: y ? (y[high] - y[low]) / span : 0 };
+  const ax = p[low * 2], az = p[low * 2 + 1], bx = p[high * 2], bz = p[high * 2 + 1];
+  into.x = ax + (bx - ax) * t;
+  into.z = az + (bz - az) * t;
+  into.dx = (bx - ax) / span;
+  into.dz = (bz - az) / span;
+  into.y = y ? y[low] + (y[high] - y[low]) * t : 0;
+  into.climb = y ? (y[high] - y[low]) / span : 0;
+  return into;
 }
 
 /** Nearest point along the path. Distance is Infinity if no point is closer than limit metres. */
 export function nearestOn(path: Path, x: number, z: number, limit = Infinity) {
   const { p, at } = path;
   const left = x - limit, right = x + limit, top = z - limit, bottom = z + limit;
-  let best = { s: 0, distance: Infinity };
+  // The square of the distance: this runs over every road around, in every frame.
+  let s = 0, best = limit * limit, found = false;
   for (let i = 1; i < at.length; i++) {
     const ax = p[i * 2 - 2], az = p[i * 2 - 1], bx = p[i * 2], bz = p[i * 2 + 1];
     // Only skip a segment when both ends lie beyond the same side of the search square.
     if ((ax < left && bx < left) || (ax > right && bx > right) || (az < top && bz < top) || (az > bottom && bz > bottom)) continue;
-    const [dx, dz] = [bx - ax, bz - az];
-    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-    const distance = Math.hypot(x - ax - dx * t, z - az - dz * t);
-    if (distance < limit && distance < best.distance) best = { s: at[i - 1] + (at[i] - at[i - 1]) * t, distance };
+    const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    const ex = x - ax - dx * t, ez = z - az - dz * t, square = ex * ex + ez * ez;
+    if (square >= best) continue;
+    best = square;
+    found = true;
+    s = at[i - 1] + (at[i] - at[i - 1]) * t;
   }
-  return best;
+  return { s, distance: found ? Math.sqrt(best) : Infinity };
 }
 
 /** Unit direction of travel on the piece of path that ends at point i, or starts there. */

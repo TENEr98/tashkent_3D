@@ -262,11 +262,17 @@ export interface CityIndex {
 }
 
 export const cellKey = (x: number, z: number) => `${Math.floor(x / CELL)}_${Math.floor(z / CELL)}`;
-export const cellOrigin = (key: string) => key.split('_').map(n => Number(n) * CELL) as [number, number];
+const ORIGINS = new Map<string, readonly [x: number, z: number]>();
+/** The north-western corner of a square. It is asked for thousands of times a second, so each name is read once. */
+export function cellOrigin(key: string) {
+  let corner = ORIGINS.get(key);
+  if (!corner) ORIGINS.set(key, (corner = key.split('_').map(n => Number(n) * CELL) as [number, number]));
+  return corner;
+}
 /** Metres from a place to the nearest edge of a square, 0 inside. */
 export function cellAway(key: string, x: number, z: number) {
-  const [a, b] = cellOrigin(key);
-  return Math.hypot(Math.max(a - x, 0, x - a - CELL), Math.max(b - z, 0, z - b - CELL));
+  const corner = cellOrigin(key), a = corner[0], b = corner[1], dx = Math.max(a - x, 0, x - a - CELL), dz = Math.max(b - z, 0, z - b - CELL);
+  return Math.sqrt(dx * dx + dz * dz);
 }
 
 /** A street that used to be called something else; `id` is the OpenStreetMap way that says so, `source` the page that gives the year. */

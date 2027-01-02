@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { type Model, onModel } from '../models/assets.ts';
 import { type Car, carNamed, carOf } from '../traffic/cars.ts';
+import { handOverPictures } from './handOver.ts';
 import { jitter, times } from './kit.ts';
+import { stationary } from './stationary.ts';
 
 /** A mark: at which of the PLACES it is, metres across, how it is turned, and which of the four splashes. */
 export interface Spot { place: number; size: number; turn: number; look: number }
@@ -152,7 +154,7 @@ function atlas() {
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
-  return map;
+  return handOverPictures(map);
 }
 
 interface Mark extends Spot {
@@ -171,7 +173,7 @@ const [tilt, turn, euler] = [new THREE.Quaternion(), new THREE.Quaternion(), new
 
 /** What pigeons leave on cars: seen on those that stand near, now and then dropped before one's eyes, washed off by rain. */
 export class Droppings {
-  readonly group = new THREE.Group();
+  readonly group = stationary(new THREE.Group());
   private mesh: THREE.InstancedMesh;
   private looks: THREE.InstancedBufferAttribute;
   /** Of every kind of car that has come. */

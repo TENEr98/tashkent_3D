@@ -26,8 +26,8 @@ export class CellWindow {
   }
 
   distance(key: string, target: { x: number; z: number }) {
-    const { x, z } = this.centre(key);
-    return Math.hypot(x - target.x, z - target.z);
+    const centre = this.centre(key), dx = centre.x - target.x, dz = centre.z - target.z;
+    return Math.sqrt(dx * dx + dz * dz);
   }
 
   /** The caller still tests the exact distance every frame, including moves within a cell. */

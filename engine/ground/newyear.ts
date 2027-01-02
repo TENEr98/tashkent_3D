@@ -5,6 +5,7 @@ import { counted, firstView } from '../models/assets.ts';
 import { Salute } from './fireworks.ts';
 import { type Region, regionOf } from './regions.ts';
 import { type Cell, cellOrigin, type CityIndex } from '../types.ts';
+import { stationary } from './stationary.ts';
 
 // New Year in the city: the main tree and strings of light over the avenues. The midnight fireworks are in fireworks.ts.
 
@@ -194,7 +195,7 @@ function bulbs(at: number[], size: number, colours: string[], uniforms: Record<s
 }
 
 export class NewYear {
-  group = new THREE.Group();
+  group = stationary(new THREE.Group());
   /** How rich the fireworks are: 0 a shell now and then, 0.5 the usual show, 1 a finale that fills the sky. May be turned on any frame. */
   power = 0.5;
   private built: { uniforms: Record<string, THREE.IUniform>; green: THREE.MeshStandardMaterial; glow: THREE.IUniform; salute: Salute } | null = null;

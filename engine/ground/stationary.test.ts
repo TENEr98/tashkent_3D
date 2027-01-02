@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Group, Matrix4, Mesh, Scene, Vector3 } from 'three';
-import { stationary } from './stationary.ts';
+import { stationary, StillGroup } from './stationary.ts';
 
 test('a fixed square keeps its world matrix while a moving child and later additions still update', () => {
   const scene = stationary(new Scene());
@@ -31,4 +31,27 @@ test('a fixed square keeps its world matrix while a moving child and later addit
   scene.updateMatrixWorld();
   assert.equal(products, 1);
   assert.deepEqual(position(road.matrixWorld), [-1000, 0, 1000]);
+});
+
+test('a still group answers for all in it until something comes or moves, however deep', () => {
+  const city = new StillGroup(), palace = new StillGroup(), tower = new Group(), hand = new Mesh();
+  let asked = 0;
+  const ask = hand.updateMatrixWorld.bind(hand);
+  hand.updateMatrixWorld = force => { asked++; ask(force); };
+  palace.add(tower.add(hand));
+  city.add(palace);
+  for (let i = 0; i < 3; i++) city.updateMatrixWorld();
+  assert.equal(asked, 1);
+  // The model of the palace comes later.
+  const model = new Mesh();
+  model.position.y = 7;
+  palace.add(model);
+  city.updateMatrixWorld();
+  assert.equal(model.matrixWorld.elements[13], 7);
+  hand.rotation.z = Math.PI;
+  city.updateMatrixWorld();
+  assert.ok(hand.matrixWorld.elements[0] > 0, 'nobody has said that it turned');
+  city.stir();
+  city.updateMatrixWorld();
+  assert.ok(hand.matrixWorld.elements[0] < 0);
 });

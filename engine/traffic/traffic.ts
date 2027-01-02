@@ -535,8 +535,8 @@ export function footing(decks: Deck[], x: number, z: number, now: number) {
   let best: { y: number; climb: number; dx: number; dz: number } | null = null;
   let pit = false;
   for (const { path, cover = [] } of decks) {
-    const near = nearestOn(path, x, z);
-    if (near.distance > path.width / 2 + 0.3) continue;
+    const near = nearestOn(path, x, z, path.width / 2 + 0.3);
+    if (near.distance === Infinity) continue;
     const at = along(path, near.s);
     if (Math.abs(at.y - now) < 1.2) {
       if (!best || at.y > best.y) best = at;

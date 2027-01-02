@@ -6,6 +6,7 @@ import { treeCards } from './treeCards.ts';
 import type { Grove } from './planting.ts';
 import { ACROSS, cardLooks, dryLeaves, fallen, filmLook, heapLook, modelLooks, season, SHARP, type Shared, SIDES, SLOPES } from './treeLooks.ts';
 import { type Model, treeGeometry, unpack } from './treeModels.ts';
+import { stationary } from './stationary.ts';
 
 const spot = new THREE.Vector3();
 const pause = () => new Promise(resolve => setTimeout(resolve));
@@ -70,7 +71,7 @@ const FLAT = new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1);
  * because there are a hundred thousand of them, and because a crown has to fade from one step into the next instead of changing at once.
  */
 export class Trees {
-  readonly group = new THREE.Group();
+  readonly group = stationary(new THREE.Group());
   /** For bushes and vines, which wear the leaves of the trees: see treeGeometry. */
   readonly bushes: THREE.Material;
   private plots = new Map<string, Plot>();

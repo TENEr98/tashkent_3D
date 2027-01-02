@@ -15,7 +15,7 @@ test('streaming keeps the same request order and readiness across cell edges and
       return Math.hypot(a + CELL / 2 - x, b + CELL / 2 - z);
     };
     const near = window.around({ x, z }, Math.max(radius, 1100));
-    for (const key of cells) assert.equal(window.distance(key, { x, z }), distance(key));
+    for (const key of cells) assert.ok(Math.abs(window.distance(key, { x, z }) - distance(key)) < 1e-9);
     const requests = (keys: string[]) => keys.filter(k => !loaded.has(k) && distance(k) < radius).sort((a, b) => distance(a) - distance(b));
     const waiting = (keys: string[]) => keys.filter(k => !loaded.get(k) && distance(k) < 1100);
     assert.deepEqual(requests(near), requests(cells));

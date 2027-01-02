@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { handOverPictures } from '../ground/handOver.ts';
 import { counted } from '../models/assets.ts';
 import { centuries, horizonRows } from './sun.ts';
 
@@ -219,6 +220,7 @@ export class Stars {
       pen.fillText(name, 256, 32);
       const map = new THREE.CanvasTexture(canvas);
       map.colorSpace = THREE.SRGBColorSpace;
+      handOverPictures(map);
       // A label keeps its size on the screen; being drawn inside the canvas, it can never cover a button.
       const label = new THREE.Sprite(new THREE.SpriteMaterial({ map, sizeAttenuation: false, depthWrite: false, fog: false, toneMapped: false }));
       // The sky is scaled by FAR, and a sprite takes its size from that too.

@@ -122,6 +122,8 @@ function march({ count, lists, meshes }: Rank) {
 /** A piece of the list. Of things that stand still it is one square of the city, and there is a ball around them. */
 interface Run { first: number; end: number; x: number; z: number; ball: THREE.Sphere | null }
 
+/** Math.hypot takes ten times as long, and there are thousands of them. */
+const long = (x: number, y: number, z: number) => Math.sqrt(x * x + y * y + z * z);
 const EVERYWHERE = new THREE.Sphere();
 const NOT_SEEN = 255;
 let wanted = new Uint8Array(0);
@@ -283,7 +285,7 @@ export class Many extends THREE.Object3D {
     last.nearest = Infinity;
     this.largest = 0;
     for (const { first, end, ball } of runs) for (let i = first, k = first * 16; i < end; i++, k += 16) {
-      const x = Math.hypot(at[k], at[k + 1], at[k + 2]), y = Math.hypot(at[k + 4], at[k + 5], at[k + 6]), z = Math.hypot(at[k + 8], at[k + 9], at[k + 10]);
+      const x = long(at[k], at[k + 1], at[k + 2]), y = long(at[k + 4], at[k + 5], at[k + 6]), z = long(at[k + 8], at[k + 9], at[k + 10]);
       const reach = radius * Math.max(x, y, z);
       const away = Math.max(0, spot.set(at[k + 12], at[k + 13], at[k + 14]).applyMatrix4(this.matrixWorld).distanceTo(eye.at) - reach);
       last.nearest = Math.min(last.nearest, away);
@@ -371,6 +373,15 @@ export class Many extends THREE.Object3D {
     });
     return { count: 0, meshes, lists: [places, ...(colours ? [colours] : []), ...extras.map(([, e]) => e)] };
   }
+
+  /** Copies have places of their own. All of them together hardly ever move, and three.js need not ask each part of the model about it. */
+  override updateMatrixWorld(force?: boolean) {
+    const { position: p, quaternion: q, scale: s, children: { length } } = this, here = !p.x && !p.y && !p.z && q.w === 1 && s.x === 1 && s.y === 1 && s.z === 1;
+    if (here && this.settled === length && !force && !this.matrixWorldNeedsUpdate) return;
+    super.updateMatrixWorld(force);
+    this.settled = here ? length : -1;
+  }
+  private settled = -1;
 
   /** Lets the video card forget everything but the points of the shapes, which others may be using. */
   dispose() {
