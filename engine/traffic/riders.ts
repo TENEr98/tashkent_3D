@@ -31,7 +31,10 @@ export interface Blow { stood: number; stands: number; ahead: number; right: num
 /** When the driver gets out after a blow, and how much sooner than the car drives on they are back, seconds; how fast they walk. */
 const [OUT, BACK, WALKS] = [1.2, 0.7, 1.3];
 
-interface Rider { id: number; seat: THREE.Matrix4; steer: number | null; look: number; light: number; who: 'men' | 'women' | 'children'; /** Not in the car: on foot beside it. */ out?: { heading: number; motion: 'stand' | 'talk' } }
+/** Is somebody's seat behind on the right taken by one who belongs to this car? */
+export const crowded = (number: number) => luck(number, 5) < 0.22;
+
+interface Rider { id: number; seat: THREE.Matrix4; steer: number | null; look: number; light: number; who: 'men' | 'women' | 'children'; /** Somebody in particular: what they may look like. */ names?: readonly Name[]; /** Not in the car: on foot beside it. */ out?: { heading: number; motion: 'stand' | 'talk' } }
 
 export class Riders {
   readonly things: [Many, Many] = [new Many(steeringWheel(), 80), new Many(simpleSeats(), 80)];
@@ -50,8 +53,9 @@ export class Riders {
   /**
    * The inside of a car that stands as `place`. `turned`: how far its front wheels are, radians to the right.
    * `people`: nobody in a parked car, the driver alone in that of the visitor, and in all others whoever comes along.
+   * `fare` is somebody who has got in on the way, `talks` that the driver has a word with one who stands at the window.
    */
-  add(number: number, { helm, bare, behind, light }: Cabin, place: THREE.Matrix4, turned: number, speed: number, people: 'none' | 'driver' | 'all' = 'all', blow: Blow | null = null) {
+  add(number: number, { helm, bare, behind, light }: Cabin, place: THREE.Matrix4, turned: number, speed: number, people: 'none' | 'driver' | 'all' = 'all', { blow, fare, talks }: { blow?: Blow | null; fare?: { id: number; names: readonly Name[] } | null; talks?: boolean } = {}) {
     const [x, y, z] = place.elements.slice(12), [wheels, seats] = this.things;
     if (Math.hypot(x - this.eye.x, y - this.eye.y, z - this.eye.z) > this.reach || wheels.count >= 80) return;
     const id = FIRST + number * 8;
@@ -61,13 +65,17 @@ export class Riders {
     if (bare) seats.setMatrixAt(seats.count++, seatAt(new THREE.Matrix4(), place, helm, 0, 0).scale(new THREE.Vector3(1, 1, helm[2] * 2)));
     if (people === 'none') return;
     const sit = (place_: number, row: number, side: number, who: Rider['who'], drives = false) =>
-      this.list.push({ id: id + place_, seat: seatAt(new THREE.Matrix4(), place, helm, row, side), steer: drives ? steer : null, look: glance(this.now, id + place_, drives ? speed : speed + 3, drives ? steer : 0), light, who });
+      this.list.push({ id: id + place_, seat: seatAt(new THREE.Matrix4(), place, helm, row, side), steer: drives ? steer : null, look: drives && talks ? 1 : glance(this.now, id + place_, drives ? speed : speed + 3, drives ? steer : 0), light, who });
     const driver = luck(number, 1) < 0.82 ? 'men' : 'women', outside = blow && this.outside(place, helm, blow);
     if (outside) this.list.push({ id, ...outside, steer: null, look: 0, light: 1, who: driver });
     else sit(0, 0, -1, driver, true);
     if (people === 'driver') return;
-    if (luck(number, 2) < 0.38) sit(1, 0, 1, luck(number, 4) < 0.5 ? 'men' : 'women');
-    if (behind && luck(number, 5) < 0.22) sit(2, 1, 1, luck(number, 6) < 0.55 ? 'children' : 'women');
+    if (fare) {
+      sit(2, behind ? 1 : 0, 1, 'men');
+      Object.assign(this.list.at(-1)!, fare);
+    }
+    if (luck(number, 2) < 0.38 && (behind || !fare)) sit(1, 0, 1, luck(number, 4) < 0.5 ? 'men' : 'women');
+    if (behind && !fare && crowded(number)) sit(2, 1, 1, luck(number, 6) < 0.55 ? 'children' : 'women');
     if (behind && luck(number, 7) < 0.14) sit(3, 1, -1, luck(number, 8) < 0.6 ? 'children' : 'men');
   }
   /** The driver gets out, walks along the car to where it was hit, spreads the hands, and is back before it drives on. Null while they sit in it. */
@@ -86,9 +94,9 @@ export class Riders {
       const some = (kind: RegExp) => { const fit = folk.names.filter(n => kind.test(n)); return fit.length ? fit : folk.names; };
       this.names = { men: some(/^(m|b01)/), women: some(/^(f|bf)/), children: some(/^(g|k|b06)/) };
     }
-    for (const { id, seat, steer, look, light, who, out } of this.list) {
-      if (out) folk.put(id, seat.elements[12], seat.elements[13], seat.elements[14], out.heading, out.motion, this.names[who]);
-      else folk.ride(id, seat, steer, look, light, this.names[who]);
+    for (const { id, seat, steer, look, light, who, out, names = this.names[who] } of this.list) {
+      if (out) folk.put(id, seat.elements[12], seat.elements[13], seat.elements[14], out.heading, out.motion, names);
+      else folk.ride(id, seat, steer, look, light, names);
     }
     for (const things of this.things) things.spread();
   }

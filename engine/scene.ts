@@ -109,6 +109,8 @@ export interface SceneEvents {
   onCrash(blow: number): void;
   /** Somebody close by sounds the horn. */
   onHorn(): void;
+  /** So many birds have taken wing close by. */
+  onWings(birds: number): void;
   /** A wheel of the visitor's car has dropped so many metres into something; a lid may rattle. */
   onBump(deep: number, rattles: boolean): void;
   /** An answer to `ask`: where the visitor clicked, and height above the ground. */
@@ -1602,6 +1604,8 @@ export class CityScene {
     }
     if (this.actors.update(dt, now, view, visitor)) this.dirty = true;
     for (; this.actors.horns > 0; this.actors.horns--) this.events.onHorn();
+    if (this.actors.wings) this.events.onWings(this.actors.wings);
+    this.actors.wings = 0;
     const { bumped } = this.actors;
     if (bumped) {
       this.actors.bumped = null;

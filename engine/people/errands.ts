@@ -336,11 +336,12 @@ const ROLE: Record<Role, [him: string, her: string]> = {
 export const roleName = (who: Role, her: boolean, child = false) => (child ? 'Ребёнок' : ROLE[who][Number(her)]);
 
 /** What the card says somebody does: `end` is where the walk itself ends. */
-export function phrase({ from, to, party, who, words }: Errand, end: Place, doing: 'walk' | 'wait' | 'stay' | 'talk', child = false) {
+export function phrase({ from, to, party, who, words }: Errand, end: Place, doing: 'walk' | 'wait' | 'stay' | 'talk' | 'hail' | 'call', child = false) {
   const [there, back] = [words && to === 'event' ? words[0] : WORDS[to][0], words && from === 'event' ? words[2] : WORDS[from][1]];
   const whole = `${back} ${there}`;
   if (doing === 'talk') return `Встретил знакомых по дороге ${whole}`;
   if (doing === 'wait') return `${HERE.stop}, едет ${there}`;
+  if (doing === 'hail' || doing === 'call') return `${doing === 'hail' ? 'Ловит машину' : 'Ждёт такси'}, едет ${there}`;
   if (doing === 'stay') return words && end === 'event' ? words[1][0].toUpperCase() + words[1].slice(1) : (HERE[end] ?? 'Остановился');
   const along = child ? 'со взрослым ' : party < 2 ? '' : who === 'parent' ? 'с ребёнком ' : to === 'teahouse' || from === 'teahouse' ? 'с друзьями ' : 'в компании ';
   return end === to || !RIDE.includes(end) ? `Идёт ${along}${to === 'teahouse' ? there : whole}` : `Идёт ${along}${from === 'home' ? '' : `${back} `}${WORDS[end][0]}, дальше ${there}`;

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { DataUtils } from 'three';
-import { BONES, bytes, HELM, MOTIONS, onRim, readClips, RIGHT_HAND, seated, skeleton } from './motions.ts';
+import { BONES, bytes, hailing, HELM, MOTIONS, onRim, readClips, RIGHT_HAND, seated, skeleton } from './motions.ts';
 
 const folder = new URL('../../frontend/public/models/people/', import.meta.url);
 const clips = readClips(JSON.parse(readFileSync(new URL('motions.json', folder), 'utf8')));
@@ -40,6 +40,18 @@ test('everybody sits on the seat or on the mat, and brings the bowl to the mouth
       return Math.hypot(...[3, 7, 11].map(i => bones[RIGHT_HAND][i] - bones[HEAD][i]));
     });
     assert.ok(Math.min(...reach) < 0.3 && Math.max(...reach) > 0.4, `${file}: from ${Math.min(...reach)} to ${Math.max(...reach)} metres from the head`);
+  }
+});
+
+test('whoever stops a car stands with the right arm held out to the road, not up in the air, and the other one down', () => {
+  for (const { file, sex, rig } of people.filter(p => p.rig.scale > 0.9)) {
+    const clip = hailing(rig, clips.wave[sex], FRAMES);
+    for (let f = 0; f < FRAMES; f++) {
+      const bones = skeleton(rig, clip, f), at = (b: number) => [3, 7, 11].map(i => bones[b][i]), arm = (shoulder: number, hand: number) => at(hand).map((v, i) => v - at(shoulder)[i]);
+      const [left, right] = [arm(7, 9), arm(11, RIGHT_HAND)];
+      assert.ok(right[2] > 0.3 && right[0] > 0.15 && right[1] < 0.02 && right[1] > -0.25, `${file}, frame ${f}: the right hand is ${right.map(v => v.toFixed(2))} from the shoulder`);
+      assert.ok(left[1] < -0.4 && Math.abs(left[2]) < 0.2, `${file}, frame ${f}: the left one ${left.map(v => v.toFixed(2))}`);
+    }
   }
 });
 

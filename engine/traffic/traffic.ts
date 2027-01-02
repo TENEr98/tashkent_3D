@@ -44,6 +44,17 @@ export const seeded = (n: number) => () => ((n = (n * 48271) % 2147483647) / 214
 /** Somebody standing somewhere and looking somewhere. */
 export type Look = Omit<Body, 'speed'>;
 
+/** A place by the edge of a road where a car can stop for somebody: where they stand, how the cars there drive, and beside which metre of the road it is. */
+export interface Kerb { x: number; z: number; heading: number; path: Path; s: number; dir: 1 | -1 }
+/** A car on its way to somebody who has waved it down, or to where it lets somebody out. */
+export interface Halt extends Kerb {
+  car: Agent;
+  /** Seconds it has stood there. */
+  stood: number;
+  /** They are in or out, or nothing has come of it: it drives on. */
+  over: boolean;
+}
+
 export interface Agent extends Body {
   path: Path | null;
   dir: 1 | -1;
@@ -95,6 +106,9 @@ export interface Agent extends Body {
   loose: Wreck | null;
   /** On its way back into the lane: how far it still is from its place there, metres and radians, and how much of that is left to do, 1 to 0. */
   rejoins: { x: number; z: number; heading: number; left: number } | null;
+  /** Where it stops for somebody, and who sits in it since it has: their number and what they may look like. */
+  halt: Halt | null;
+  fare: { id: number; look: readonly string[] } | null;
   /** Metres to the left of its track, now and wanted. */
   aside: number;
   leans: number;
@@ -202,7 +216,7 @@ export class Crowd {
     this.kind = kind;
     this.random = random;
     this.driving = new Driving(net, random);
-    this.agents = Array.from({ length: count }, (_, rank) => ({ rank, waited: 0, turning: 0, braking: false, track: [], pilot: { route: [], s: 0, since: 0, offset: 0, hold: 0, turned: 0 }, done: 0, taken: 0, why: '', pause: 0, red: Infinity, look: 0, atRed: 0, waved: 0, known: 0, past: [], trip: null, goal: null, plan: [], passed: new Set<number>(), parked: 0, held: false, blocked: 0, crossed: new Set<Agent>(), loose: null, rejoins: null, aside: 0, leans: 0, slim: kind === 'foot', path: null, dir: 1, s: 0, taste: random(), offset: 0, x: 0, z: 0, heading: 0, speed: 0 }));
+    this.agents = Array.from({ length: count }, (_, rank) => ({ rank, waited: 0, turning: 0, braking: false, track: [], pilot: { route: [], s: 0, since: 0, offset: 0, hold: 0, turned: 0 }, done: 0, taken: 0, why: '', pause: 0, red: Infinity, look: 0, atRed: 0, waved: 0, known: 0, past: [], trip: null, goal: null, plan: [], passed: new Set<number>(), parked: 0, held: false, blocked: 0, crossed: new Set<Agent>(), loose: null, rejoins: null, halt: null, fare: null, aside: 0, leans: 0, slim: kind === 'foot', path: null, dir: 1, s: 0, taste: random(), offset: 0, x: 0, z: 0, heading: 0, speed: 0 }));
   }
 
   /** Where to go: for somebody passing here, or starting out from here. Without it cars wander. */
@@ -245,6 +259,7 @@ export class Crowd {
     if (!a.loose) {
       const at = { ...a, ...seen(a) };
       this.driving.vanish(a);
+      a.fare = at.fare;
       a.loose = wreck(at, Math.cos(at.heading) * a.speed, Math.sin(at.heading) * a.speed);
       a.rejoins = null;
     }
@@ -274,6 +289,34 @@ export class Crowd {
       return;
     }
     Object.assign(a, { loose: m, x: m.x, z: m.z, heading: m.heading, path: null });
+  }
+
+  /** Where somebody on foot at x, z would stand to be picked up, at most so many metres away: where cars drive past in the lane by the edge of the road, and hold up no crossing. */
+  kerb(x: number, z: number, most = 9): Kerb | null {
+    let [best, least] = [null as Kerb | null, most];
+    for (const path of this.net.paths) {
+      if (path.width < 6) continue;
+      const near = nearestOn(path, x, z, path.width / 2 + least), { s } = near;
+      if (near.distance === Infinity || near.distance < path.width / 2 - 0.2 || s < 12 || s > path.length - 12 || this.net.busy(path, s, 30)) continue;
+      const at = along(path, s), dir = (z - at.z) * at.dx - (x - at.x) * at.dz > 0 ? 1 : -1;
+      if (Math.abs(at.y) > 0.3 || (dir < 0 && path.oneway) || !this.driving.pulls(path, dir, at)) continue;
+      const [fx, fz, off] = [at.dx * dir, at.dz * dir, path.width / 2 + 0.6], place = { x: at.x - fz * off, z: at.z + fx * off };
+      if (this.solid?.(place.x, place.z) || this.agents.some(a => a.halt && Math.hypot(a.halt.x - place.x, a.halt.z - place.z) < 14)) continue;
+      [best, least] = [{ ...place, heading: Math.atan2(fz, fx), path, s, dir }, near.distance - path.width / 2];
+    }
+    return best;
+  }
+  /** Whoever has no seat for somebody else. */
+  full = (_a: Agent) => false;
+  /** Somebody at the kerb raises a hand, or wants to get out there: the next car that passes and can stop in time will. */
+  call(kerb: Kerb, may: (a: Agent) => boolean = () => true): Halt | null {
+    let [car, least] = [null as Agent | null, 170];
+    for (const a of this.agents) {
+      if (!a.path || a.halt || a.fare || a.rejoins || a.parked > 0 || a.back !== undefined || a.speed < 3 || this.urgent(a) || this.full(a) || !may(a)) continue;
+      const far = this.driving.until(a, kerb);
+      if (far < least) [car, least] = [a, far];
+    }
+    return car && (car.halt = { ...kerb, car, stood: 0, over: false });
   }
 
   /** Called when a car comes into the city anew. */

@@ -8,8 +8,9 @@ import { tashkent } from '../../frontend/tashkent/index.ts';
 import { LANDMARKS } from '../../frontend/tashkent/landmarks/index.ts';
 import { along, makePath, Network } from '../../engine/traffic/net.ts';
 import { entranceKind, PITS } from '../../engine/metro/stationEntrances.ts';
-import { sizeFor } from '../../engine/traffic/cars.ts';
+import { isLorry, sizeFor } from '../../engine/traffic/cars.ts';
 import { Signals } from '../../engine/traffic/lights.ts';
+import { crowded } from '../../engine/traffic/riders.ts';
 import { type Body, Crowd, Neighbours } from '../../engine/traffic/traffic.ts';
 import { type Cell, cellOrigin, type CityIndex, type SiteCard, type Transport } from '../../engine/types.ts';
 import type { Hosting } from '../../engine/people/dining.ts';
@@ -152,7 +153,10 @@ for (const [name, x, z] of PLACES) {
     const cars = new Crowd(roads, 'car', 260, random);
     cars.keepFree(transport.walks, transport.signals);
     cars.agents.forEach((a, i) => Object.assign(a, sizeFor(i, cars.urgent(a))));
+    cars.full = a => isLorry(a.rank) || crowded(a.rank);
     cars.active = hour === 3 ? 45 : 150;
+    /** Who has raised a hand, and who has got into a car or out of one. */
+    const [hailed, rode, got] = Array.from({ length: 3 }, () => new Set<number>());
     let before = new Map<number, { x: number; z: number; y: number; doing: string }>();
     const since = new Map<number, { x: number; z: number; t: number }>();
     /** How many looks in a row somebody has been on the road. */
@@ -180,7 +184,7 @@ for (const [name, x, z] of PLACES) {
       cars.update(STEP, x, z, 260, around, a => signals.ahead(a, clock));
       const began = process.cpuUsage(); // the clock would count whatever else the computer is busy with
       // The plan is worked on by milliseconds: at first there is time for all of it, or a slow computer would draw it all the way through.
-      people.update(STEP, { x, z, clock, month: 10, rest: false }, RADIUS, { signals, cars: cars.agents.filter(a => a.path), buses }, t < 3 ? 100 : 1);
+      people.update(STEP, { x, z, clock, month: 10, rest: false }, RADIUS, { signals, cars: cars.agents.filter(a => a.path), buses, lifts: cars }, t < 3 ? 100 : 1);
       const { user, system } = process.cpuUsage(began);
       const took = (user + system) / 1000;
       if (t > 10) [spent, worst] = [spent + took, Math.max(worst, took)];
@@ -188,12 +192,16 @@ for (const [name, x, z] of PLACES) {
       const now = new Map(people.agents.map(w => [w.id, w]));
       const seen = (p: { x: number; z: number }) => Math.hypot(p.x - x, p.z - z) < RADIUS;
       const out = (p: { x: number; z: number; y: number }) => p.y < -2 || gates.some(g => Math.hypot(g[0] - g[2] * 0.7 - p.x, g[1] - g[3] * 0.7 - p.z) < 0.6) || houses.some(h => inside(h, p.x, p.z)) || fences.some(f => inside(f, p.x, p.z) || away(f, p.x, p.z, true).d < 3.2) || buses.some(b => boxed([b.x, b.z, b.heading], p.x, p.z, 5, 1.3)) || stairs.some(([ex, ez, d]) => boxed([ex, ez, (d * Math.PI) / 180], p.x, p.z, 4.2, 2.2));
+      for (const w of now.values()) if (w.doing === 'hail') hailed.add(w.id);
+      for (const a of cars.agents) if (a.fare && !now.has(a.fare.id) && before.has(a.fare.id)) rode.add(a.fare.id);
+      // Whoever stands at the window or has just got out is beside a car that waits for them.
+      const beside = (w: { x: number; z: number }) => cars.agents.some(a => a.halt && !a.speed && boxed([a.x, a.z, a.heading], w.x, w.z, 3, 2.6));
       if (t > 10) {
-        for (const [id, w] of now) if (!before.has(id) && seen(w) && !out(w)) popped++;
+        for (const [id, w] of now) if (!before.has(id) && seen(w) && !out(w)) beside(w) ? got.add(id) : popped++;
         for (const [id, p] of before) {
           if (now.has(id)) continue;
           if (out(p)) reached++;
-          else if (seen(p)) lost++;
+          else if (seen(p) && !rode.has(id)) lost++;
         }
         for (const [id, w] of now) if (before.get(id)?.doing === 'walk' && (w.doing === 'wait' || w.doing === 'stay')) reached++;
       }
@@ -219,7 +227,7 @@ for (const [name, x, z] of PLACES) {
         const zebra = zebras.some(([cx, cz, a, half]) => Math.abs((w.x - cx) * Math.cos(a) + (w.z - cz) * Math.sin(a)) < 2.4 && Math.abs((w.z - cz) * Math.cos(a) - (w.x - cx) * Math.sin(a)) < half + 0.6);
         // A quiet street is crossed, not walked along: within 30 degrees of it for a second, as one turns at the kerb. On a main one nobody is for a moment. To and from a bus one steps over the gutter.
         const quiet = asphalt.every(s => s.quiet);
-        const wrong = asphalt.length && !zebra && !(quiet && asphalt.some(s => Math.abs(Math.sin(w.heading - away(s.p, w.x, w.z).angle)) > 0.5)) && !buses.some(b => boxed([b.x, b.z, b.heading], w.x, w.z, 6, 9));
+        const wrong = asphalt.length && !zebra && !(quiet && asphalt.some(s => Math.abs(Math.sin(w.heading - away(s.p, w.x, w.z).angle)) > 0.5)) && !buses.some(b => boxed([b.x, b.z, b.heading], w.x, w.z, 6, 9)) && !beside(w);
         inARow.set(w.id, wrong ? (inARow.get(w.id) ?? 0) + 1 : 0);
         if (inARow.get(w.id)! >= (quiet ? 5 : 1)) blame(onRoad, quiet ? 'вдоль тихой улицы' : 'на главной улице', w);
         if (w.doing !== 'walk') continue;
@@ -239,7 +247,7 @@ for (const [name, x, z] of PLACES) {
     }
     const frames = (seconds - 10) / STEP;
     const share = (k: string) => Math.round((100 * (doing[k] ?? 0)) / Math.max(1, Object.values(doing).reduce((a, b) => a + b, 0)));
-    console.log(`${name.padEnd(15)} ${String(hour).padStart(2)}:00  людей ${String(Math.round(crowd / samples)).padStart(3)}, с целью ${aimless ? `все, кроме ${aimless}` : '100%'}, дошли ${reached}, не дошли ${lost}; застряли ${stuck.size}, на проезжей части ${onRoad.size}, возникли на виду ${popped}, сквозь стены ${walls.size}, сквозь деревья и машины ${things.size}, под машиной ${hit.size}; ждут ${share('wait')}%, отдыхают ${share('stay')}%, говорят ${share('talk')}%; путь до ${longest.toFixed(2)} кратчайшего; ${(spent / frames).toFixed(2)} мс процессора на кадр, самый долгий ${worst.toFixed(0)}`);
+    console.log(`${name.padEnd(15)} ${String(hour).padStart(2)}:00  людей ${String(Math.round(crowd / samples)).padStart(3)}, с целью ${aimless ? `все, кроме ${aimless}` : '100%'}, дошли ${reached}, не дошли ${lost}; застряли ${stuck.size}, на проезжей части ${onRoad.size}, возникли на виду ${popped}, сквозь стены ${walls.size}, сквозь деревья и машины ${things.size}, под машиной ${hit.size}; ждут ${share('wait')}%, отдыхают ${share('stay')}%, говорят ${share('talk')}%; ловили машину ${hailed.size}, уехали ${rode.size}, вышли ${got.size}; путь до ${longest.toFixed(2)} кратчайшего; ${(spent / frames).toFixed(2)} мс процессора на кадр, самый долгий ${worst.toFixed(0)}`);
     total.reached += reached;
     total.lost += lost;
     total.stuck += stuck.size;

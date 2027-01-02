@@ -32,11 +32,12 @@ import { lampLook, lampsOfPost, lampsOfWalk, REACHES, signalPost, walkPost } fro
 import { collide, dent, depth, type Hit, SCAR, type Street, type Wreck, wreck } from './traffic/crash.ts';
 import { dentable, OWN, wounds } from './traffic/wounds.ts';
 import { type Cabin, cabinOf } from './traffic/cabin.ts';
-import { type Blow, Riders } from './traffic/riders.ts';
+import { type Blow, crowded, Riders } from './traffic/riders.ts';
 import { Ride, type Spot, Surface } from './traffic/ride.ts';
 import { Places, placesOf } from './traffic/trips.ts';
 import { CELL, type Cell, cellOrigin, type SiteCard, STOCK, type Stock, type Thing, type Transport } from './types.ts';
 import { handOver, PICKED } from './ground/handOver.ts';
+import { Birds, type Threat } from './ground/birds.ts';
 import { blocked, type Obstacles, obstacles } from './ground/walk.ts';
 import { busLines, kerbside, type Walker, Walkers } from './people/walkers.ts';
 
@@ -427,6 +428,9 @@ export class Actors {
   /** Something has been built that throws a shadow. */
   grown = false;
   private birds: { kind: models.Species; flying: Flock; standing: Flock | null }[] = [];
+  /** Those on the ground around the viewer, and how many have taken wing close by since somebody listened. */
+  private grounded: Birds;
+  wings = 0;
   private time = { value: 0 };
 
   constructor(light: boolean) {
@@ -445,6 +449,7 @@ export class Actors {
       );
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSide, vEye;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= pow(abs(dot(normalize(vSide), normalize(vEye))), 1.5) * smoothstep(5.0, 18.0, length(vEye));');
     };
+    this.grounded = new Birds(light ? 3 : 7);
     this.cars = this.crowd();
     this.people = this.walkers();
     this.folk = new People([], 120);
@@ -486,7 +491,7 @@ export class Actors {
     beams.mesh.renderOrder = cones.mesh.renderOrder = 2;
     this.street.add(...Object.values(this.real));
     this.carriages = Object.fromEntries(STOCK.map(kind => [kind, new Fleet(models.stock[kind](), material, 260, ['#ffffff'])])) as Record<Stock, Fleet>;
-    this.birds = (city.birds ?? []).map(kind => ({ kind, flying: new Flock(kind.flying, 26, this.time), standing: kind.standing && new Flock(kind.standing, 14) }));
+    this.birds = (city.birds ?? []).map(kind => ({ kind, flying: new Flock(kind.flying, 26 + 48, this.time), standing: kind.standing && new Flock(kind.standing, 48) }));
     for (const { flying, standing } of this.birds) this.street.add(flying, ...(standing ? [standing] : []));
     this.elevated = new Fleet(models.train(), material, 160, ['#e9eef0']);
     trains.mesh.renderOrder = 52;
@@ -503,6 +508,7 @@ export class Actors {
     cars.agents.forEach((a, i) => Object.assign(a, sizeFor(i, cars.urgent(a), this.light)));
     cars.born = a => wounds.mend(a.rank);
     cars.keepFree(...this.crossings);
+    cars.full = a => isLorry(a.rank) || crowded(a.rank);
     cars.aim = (a, at, starts) => this.places.trip(at, this.hour, random, { starts, lorry: isLorry(a.rank) });
     cars.solid = (x, z) => {
       for (const { walls, parked } of this.roadCells.values()) {
@@ -892,6 +898,8 @@ export class Actors {
     for (let i = 0; i < dents.length; i += SCAR) if (dents[i + 3] > dents[deepest + 3]) deepest = i;
     return { stood: a.loose.stood, stands: standsFor(a), ahead: dents[deepest], right: dents[deepest + 2], long: a.loose.long, wide: a.loose.wide };
   }
+  /** What goes on in a car close by: a blow, somebody who has got in, a word through the window. */
+  private inside = (a: Agent) => ({ blow: this.blow(a), fare: a.fare && { id: a.fare.id, names: this.look(a.fare.look as readonly Name[]) }, talks: !!a.halt?.stood });
   /** Those who wait behind a car that was hit sound the horn: how many have done so since somebody listened. */
   horns = 0;
   private impatient(dt: number, view: View) {
@@ -1048,7 +1056,30 @@ export class Actors {
     }
   }
 
-  private spin(now: number, view: View) {
+  /** The birds on the ground: nearest first is the one most often met. */
+  private settle(view: View, dt: number, visitor: { body: Body; driving: boolean } | null) {
+    const { month } = view, kinds = this.birds.filter(({ kind: { months: [from, to] }, standing }) => standing && (from <= to ? month >= from && month <= to : month >= from || month <= to));
+    if (!kinds.length || view.night >= 0.5 || view.distance >= 200) return;
+    const me = visitor?.body, free = (x: number, z: number) => {
+      if (blocked(this.walls(x, z), x, z)) return false;
+      // Beside the roads, or a step inside their edge.
+      for (const p of this.roads.paths) if (nearestOn(p, x, z, p.width / 2 - 0.9).distance < Infinity) return false;
+      return true;
+    };
+    const near = <T extends Body>(list: Iterable<T>) => [...list].filter(b => Math.abs(b.x - view.x) < 100 && Math.abs(b.z - view.z) < 100);
+    const threats: Threat[] = [...near(this.cars.agents.filter(a => a.path || a.loose)), ...near(this.coaches)].map(({ x, z, heading, speed }) => ({ x, z, heading, speed, car: true }));
+    threats.push(...near(this.people.agents).map(({ x, z, heading, speed }) => ({ x, z, heading, speed, car: false })));
+    if (me) threats.push({ x: me.x, z: me.z, heading: me.heading, speed: me.speed, car: visitor!.driving });
+    const rose = dt ? this.grounded.update(Math.min(dt, 0.1), { x: view.x, z: view.z, ...(visitor?.driving && { vx: Math.cos(me!.heading) * me!.speed, vz: Math.sin(me!.heading) * me!.speed }) }, free, threats) : 0;
+    if (rose) this.wings += rose;
+    for (const { flock, x, y, z, heading, pitch, flies } of this.grounded.all) {
+      if (x === Infinity) continue;
+      const { flying, standing } = kinds[[0, 1, 0, 2, 0, 1, 3][flock % 7] % kinds.length];
+      if (flies) flying.put(x, y + 0.05, z, heading, pitch);
+      else standing!.put(x, 0.02, z, heading, pitch);
+    }
+  }
+  private spin(now: number, view: View, dt: number, visitor: { body: Body; driving: boolean } | null) {
     this.droppers = [];
     this.birds.forEach(({ kind, flying, standing }, n) => {
       flying.begin();
@@ -1069,19 +1100,13 @@ export class Actors {
           flying.put(x, y, z, heading, 0);
           if (kind.drops) this.droppers.push({ x, y, z, heading, size: kind.drops });
         }
-        if (standing && view.distance < 200) {
-          for (let i = 0; i < 14; i++) {
-            // They keep to their spots on the map, not to the camera, and hop to another every few seconds.
-            const hop = Math.floor(now / 4200 + i * 0.37);
-            const spread = (salt: number) => { const v = Math.sin(hop * 12.9898 + i * 78.233 + n * 37.7 + salt) * 43758.5453; return v - Math.floor(v); };
-            const [cx, cz] = [Math.round(view.x / 30) * 30, Math.round(view.z / 30) * 30];
-            standing.put(cx + (spread(1) - 0.5) * 44, 0.02, cz + (spread(2) - 0.5) * 44, spread(3) * 6.3, -Math.max(0, Math.sin(now / 260 + i * 1.7)) * 0.5);
-          }
-        }
       }
+    });
+    this.settle(view, dt, visitor);
+    for (const { flying, standing } of this.birds) {
       flying.spread();
       standing?.spread();
-    });
+    }
     for (const { mesh, places, wheel } of this.spinners) {
       for (let i = 0; i * 4 < places.length; i++) {
         const [x, z, degrees, size] = places.slice(i * 4, i * 4 + 4);
@@ -1309,17 +1334,17 @@ export class Actors {
         const pitch = Math.atan(a.climb ?? 0) + (sway?.nod ?? 0), y = (a.y ?? 0) + (sway?.up ?? 0);
         this.blot(view, x, a.y ?? 0, z, heading, 5.4 + (a.long ?? 0) * 2, 2.7);
         // Whoever was run into stands with all four indicators on.
-        const blink = a.loose ? SHINE.left + SHINE.right : a.turning ? (a.turning > 0 ? SHINE.right : SHINE.left) : 0;
+        const blink = a.loose || a.halt?.stood ? SHINE.left + SHINE.right : a.halt && Math.hypot(a.halt.x - a.x, a.halt.z - a.z) < 45 ? SHINE.right : a.turning ? (a.turning > 0 ? SHINE.right : SHINE.left) : 0;
         const shines = lit + (a.braking ? SHINE.brake : 0) + ((now / BEAT + a.taste) % 1 < 0.5 ? blink : 0), hurt = wounds.of(a.rank);
         // Every ninth is a lorry.
         const big = this.cars.urgent(a) ? services[a.rank % 3] : isLorry(i) && lorries[Math.floor(i / 9) % lorries.length];
         if (big && big.put(x, y, z, heading, pitch, this.cars.urgent(a) ? shines + flash : shines, undefined, 0, rolled[i * 3], rolled[i * 3 + 2], hurt, roll)) {
           this.beam(big, x, y, z, heading, pitch, shines);
-          if (big.cabin) this.riders.add(a.rank, big.cabin, stands(x, y, z, heading, pitch, roll), rolled[i * 3 + 2], a.speed, 'all', this.blow(a));
+          if (big.cabin) this.riders.add(a.rank, big.cabin, stands(x, y, z, heading, pitch, roll), rolled[i * 3 + 2], a.speed, 'all', this.inside(a));
         }
         else {
           const shown = this.car(view, a.rank, x, y, z, heading, pitch, shines, rolled[i * 3], rolled[i * 3 + 2], hurt, roll);
-          if (shown?.cabin) this.riders.add(a.rank, shown.cabin, stands(x, y, z, heading, pitch, roll), rolled[i * 3 + 2], a.speed, 'all', this.blow(a));
+          if (shown?.cabin) this.riders.add(a.rank, shown.cabin, stands(x, y, z, heading, pitch, roll), rolled[i * 3 + 2], a.speed, 'all', this.inside(a));
         }
       });
       this.queue(view);
@@ -1357,7 +1382,7 @@ export class Actors {
         if (things.visible) things.settle(view);
       }
       this.dig(view);
-      this.spin(now, view);
+      this.spin(now, view, dt, visitor);
       for (const kind of STOCK) this.carriages[kind].begin();
       this.railways.forEach((service, n) => {
         for (const s of service.positions(view.clock)) {
@@ -1406,7 +1431,7 @@ export class Actors {
       this.folk.group.visible = view.distance < 900;
       this.close = view.distance < 260;
       if (this.folk.group.visible) {
-        if (dt) this.people.update(dt, view, THREE.MathUtils.clamp(view.distance, 160, 420), { signals: this.signals, cars: this.cars.agents.filter((a, i) => a.path && i < this.cars.active), buses: halted });
+        if (dt) this.people.update(dt, view, THREE.MathUtils.clamp(view.distance, 160, 420), { signals: this.signals, cars: this.cars.agents.filter((a, i) => a.path && i < this.cars.active), buses: halted, lifts: this.cars });
         if (view.month !== this.month) {
           this.month = view.month;
           this.folk.names = dressed(view.month).filter((_, i) => !this.light || i % 3 === 0);

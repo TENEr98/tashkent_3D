@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { counted, firstView, loadGltf } from '../models/assets.ts';
 import { Many } from '../models/many.ts';
 import { once } from '../once.ts';
-import { bake, BONES, bytes, type Clips, FEET, type Motion, MOTIONS, MOVES, ON_MAT, readClips, type Rig, RIGHT_HAND, seated, skeleton } from './motions.ts';
+import { bake, BONES, bytes, type Clips, FEET, hailing, MADE, type Motion, MOTIONS, MOVES, ON_MAT, readClips, type Rig, RIGHT_HAND, seated, skeleton } from './motions.ts';
 import { bowl, china } from '../tea/china.ts';
 import { stationary } from '../ground/stationary.ts';
 
@@ -156,6 +156,7 @@ class Look {
       const sit = clips.sit[rig.sex], [drives, rides] = [true, false].map(steers => seated(rig, sit, frames, steers)), lift = -skeleton(rig, drives, 0)[0][7];
       learn(MOVES.indexOf('drive'), drives, lift);
       learn(MOVES.indexOf('ride'), rides, lift);
+      learn(MOVES.indexOf('hail'), hailing(rig, clips.wave[rig.sex], frames), rig.lift.wave);
       const head = skeleton(rig, drives, frames >> 1)[5];
       this.neck.set(head[3], head[7] + lift, head[11]);
       this.grip = new Float32Array(frames * 3);
@@ -167,7 +168,7 @@ class Look {
       }
       poses.value.dispose();
       poses.value = table(all, BONES);
-      this.rounds = MOVES.map(name => (name === 'drive' || name === 'ride' ? sit : clips[name][rig.sex]).seconds);
+      this.rounds = MOVES.map(name => clips[name in MADE ? MADE[name as keyof typeof MADE] : (name as (typeof MOTIONS)[number])][rig.sex].seconds);
     }).catch(error => {
       console.error('people cannot sit down', error);
       setTimeout(() => { this.asked = false; }, 5000);

@@ -487,6 +487,47 @@ test('when the road beyond is full they wait before the line, and nobody stands 
   assert.equal(inTheWay, 0);
 });
 
+test('a car that somebody at the kerb waves down pulls over to them from whatever lane, waits until they are in, and nobody runs into it', () => {
+  const net = new Network();
+  net.add(road([-400, 0, 0, 0, 400, 0], false, 20));
+  net.add(road([0, -100, 0, 0, 0, 100], false, 7));
+  net.add(road([-400, 0, -400, -100, 0, -100, 400, -100, 400, 0, 400, 100, 0, 100, -400, 100, -400, 0], false, 7));
+  const cars = new Crowd(net, 'car', 26, seeded());
+  for (let t = 0; t < 20; t += FRAME) cars.update(FRAME, 0, 0, 330);
+  const place = cars.kerb(-90, 14)!;
+  assert.ok(Math.abs(place.x + 90) < 0.1 && Math.abs(place.z - 10.6) < 0.1 && Math.abs(place.heading) < 1e-9, 'a step from the edge, on the side of those who drive east');
+  assert.equal(cars.kerb(-90, 24), null, 'too far from the road');
+  assert.equal(cars.kerb(-90, 6), null, 'on the road');
+  assert.equal(cars.kerb(-20, 14), null, 'right before the crossing');
+  const lanes = new Set<number>();
+  let [came, waited] = [0, 0];
+  for (let t = 0; t < 400; t += FRAME) {
+    let halt = cars.agents.find(a => a.halt)?.halt ?? null;
+    if (!halt && (halt = cars.call(place))) {
+      lanes.add(Math.round(halt.car.pilot.offset));
+      assert.ok(Math.hypot(halt.car.x + 90, halt.car.z) > 45);
+      assert.equal(cars.kerb(-85, 14), null, 'one at a time');
+    }
+    const stood = halt?.stood ?? 0;
+    cars.update(FRAME, 0, 0, 330);
+    if (halt && stood > 6) {
+      if (!halt.over) {
+        came++;
+        // The front window is beside them, and they are beside the car, not under it.
+        assert.ok(Math.abs(halt.car.x + 90 + 0.45) < 0.9 && 10.6 - halt.car.z > 1.2 && 10.6 - halt.car.z < 2.4 && Math.cos(halt.car.heading) > 0.999, `at ${halt.car.x}, ${halt.car.z}, looking ${halt.car.heading}`);
+      }
+      halt.over = true;
+    }
+    const on = cars.agents.filter(a => a.path);
+    for (const a of on) {
+      waited = Math.max(waited, a.waited);
+      for (const b of on) assert.ok(b.rank <= a.rank || boxesApart(a, b), 'a collision');
+    }
+  }
+  assert.ok(came >= 6 && lanes.size > 1, `${came} came, from lanes ${[...lanes]}`);
+  assert.ok(waited < 40, `somebody stood for ${waited} s`);
+});
+
 test('cars come and go only far from the viewer', () => {
   const net = new Network();
   for (const [x, z] of [[-600, 0], [600, 0], [0, -600], [0, 600]]) net.add(road([0, 0, x, z]));

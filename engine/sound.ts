@@ -208,6 +208,19 @@ export class Sound {
       ring.stop(now + after + long + 0.01);
     }
   }
+  /** Birds take wing: quick soft claps, more of them the more there are. */
+  wings(birds: number) {
+    const { ctx } = this;
+    if (!ctx || !this.on || document.hidden) return;
+    const now = ctx.currentTime, loud = Math.min(0.16, 0.05 + birds * 0.02);
+    for (let b = 0; b < Math.min(3, birds); b++) for (let k = 0; k < 7; k++) {
+      const at = now + b * 0.06 + k * (0.085 + b * 0.007), clap = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.045), ctx.sampleRate), data = clap.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.sin((Math.PI * i) / data.length) ** 2;
+      const source = new AudioBufferSourceNode(ctx, { buffer: clap });
+      source.connect(new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 900 + b * 260, Q: 0.9 })).connect(new GainNode(ctx, { gain: loud * (1 - k / 8) })).connect(this.master);
+      source.start(at);
+    }
+  }
   /** The relay of the indicators: tick, and a little lower, tock. */
   tick(on: boolean) {
     const { ctx } = this;

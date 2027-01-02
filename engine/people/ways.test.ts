@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Building, Cell, Transport } from '../types.ts';
 import { Kind } from '../types.ts';
+import { makePath, Network } from '../traffic/net.ts';
+import { Crowd, seeded } from '../traffic/traffic.ts';
 import { type Eye, Walkers } from './walkers.ts';
 import { LANE, PAVED, ROAD, WALL, Ways } from './ways.ts';
 
@@ -181,4 +183,44 @@ test('friends have tea on the topchans of a garden on a warm evening, and nobody
   };
   assert.ok(seated(24) > 1);
   assert.equal(seated(-4), 0);
+});
+
+test('somebody raises a hand at the kerb, a car stops, they have a word and ride off in it; another car lets somebody out, who walks on', () => {
+  const people = new Walkers(60), net = new Network(), cars = new Crowd(net, 'car', 14, seeded(5));
+  net.add(makePath([-4000, 2000, 8000, 2000], [0, 0], 14, false, true));
+  // Without the school: grown-ups on their way between their homes and a bus stop.
+  people.set('0_0', { ...quarter, cell: { ...cell, buildings: cell.buildings.slice(0, 3) } });
+  people.learn({ halts: [{ x: 300, z: 205 }], transport: { busStops: [300, 208.4, -90], posts: [], things: {}, sites: [], stadiums: [], entrances: [], metro: [] } as unknown as Transport });
+  const eye: Eye = { x: 200, z: 200, clock: 18 * 3600, month: 10, rest: false };
+  people.crowd(12);
+  const did = new Map<number, string[]>(), rode = new Set<number>(), out = new Set<number>();
+  let before = new Map<number, { x: number; z: number }>();
+  for (let t = 0; t < 2000; t += 0.05) {
+    eye.clock += 0.05;
+    cars.update(0.05, 200, 200, 420);
+    people.update(0.05, eye, 160, { signals: null, cars: cars.agents.filter(a => a.path), buses: [], lifts: cars }, 20);
+    for (const a of cars.agents) if (a.fare && did.has(a.fare.id)) rode.add(a.fare.id);
+    for (const w of people.agents) {
+      w.rides ||= w.who !== 'schoolchild' && w.errand.party < 2 && w.trip % 5 === 0 && !did.has(w.id);
+      if (w.doing === 'hail') {
+        const list = did.get(w.id) ?? [];
+        if (!list.length) did.set(w.id, list);
+        if (list.at(-1) !== w.motion) list.push(w.motion);
+        assert.ok(Math.abs(w.z - 200) > 6, `on the avenue at ${w.x}, ${w.z}`);
+        for (const a of cars.agents) assert.ok(!a.path || Math.abs(w.x - a.x) > 2.2 || Math.abs(w.z - a.z) > 1.1, 'in a car');
+      }
+      const was = before.get(w.id);
+      if (was) assert.ok(Math.hypot(w.x - was.x, w.z - was.z) < 0.15, `a leap of ${Math.hypot(w.x - was.x, w.z - was.z).toFixed(2)} m to ${w.x.toFixed(1)}, ${w.z.toFixed(1)}, ${w.doing} ${w.s.toFixed(1)} after ${t.toFixed(0)} s`);
+      else if (t > 5 && Math.abs(w.z - 200) < 9.5 && Math.abs(w.z - 200) > 5 && Math.hypot(w.x - 200, w.z - 200) < 150) {
+        out.add(w.id);
+        assert.ok(cars.agents.some(a => a.path && !a.speed && Math.hypot(a.x - w.x, a.z - w.z) < 2.2), 'out of nowhere');
+      }
+    }
+    before = new Map(people.agents.map(w => [w.id, { x: w.x, z: w.z }]));
+  }
+  const ways_ = [...did.values()].map(list => list.join(' '));
+  assert.ok(rode.size > 4 && ways_.some(w => /^stand hail .*talk stand$/.test(w)) && ways_.some(w => /^stand phone /.test(w) && !/talk/.test(w)), `${rode.size} rode: ${ways_.join('; ')}`);
+  assert.ok(out.size > 1, `${out.size} got out`);
+  const { free, drops } = people as unknown as { free: number[]; drops: { open: number }[] };
+  assert.equal(free.length + people.agents.length + drops.filter(d => !d.open).length, 60, 'nobody is lost');
 });

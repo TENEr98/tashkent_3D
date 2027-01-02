@@ -2,12 +2,13 @@ import { chance, type Errand, errand, flow, formation, FROST, guestsAt, homeward
 import { hoursOf, mayStay } from '../hours.ts';
 import { KERB } from '../ground/geometry.ts';
 import { along, makePath } from '../traffic/net.ts';
+import { beside, CALLED, type Cars, DOOR, DROPS, HOPES, Lift, passes, RIDERS } from './lifts.ts';
 import type { Motion } from './motions.ts';
 import type { Name } from './people.ts';
 import { type Atlas, FAR, know, Neighbourhood, type Seat, type Spot, type Where } from './places.ts';
 import type { Dressed } from '../ground/furnish.ts';
 import { RED, type Signals } from '../traffic/lights.ts';
-import { type Body, nearestOn, Neighbours, Service } from '../traffic/traffic.ts';
+import { type Body, type Halt, type Kerb, nearestOn, Neighbours, Service } from '../traffic/traffic.ts';
 import type { Transport } from '../types.ts';
 import { type Crossing, type Ground, LANE, PAVED, type Quarter, SIDES, THING, type Way } from './ways.ts';
 
@@ -29,7 +30,10 @@ export interface Walker extends Body {
   pace: number;
   /** Number of the next crossing. */
   next: number;
-  doing: 'walk' | 'wait' | 'board' | 'stay' | 'rise' | 'talk';
+  doing: 'walk' | 'wait' | 'board' | 'stay' | 'rise' | 'talk' | 'hail';
+  /** Would rather ride than walk so far, and the car they are after. */
+  rides: boolean;
+  lift: Lift | null;
   /** What people.ts is to show while they do not walk. */
   motion: Motion;
   /** Clock at which a wait began, or a stay or a talk is over. */
@@ -54,7 +58,7 @@ export interface Walker extends Body {
 }
 /** Where the viewer looks, and when. */
 export interface Eye { x: number; z: number; clock: number; month: number; rest: boolean; /** Mild when nobody says. */ air?: { temperature: number } }
-export interface Street { signals: Signals | null; cars: Iterable<Body>; buses: Body[] }
+export interface Street { signals: Signals | null; cars: Iterable<Body>; buses: Body[]; /** Cars that stop for somebody at the kerb. */ lifts?: Cars }
 interface Trip { at: number; where: Where; seed: number; /** How many come together to an occasion. */ party?: number; /** Set for those who sit in a bus already. */ errand?: Errand; end?: Where }
 
 /** The point they walk towards keeps so far ahead. */
@@ -72,6 +76,7 @@ export function nextStep(w: Pick<Walker, 'doing' | 'until' | 's' | 'waited' | 'w
   if (w.doing === 'wait' || w.doing === 'board') return 'остановка: ждёт автобус';
   if (w.doing === 'stay' || w.doing === 'rise') return `пойдёт дальше или уйдёт через ${Math.max(0, Math.round(w.until - clock))} с`;
   if (w.doing === 'talk') return 'договорит и пойдёт дальше';
+  if (w.doing === 'hail') return 'сядет в машину';
   const here = w.s - LEAD;
   const crossing = w.way.crossings.find(c => c.to > here);
   if (crossing) {
@@ -145,6 +150,8 @@ export class Walkers {
   private standing = new Map<string, { since: number; last: number }>();
   /** Those who will get off the next bus, by stop. */
   private aboard = new Map<number, Trip[]>();
+  /** Those whom a car is about to let out, and for how many seconds its door has been open. */
+  private drops: { halt: Halt; w: Walker; open: number }[] = [];
 
   constructor(count: number, sights: Atlas['sights'] = []) {
     this.count = count;
@@ -282,6 +289,17 @@ export class Walkers {
     return !there || place === 'event' || (place === 'stop' ? there < 14 : place === 'bazaar' ? there < 3 : !tables && there + party <= seats.length);
   }
 
+  /** Somebody who sets out. */
+  private someone(slot: number, seed: number, errand: Errand, where: Pick<Walker, 'end' | 'spot' | 'way'>): Walker {
+    const { who, party, from, to } = errand, alone = party < 2;
+    return {
+      // The number of the place and a number of their own: nobody inherits a face.
+      id: slot + this.count * ((seed >>> 3) % 499), who, child: false, look: to === 'teahouse' || from === 'teahouse' ? TEA_LOOKS : LOOKS[who], errand, ...where,
+      x: 0, z: 0, y: 0, heading: 0, speed: 0, slim: true, s: LEAD, aside: 0, side: alone ? 0.1 + chance(seed, 13) * 0.5 : 0, pace: PACE[who], next: 0, doing: 'walk', motion: 'stand', until: 0, post: { x: 0, z: 0, turn: 0 }, steps: [], seat: null,
+      rides: alone && who !== 'schoolchild' && !where.end.event && chance(seed, 31) < RIDERS, lift: null, lead: null, nth: 0, waited: 0, met: !alone || chance(seed, 14) > 0.3, trip: seed, seed,
+    };
+  }
+
   /** Sends a company on its way: from a door, off a bus, or, when they left long ago, from where they have got to. */
   private send(area: Neighbourhood, trip: Trip, eye: Eye, reach: number, late: number, bus?: Body) {
     const { where, seed } = trip;
@@ -335,10 +353,9 @@ export class Walkers {
       const metre = Math.floor(s);
       const aside = s ? ([...SIDES].sort((p, q) => Math.abs(p) - Math.abs(q)).find(side => [0, 1, 2, 3].every(m => (way.free[metre + m] ?? 1 << 5) & (1 << (Math.round(side * 5) + 5)))) ?? 0) : 0;
       const w: Walker = {
-        x: start.x - start.dz * aside, z: start.z + start.dx * aside, y: start.y, heading: Math.atan2(start.dz, start.dx), speed: pace, slim: true,
-        // The number of the place and a number of their own: nobody inherits a face.
-        id: slot + this.count * ((seed >>> 3) % 499), who: e.who, child, look: child ? LOOKS.schoolchild : mine.to === 'teahouse' || mine.from === 'teahouse' ? TEA_LOOKS : LOOKS[e.who], errand: mine, end, spot: b, way,
-        s: Math.min(path.length, Math.max(0, s - i * 0.5) + LEAD), aside, side: e.party > 1 ? 0 : 0.1 + chance(seed, 13) * 0.5, pace, next: 0, doing: 'walk', motion: 'stand', until: 0, post: { x: 0, z: 0, turn: 0 }, steps: [], seat: null, lead, nth: i, waited: 0, met: e.party > 1 || chance(seed, 14) > 0.3, trip: seed, seed: seed + i,
+        ...this.someone(slot, seed, mine, { end, spot: b, way }),
+        x: start.x - start.dz * aside, z: start.z + start.dx * aside, y: start.y, heading: Math.atan2(start.dz, start.dx), speed: pace, child, s: Math.min(path.length, Math.max(0, s - i * 0.5) + LEAD), aside, pace, lead, nth: i, seed: seed + i,
+        ...(child && { look: LOOKS.schoolchild }),
       };
       while (way.crossings[w.next] && way.crossings[w.next].from < s) w.next++;
       if (bus) {
@@ -566,7 +583,71 @@ export class Walkers {
     return false;
   }
 
+  // ---------- by car ----------
+
+  /** Those who would rather ride look out every few steps for a place where a car can stop for them. */
+  private hails({ ground }: { ground: Ground }, w: Walker, dt: number, clock: number, cars?: Cars) {
+    const look = (at: number) => Math.floor(at / 4 + chance(w.seed, 32));
+    if (!cars || !w.rides || w.doing !== 'walk' || w.s < 8 || w.way.path.length - w.s < 80 || look(clock) === look(clock - dt) || w.way.crossings.some(c => w.s > c.from - 5 && w.s < c.to + 3)) return;
+    const kerb = cars.kerb(w.x, w.z);
+    if (!kerb || ground.straight(w.x, w.z, kerb.x, kerb.z)) return;
+    const lift = new Lift(kerb, chance(w.seed, 33) < CALLED);
+    Object.assign(w, { doing: 'hail', lift, post: lift.post, steps: [], until: clock + HOPES });
+  }
+  /** At the kerb, at the window, and in; or on foot after all when nobody stops. */
+  private hail(w: Walker, dt: number, clock: number, cars?: Cars) {
+    const lift = w.lift!;
+    if (!cars || (clock > w.until && !lift.halt)) return void Object.assign(w, { doing: 'walk', motion: 'stand', lift: null, rides: false });
+    const { halt } = lift, now = lift.step(w, dt, cars);
+    if (now) return void Object.assign(w, now);
+    halt!.car.fare = { id: w.id, look: w.look };
+    this.gone(w);
+  }
+  /** Now and then a car lets somebody out where people walk, and they go on from there. */
+  private letOut(area: Neighbourhood, eye: Eye, reach: number, dt: number, cars: Cars) {
+    const { clock } = eye, second = Math.floor(clock);
+    this.drops = this.drops.filter(d => {
+      const { halt, w } = d;
+      if (d.open) {
+        // The door is shut, and off it goes.
+        halt.over ||= (d.open += dt) > 1.8;
+        return !halt.over;
+      }
+      if (halt.over) this.free.push(w.id % this.count);
+      if (halt.over || halt.stood < 1.2) return !halt.over;
+      const { x, z, turn } = beside(halt.car, ...DOOR, true);
+      Object.assign(w, { x, z, heading: turn, way: { path: makePath([x, z, halt.x, halt.z].map(v => v * 10), [0, 0], 0), free: [], crossings: [] } });
+      halt.car.fare = null;
+      d.open = dt;
+      this.agents.push(w);
+      this.onward(area, w, eye, w.errand);
+      return true;
+    });
+    if (second === Math.floor(clock - dt) || this.drops.length > 1 || !this.free.length) return;
+    const near = this.agents.filter(w => w.doing === 'walk'), { ways } = area;
+    if (chance(second, 41) > near.length * DROPS) return;
+    let kerb: Kerb | null = null;
+    for (let k = 0; k < 30 && !kerb; k++) {
+      const [far, round] = [Math.sqrt(chance(second, 50 + k)) * reach * 0.8, chance(second, 80 + k) * 2 * Math.PI];
+      const at = cars.kerb(eye.x + Math.cos(round) * far, eye.z + Math.sin(round) * far);
+      // There has to be a way on from it.
+      if (at && ways.around(at.x, at.z, 9).some(n => !ways.ground.straight(at.x, at.z, ways.xs[n], ways.zs[n]))) kerb = at;
+    }
+    if (!kerb) return;
+    // Somebody who would come here at this hour anyway.
+    const coming = [1, 2, 3, 4, 5, 6].map(k => errand(area.places[Math.floor(chance(second, 42 + k) * area.places.length)].place, when(clock, eye), second * 7 + k)).find(e => e && !e.out && e.party < 2 && e.who !== 'schoolchild');
+    if (!coming) return;
+    // Seen in the car already when it comes.
+    const halt = cars.call(kerb, a => Math.hypot(a.x - eye.x, a.z - eye.z) > 45);
+    if (!halt) return;
+    const w = this.someone(this.free.pop()!, Math.imul(second, 7919) >>> 0, coming, { end: near[0].end, spot: near[0].spot, way: near[0].way });
+    w.rides = false;
+    halt.car.fare = { id: w.id, look: w.look };
+    this.drops.push({ halt, w, open: 0 });
+  }
+
   private gone(w: Walker) {
+    if (w.lift?.halt) w.lift.halt.over = true;
     this.free.push(w.id % this.count);
     this.agents.splice(this.agents.indexOf(w), 1);
     for (const a of this.agents) if (a.lead === w) a.lead = null;
@@ -611,6 +692,7 @@ export class Walkers {
     if (!(Math.abs(clock - this.clock) < 90) || day !== this.day) {
       // Another hour was asked for: other people.
       for (const w of [...this.agents]) this.gone(w);
+      for (const { halt } of this.drops) halt.over = true;
       this.told.clear();
       this.aboard.clear();
       this.due.length = this.late.length = this.seen.radius = 0;
@@ -635,6 +717,10 @@ export class Walkers {
     if (!this.late.length) Object.assign(this.seen, { x: eye.x, z: eye.z, radius });
     for (let i = 0; i < 2 && this.due.length && this.due.at(-1)!.at <= clock; i++) this.send(area, this.due.pop()!, eye, reach, 0);
     this.serve(area, eye, reach, street.buses);
+    const { lifts, buses } = street;
+    // A bus waits behind nobody: no car stops where one is about to pass.
+    const cars: Cars | undefined = lifts && { kerb: (x, z) => lifts.kerb(x, z), call: (kerb, may) => (buses.some(b => passes(b, kerb)) ? null : lifts.call(kerb, may)) };
+    if (cars) this.letOut(area, eye, reach, dt, cars);
 
     const crowd = new Neighbours(3);
     for (const w of this.agents) crowd.add(w);
@@ -642,7 +728,10 @@ export class Walkers {
     for (const w of [...this.agents]) {
       if (Math.hypot(w.x - eye.x, w.z - eye.z) > reach + 5) this.gone(w);
       else if (w.doing === 'walk') {
-        if (!this.walk(area.ways.ground, w, dt, eye, street, crowd)) this.greet(w, clock, crowd);
+        if (!this.walk(area.ways.ground, w, dt, eye, street, crowd)) {
+          this.greet(w, clock, crowd);
+          this.hails(area.ways, w, dt, clock, cars);
+        }
         else if (w.spot.door) this.gone(w);
         else if (w.end.beyond) this.onward(area, w, eye, w.errand);
         else this.arrive(area, w, eye, w.errand.party);
@@ -653,7 +742,8 @@ export class Walkers {
         if (there && w.seat?.motion === 'tea') w.motion = (Math.floor(clock / 80 + (w.seed % 7) / 7) + w.nth) % 2 ? 'tea' : 'teachat';
         if (w.doing === 'board') {
           if (there) this.gone(w);
-        } else if (w.doing === 'rise') {
+        } else if (w.doing === 'hail') this.hail(w, dt, clock, cars);
+        else if (w.doing === 'rise') {
           if (!w.steps.length) w.doing = 'walk';
         } else if (w.doing === 'talk') {
           if (clock > w.until) Object.assign(w, { doing: 'walk', motion: 'stand' });
@@ -676,6 +766,6 @@ export class Walkers {
     const walks = w.doing === 'walk' || w.doing === 'talk';
     const points = [w.x, w.z];
     if (walks) path.at.forEach((s, i) => s > w.s && points.push(path.p[i * 2], path.p[i * 2 + 1]));
-    return { text: phrase(w.errand, w.end.place, w.doing === 'board' ? 'wait' : w.doing === 'rise' ? 'walk' : w.doing, w.child), left: walks ? path.length - w.s + LEAD + (w.end.beyond ?? 0) : 0, name: w.end.name, points };
+    return { text: phrase(w.errand, w.end.place, w.doing === 'board' ? 'wait' : w.doing === 'rise' ? 'walk' : w.doing === 'hail' && w.lift!.called ? 'call' : w.doing, w.child), left: walks ? path.length - w.s + LEAD + (w.end.beyond ?? 0) : 0, name: w.end.name, points };
   }
 }

@@ -4,7 +4,8 @@ import { isLorry, sizeFor } from '../../engine/traffic/cars.ts';
 import { LETS, type Mark, marksOf } from '../../engine/traffic/lanes.ts';
 import { along, makePath, Network } from '../../engine/traffic/net.ts';
 import { Signals } from '../../engine/traffic/lights.ts';
-import { type Agent, type Body, Crowd, Neighbours } from '../../engine/traffic/traffic.ts';
+import { crowded } from '../../engine/traffic/riders.ts';
+import { type Agent, type Body, Crowd, type Halt, Neighbours } from '../../engine/traffic/traffic.ts';
 import { Places, placesOf, type Trip } from '../../engine/traffic/trips.ts';
 import { type Cell, cellOrigin, type Transport } from '../../engine/types.ts';
 import { blocked, type Obstacles, obstacles } from '../../engine/ground/walk.ts';
@@ -110,9 +111,20 @@ for (const [name, x, z] of PLACES) {
   /** Closer than this somebody may be looking. */
   const inView = (b: Body) => Math.hypot(b.x - x, b.z - z) < 400;
   const before = new Map<Agent, { x: number; y: number; z: number; waited: number }>();
+  /** Those whom somebody at the kerb has stopped, about as often as it happens in the city, see lifts.ts; and how many of them have stood there for as long as one needs to get in. */
+  const halts: Halt[] = [], luck = seeded(99);
+  let served = 0;
+  cars.full = a => isLorry(a.rank) || crowded(a.rank);
   for (let t = 0; t < seconds; t += STEP) {
     const near = new Neighbours();
     for (const a of people.agents) if (a.path) near.add(a);
+    if (!process.env.NOHALTS && Math.floor(t) !== Math.floor(t - STEP)) for (let tries = luck() < 0.15 ? 25 : 0; tries > 0; tries--) {
+      const [far, round] = [Math.sqrt(luck()) * 200, luck() * 2 * Math.PI], kerb = cars.kerb(x + Math.cos(round) * far, z + Math.sin(round) * far), halt = kerb && cars.call(kerb);
+      if (!halt) continue;
+      halts.push(halt);
+      break;
+    }
+    for (const halt of halts) if (halt.stood > 6 && !halt.over) [halt.over, served] = [true, served + 1];
     for (const a of cars.agents) if (a.path) before.set(a, { x: a.x, y: a.y ?? 0, z: a.z, waited: a.waited });
     const [began, worked] = [performance.now(), process.cpuUsage()];
     cars.update(STEP, x, z, 500, near, a => signals.ahead(a, t));
@@ -208,5 +220,5 @@ for (const [name, x, z] of PLACES) {
     }
   }
   const on = cars.agents.filter(a => a.path).length;
-  console.log(`${name.padEnd(15)} машин ${on}, едут ${Math.round((100 * moving) / total)}%, столкновений ${crashes}, в стенах и гаражах ${rammed.size}, кадров с наездом на человека ${hurt}, на красный ${red}, не по стрелке ${otherwise} из ${asTold + otherwise}, по полосе автобусов ${inBusLane}, у линии ${bumpers.length} раз в ${bumpers.length ? (bumpers.sort((p, q) => p - q)[bumpers.length >> 1]).toFixed(1) : '-'} м от неё (${(bumpers[0] ?? 0).toFixed(1)}..${(bumpers.at(-1) ?? 0).toFixed(1)}), стояли дольше 40 с ${stuck.size} (самое долгое ${Math.round(worst)} с), растворились в пробке ${vanished}, исчезли или возникли на виду ${jumps}, скачков по высоте больше 0,3 м за кадр ${falls} (самый большой ${deepest.toFixed(2)} м); с целью ${Math.round((100 * aimed) / total)}%, доехали ${arrived}, стоят у цели в среднем ${Math.round(waiting / samples)}, путь длиннее кратчайшего в ${(ratios.reduce((x, y) => x + y, 0) / ratios.length).toFixed(2)} раза, кружат ${circling.size}; людей ${people.agents.filter(a => a.path).length}; ${(spent / (seconds / STEP)).toFixed(2)} мс на кадр, из них процессор ${(busy / (seconds / STEP)).toFixed(2)}`);
+  console.log(`${name.padEnd(15)} машин ${on}, едут ${Math.round((100 * moving) / total)}%, столкновений ${crashes}, в стенах и гаражах ${rammed.size}, кадров с наездом на человека ${hurt}, на красный ${red}, не по стрелке ${otherwise} из ${asTold + otherwise}, по полосе автобусов ${inBusLane}, у линии ${bumpers.length} раз в ${bumpers.length ? (bumpers.sort((p, q) => p - q)[bumpers.length >> 1]).toFixed(1) : '-'} м от неё (${(bumpers[0] ?? 0).toFixed(1)}..${(bumpers.at(-1) ?? 0).toFixed(1)}), стояли дольше 40 с ${stuck.size} (самое долгое ${Math.round(worst)} с), растворились в пробке ${vanished}, остановились у обочины ${served} из ${halts.length}, исчезли или возникли на виду ${jumps}, скачков по высоте больше 0,3 м за кадр ${falls} (самый большой ${deepest.toFixed(2)} м); с целью ${Math.round((100 * aimed) / total)}%, доехали ${arrived}, стоят у цели в среднем ${Math.round(waiting / samples)}, путь длиннее кратчайшего в ${(ratios.reduce((x, y) => x + y, 0) / ratios.length).toFixed(2)} раза, кружат ${circling.size}; людей ${people.agents.filter(a => a.path).length}; ${(spent / (seconds / STEP)).toFixed(2)} мс на кадр, из них процессор ${(busy / (seconds / STEP)).toFixed(2)}`);
 }

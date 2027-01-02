@@ -1,6 +1,6 @@
 import { ARROW, laneCount, LETS, type Mark } from './lanes.ts';
 import { along, type Goal, type Network, type Path, type Way } from './net.ts';
-import type { Agent, Body, Look } from './traffic.ts';
+import type { Agent, Body, Halt, Kerb, Look } from './traffic.ts';
 
 /**
  * How cars share the road. Every car lays its track some way ahead, one pose a metre, and takes poses before it drives over them:
@@ -79,6 +79,13 @@ function layLanes(path: Path, tight: number) {
   const lanes = laneCount(path.oneway ? usable : path.width, path.oneway);
   if (!path.oneway && lanes === 1) return [Math.max(SQUEEZE, path.width / 4)];
   return Array.from({ length: lanes }, (_, i) => (i + 0.5) * (usable / lanes) - (path.oneway ? path.width / 2 - tight : 0));
+}
+/** How many seconds a driver waits at most for somebody to get in, and by how much he keeps nearer to the kerb there. */
+const [PATIENCE, NEARER] = [25, 0.25];
+/** Metres to the line at which a car has to stop for whoever stands at this kerb to be at its front window; as of a light, see light(). */
+function beside({ x, z, heading }: Kerb, at: Look) {
+  const [fx, fz, dx, dz] = [Math.cos(heading), Math.sin(heading), x - at.x, z - at.z], ahead = dx * fx + dz * fz;
+  return Math.cos(at.heading - heading) > 0.9 && Math.abs(dz * fx - dx * fz) < 6 && ahead > -2 ? ahead + 3.1 : Infinity;
 }
 /** Where one parks: beside the road, clear of those who drive past. */
 export const verge = (path: Path) => Math.max(path.width / 2, SQUEEZE + 1.2) + 1.5;
@@ -216,7 +223,23 @@ export class Driving {
     for (const p of a.track) this.set(p, 'gone');
     a.track = [];
     a.path = null;
-    a.goal = a.trip = null;
+    if (a.halt) a.halt.over = true;
+    a.goal = a.trip = a.halt = a.fare = null;
+  }
+  /** Can one pull up to the edge of the road here: no lane for buses lies there, no crossing with lights? */
+  pulls(path: Path, dir: 1 | -1, { x, z, dx, dz }: { x: number; z: number; dx: number; dz: number }) {
+    const [lane, fx, fz] = [laneOffsets(path).at(-1)!, dx * dir, dz * dir];
+    return this.open({ path, dir }).at(-1) === lane && this.stands(x - fz * lane, z + fx * lane, fx, fz, 4) === null;
+  }
+  /** Metres to a kerb on the way a car has chosen; Infinity when it does not come by there, or has no room left to change into that lane and to stop. */
+  until({ pilot: { route, s, offset }, track, done }: Agent, { path, s: at, dir }: Kerb) {
+    let far = track.at(-1)!.n - done;
+    for (const [i, leg] of route.entries()) {
+      const [from, to] = [i ? leg.path.at[leg.from] : s, leg.path.at[leg.to]], left = (at - from) * dir, lanes = laneOffsets(path);
+      if (leg.path === path && leg.dir === dir && left > 0 && (to - at) * dir > 0) return left > 10 + (i ? lanes.at(-1)! - lanes[0] : Math.abs(lanes.at(-1)! - offset)) / 0.12 ? far + left : Infinity;
+      far += Math.abs(to - from);
+    }
+    return Infinity;
   }
   /** Sets off from where it is parked; false when there is no way there. */
   leave(a: Agent, goal: Goal) {
@@ -448,7 +471,8 @@ export class Driving {
       const goal = pilot.route.length === 1 && this.last(a, pilot.route[0], pilot.s - dir * (REACH + 1)) ? a.goal! : null;
       const left = goal ? (goal.s - pilot.s) * dir : Infinity;
       const pull = left < 16;
-      const wanted = pull ? verge(path) - pilot.offset : pilot.hold > 0 ? 0 : this.lane(pilot) - pilot.offset;
+      const halt = a.halt?.path === path && a.halt.dir === dir ? (a.halt.s - pilot.s) * dir : Infinity;
+      const wanted = pull ? verge(path) - pilot.offset : halt > -8 && halt < 80 ? laneOffsets(path).at(-1)! + NEARER - pilot.offset : pilot.hold > 0 ? 0 : this.lane(pilot) - pilot.offset;
       const slope = pull ? 0.25 : 0.12;
       pilot.offset += Math.max(-slope * step, Math.min(slope * step, wanted));
       if (goal) {
@@ -761,6 +785,16 @@ export class Driving {
     return Infinity;
   }
 
+  /** Stands at the kerb until they are in or out, and drives on when it takes too long or the place is behind it. */
+  private wait(a: Agent, halt: Halt, dt: number) {
+    const ahead = (halt.x - a.x) * Math.cos(halt.heading) + (halt.z - a.z) * Math.sin(halt.heading);
+    if (a.speed < 0.05 && Math.abs(ahead) < 2) halt.stood += dt;
+    halt.over ||= halt.stood > PATIENCE || (ahead < -3 && Math.hypot(halt.x - a.x, halt.z - a.z) < 12);
+    if (!halt.over) return;
+    a.halt = null;
+    a.look = 0;
+  }
+
   /** One step of a car. False when its road has ended. */
   drive(a: Agent, dt: number, stop: ((at: Look) => number) | undefined, urgent: boolean, around: Iterable<Body>) {
     if (a.back !== undefined) {
@@ -777,9 +811,11 @@ export class Driving {
     a.look -= dt;
     if (a.look <= 0) {
       a.look = 0.1;
-      a.red = urgent || !stop ? Infinity : a.done + this.light(a, stop);
+      const { halt } = a, line = halt ? (at: Look) => Math.min(stop?.(at) ?? Infinity, beside(halt, at)) : stop;
+      a.red = urgent || !line ? Infinity : a.done + this.light(a, line);
     }
     const red = a.red - a.done;
+    if (a.halt) this.wait(a, a.halt, dt);
     // One who found the way taken looks again a little later, not every frame.
     a.pause -= dt;
     if (a.pause <= 0) {
