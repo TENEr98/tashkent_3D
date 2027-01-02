@@ -106,6 +106,8 @@ export interface SceneEvents {
   onSignal(signals: Signalling): void;
   /** The visitor's car has hit something, so many metres a second fast. */
   onCrash(blow: number): void;
+  /** Somebody close by sounds the horn. */
+  onHorn(): void;
   /** An answer to `ask`: where the visitor clicked, and height above the ground. */
   onPoint(point: Spot): void;
   onTaxi(state: TaxiView | null): void;
@@ -1593,6 +1595,7 @@ export class CityScene {
       this.findMetro(target.x, target.z);
     }
     if (this.actors.update(dt, now, view, visitor)) this.dirty = true;
+    for (; this.actors.horns > 0; this.actors.horns--) this.events.onHorn();
     this.wind(clock);
     if (this.actors.grown) {
       this.actors.grown = false;

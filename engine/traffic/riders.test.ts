@@ -45,3 +45,24 @@ test('a driver looks into the turn, and round while waiting, never behind', () =
   assert.ok(middle(looks(8, 0.6)) > 0.35 && middle(looks(8, -0.6)) < -0.35);
   assert.ok(away(looks(0, 0)) > 0.18 && away(looks(15, 0)) < 0.15, `${away(looks(0, 0))}, ${away(looks(15, 0))}`);
 });
+
+test('after a blow the driver gets out, goes to where it was hit without walking through the car, and is back before it drives on', () => {
+  for (const [ahead, right] of [[-2.2, 0.3], [2.2, -0.5], [0.2, 0.85], [-0.4, -0.85]]) {
+    let [outside, last, talked] = [0, null as number[] | null, 0];
+    for (let stood = 0; stood < 14; stood += 0.05) {
+      const [driver] = seated(riders => riders.add(5, cabin, new THREE.Matrix4(), 0, 0, 'all', { stood, stands: 14, ahead, right, long: 2.2, wide: 0.85 })) as unknown as { seat: THREE.Matrix4; steer: number | null; out?: { heading: number; motion: string } }[];
+      if (!driver.out) { assert.ok(driver.steer !== null && (stood < 1.3 || stood > 13.2)); last = null; continue; }
+      const [x, , z] = new THREE.Vector3().setFromMatrixPosition(driver.seat).toArray();
+      assert.ok(z < -0.85 - 0.3 || Math.abs(x) > 2.2 + 0.25, `in the car at ${x}, ${z}`);
+      if (last) assert.ok(Math.hypot(x - last[0], z - last[1]) < 0.1, 'a leap');
+      last = [x, z];
+      outside += 0.05;
+      if (driver.out.motion === 'talk') {
+        talked += 0.05;
+        const look = Math.atan2(right - z, ahead - x);
+        assert.ok(Math.cos(driver.out.heading - look) > 0.99, 'looks at the dent');
+      }
+    }
+    assert.ok(outside > 11 && talked > 5, `${outside} s outside, ${talked} s at the dent`);
+  }
+});

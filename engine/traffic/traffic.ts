@@ -32,6 +32,9 @@ export function seen({ x, z, heading, rejoins: b }: Agent) {
 }
 const pairs = (list: number[]) => Array.from({ length: list.length / 2 }, (_, i) => [list[i * 2], list[i * 2 + 1]]);
 
+/** For how many seconds one stands after somebody has run into it. */
+export const standsFor = (a: Agent) => 11 + a.taste * 8;
+
 /** Luck that is always the same for the same number. */
 export const seeded = (n: number) => () => ((n = (n * 48271) % 2147483647) / 2147483647);
 
@@ -242,7 +245,7 @@ export class Crowd {
     this.settle(m, dt);
     Object.assign(a, { x: m.x, z: m.z, heading: m.heading, speed: Math.hypot(m.vx, m.vz), braking: true, turning: 0, waited: 0 });
     // Then the driver gets in again and looks for a gap, once a second.
-    if (m.stood < 10 + a.taste * 8 || Math.floor(m.stood) === Math.floor(before)) return;
+    if (m.stood < standsFor(a) || Math.floor(m.stood) === Math.floor(before)) return;
     let best: { path: Path; s: number; distance: number } | null = null;
     for (const path of this.net.paths) {
       const near = nearestOn(path, m.x, m.z);

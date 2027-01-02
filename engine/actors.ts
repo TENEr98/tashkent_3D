@@ -25,11 +25,11 @@ import { type Air, Dining } from './people/dining.ts';
 import { BUILDERS, dressed, type Name, People } from './people/people.ts';
 import * as textures from './models/textures.ts';
 import { dress, marks } from './people/variety.ts';
-import { type Agent, type Body, Crowd, nearestOn, Neighbours, seen, seeded, Service, Signals, signalState } from './traffic/traffic.ts';
-import { collide, dent, depth, type Hit, type Street, type Wreck, wreck } from './traffic/crash.ts';
+import { type Agent, type Body, Crowd, nearestOn, Neighbours, seen, seeded, Service, Signals, signalState, standsFor } from './traffic/traffic.ts';
+import { collide, dent, depth, type Hit, SCAR, type Street, type Wreck, wreck } from './traffic/crash.ts';
 import { dentable, OWN, wounds } from './traffic/wounds.ts';
 import { type Cabin, cabinOf } from './traffic/cabin.ts';
-import { Riders } from './traffic/riders.ts';
+import { type Blow, Riders } from './traffic/riders.ts';
 import { Places, placesOf } from './traffic/trips.ts';
 import { CELL, type Cell, cellOrigin, type SiteCard, STOCK, type Stock, type Thing, type Transport } from './types.ts';
 import { handOver, PICKED } from './ground/handOver.ts';
@@ -871,6 +871,20 @@ export class Actors {
       if (other && name !== undefined) dent(wounds.open(name), other, { x, z, nx, nz }, depth(blow, 1 - share));
     }
   }
+  /** What its driver has got out to look at: the deepest dent. */
+  private blow(a: Agent): Blow | null {
+    if (!a.loose) return null;
+    const dents = wounds.open(a.rank);
+    let deepest = 0;
+    for (let i = 0; i < dents.length; i += SCAR) if (dents[i + 3] > dents[deepest + 3]) deepest = i;
+    return { stood: a.loose.stood, stands: standsFor(a), ahead: dents[deepest], right: dents[deepest + 2], long: a.loose.long, wide: a.loose.wide };
+  }
+  /** Those who wait behind a car that was hit sound the horn: how many have done so since somebody listened. */
+  horns = 0;
+  private impatient(dt: number, view: View) {
+    const stand = this.cars.agents.filter(a => a.loose && a.loose.stood > 1 && Math.hypot(a.x - view.x, a.z - view.z) < 70);
+    for (const w of stand) for (const a of this.cars.agents) if (a.path && a.waited > 1.5 && Math.hypot(a.x - w.x, a.z - w.z) < 16 && Math.random() < dt * 0.22) this.horns++;
+  }
   /** What was pushed and still moves pushes on what it meets, and stops at walls. */
   private jostle(dt: number) {
     const moves = (m?: Wreck | null) => !!m && Math.abs(m.vx) + Math.abs(m.vz) > 0.2;
@@ -1216,7 +1230,10 @@ export class Actors {
       for (const { x, z, heading } of this.cars.wrecks) neighbours.add({ x, z, heading, speed: 0 });
       if (view.distance < 900) for (const w of this.people.onRoad()) neighbours.add(w);
       if (dt) this.cars.update(dt, view.x, view.z, reach, neighbours, a => this.signals?.ahead(a, view.clock) ?? Infinity);
-      if (dt) this.jostle(dt);
+      if (dt) {
+        this.jostle(dt);
+        this.impatient(dt, view);
+      }
       cars.begin();
       this.riders.begin(view.eye, now, lens);
       for (const l of [...services, ...lorries]) l.begin();
@@ -1263,11 +1280,11 @@ export class Actors {
         const big = this.cars.urgent(a) ? services[a.rank % 3] : isLorry(i) && lorries[Math.floor(i / 9) % lorries.length];
         if (big && big.put(x, y, z, heading, pitch, this.cars.urgent(a) ? shines + flash : shines, undefined, 0, rolled[i * 3], rolled[i * 3 + 2], hurt)) {
           this.beam(big, x, y, z, heading, pitch, shines);
-          if (big.cabin) this.riders.add(a.rank, big.cabin, stands(x, y, z, heading, pitch), rolled[i * 3 + 2], a.speed);
+          if (big.cabin) this.riders.add(a.rank, big.cabin, stands(x, y, z, heading, pitch), rolled[i * 3 + 2], a.speed, 'all', this.blow(a));
         }
         else {
           const shown = this.car(view, a.rank, x, y, z, heading, pitch, shines, rolled[i * 3], rolled[i * 3 + 2], hurt);
-          if (shown?.cabin) this.riders.add(a.rank, shown.cabin, stands(x, y, z, heading, pitch), rolled[i * 3 + 2], a.speed);
+          if (shown?.cabin) this.riders.add(a.rank, shown.cabin, stands(x, y, z, heading, pitch), rolled[i * 3 + 2], a.speed, 'all', this.blow(a));
         }
       });
       this.queue(view);
