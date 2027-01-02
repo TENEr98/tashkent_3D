@@ -4,12 +4,12 @@ const RADIUS = 0.45;
 /** Anything that starts higher than this can be walked under. */
 const HEADROOM = 22; // decimetres
 
-export interface Obstacles { x: number; z: number; list: Building[]; boxes: Float32Array }
+export interface Obstacles { x: number; z: number; list: Building[]; boxes: Float32Array; /** All the boxes together: most questions are about places far from a cell. */ all: [x0: number, z0: number, x1: number, z1: number] }
 
 /** Footprints of one cell, with bounding boxes in city metres for a quick first check. */
 export function obstacles(x: number, z: number, buildings: Building[]): Obstacles {
   const list = buildings.filter(b => (b.m ?? 0) < HEADROOM);
-  const boxes = new Float32Array(list.length * 4);
+  const boxes = new Float32Array(list.length * 4), all: Obstacles['all'] = [Infinity, Infinity, -Infinity, -Infinity];
   list.forEach(({ p }, i) => {
     let [x0, z0, x1, z1] = [Infinity, Infinity, -Infinity, -Infinity];
     for (let j = 0; j < p.length; j += 2) {
@@ -19,8 +19,10 @@ export function obstacles(x: number, z: number, buildings: Building[]): Obstacle
       z1 = Math.max(z1, p[j + 1]);
     }
     boxes.set([x + x0 / 10 - RADIUS, z + z0 / 10 - RADIUS, x + x1 / 10 + RADIUS, z + z1 / 10 + RADIUS], i * 4);
+    for (const k of [0, 1]) all[k] = Math.min(all[k], boxes[i * 4 + k]);
+    for (const k of [2, 3]) all[k] = Math.max(all[k], boxes[i * 4 + k]);
   });
-  return { x, z, list, boxes };
+  return { x, z, list, boxes, all };
 }
 
 /**
@@ -49,7 +51,8 @@ function ring(p: Points, x: number, z: number) {
 
 /** Is a person standing at x, z inside a building or its wall? Courtyards are free. */
 export function blocked(cells: Iterable<Obstacles>, x: number, z: number) {
-  for (const { x: ox, z: oz, list, boxes } of cells) {
+  for (const { x: ox, z: oz, list, boxes, all } of cells) {
+    if (x < all[0] || z < all[1] || x > all[2] || z > all[3]) continue;
     for (let i = 0; i < list.length; i++) {
       if (x < boxes[i * 4] || z < boxes[i * 4 + 1] || x > boxes[i * 4 + 2] || z > boxes[i * 4 + 3]) continue;
       const outer = ring(list[i].p, x - ox, z - oz);
