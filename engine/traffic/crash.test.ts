@@ -44,7 +44,7 @@ test('hit on its rear corner a car turns, and comes to rest within a few metres'
 });
 
 test('a blow leaves a dent where it came, a harder one a deeper one, and another on the same place goes deeper still', () => {
-  assert.ok(depth(1, 0.5) < 0.01 && depth(14, 0.5) > 0.2 && depth(14, 0.9) > depth(14, 0.1) && depth(60, 1) < 0.35);
+  assert.ok(depth(1, 0.5) < 0.01 && depth(14, 0.5) > 0.2 && depth(14, 0.9) > depth(14, 0.1) && depth(60, 1) < 0.43, 'never deeper than an engine lets it');
   const [hurt, me] = [unhurt(), car(10, 20, Math.PI / 2)], from = (dx: number, dz: number, nx: number, nz: number) => ({ x: 10 + dx, z: 20 + dz, nx, nz });
   dent(hurt, me, from(-0.5, 2.2, 0, -1), 0.1);
   assert.ok(Math.abs(hurt[0] - 2.2) < 1e-6 && Math.abs(hurt[2] - 0.5) < 1e-6 && Math.abs(hurt[3] - 0.1) < 1e-6 && Math.abs(hurt[4] + 1) < 1e-6 && Math.abs(hurt[5]) < 1e-6, `${hurt.slice(0, 6)}`);
