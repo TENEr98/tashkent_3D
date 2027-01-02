@@ -1153,7 +1153,9 @@ for (const { dealt: line, half, main, up } of carriageways) {
       const side = (chance() - 0.5) * 2 * (half - 0.9);
       const p: Pt = [a[0] + ux * t - uz * side, a[1] + uz * t + ux * side];
       if (!inCity(p)) continue;
-      const size = chance() < 0.35 ? -0.8 : 0.6 + chance() ** 2 * 1.9;
+      // Covers once lay in a third of these places; now covers.ts lays them in rows, as they are.
+      if (chance() < 0.35) continue;
+      const size = 0.6 + chance() ** 2 * 1.9;
       if (!up) hole(p, degrees(ux, uz), size);
     }
   }

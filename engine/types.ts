@@ -111,7 +111,7 @@ export interface Cell {
   tracks?: number[];
   /** Fenced off for repair: x, z, direction of the road in degrees. */
   works?: number[];
-  /** x, z, direction of the road in degrees, size in decimetres; negative size is a manhole. */
+  /** x, z, direction of the road in degrees, size in decimetres. */
   holes: number[];
   /** Cars left in yards and side streets: x, z, direction in degrees. */
   parked: number[];

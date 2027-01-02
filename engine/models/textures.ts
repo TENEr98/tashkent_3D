@@ -680,18 +680,6 @@ export const pothole = () =>
       c.fillRect(128 + Math.cos(a) * d, 128 + Math.sin(a) * d, 3 + value(i, 5, 45) * 5, 3 + value(i, 6, 46) * 4);
     }
   }, 256);
-export const manhole = () =>
-  canvas(c => {
-    c.clearRect(0, 0, 128, 128);
-    for (const [radius, css] of [[62, '#2b2c2d'], [56, '#67686a'], [50, '#4a4b4d']] as const) {
-      c.fillStyle = css;
-      c.beginPath();
-      c.arc(64, 64, radius, 0, 7);
-      c.fill();
-    }
-    c.fillStyle = '#707274';
-    for (let x = 0; x < 7; x++) for (let y = 0; y < 7; y++) if (Math.hypot(x - 3, y - 3) < 3.4) c.fillRect(24 + x * 12, 24 + y * 12, 7, 7);
-  }, 128);
 
 /** Posters on the billboards, as the city wants them. */
 export const posters = () =>

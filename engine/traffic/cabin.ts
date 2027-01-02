@@ -12,7 +12,7 @@ import type { Car } from './cars.ts';
 export type Helm = [ahead: number, up: number, left: number];
 const HELMS: Partial<Record<string, Helm>> = {
   cobalt: [0.5, 0.93, 0.35], gentra: [0.43, 0.9, 0.33], onix: [0.46, 0.9, 0.35], matiz: [0.43, 0.945, 0.33], spark: [0.32, 1.01, 0.34], tracker: [0.46, 1.03, 0.36], damas: [1.02, 1.17, 0.32], uaz452: [1.35, 1.5, 0.4],
-  kamaz: [3.12, 1.98, 0.62], tanker: [3.09, 1.98, 0.62], tipper: [2.62, 1.66, 0.58], isuzu: [2.12, 1.6, 0.55], zil: [0.72, 1.78, 0.5], sprinter: [1.62, 1.48, 0.45], ambulance: [1.62, 1.48, 0.45],
+  kamaz: [3.12, 1.98, 0.62], tanker: [3.09, 1.98, 0.62], tipper: [2.62, 1.66, 0.58], isuzu: [2.12, 1.6, 0.55], zil: [0.72, 1.78, 0.5], engine: [1.65, 1.93, 0.5], sprinter: [1.62, 1.48, 0.45], ambulance: [1.62, 1.48, 0.45],
 };
 /** Where it is in this model. Of most it is reckoned: from the front axle, and from the roof over the seats, under which a head has to fit. */
 export function helmOf(model: string, size: Car['size'], parts: Part[]): Helm {
@@ -35,9 +35,9 @@ function roofOver(parts: Part[], x: number, z: number) {
   return roof;
 }
 /** From how bright to how bright a painted window is. Where the body is a part of its own no paint of it can be taken for glass. */
-const [PANE, APART] = [0.03, 0.12], PANES: Partial<Record<string, [number, number]>> = { v2107: [0, 0.04], niva: [0, 0.045], sprinter: [0, 0.06], ambulance: [0, 0.06], tipper: [0.75, 2] };
+const [PANE, APART] = [0.03, 0.12], PANES: Partial<Record<string, [number, number]>> = { v2107: [0, 0.04], niva: [0, 0.045], sprinter: [0, 0.06], ambulance: [0, 0.06], tipper: [0.75, 2], engine: [0.15, 0.24] };
 /** The part windows are painted on, and how bright people are seen in the cabin: painted windows darken them, real glass does so itself, more than an eye would; lorries have neither. */
-const PAINTED = ['rest', 'PaletteMaterial001'], LIGHT = { painted: 0.55, glass: 2.6, open: 1.1 };
+const PAINTED = ['rest', 'PaletteMaterial001', 'blinn1SG'], LIGHT = { painted: 0.55, glass: 2.6, open: 1.1 };
 /** What one has to know of a car to seat people in it: where its steering wheel is, whether it needs seats, whether there are some behind the first two, and how bright it is inside. */
 export interface Cabin { helm: Helm; bare: boolean; behind: boolean; light: number }
 /** Makes the cabin of a model ready for people: its windows can be looked through from now on. Null for what has no such place. `tint`: the name of the part that is the body alone. */
@@ -86,7 +86,7 @@ export function simpleSeats(): Part[] {
  */
 function glazed(part: Part, model: string, [long, high, wide]: Car['size'], [helm, rim]: Helm, apart: boolean) {
   const { material } = part, [least, most] = PANES[model] ?? [0, apart ? APART : PANE], before = material.onBeforeCompile, name = material.customProgramCacheKey();
-  const [from, to] = [new THREE.Vector3(model === 'tipper' ? helm - 1.2 : -long / 2 + 0.4, rim - 0.5, -wide / 2 + 0.09), new THREE.Vector3(helm + 0.55, high - 0.07, wide / 2 - 0.09)];
+  const [from, to] = [new THREE.Vector3(['tipper', 'engine'].includes(model) ? helm - 1.2 : -long / 2 + 0.4, rim - 0.5, -wide / 2 + 0.09), new THREE.Vector3(helm + 0.55, high - 0.07, wide / 2 - 0.09)];
   material.customProgramCacheKey = () => `${name} panes`;
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);

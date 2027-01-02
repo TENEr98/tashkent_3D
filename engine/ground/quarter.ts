@@ -11,7 +11,7 @@ import { pitch } from './pitch.ts';
 /** The names of the materials the scene paints with. */
 export type Look =
   | 'green' | 'pitch' | 'bank' | 'turf' | 'court' | 'chalk' | 'goal' | 'net' | 'water' | 'apron' | 'plaza' | 'runway' | 'ballast' | 'rail' | 'path' | 'street' | 'avenue' | 'paint' | 'dashes' | 'stains' | 'arrows'
-  | 'chevrons' | 'kerb' | 'railing' | 'guard' | 'concrete' | 'deck' | 'gravel' | 'deckPath' | 'pits' | 'pothole' | 'manhole' | 'signFaces' | 'boards' | 'pavement' | 'walls' | 'glass' | 'trim' | 'foot';
+  | 'chevrons' | 'kerb' | 'railing' | 'guard' | 'concrete' | 'deck' | 'gravel' | 'deckPath' | 'pits' | 'pothole' | 'signFaces' | 'boards' | 'pavement' | 'walls' | 'glass' | 'trim' | 'foot';
 
 /** One shape with one look. `order`: what is painted on the ground is painted in this order, from below zero; solid things have 0. */
 export interface Part {
@@ -83,10 +83,7 @@ export function quarter(cell: Cell, houses: Building[]): Part[] {
   if (cell.kerbs) add('kerb', 0, kerbGeometry(cell.kerbs));
   if (cell.guards) add('guard', 0, panelGeometry(cell.guards, 0, 0.8, 4));
   raised(cell, add);
-  if (cell.holes.length) {
-    add('pothole', -8, holeGeometry(cell.holes, false));
-    add('manhole', -8, holeGeometry(cell.holes, true));
-  }
+  if (cell.holes.length) add('pothole', -8, holeGeometry(cell.holes));
   const posts: THREE.BufferGeometry[] = [];
   if (cell.signs) {
     const signs = signGeometry(cell.signs);

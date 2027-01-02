@@ -446,7 +446,6 @@ export class CityScene {
   private parks: Parks | null = null;
   private plaza = this.flat('#e6e0d4', { map: photo('pavers.jpg') });
   private pothole = this.flat('#ffffff', { map: textures.pothole(), transparent: true });
-  private manhole = this.flat('#ffffff', { map: textures.manhole(), transparent: true });
   // Bridges are solid: they do write depth.
   private concrete = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide });
   private apron = this.flat('#9d9f9f');
@@ -529,9 +528,9 @@ export class CityScene {
     const [day, tower] = [textures.facade(false), textures.facade(true)];
     this.walls = withYears(new THREE.MeshStandardMaterial({ map: day.map(), emissiveMap: day.light(), emissive: '#fff', emissiveIntensity: 0, normalMap: day.relief(), vertexColors: true, roughness: 0.85 }), shared.lit);
     this.glass = withYears(new THREE.MeshStandardMaterial({ map: photo('glass.jpg'), emissiveMap: tower.light(), emissive: '#fff', emissiveIntensity: 0, normalMap: photo('glass-normal.jpg', false), metalnessMap: photo('glass-metal.jpg', false), roughnessMap: photo('glass-rough.jpg', false), vertexColors: true, roughness: 0.6, metalness: 0.9 }), this.offices);
-    const { green, pitch, bank, turf, court, chalk, goal, net, water, apron, plaza, runway, ballast, rail, path, street, avenue, paint, dashes, stains, arrows, chevrons, kerb, railing, guard, concrete, deck, gravel, deckPath, pothole, manhole, signFaces, pavement, walls, glass, trim, foot } = this;
+    const { green, pitch, bank, turf, court, chalk, goal, net, water, apron, plaza, runway, ballast, rail, path, street, avenue, paint, dashes, stains, arrows, chevrons, kerb, railing, guard, concrete, deck, gravel, deckPath, pothole, signFaces, pavement, walls, glass, trim, foot } = this;
     // Every board has a look of its own, see build().
-    this.looks = { green, pitch, bank, turf, court, chalk, goal, net, water, apron, plaza, runway, ballast, rail, path, street, avenue, paint, dashes, stains, arrows, chevrons, kerb, railing, guard, concrete, deck, gravel, deckPath, pits: models.PIT, pothole, manhole, signFaces, boards: concrete, pavement, walls, glass, trim, foot };
+    this.looks = { green, pitch, bank, turf, court, chalk, goal, net, water, apron, plaza, runway, ballast, rail, path, street, avenue, paint, dashes, stains, arrows, chevrons, kerb, railing, guard, concrete, deck, gravel, deckPath, pits: models.PIT, pothole, signFaces, boards: concrete, pavement, walls, glass, trim, foot };
     this.masons = new Masons(this.light ? 2 : 4, (Object.keys(this.looks) as Look[]).filter(look => look !== 'boards' && !readsPlaces(this.looks[look])));
     this.ground.map!.repeat.set(120_000 / 16, 120_000 / 16);
     this.bank.map!.repeat.set(1 / 8, 1 / 8);

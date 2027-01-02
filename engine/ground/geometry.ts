@@ -1058,13 +1058,13 @@ export function goreGeometry(gores: NonNullable<Cell['gores']>) {
 export const deckGeometry = (roads: { p: Points; y?: number[]; w: number }[]) =>
   grounded(stripGeometry(roads.filter(r => r.y).map(({ p, y, w }) => ({ p, from: -w / 20, to: w / 20, y: y!.map(h => h / 10 + DECK) }))));
 
-/** Worn patches, `holes` as in Cell. Two textures: potholes and manhole covers. */
-export function holeGeometry(holes: number[], covers: boolean) {
+/** Worn patches, `holes` as in Cell. */
+export function holeGeometry(holes: number[]) {
   const strips: Strip[] = [];
   for (let i = 0; i < holes.length; i += 4) {
     const [x, z, angle, size] = holes.slice(i, i + 4);
-    if (size < 0 !== covers) continue;
-    const half = Math.abs(size) / 20;
+    if (size < 0) continue; // data made before 2027 have covers here
+    const half = size / 20;
     const [dx, dz] = [Math.cos((angle * Math.PI) / 180) * half * 10, Math.sin((angle * Math.PI) / 180) * half * 10];
     strips.push({ p: [x - dx, z - dz, x + dx, z + dz], from: -half, to: half });
   }
