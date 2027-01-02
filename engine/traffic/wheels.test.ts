@@ -15,6 +15,7 @@ const shapeOf = (name: string) => {
 
 test('every car of the city has wheels that stand on the ground and are wheels from edge to edge', () => {
   const names = new Set([...CARS.flatMap(c => [c.model, c.far ?? c.model]), 'isuzu', 'kamaz', 'tipper', 'tanker', 'zil', 'police', 'ambulance', 'engine']);
+  names.delete('bus'); // made of numbers, see bus.test.ts
   for (const name of names) {
     const axles = AXLES[name];
     assert.ok(axles && axles.length >= 2 && existsSync(fileOf(name)), name);
