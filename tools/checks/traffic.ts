@@ -1,6 +1,7 @@
 // Three minutes of the streets without a picture: jams, collisions, red lights run, people stuck, cars that fall off a step in the road. Usage: node tools/checks/traffic.ts [minutes] [part of the name of a place, its metres x,z, or ''] [seed]
 import { readFileSync } from 'node:fs';
 import { isLorry, sizeFor } from '../../engine/traffic/cars.ts';
+import { EXIT } from '../../engine/traffic/driving.ts';
 import { along, makePath, Network } from '../../engine/traffic/net.ts';
 import { type Agent, type Body, Crowd, Neighbours, Signals } from '../../engine/traffic/traffic.ts';
 import { Places, placesOf, type Trip } from '../../engine/traffic/trips.ts';
@@ -95,7 +96,6 @@ for (const [name, x, z] of PLACES) {
   const circling = new Set<Agent>();
   const touching = new Map<string, number>();
   const still = new Map<Agent, number>();
-  const looked = new Map<Agent, number[]>();
   const stuck = new Set<Agent>(), rammed = new Set<Agent>();
   let [crashes, red, vanished, worst, moving, samples, jumps, total, spent, busy, hurt, falls, deepest] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   /** Closer than this somebody may be looking. */
@@ -171,10 +171,9 @@ for (const [name, x, z] of PLACES) {
       worst = Math.max(worst, waits);
       if (waits > 40) stuck.add(a);
       // It was still short of the line a moment ago and now drives over it, though green ended more than the three seconds of yellow ago.
-      // Those who came round a corner in the last three seconds only leave the crossing they entered on green.
-      const was = looked.get(a) ?? [];
-      looked.set(a, [...was.slice(-14), a.heading]);
-      if (!cars.urgent(a) && a.speed > 2 && signals.ahead(a, t) < 5.6 && signals.ahead(a, t - 3) < 5.6 && Math.cos(a.heading - (was[0] ?? a.heading)) > 0.8) red++;
+      // Those who have just turned only leave the crossing they entered on green.
+      const light = signals.ahead(a, t), { turned } = a.track[Math.floor(a.done) - a.track[0].n].pilot;
+      if (!cars.urgent(a) && a.speed > 2 && light < 5.6 && signals.ahead(a, t - 3) < 5.6 && a.done + light - turned >= EXIT) red++;
       for (const b of grid.around(a.x, a.z) as Iterable<Agent>) {
         if (b.rank <= a.rank || !overlap(a, b)) continue;
         const k = `${a.rank}_${b.rank}`;

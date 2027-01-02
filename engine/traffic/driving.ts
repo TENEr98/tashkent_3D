@@ -7,6 +7,7 @@ import type { Agent, Body, Look } from './traffic.ts';
  * - it only ever takes as far as a pose where it may stand, so a crossing is taken whole or not at all, and only when there is room behind it;
  * - a pose where somebody else may stand cannot be taken; one that somebody else will only pass can, and is driven after them.
  * Whoever took first goes first, so those who have taken their way never wait for each other in a ring, and two cars are never in one place.
+ * Whoever is held up after that, by somebody on foot or by one who is stuck himself, gives the way back: no crossing is kept empty for nothing.
  */
 export interface Pose {
   owner: Agent;
@@ -45,7 +46,7 @@ interface Entry { path: Path; dir: 1 | -1; fx: number; fz: number; rank: number;
 /** A road between two crossings: indices of points on its path. */
 interface Leg { path: Path; dir: 1 | -1; from: number; to: number; turn: -1 | 0 | 1; angle: number }
 /** The point the track is steered to, and the roads it follows after that. */
-export interface Pilot { route: Leg[]; s: number; /** Where on the road it is on it came in. */ since: number; offset: number; /** Metres in which it does not change lanes. */ hold: number; /** Metre of the track where it last turned into another road. */ turned: number; /** The track ends at the goal. */ over?: boolean }
+export interface Pilot { route: Leg[]; s: number; /** Where on the road it is on it came in. */ since: number; offset: number; /** Metres in which it does not change lanes. */ hold: number; /** It came onto this one-way road out of one for both directions. */ forked?: boolean; /** Metre of the track where it last turned into another road. */ turned: number; /** The track ends at the goal. */ over?: boolean }
 
 /** Metres from the middle of a narrow street at which two cars still pass each other, with the outer wheels on the verge. */
 const SQUEEZE = 1.3;
@@ -55,6 +56,10 @@ const HORIZON = 34;
 const BRAKING = 3.5;
 /** Distance from the middle of a fenced place at which a car passes it, metres. */
 const ROUND = 4.8;
+/** How far to the right of its line each half of a divided road lies where they part, metres. */
+const FORK = 2;
+/** A light closer than this behind the place where a car has turned stands on the same crossing, metres: an avenue with a strip of green in its middle is that wide. */
+export const EXIT = 32;
 const CELL = 8;
 
 export const halfLength = (a: Body) => 2.3 + (a.long ?? 0);
@@ -175,7 +180,7 @@ export class Driving {
     while (!this.net.joins(path, to)) to += dir;
     const at = along(path, s);
     const [fx, fz] = [at.dx * dir, at.dz * dir];
-    Object.assign(a, { path, dir, s, offset, x: at.x - fz * offset, z: at.z + fx * offset, y: at.y, climb: at.climb * dir, heading: Math.atan2(fz, fx), speed: 0, waited: 0, blocked: 0, aside: 0, leans: 0, turning: 0, braking: false, why: '', pause: 0, look: 0, red: Infinity, known: 0, past: [], back: undefined, goal, plan: [], passed: new Set(), parked: 0 });
+    Object.assign(a, { path, dir, s, offset, x: at.x - fz * offset, z: at.z + fx * offset, y: at.y, climb: at.climb * dir, heading: Math.atan2(fz, fx), speed: 0, waited: 0, blocked: 0, aside: 0, leans: 0, turning: 0, braking: false, why: '', pause: 0, look: 0, red: Infinity, atRed: 0, waved: 0, known: 0, past: [], back: undefined, goal, plan: [], passed: new Set(), parked: 0 });
     a.pilot = { route: [{ path, dir, from: to, to, turn: 0, angle: 0 }], s, since: s - dir * REACH, offset, hold: 0, turned: -99 };
     a.done = 0;
     const entry: Entry = { path, dir, fx, fz, rank: 0, turn: 0 };
@@ -279,6 +284,16 @@ export class Driving {
     return nearest(list, near);
   }
 
+  /**
+   * Metres further to the right near a fork, where a road for both directions divides into two one-way ones: the map has both begin on one line, and those
+   * who meet there would drive at each other.
+   */
+  private apart({ route: [{ path, dir, to }, next], s, since, forked }: Pilot) {
+    if (!path.oneway) return 0;
+    const ahead = next && !next.turn && !next.path.oneway ? (path.at[to] - s) * dir : Infinity, behind = forked ? (s - since) * dir : Infinity;
+    return FORK * Math.max(0, Math.min(1, 1 - Math.min(ahead, behind) / 25));
+  }
+
   /** Lays one more metre of track, steering after a point on the lane that keeps a few metres ahead, as a real car does. False at the end of the road. */
   private lay(a: Agent) {
     const { pilot } = a;
@@ -290,7 +305,8 @@ export class Driving {
       const at = along(path, pilot.s, AIM);
       const [dx, dz] = [at.dx * dir, at.dz * dir];
       const over = dir * (pilot.s < 0 ? pilot.s : Math.max(0, pilot.s - path.length));
-      [x, z] = [at.x + dx * over - dz * pilot.offset - last.x, at.z + dz * over + dx * pilot.offset - last.z];
+      const right = pilot.offset + this.apart(pilot);
+      [x, z] = [at.x + dx * over - dz * right - last.x, at.z + dz * over + dx * right - last.z];
       pushed = false;
       for (let i = 0; i < this.obstacles.length; i += 2) {
         // Aim beside it, on the side the lane is on already.
@@ -334,12 +350,16 @@ export class Driving {
       // The lanes of the two roads meet before the middle of the crossing on the way right and behind it on the way left.
       const [sin, cos] = [Math.sin(next.angle), Math.cos(next.angle)];
       const crossing = Math.abs(sin) > 0.3;
-      const offset = crossing || cos < 0 ? this.lane(pilot, 1, next.turn) : pilot.offset;
+      // Straight on at a fork they are the same lanes, counted from another middle.
+      const shift = next.turn ? 0 : (path.oneway ? FORK : 0) - (next.path.oneway ? FORK : 0);
+      const offset = crossing || cos < 0 ? this.lane({ ...pilot, offset: pilot.offset + shift }, 1, next.turn) : pilot.offset + shift;
+      const [before, after] = [pilot.offset + Math.max(0, shift), offset + Math.max(0, -shift)];
       const clip = (v: number) => Math.max(-22, Math.min(22, v));
-      const out = crossing ? clip((pilot.offset * cos - offset) / sin) : 0;
+      const out = crossing ? clip((before * cos - after) / sin) : 0;
       if ((pilot.s - path.at[to]) * dir < out) continue;
-      pilot.s = pilot.since = next.path.at[next.from] + next.dir * (crossing ? clip((pilot.offset - offset * cos) / sin) : 0);
+      pilot.s = pilot.since = next.path.at[next.from] + next.dir * (crossing ? clip((before - after * cos) / sin) : 0);
       pilot.offset = offset;
+      pilot.forked = shift < 0;
       if (next.turn) pilot.turned = last.n;
       pilot.route.shift();
     }
@@ -526,10 +546,20 @@ export class Driving {
     }
     return false;
   }
-  /** Gives back what it took beyond pose n, if it can stand there: nobody has planned on driving over it since. */
-  private back(a: Agent, n: number) {
+  /**
+   * Gives back what it took beyond pose n, if it can stand there. The next ones in the queue behind it, who have taken that place after it, give it back first;
+   * nobody from the side does: stopping there he would close its way, and it his.
+   */
+  private back(a: Agent, n: number, deep = 0): boolean {
     const at = a.track[n - a.track[0].n];
-    if (this.across(at, 'taken').some(o => o.stand || o.ticket > at.ticket)) return false;
+    if (!at) return false;
+    for (const o of this.across(at, 'taken')) {
+      if (o.state !== 'taken' || (o.ticket <= at.ticket && !o.stand)) continue;
+      const b = o.owner, stops = Math.ceil(b.done + (b.speed * b.speed) / 10 - 1e-6);
+      const [dx, dz] = [at.x - b.x, at.z - b.z], behind = dx * at.fx + dz * at.fz, aside = Math.abs(dz * at.fx - dx * at.fz);
+      const follows = behind > 4 && aside < 0.5 + behind / 5 && o.fx * at.fx + o.fz * at.fz > 0.94;
+      if (o.ticket <= at.ticket || !follows || deep > 20 || o.n <= stops || !this.back(b, stops, deep + 1)) return false;
+    }
     const crossed = this.blocks(at);
     if (this.locks(a, crossed, true)) return false;
     for (const p of a.track) if (p.n > n && p.state === 'taken') {
@@ -542,6 +572,13 @@ export class Driving {
     return true;
   }
 
+  /** Does it stand at pose `here`, before an empty crossing, for the sake of somebody who stands as well and has not come near it yet? */
+  private idle(a: Agent, here: number) {
+    for (let n = here; n <= Math.min(a.taken, here + 2); n++) {
+      if (a.track[n - a.track[0].n].after.some(o => o.state === 'taken' && o.owner.speed < 0.3 && o.n - o.owner.done > 5)) return n > here;
+    }
+    return false;
+  }
   /** Metres it may still drive behind those who go first. */
   private room(a: Agent) {
     const first = a.track[0].n;
@@ -585,11 +622,8 @@ export class Driving {
   private light(a: Agent, stop: (at: Look) => number) {
     const first = a.track[0].n;
     const here = Math.floor(a.done) - first;
-    const { bend, n: metre, pilot } = a.track[here];
-    // Those who have turned already leave the crossing whatever the lights on it show.
-    if (Math.abs(bend) > 0.04 && metre - pilot.turned > 4 && metre - pilot.turned < 20) return Infinity;
-    // No light is red for so long: it stands before two that are never green together.
-    if (a.why === 'red' && a.waited > 34) return Infinity;
+    const { pilot } = a.track[here];
+    if (a.done < a.waved) return Infinity;
     // Seen from afar round a bend a light may seem to stand on another road: only what the car will see right before it counts, up to where it turns.
     let red = Infinity;
     for (let i = here; i < a.track.length && red === Infinity; i += 5) {
@@ -597,6 +631,13 @@ export class Driving {
       if (p.pilot.turned !== pilot.turned) break;
       const metres = stop(p);
       if (metres < 12) red = p.n - a.done + metres;
+    }
+    // Those who have turned already leave the crossing whatever the lights on its other side show: waiting there they would close it to all behind them.
+    if (a.done + red - pilot.turned < EXIT) return Infinity;
+    // No light is red for so long: it stands before two that are never green together. When the near one is green, it drives past both.
+    if (a.atRed > 30 && red > 12) {
+      a.waved = a.done + red + 5;
+      return Infinity;
     }
     red -= 6.5;
     if ((a.speed * a.speed) / 12 > red + 1.2) return Infinity;
@@ -633,16 +674,24 @@ export class Driving {
     }
     const { why } = a;
     a.held = why === 'red' || why === 'full';
-    a.blocked = a.speed < 0.3 && (why === 'full' || why === 'yield') ? a.blocked + dt : 0;
+    // A red light in between does not take away its turn: others would slip in before it at every green.
+    a.blocked = a.speed < 0.3 && why ? a.blocked + (why === 'red' ? 0 : dt) : 0;
     if (a.blocked > 9 && why === 'full' && a.blocked % 4 < dt) {
       this.detour(a);
       if (a.blocked > 12 && this.locks(a, a.crossed, true)) this.retreat(a);
       if (a.back !== undefined) return true;
     }
+    const second = a.waited > 0 && Math.floor(a.waited) !== Math.floor(a.waited - dt);
     // Others may have laid their way across this place since.
-    if (a.waited && Math.floor(a.waited) !== Math.floor(a.waited - dt)) a.crossed = this.blocks(a.track[a.taken - first]);
-    const room = this.room(a);
-    const free = Math.min(room, red, this.obstacle(a, around));
+    if (second) a.crossed = this.blocks(a.track[a.taken - first]);
+    const room = this.room(a), body = this.obstacle(a, around);
+    const free = Math.min(room, red, body);
+    // It has taken its way and stands, for somebody who is stuck himself or before somebody on foot, and a crossing stays empty for nothing:
+    // it gives the way back and asks again, in the second case a little later.
+    if (second && a.waited > 2 && why === '') {
+      const foot = body < 3 && body < room, here = Math.ceil(a.done - 1e-6);
+      if ((foot || this.idle(a, here)) && this.back(a, here)) a.pause = foot ? 1 : 0;
+    }
     const keen = urgent ? 1.5 : 0.85 + a.taste * 0.3;
     const wanted = Math.min(a.track[Math.floor(a.done) - first].limit * keen, Math.sqrt(2 * BRAKING * Math.max(0, free)));
     const change = Math.max(-8 * dt, Math.min(2.5 * dt, wanted - a.speed));
@@ -651,6 +700,7 @@ export class Driving {
     const step = Math.min(a.speed * dt, room);
     if (step < a.speed * dt) a.speed = 0;
     a.waited = a.speed < 0.3 ? a.waited + dt : 0;
+    a.atRed = a.speed < 0.3 && why === 'red' ? a.atRed + dt : 0;
     a.done += step;
     while (a.track.length > 1 && a.done > a.track[0].n + 1 - 1e-6) {
       const p = a.track.shift()!;

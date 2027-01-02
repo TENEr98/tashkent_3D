@@ -63,9 +63,11 @@ export interface Agent extends Body {
   /** Why it could not take more of the way ahead, and seconds until it tries again. */
   why: '' | 'red' | 'yield' | 'full';
   pause: number;
-  /** Metre of its track where it has to stop at a light, and seconds until it looks again. */
+  /** Metre of its track where it has to stop at a light, seconds until it looks again, seconds it has stood there, and the metre up to which it minds none. */
   red: number;
   look: number;
+  atRed: number;
+  waved: number;
   /** Metre of its track up to which it knows where it can stop next. */
   known: number;
   /** Stands at a red light, or because there is no room behind the crossing. */
@@ -181,7 +183,7 @@ export class Crowd {
     this.kind = kind;
     this.random = random;
     this.driving = new Driving(net, random);
-    this.agents = Array.from({ length: count }, (_, rank) => ({ rank, waited: 0, turning: 0, braking: false, track: [], pilot: { route: [], s: 0, since: 0, offset: 0, hold: 0, turned: 0 }, done: 0, taken: 0, why: '', pause: 0, red: Infinity, look: 0, known: 0, past: [], trip: null, goal: null, plan: [], passed: new Set<number>(), parked: 0, held: false, blocked: 0, crossed: new Set<Agent>(), aside: 0, leans: 0, slim: kind === 'foot', path: null, dir: 1, s: 0, taste: random(), offset: 0, x: 0, z: 0, heading: 0, speed: 0 }));
+    this.agents = Array.from({ length: count }, (_, rank) => ({ rank, waited: 0, turning: 0, braking: false, track: [], pilot: { route: [], s: 0, since: 0, offset: 0, hold: 0, turned: 0 }, done: 0, taken: 0, why: '', pause: 0, red: Infinity, look: 0, atRed: 0, waved: 0, known: 0, past: [], trip: null, goal: null, plan: [], passed: new Set<number>(), parked: 0, held: false, blocked: 0, crossed: new Set<Agent>(), aside: 0, leans: 0, slim: kind === 'foot', path: null, dir: 1, s: 0, taste: random(), offset: 0, x: 0, z: 0, heading: 0, speed: 0 }));
   }
 
   /** Where to go: for somebody passing here, or starting out from here. Without it cars wander. */
@@ -382,8 +384,9 @@ export class Crowd {
           } else if (this.fresh <= 0) continue; // where the viewer has just come the streets fill at once, and their drivers get an aim on the way
         }
         if (!this.driving.appear(a, spot.path, dir, s, goal)) continue;
-        // Somebody drives in the middle of this street and would not make room in time; or the visitor or a bus is there, who take no part in this.
-        if (this.agents.some(b => b.path && b.aside > 0.05 && Math.hypot(b.x - a.x, b.z - a.z) < 60)
+        // Too close before a red light to stop; or somebody drives in the middle of this street and would not make room in time; or the visitor or a bus
+        // is there, who take no part in this.
+        if ((stop && stop(a) < 14) || this.agents.some(b => b.path && b.aside > 0.05 && Math.hypot(b.x - a.x, b.z - a.z) < 60)
           || around?.around(a.x, a.z).some(o => o.rank === undefined && !o.slim && Math.hypot(o.x - a.x, o.z - a.z) < 9 + (a.long ?? 0))) {
           this.driving.vanish(a);
           continue;
@@ -461,11 +464,12 @@ export class Service {
   }
 }
 
-const CYCLE = 56;
+/** Seconds from green to green. The longer it is, the longer a whole queue stands: with 56 those at its end waited over forty seconds. People still get over the widest avenue while it is red. */
+const CYCLE = 48;
 /** 0 red, 1 yellow, 2 green for traffic running mostly east-west, or mostly north-south. */
 export function signalState(clock: number, eastWest: boolean): 0 | 1 | 2 {
   const t = (((clock + (eastWest ? 0 : CYCLE / 2)) % CYCLE) + CYCLE) % CYCLE;
-  return t < 24 ? 2 : t < 27 ? 1 : 0;
+  return t < CYCLE / 2 - 4 ? 2 : t < CYCLE / 2 - 1 ? 1 : 0;
 }
 
 /** Traffic lights by square, `list` as in Transport. */

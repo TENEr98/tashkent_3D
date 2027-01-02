@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { boxes, goesFirst } from './driving.ts';
+import { boxes, Driving, goesFirst } from './driving.ts';
 import { planeAt } from './flights.ts';
-import { along, makePath, Network } from './net.ts';
+import { along, makePath, Network, type Path } from './net.ts';
+import { type Cell, cellOrigin } from '../types.ts';
 import { type Agent, Crowd, footing, nearestOn, Neighbours, Service, Signals, signalState } from './traffic.ts';
 
 const seeded = () => {
@@ -293,6 +295,66 @@ test('nobody stops on a crossing, and a queue does not lock it', () => {
   assert.ok(worst < 40, `somebody waited ${worst} s`);
 });
 
+test('one who was to go first and got stuck before the crossing does not keep it empty', () => {
+  const net = new Network();
+  const [east, north] = [road([-200, 0, 0, 0, 200, 0], true, 3.4), road([0, 200, 0, 0, 0, -200], true, 3.4)];
+  net.add(east);
+  net.add(north);
+  const driving = new Driving(net, seeded());
+  const [first, second] = new Crowd(net, 'car', 2, seeded()).agents;
+  assert.ok(driving.appear(first, east, 1, 150) && driving.appear(second, north, 1, 40));
+  let [stuck, through, last] = [Infinity, Infinity, -Infinity];
+  for (let t = 0, body = null; t < 60 && through === Infinity; t += 0.05) {
+    // It has taken its way over the crossing when somebody stops right before it.
+    if (!body && first.track.some(p => p.state === 'taken' && p.x > 0)) [body, stuck] = [{ x: first.x + 9, z: first.z, heading: 0, speed: 0 }, t];
+    for (const a of [first, second]) driving.drive(a, 0.05, undefined, false, body ? [body] : []);
+    if (second.z < -6) through = t;
+    assert.ok(first.x >= last, `it leapt back from ${last} to ${first.x}`);
+    last = first.x;
+  }
+  assert.ok(stuck < 20 && first.x < -8, `the first stands at ${first.x}`);
+  assert.ok(through - stuck < 16, `the second got through ${through - stuck} s later`);
+});
+
+test('a car that has turned on green leaves the crossing past the red light on its other side', () => {
+  const net = new Network();
+  const [north, west] = [road([0, 100, 0, -10], true, 3.4), road([200, -10, 0, -10, -200, -10], true, 3.4)];
+  net.add(north);
+  net.add(west);
+  // One light before the crossing, green from 24 to 44 s, and one behind it for those who drive along the avenue, red till 48 s.
+  const lights = new Signals([0, 14, 90, 34, 0, -18, -10, 180, 34, 0]);
+  const driving = new Driving(net, seeded()), [a] = new Crowd(net, 'car', 1, seeded()).agents;
+  assert.ok(driving.appear(a, north, 1, 40));
+  let gone = Infinity;
+  for (let t = 26; t < 90 && gone === Infinity; t += 0.05) {
+    driving.drive(a, 0.05, at => lights.ahead(at, t), false, []);
+    if (a.x < -30) gone = t;
+  }
+  assert.ok(gone < 44, `it left at ${gone}`);
+});
+
+test('where a road divides into two one-way ones, those who meet pass each other', () => {
+  // A fork of the real map: for fifteen metres its two halves lie almost on one line. Those in the lanes next to each other stopped nose to nose there.
+  const overview = JSON.parse(readFileSync(new URL('../../frontend/public/city/overview.json', import.meta.url), 'utf8')) as Record<string, Cell>;
+  const net = new Network(), [x, z] = [2455, -973];
+  const paths = ['2_-1', '2_-2'].flatMap(key => overview[key].roads.filter(r => r.c < 2).map(r => makePath(r.p, cellOrigin(key), r.w / 10, !!r.o, !!r.s, r.y)));
+  for (const path of paths) net.add(path);
+  const starts = (path: Path) => Math.hypot(path.p[0] - x, path.p[1] - z) < 3, ends = (path: Path) => Math.hypot(path.p.at(-2)! - x, path.p.at(-1)! - z) < 3;
+  const [both, back] = [paths.find(path => !path.oneway && ends(path))!, paths.find(path => path.oneway && ends(path))!];
+  assert.ok(both && back && paths.some(path => path.oneway && starts(path)), 'the fork is not there any more: take another one');
+  for (const before of [18, 20, 22]) for (const ahead of [14, 18, 22, 26]) {
+    const driving = new Driving(net, seeded()), [a, b] = new Crowd(net, 'car', 2, seeded()).agents;
+    a.taste = b.taste = 0.21; // the left lane
+    assert.ok(driving.appear(a, back, 1, back.length - before) && driving.appear(b, both, 1, both.length - ahead));
+    let waited = 0;
+    for (let t = 0; t < 20; t += 0.05) {
+      for (const c of [a, b]) if (c.path && !driving.drive(c, 0.05, undefined, false, [])) driving.vanish(c);
+      waited = Math.max(waited, a.waited, b.waited);
+    }
+    assert.ok(waited < 5, `${before} and ${ahead} m before the fork: one of them stood for ${waited.toFixed(0)} s`);
+  }
+});
+
 test('who goes first: the main road, the oncoming before a left turn, the one from the right', () => {
   const east = { fx: 1, fz: 0, rank: 3, turn: 0 as const };
   const west = { fx: -1, fz: 0, rank: 3, turn: 0 as const };
@@ -328,8 +390,8 @@ test('at red a queue stands before the line, and moves off one by one', () => {
   watch(net, 8, 100, 320, a => lights.ahead(a, clock), (cars, t) => {
     clock = t;
     const speeds = cars.agents.map(a => a.speed);
-    if (signalState(t, true) === 0 && t % 56 > 34) for (const a of cars.agents) assert.ok(!a.path || a.x < 95 || a.x > 100 || a.speed < 0.5, 'ran the red light');
-    if (t > 56 && t < 70) speeds.forEach((v, i) => v > 0.3 && before[i] <= 0.3 && starts.push(t));
+    if (signalState(t, true) === 0 && t % 48 > 30) for (const a of cars.agents) assert.ok(!a.path || a.x < 95 || a.x > 100 || a.speed < 0.5, 'ran the red light');
+    if (t > 48 && t < 62) speeds.forEach((v, i) => v > 0.3 && before[i] <= 0.3 && starts.push(t));
     before = speeds;
   });
   assert.ok(starts.length > 1 && new Set(starts).size === starts.length, 'they started together');
