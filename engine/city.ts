@@ -3,6 +3,7 @@ import type { Occasion } from './people/errands.ts';
 import type { Fencing } from './ground/lots.ts';
 import type { Greenery } from './ground/planting.ts';
 import type { YardThing } from './ground/yard.ts';
+import type { Livery } from './models/bus.ts';
 import type { Species } from './models/models.ts';
 import type { Entrance } from './metro/stationEntrances.ts';
 import type { Car } from './traffic/cars.ts';
@@ -30,6 +31,8 @@ export interface City {
   stadiums?: Record<string, string>;
   /** What drives in the streets. */
   cars?: Car[];
+  /** How its buses are painted. */
+  buses?: Livery;
   /** Birds one meets here. */
   birds?: Species[];
   metro?: {

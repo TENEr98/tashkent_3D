@@ -7,6 +7,7 @@ import type { Motion } from './motions.ts';
 import type { Name } from './people.ts';
 import { type Atlas, FAR, know, Neighbourhood, type Seat, type Spot, type Where } from './places.ts';
 import type { Dressed } from '../ground/furnish.ts';
+import { doorFor, DOORS } from '../traffic/coach.ts';
 import { RED, type Signals } from '../traffic/lights.ts';
 import { type Body, type Halt, type Kerb, nearestOn, Neighbours, Service } from '../traffic/traffic.ts';
 import type { Transport } from '../types.ts';
@@ -360,7 +361,9 @@ export class Walkers {
       while (way.crossings[w.next] && way.crossings[w.next].from < s) w.next++;
       if (bus) {
         const [c, d] = [Math.cos(bus.heading), Math.sin(bus.heading)];
-        [w.x, w.z, w.speed] = [bus.x - d * 1.1 + c * (i * 0.8 - 1), bus.z + c * 1.1 + d * (i * 0.8 - 1), 0.5];
+        // Out at the middle door and the one behind it.
+        const door = DOORS[1 + (seed % 2)];
+        [w.x, w.z, w.speed] = [bus.x - d * 1.1 + c * door, bus.z + c * 1.1 + d * door, 0.5];
       }
       this.agents.push(w);
       lead ??= w;
@@ -668,7 +671,7 @@ export class Walkers {
       for (const stop of area.kinds.get('stop') ?? []) {
         if (Math.hypot(stop.x - bus.x, stop.z - bus.z) > 20) continue;
         for (const w of this.agents) if (w.end.id === stop.id && w.doing === 'wait') {
-          const at = Math.max(-4.4, Math.min(4.4, (w.x - bus.x) * c + (w.z - bus.z) * s));
+          const at = doorFor((w.x - bus.x) * c + (w.z - bus.z) * s);
           const door = { x: bus.x + c * at - s * 0.9, z: bus.z + s * at + c * 0.9, turn: bus.heading - Math.PI / 2 };
           if (Math.hypot(door.x - w.x, door.z - w.z) < 9) Object.assign(w, { doing: 'board', post: door, seat: null, motion: 'stand' });
         }

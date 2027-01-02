@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Many } from '../models/many.ts';
 import type { Name, People } from '../people/people.ts';
 import { type Cabin, helmAt, seatAt, simpleSeats, steeringWheel } from './cabin.ts';
+import { COACH, SEATS, WHEEL } from './coach.ts';
 
 // Who sits in the cars: in every one that drives there is somebody at the wheel, and they really steer: their hands go round with it as far as the front
 // wheels are turned, and they look where a driver looks. Only close by, from further away nobody sees them.
@@ -10,8 +11,10 @@ import { type Cabin, helmAt, seatAt, simpleSeats, steeringWheel } from './cabin.
 const NEAR = 48;
 /** Front wheels turned so far, radians, mean the steering wheel is turned as far as hands go without letting go. */
 const LOCK = 0.5;
-/** Ids of people on the streets end far below. */
-const FIRST = 5_000_000;
+/** Ids of people on the streets end far below. Those in buses come after those in cars. */
+const [FIRST, IN_BUSES] = [5_000_000, 7_000_000];
+/** What part of the seats of a bus is taken: from o'clock on, and how many of them. */
+const FULL: [hour: number, share: number][] = [[0, 0.1], [6, 0.35], [7, 0.85], [9.5, 0.5], [16, 0.65], [17, 0.95], [19.5, 0.5], [21.5, 0.25]];
 
 /** Always the same for the same numbers, 0..1. */
 const luck = (a: number, b: number) => {
@@ -77,6 +80,18 @@ export class Riders {
     if (luck(number, 2) < 0.38 && (behind || !fare)) sit(1, 0, 1, luck(number, 4) < 0.5 ? 'men' : 'women');
     if (behind && !fare && crowded(number)) sit(2, 1, 1, luck(number, 6) < 0.55 ? 'children' : 'women');
     if (behind && luck(number, 7) < 0.14) sit(3, 1, -1, luck(number, 8) < 0.6 ? 'children' : 'men');
+  }
+  /** A bus: its driver, who steers all the time, and as many passengers as there are at this hour. `lit`: how bright its lamps are. */
+  coach(run: number, place: THREE.Matrix4, speed: number, hour: number, lit: number) {
+    const [x, y, z] = place.elements.slice(12), [wheels] = this.things;
+    if (Math.hypot(x - this.eye.x, y - this.eye.y, z - this.eye.z) > this.reach + COACH.long / 2 || wheels.count >= 80) return;
+    const id = IN_BUSES + (run % 40_000) * 40, share = FULL.findLast(([from]) => hour >= from)![1], light = 0.75 + lit * 7;
+    const steer = speed ? Math.sin(this.now / 900 + run) * 0.05 : 0, at = (ax: number, ay: number, az: number) => new THREE.Matrix4().makeTranslation(ax, ay, az).premultiply(place);
+    wheels.setMatrixAt(wheels.count++, helmAt(new THREE.Matrix4(), place, WHEEL, steer));
+    this.list.push({ id, seat: seatAt(new THREE.Matrix4(), place, WHEEL), steer, look: glance(this.now, id, speed, 0), light, who: 'men' });
+    SEATS.forEach((seat, i) => {
+      if (luck(run, i + 20) < share) this.list.push({ id: id + 1 + i, seat: at(...seat), steer: null, look: glance(this.now, id + 1 + i, 9, 0), light, who: luck(run, i + 60) < 0.46 ? 'men' : luck(run, i + 60) < 0.92 ? 'women' : 'children' });
+    });
   }
   /** The driver gets out, walks along the car to where it was hit, spreads the hands, and is back before it drives on. Null while they sit in it. */
   private outside(place: THREE.Matrix4, [helm]: Cabin['helm'], { stood, stands, ahead, right, long, wide }: Blow) {

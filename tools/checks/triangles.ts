@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { type ModelName, SOURCES } from '../../engine/models/assets.ts';
+import { SOURCES } from '../../engine/models/assets.ts';
 
 /** For tests: the triangles of a model of frontend/public/models that faces +x, fitted as loadModel in assets.ts fits them. */
 export function triangles(name: string, length: number) {
-  const glb = readFileSync(new URL(`../../frontend/public/models/${SOURCES[name as ModelName].folder}/${name}.glb`, import.meta.url));
+  const glb = readFileSync(new URL(`../../frontend/public/models/${SOURCES[name as keyof typeof SOURCES].folder}/${name}.glb`, import.meta.url));
   const size = glb.readUInt32LE(12);
   const json = JSON.parse(glb.subarray(20, 20 + size).toString());
   const data = new DataView(glb.buffer, glb.byteOffset + 28 + size);
@@ -17,7 +17,7 @@ export function triangles(name: string, length: number) {
     return Array.from({ length: a.count * width }, (_, i) => data[get](start + Math.floor(i / width) * (view.byteStride ?? width * bytes) + (i % width) * bytes, true));
   };
   const points: THREE.Vector3[] = [];
-  const { askew = 0, aside = 0 } = SOURCES[name as ModelName] as { askew?: number; aside?: number };
+  const { askew = 0, aside = 0 } = SOURCES[name as keyof typeof SOURCES] as { askew?: number; aside?: number };
   const turn = new THREE.Matrix4().makeRotationY(THREE.MathUtils.degToRad(askew));
   for (const node of json.nodes) {
     const place = new THREE.Matrix4().compose(new THREE.Vector3(...(node.translation ?? [0, 0, 0]) as [number, number, number]), new THREE.Quaternion(...(node.rotation ?? [0, 0, 0, 1]) as [number, number, number, number]), new THREE.Vector3(...(node.scale ?? [1, 1, 1]) as [number, number, number]));

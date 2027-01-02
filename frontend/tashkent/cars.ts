@@ -1,3 +1,4 @@
+import type { Livery } from '../../engine/models/bus.ts';
 import type { Car } from '../../engine/traffic/cars.ts';
 
 /** White, silver, grey, black, beige and light blue; mostly white. Never 7 or 14 of them: see colourOf. */
@@ -73,3 +74,9 @@ export const CARS: Car[] = [
   { model: 'oka', often: 1, size: [3.2, 1.37, 1.38], lamps: [[0.38, 0.6, 0.38, 0.7, 0.59, 0.7, 0.585, 0.6], [0.537, 0.6, 0.542, 0.82, 0.622, 0.82, 0.642, 0.6]], since: 1988, once: 4 },
   { model: 'mosk', often: 1, size: [4.12, 1.47, 1.35], lamps: [[0.53, 0.72, 0.075], [0.38, 0.665, 0.38, 0.735, 0.64, 0.735, 0.64, 0.665]], colour: '#4d6f8e', once: 24 },
 ];
+
+/**
+ * The electric Yutong ZK6126BEVG: with 524 of them the commonest bus of the city (tashtrans.uz/podvizhnoj-sostav-tashkentskix-avtoparkov, gazeta.uz/ru/2025/10/14/buses).
+ * A silver frame, black sides, a green line under the roof and a green sign on the sides; blue seats, some of them red. Colours by eye from photographs.
+ */
+export const BUSES: Livery = { frame: '#868d93', panel: '#0b0d10', line: '#2fae4e', seats: ['#1f5aa8', '#9c2a33'], floor: '#3b4a55', rails: '#d9b53a', board: '#ff8c28' };

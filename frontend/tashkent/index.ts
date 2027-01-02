@@ -1,6 +1,6 @@
 import type { City } from '../../engine/city.ts';
 import { BIRDS } from './birds.ts';
-import { CARS } from './cars.ts';
+import { BUSES, CARS } from './cars.ts';
 import { ARENAS, LANDMARKS } from './landmarks/index.ts';
 import { MAHALLA } from './mahalla.ts';
 import { CAR, CHANGES, entrance, hours, INTERVALS, says } from './metro.ts';
@@ -26,6 +26,7 @@ export const tashkent: City = {
   trees: TREES,
   stadiums: ARENAS,
   cars: CARS,
+  buses: BUSES,
   birds: BIRDS,
   metro: { entrance, intervals: INTERVALS, exit: 'Chiqish · Выход · Exit', hours, shut: ['YOPIQ · ЗАКРЫТО', '5:00 dan · откроем в 5:00'], changes: CHANGES, car: CAR, says },
   /** Wedding parties: on which evenings, in which halls and for how many, see customs/weddings.ts. The rest of a wedding is not shown yet. */

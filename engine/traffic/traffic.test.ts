@@ -403,6 +403,29 @@ test('at red a queue stands before the line, and moves off one by one', () => {
   assert.ok(stops.length && Math.max(...stops) < 100 && Math.max(...stops) > 98, `the first bumper stands at ${Math.max(...stops)} m, the line is at 100`);
 });
 
+test('now and then the first at a light does not see that it is green: whoever is behind flashes and sounds the horn, and off they go', () => {
+  const net = new Network();
+  net.add(road([0, 0, 400, 0], true, 3.4));
+  const lights = new Signals([100, 0, 0, 34, 0]), cars = new Crowd(net, 'car', 9, seeded());
+  let [clock, greens, latest, last] = [0, 0, 0, 0];
+  const woken: number[] = [];
+  for (; clock < 56 * 40; clock += FRAME) {
+    cars.update(FRAME, 100, 0, 320, undefined, a => lights.ahead(a, clock));
+    const { shows } = lightAt(clock, 0), first = cars.agents.filter(a => a.path && a.x < 99 && a.x > 88).sort((a, b) => b.x - a.x)[0];
+    if (shows !== 2) last = clock;
+    else if (first && first.speed < 0.1) latest = Math.max(latest, clock - last);
+    if (shows === 2 && clock - last < FRAME * 1.5) greens++;
+    for (const b of cars.honks.splice(0)) {
+      woken.push(clock - last);
+      assert.ok(shows === 2 && b.speed < 0.5 && b.flashes > 0 && first !== b && first.x - b.x < 14, `${shows}, ${b.speed} m/s`);
+    }
+  }
+  assert.ok(woken.length >= 2 && woken.length < greens * 0.35, `${woken.length} times in ${greens}`);
+  assert.ok(woken.every(t => t > 1 && t < 2), `after ${woken.map(t => t.toFixed(1))} s`);
+  assert.ok(latest > 2 && latest < 6, `the longest sleep is ${latest.toFixed(1)} s`);
+  cars.agents.forEach(a => a.path && assert.ok(a.flashes < 1));
+});
+
 test('on a small ring a car takes a piece of the way ahead, and not one round after another', () => {
   // A drive round a flower bed, twenty metres from the middle: nowhere on it is the road straight.
   const ring = Array.from({ length: 33 }, (_, i) => (i * Math.PI) / 16).flatMap(a => [20 * Math.cos(a), 20 * Math.sin(a)]);

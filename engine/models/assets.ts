@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { discard, dismiss, share } from '../ground/handOver.ts';
+import { city } from '../city.ts';
+import { makeBus, PLAIN } from './bus.ts';
 import { press } from './press.ts';
 import type { Building } from '../types.ts';
 import { Kind } from '../types.ts';
@@ -100,7 +102,6 @@ export const SOURCES = {
     uaz469: { front: '+x', length: 4.03 },
     oka: { front: '+x', aside: 0.058, length: 3.2 },
     mosk: { front: '+x', length: 4.12 },
-    bus: { front: '+x', length: 9.4 },
     isuzu: { front: '+x', length: 6.5 },
     kamaz: { front: '+x', length: 7.4 },
     tipper: { front: '+z', length: 6.9 },
@@ -164,7 +165,8 @@ export const SOURCES = {
     block6: { front: '+z' },
   }),
 };
-export type ModelName = keyof typeof SOURCES;
+/** The bus is made of numbers, see bus.ts. */
+export type ModelName = keyof typeof SOURCES | 'bus';
 /** Which way a file faces and how long the thing really is, when the city knows. */
 export const sourceOf = (name: string): Source | undefined => (SOURCES as Record<string, Source>)[name];
 
@@ -239,6 +241,11 @@ export function fingerprint(bytes: Uint8Array) {
 
 export async function loadModel(name: ModelName): Promise<Model> {
   await firstView;
+  if (name === 'bus') {
+    const model = makeBus(city.buses ?? PLAIN);
+    for (const tell of onModel) tell(name, model);
+    return model;
+  }
   const source: Source = SOURCES[name];
   const { scene } = await loadGltf(`${import.meta.env.BASE_URL}models/${source.folder}/${name}.glb`);
   scene.rotation.y = { '+x': 0, '-x': Math.PI, '+z': Math.PI / 2 }[source.front] + THREE.MathUtils.degToRad(source.askew ?? 0);

@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { test } from 'node:test';
 import { type Hearing, mix, toLine } from './sound.ts';
 
-const quiet: Hearing = { height: 2, hour: 14, month: 7, rain: 0, wind: 6, cars: 0, carSpeed: 0, people: 0, trees: 0, water: null, teahouse: null };
+const quiet: Hearing = { height: 2, hour: 14, month: 7, rain: 0, wind: 6, cars: 0, carSpeed: 0, people: 0, trees: 0, water: null, teahouse: null, music: null };
 const at = (h: Partial<Hearing>) => mix({ ...quiet, ...h });
 
 test('each of twelve places sounds as it should', () => {
@@ -30,6 +30,7 @@ test('each of twelve places sounds as it should', () => {
   assert.ok(square.layers.crowd === 1 && square.shots.steps > 0, 'people around');
   assert.ok(winterDay.shots.crow > 0 && park.shots.crow === 0, 'rooks in winter');
   assert.ok(tea.shots.cup > 0 && park.shots.cup === 0, 'cups by the teahouse');
+  assert.ok(at({ music: 2 }).layers.music > 0.7 && at({ music: 15 }).layers.music < 0.1 && avenue.layers.music === 0, 'music beside the car that plays it');
   assert.ok(roof.layers.traffic > 0 && roof.layers.traffic < avenue.layers.traffic && roof.shots.steps === 0, 'fading with height');
   assert.ok(flight.layers.wind > 0.4, 'wind up high');
   assert.deepEqual(Object.entries(flight.layers).filter(([, v]) => v).map(([k]) => k), ['wind']);

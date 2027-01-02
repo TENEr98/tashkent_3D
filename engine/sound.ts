@@ -1,10 +1,12 @@
 // The sound of the city: a rule that says how loud everything is, and a small player on WebAudio.
 // The recordings and their authors are listed in frontend/public/credits.html.
 
-export type Layer = 'traffic' | 'birds' | 'crickets' | 'rain' | 'wind' | 'water' | 'crowd';
+import { SECONDS, usul } from './usul.ts';
+
+export type Layer = 'traffic' | 'birds' | 'crickets' | 'rain' | 'wind' | 'water' | 'crowd' | 'music';
 export type Shot = 'pass' | 'horn' | 'pigeon' | 'myna' | 'crow' | 'cup' | 'dog' | 'steps';
 /** What is around the listener. Distances in metres, null: there is none nearby. */
-export interface Hearing { height: number; hour: number; month: number; rain: number; wind: number; cars: number; carSpeed: number; people: number; trees: number; water: number | null; teahouse: number | null }
+export interface Hearing { height: number; hour: number; month: number; rain: number; wind: number; cars: number; carSpeed: number; people: number; trees: number; water: number | null; teahouse: number | null; /** To a car with music in it. */ music: number | null }
 
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
 
@@ -31,6 +33,7 @@ export function mix(h: Hearing): { layers: Record<Layer, number>; shots: Record<
       wind: clamp(0.04 + clamp(h.wind / 40) * 0.4 + clamp(h.height / 500) * 0.45),
       water: h.water === null ? 0 : clamp(1 - h.water / 60) * near,
       crowd: clamp(h.people / 30) * near,
+      music: h.music === null ? 0 : clamp(1 - h.music / 20) ** 2 * near,
     },
     shots: {
       pass: chance(h.cars > 0, Math.min(14, h.cars * 0.7)),
@@ -67,7 +70,7 @@ const SHOTS: Record<Shot, string[]> = {
 };
 /** How loud each is against the others: the files themselves are all levelled. */
 const LEVEL: Record<Layer | Shot, number> = {
-  traffic: 0.8, birds: 0.6, crickets: 0.35, rain: 0.9, wind: 0.5, water: 0.7, crowd: 0.25,
+  traffic: 0.8, birds: 0.6, crickets: 0.35, rain: 0.9, wind: 0.5, water: 0.7, crowd: 0.25, music: 0.55,
   pass: 0.5, horn: 0.25, pigeon: 0.5, myna: 0.45, crow: 0.5, cup: 0.5, dog: 0.3, steps: 0.4,
 };
 const PERIOD = 0.5; // how often the scene calls set()
@@ -164,7 +167,15 @@ export class Sound {
     // Every swell fits a whole number of times into the loop, so its seam is not heard.
     const wave = (t: number, times: number, seconds: number) => Math.sin((2 * Math.PI * times * t) / seconds);
     this.gains.wind = this.loop(noise(11, t => 0.6 + 0.25 * wave(t, 2, 11) + 0.15 * wave(t, 5, 11)), 0, 11, new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 420 }));
+    this.tune();
     this.gains.crowd = this.loop(noise(13, t => 0.15 + Math.max(0, wave(t, 23, 13) * wave(t, 37, 13)) * 0.8), 0, 13, new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 1200, Q: 0.6 }));
+  }
+
+  /** Through the glass of the doors: mostly the drum and the bass. */
+  private tune() {
+    const ctx = this.ctx!, rate = 12_000, buffer = ctx.createBuffer(1, Math.round(SECONDS * rate), rate);
+    buffer.copyToChannel(usul(rate), 0);
+    this.gains.music = this.loop(buffer, 0, buffer.duration, new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 640, Q: 0.5 }));
   }
 
   /** Somebody close by sounds the horn. */

@@ -144,15 +144,6 @@
   "bytes": 309952,
   "triangles": 5579
  },
- "cars/bus": {
-  "title": "Isuzu Erga Mio bus",
-  "author": "own.guest",
-  "licence": "CC BY",
-  "url": "https://sketchfab.com/3d-models/isuzu-erga-mio-bus-050e8acd0bbc4da0902a8a874ef10fca",
-  "changes": "упрощена геометрия, уменьшены текстуры",
-  "bytes": 213952,
-  "triangles": 3434
- },
  "cars/cobalt": {
   "title": "Chevrolet Cobalt",
   "author": "Живой Ташкент",

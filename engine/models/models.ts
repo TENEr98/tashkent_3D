@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { COACH } from '../traffic/coach.ts';
 import type { Glass } from '../traffic/lamps.ts';
 import type { Stock, Thing } from '../types.ts';
+import type { Livery } from './bus.ts';
 
 // Everything here is one metre per unit and faces +x.
 
@@ -232,14 +234,14 @@ export const OWN = made({
 });
 export type Own = keyof typeof OWN;
 
-export const bus = () =>
+/** The bus from so far away that only its colours are seen; from close by it is that of bus.ts. */
+export const bus = ({ frame, panel, line, board }: Livery) =>
   mergeGeometries([
-    part(box(12, 1.15, 2.5, 0, 0.95), '#ffffff', { paint: true }),
-    part(box(11.9, 1.05, 2.44, 0, 2.05), '#1c2a33'),
-    part(box(12, 0.45, 2.5, 0, 2.8), '#ffffff', { paint: true }),
-    ...[-5.4, -2.6, 0.4, 3.2].map(x => part(box(0.16, 1.05, 2.5, x, 2.05), '#ffffff', { paint: true })),
-    ...[-3.6, 3.9].flatMap(x => [-1.16, 1.16].map(z => part(wheel(0.48, x, z), '#17181a'))),
-    part(box(0.05, 0.3, 1.6, 6.01, 2.8), '#ffae2b'),
+    part(box(12.17, 0.33, 2.55, 0, 0.36), frame), part(box(12.1, 2.41, 2.5, 0, 1.73), panel), part(box(12, 0.06, 2.53, 0, 2.87), line), part(box(12.1, 0.18, 2.4, 0, 3.02), frame),
+    ...[1, -1].map(end => part(box(0.25, 2.8, 2.55, end * 5.94, 1.6), frame)), ...[1, -1].map(end => part(box(0.27, 2.3, 2.1, end * 5.95, 1.65), panel)),
+    ...[3.05, -2.6].map(x => part(box(2, 0.17, 1.8, x, 3.18), frame)),
+    ...[COACH.rear, COACH.front].flatMap(x => [-1.17, 1.17].map(z => part(wheel(COACH.wheel, x, z), '#17181a'))),
+    part(box(0.05, 0.24, 1.54, 6.07, 2.49), board),
   ]);
 
 const STONE = '#a9a49a';

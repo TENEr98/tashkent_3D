@@ -82,6 +82,10 @@ function layLanes(path: Path, tight: number) {
 }
 /** How many seconds a driver waits at most for somebody to get in, and by how much he keeps nearer to the kerb there. */
 const [PATIENCE, NEARER] = [25, 0.25];
+/** For how many seconds the first at a light looks at the phone after it has turned green: most do not, and whoever does, does so only now and then. */
+const sleeps = ({ taste, done }: Agent) => ((taste * 997 + Math.floor(done) * 0.618) % 1 < 0.13 ? 2.2 + taste * 1.8 : 0);
+/** After so many of them whoever is behind has had enough. */
+const ENOUGH = 1.2;
 /** Metres to the line at which a car has to stop for whoever stands at this kerb to be at its front window; as of a light, see light(). */
 function beside({ x, z, heading }: Kerb, at: Look) {
   const [fx, fz, dx, dz] = [Math.cos(heading), Math.sin(heading), x - at.x, z - at.z], ahead = dx * fx + dz * fz;
@@ -138,6 +142,8 @@ const AIM = { x: 0, z: 0, dx: 0, dz: 0, y: 0, climb: 0 }, UNDER = { ...AIM };
 export class Driving {
   /** What stands on the road and has to be driven round: x, z and how far from its middle a car passes it, one after another. */
   obstacles: number[] = [];
+  /** Those who still stand though it has been green for a while, until somebody has looked. */
+  asleep: Agent[] = [];
   private grid = { planned: new Map<number, Pose[]>(), taken: new Map<number, Pose[]>() };
   private tickets = 0;
   private net: Network;
@@ -812,7 +818,13 @@ export class Driving {
     if (a.look <= 0) {
       a.look = 0.1;
       const { halt } = a, line = halt ? (at: Look) => Math.min(stop?.(at) ?? Infinity, beside(halt, at)) : stop;
-      a.red = urgent || !line ? Infinity : a.done + this.light(a, line);
+      const next = urgent || !line ? Infinity : a.done + this.light(a, line), before = a.dozes;
+      a.dozes = next === Infinity && a.atRed > 4 && !halt && before < sleeps(a) ? before + 0.1 : 0;
+      if (a.dozes) { if (before < ENOUGH && a.dozes >= ENOUGH) this.asleep.push(a); }
+      else {
+        a.red = next;
+        if (before) a.atRed = 0;
+      }
     }
     const red = a.red - a.done;
     if (a.halt) this.wait(a, a.halt, dt);

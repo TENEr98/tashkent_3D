@@ -109,6 +109,9 @@ export interface Agent extends Body {
   /** Where it stops for somebody, and who sits in it since it has: their number and what they may look like. */
   halt: Halt | null;
   fare: { id: number; look: readonly string[] } | null;
+  /** Seconds for which its driver, the first at a light, has not noticed that it is green; and for which one behind still flashes the headlights at somebody. */
+  dozes: number;
+  flashes: number;
   /** Metres to the left of its track, now and wanted. */
   aside: number;
   leans: number;
@@ -216,7 +219,7 @@ export class Crowd {
     this.kind = kind;
     this.random = random;
     this.driving = new Driving(net, random);
-    this.agents = Array.from({ length: count }, (_, rank) => ({ rank, waited: 0, turning: 0, braking: false, track: [], pilot: { route: [], s: 0, since: 0, offset: 0, hold: 0, turned: 0 }, done: 0, taken: 0, why: '', pause: 0, red: Infinity, look: 0, atRed: 0, waved: 0, known: 0, past: [], trip: null, goal: null, plan: [], passed: new Set<number>(), parked: 0, held: false, blocked: 0, crossed: new Set<Agent>(), loose: null, rejoins: null, halt: null, fare: null, aside: 0, leans: 0, slim: kind === 'foot', path: null, dir: 1, s: 0, taste: random(), offset: 0, x: 0, z: 0, heading: 0, speed: 0 }));
+    this.agents = Array.from({ length: count }, (_, rank) => ({ rank, waited: 0, turning: 0, braking: false, track: [], pilot: { route: [], s: 0, since: 0, offset: 0, hold: 0, turned: 0 }, done: 0, taken: 0, why: '', pause: 0, red: Infinity, look: 0, atRed: 0, waved: 0, known: 0, past: [], trip: null, goal: null, plan: [], passed: new Set<number>(), parked: 0, held: false, blocked: 0, crossed: new Set<Agent>(), loose: null, rejoins: null, halt: null, fare: null, dozes: 0, flashes: 0, aside: 0, leans: 0, slim: kind === 'foot', path: null, dir: 1, s: 0, taste: random(), offset: 0, x: 0, z: 0, heading: 0, speed: 0 }));
   }
 
   /** Where to go: for somebody passing here, or starting out from here. Without it cars wander. */
@@ -317,6 +320,19 @@ export class Crowd {
       if (far < least) [car, least] = [a, far];
     }
     return car && (car.halt = { ...kerb, car, stood: 0, over: false });
+  }
+
+  /** Those who have just sounded the horn, until somebody has listened. */
+  honks: Agent[] = [];
+  /** Whoever waits right behind somebody flashes the headlights and sounds the horn. */
+  urge({ x, z, heading }: Look) {
+    const behind = this.agents.find(b => {
+      const [fx, fz, dx, dz] = [Math.cos(b.heading), Math.sin(b.heading), x - b.x, z - b.z], ahead = dx * fx + dz * fz;
+      return b.path && b.speed < 0.5 && b.waited > 1 && ahead > 3 && ahead < 14 && Math.abs(dz * fx - dx * fz) < 1.8 && Math.cos(heading - b.heading) > 0.8;
+    });
+    if (!behind) return;
+    behind.flashes = 0.9;
+    this.honks.push(behind);
   }
 
   /** Called when a car comes into the city anew. */
@@ -495,6 +511,7 @@ export class Crowd {
         this.bar();
       }
       if (a.rejoins && (a.rejoins.left -= dt / 3.5) <= 0) a.rejoins = null;
+      if (a.flashes > 0) a.flashes -= dt;
       // Nobody disappears before the viewer's eyes.
       if (a.path && (!this.net.paths.has(a.path) || off(a, radius * 1.25) || (i >= room && (this.fresh > 0 || off(a, radius * EDGE))))) this.driving.vanish(a);
       if (!a.path) {
@@ -537,6 +554,7 @@ export class Crowd {
       if ((i + this.step) % 8 === 0) this.lean(a);
       if (!this.driving.drive(a, dt, stop, this.urgent(a), around?.around(a.x, a.z) ?? [])) this.driving.vanish(a);
     }
+    for (const a of this.driving.asleep.splice(0)) this.urge(a);
   }
 
   /** Alone on a narrow street one keeps nearer to its middle, and makes room for whoever comes the other way. */
@@ -586,17 +604,20 @@ export class Service {
     return since <= leaves - comes ? 0 : this.interval - since;
   }
 
-  /** Metres from the start for every vehicle on the line at `clock` seconds. */
-  positions(clock: number) {
-    const result: number[] = [];
+  /** Every vehicle on the line at `clock` seconds: metres from the start, the number of its run, and for how long it has stood at a stop and will yet; both 0 while it drives. */
+  runs(clock: number) {
+    const result: { s: number; run: number; since: number; left: number }[] = [];
     for (let t = (clock + this.shift) % this.interval; t < this.duration; t += this.interval) {
       const i = this.marks.findIndex(m => m.t > t);
       if (i < 1) continue;
-      const [a, b] = [this.marks[i - 1], this.marks[i]];
-      const f = (t - a.t) / (b.t - a.t);
-      result.push(a.s + (b.s - a.s) * f);
+      const [a, b] = [this.marks[i - 1], this.marks[i]], stands = a.s === b.s;
+      result.push({ s: a.s + ((b.s - a.s) * (t - a.t)) / (b.t - a.t), run: Math.round((clock + this.shift - t) / this.interval), since: stands ? t - a.t : 0, left: stands ? b.t - t : 0 });
     }
     return result;
+  }
+  /** Only the metres. */
+  positions(clock: number) {
+    return this.runs(clock).map(r => r.s);
   }
 }
 
