@@ -975,7 +975,7 @@ export class Actors {
     }
     if (!ride) this.rides.set(car, (ride = new Ride()));
     // Avenues are laid anew every few years, small streets are not.
-    const hit = dt ? ride.step(dt, this.surface, x, z, heading, speed, !width ? 3.4 : width > 11 ? 1.2 : width > 6.4 ? 2 : 3) : null;
+    const hit = dt ? ride.step(dt, this.surface, x, z, heading, speed, !width ? 3.4 : width > 11 ? 1.5 : width > 6.4 ? 2.2 : 3) : null;
     if (hit && car === OWN && (!this.bumped || hit.deep > this.bumped.deep)) this.bumped = hit;
     return ride;
   }

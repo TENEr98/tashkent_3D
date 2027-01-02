@@ -34,8 +34,8 @@ function drift(x: number, z: number) {
   const mix = (a: number, b: number, t: number) => a + (b - a) * t;
   return mix(mix(chance(i, j), chance(i + 1, j), u), mix(chance(i, j + 1), chance(i + 1, j + 1), u), v) * 2 - 1;
 }
-/** Height of the road at a place, metres: waves as long as a lorry and ripples as long as a step. `rough`: 1 for a good avenue, 3 for a worn street. */
-export const wave = (x: number, z: number, rough: number) => (drift(x / 8.3, z / 8.3) * 0.008 + drift(x / 2.1 + 40, z / 2.1) * 0.002) * rough;
+/** Height of the road at a place, metres: waves as long as a lorry, ripples as long as a step, and here and there a dip where a trench was filled. `rough`: 1 for a good avenue, 3 for a worn street. */
+export const wave = (x: number, z: number, rough: number) => (drift(x / 7.3, z / 7.3) * 0.011 + drift(x / 2.1 + 40, z / 2.1) * 0.003 - Math.max(0, drift(x / 5.3 + 90, z / 5.3) - 0.5) * 0.05) * rough;
 
 /** Springs of a common car: how stiff, and how fast they come to rest. */
 const [STIFF, CALM] = [95, 5.8];
