@@ -25,10 +25,23 @@ export function release<T extends THREE.BufferGeometry>(geometry: T, keep: strin
   for (const [name, numbers] of [...Object.entries(geometry.attributes), ['index', geometry.index] as const]) {
     if (!numbers || keep.includes(name) || !still(numbers)) continue;
     const store = numbers instanceof THREE.InterleavedBufferAttribute ? numbers.data : numbers as THREE.BufferAttribute;
-    store.onUpload(() => { store.array = store.array.slice(0, 0); });
+    store.onUpload(() => {
+      const { array } = store;
+      store.array = array.slice(0, 0);
+      if (OWN.has(array.buffer)) discard(array);
+    });
   }
   return geometry;
 }
+/** Lists of numbers that belong to one shape only. */
+const OWN = new WeakSet<ArrayBufferLike>();
+export function own<T extends THREE.TypedArray>(array: T) {
+  OWN.add(array.buffer);
+  return array;
+}
+/** Gives the room of these numbers back at once. Left to itself a browser tidies up late: two hundred megabytes of them lay about while one drove, and a phone counts those too. */
+export const discard = (array: THREE.TypedArray) => void (array.buffer as ArrayBuffer & { transfer?(size: number): ArrayBuffer }).transfer?.(0);
+
 /** What a click on a wall and the look through a famous place need: where its corners are and how they make triangles. */
 export const PICKED = ['position', 'index'];
 /** Walls: also the years and the evening hours, which are written anew. */
@@ -116,18 +129,19 @@ export function fit(geometry: THREE.BufferGeometry, seams?: number[]) {
     const step = array.byteLength / 4 / count, words = new Uint32Array(points * step);
     for (let i = 0, at = begin, to = 0; i < points; i++, at += wide) for (let k = 0; k < step; k++) words[to++] = rows[at + k];
     begin += step;
-    const mine = new (array.constructor as Float32ArrayConstructor)(words.buffer);
+    const mine = own(new (array.constructor as Float32ArrayConstructor)(words.buffer));
     geometry.setAttribute(name, a instanceof THREE.InterleavedBufferAttribute ? new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(mine, a.data.stride), a.itemSize, 0, a.normalized) : new THREE.BufferAttribute(mine, a.itemSize, a.normalized));
   }
   // The very last number of two bytes means to the card that the figure begins anew.
-  return geometry.setIndex(new THREE.BufferAttribute(points < 65_536 ? Uint16Array.from(index) : index, 1));
+  discard(rows);
+  return geometry.setIndex(new THREE.BufferAttribute(own(points < 65_536 ? Uint16Array.from(index) : index), 1));
 }
 const LATELY = new Int32Array(4096);
 /** The same numbers with room after every point, up to a whole four of bytes. */
 function evenly(a: THREE.BufferAttribute) {
   const { array, itemSize, count, normalized } = a, per = array.BYTES_PER_ELEMENT, step = (Math.ceil((itemSize * per) / 4) * 4) / per;
   if (step === itemSize) return a;
-  const wide = new (array.constructor as Uint8ArrayConstructor)(count * step);
+  const wide = own(new (array.constructor as Uint8ArrayConstructor)(count * step));
   if (itemSize === 3) for (let from = 0, to = 0; from < count * 3; from += 3, to += step) {
     wide[to] = array[from];
     wide[to + 1] = array[from + 1];

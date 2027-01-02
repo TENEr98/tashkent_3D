@@ -46,8 +46,8 @@ function soup(node: THREE.Object3D) {
 }
 const middle = (node: THREE.Object3D) => node.getWorldPosition(new THREE.Vector3());
 
-/** Finds the parts of a station in its file and looks it over. */
-export function readStation(scene: THREE.Object3D, bytes = 0): StationModel {
+/** Finds the parts of a station in its file and looks it over. `walked`: also step by step, a second's work for a phone; what our tests have walked over already need not be walked again by every visitor. */
+export function readStation(scene: THREE.Object3D, bytes = 0, walked = true): StationModel {
   scene.updateMatrixWorld(true);
   const faults: string[] = [];
   // Some programs wrap everything into one more node.
@@ -76,7 +76,7 @@ export function readStation(scene: THREE.Object3D, bytes = 0): StationModel {
   if (!walk) faults.push('нет walk: ходить не по чему');
   if (!exits.length) faults.push('нет ни одного exit');
   if (trains.length !== 2) faults.push(`поездов ${trains.length}, нужны train_1 и train_2`);
-  if (walk) faults.push(...holes(floor), ...lost(floor, exits, trains));
+  if (walk && walked) faults.push(...holes(floor), ...lost(floor, exits, trains));
   return { hall, ups, bay: bayNode && { object: bayNode, step: Number(step), count: Number(count), half: half ?? (Number(step) * Number(count)) / 2 }, floor, exits, trains, boards: named(/^board_/), lamps: named(/^lamp_/).map(middle), triangles, faults };
 }
 

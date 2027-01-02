@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { dismiss, share } from '../ground/handOver.ts';
+import { discard, dismiss, share } from '../ground/handOver.ts';
 import { press } from './press.ts';
 import type { Building } from '../types.ts';
 import { Kind } from '../types.ts';
@@ -265,7 +265,9 @@ export async function loadModel(name: ModelName): Promise<Model> {
     if (material instanceof THREE.MeshBasicMaterial) m = new THREE.MeshStandardMaterial({ name: material.name, map: material.map, roughness: 0.9 });
     // See-through walls are drawn in a changing order and blink: cut holes instead.
     if (name.startsWith('block')) Object.assign(m, { transparent: false, depthWrite: true, alphaTest: m.transparent ? 0.5 : 0 });
-    return { geometry: mergeGeometries(parts), material: m };
+    const geometry = mergeGeometries(parts);
+    for (const { attributes } of parts) for (const a of Object.values(attributes)) discard((a as THREE.BufferAttribute).array);
+    return { geometry, material: m };
   });
   for (const tell of onModel) tell(name, model);
   return model;

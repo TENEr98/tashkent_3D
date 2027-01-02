@@ -4,7 +4,7 @@ import { hoursOf } from '../hours.ts';
 import { placeOf } from '../people/errands.ts';
 import { closing } from '../sky/air.ts';
 import { doorway } from './doorways.ts';
-import { write } from './handOver.ts';
+import { discard, write } from './handOver.ts';
 import { laneCount, laneLines } from '../traffic/lanes.ts';
 import { type Area, type Building, type Cell, Kind, type Mark, type Points, type Road, type Site } from '../types.ts';
 
@@ -76,41 +76,84 @@ export function wind(p: Points, hole: boolean): Vector2[] {
 export type V3 = readonly [number, number, number];
 const NOWHERE = [0, 0, 0, 0, 0, 0];
 
+/**
+ * Numbers one after another, as the video card will have them. An ordinary list is copied over each time it outgrows its room, and all the copies lie
+ * about until somebody tidies up: a square of the city left fifty megabytes behind it.
+ */
+export class Row<T extends Float32Array | Int8Array | Uint8Array | Uint32Array> {
+  length = 0;
+  all: T;
+  constructor(room: T) {
+    this.all = room;
+  }
+  /** Makes room for so many more and says where they begin. */
+  more(count: number) {
+    const from = this.length, end = (this.length = from + count);
+    if (end > this.all.length) {
+      const wider = new (this.all.constructor as new (length: number) => T)(Math.max(end, this.all.length * 2));
+      wider.set(this.all);
+      discard(this.all);
+      this.all = wider;
+    }
+    return from;
+  }
+  /** All of them; the row itself is not needed any more. */
+  done() {
+    const numbers = this.all.slice(0, this.length) as T;
+    discard(this.all);
+    return numbers;
+  }
+}
+
 export class Mesher {
-  position: number[] = [];
-  normal: number[] = [];
-  uv: number[] = [];
-  color: number[] = [];
+  position = new Row(new Float32Array(1152));
+  normal = new Row(new Int8Array(1152));
+  uv = new Row(new Float32Array(768));
+  color = new Row(new Uint8Array(1152));
 
   /** Called a million times for a part of the city: written out in full, for speed. */
   triangle(a: V3, b: V3, c: V3, tint: Color, uv: readonly number[] = NOWHERE, floor = -Infinity) {
-    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    this.put(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], tint, uv[0], uv[1], uv[2], uv[3], uv[4], uv[5], floor);
+  }
+  put(ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number, tint: Color, au = 0, av = 0, bu = 0, bv = 0, cu = 0, cv = 0, floor = -Infinity) {
+    const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
     const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, length = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
     const x = (nx / length) * 127, y = (ny / length) * 127, z = (nz / length) * 127;
-    this.position.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
-    this.uv.push(uv[0], uv[1], uv[2], uv[3], uv[4], uv[5]);
-    this.normal.push(x, y, z, x, y, z, x, y, z);
+    const at = this.position.more(9), place = this.position.all;
+    place[at] = ax; place[at + 1] = ay; place[at + 2] = az;
+    place[at + 3] = bx; place[at + 4] = by; place[at + 5] = bz;
+    place[at + 6] = cx; place[at + 7] = cy; place[at + 8] = cz;
+    const from = this.uv.more(6), uv = this.uv.all;
+    uv[from] = au; uv[from + 1] = av; uv[from + 2] = bu; uv[from + 3] = bv; uv[from + 4] = cu; uv[from + 5] = cv;
+    this.normal.more(9);
+    this.color.more(9);
+    const normal = this.normal.all, color = this.color.all;
+    normal[at] = normal[at + 3] = normal[at + 6] = x;
+    normal[at + 1] = normal[at + 4] = normal[at + 7] = y;
+    normal[at + 2] = normal[at + 5] = normal[at + 8] = z;
     // Walls darken towards the ground, where less sky reaches them.
-    const la = a[1] === floor ? 190 : 255, lb = b[1] === floor ? 190 : 255, lc = c[1] === floor ? 190 : 255, { r, g, b: blue } = tint;
-    this.color.push(r * la, g * la, blue * la, r * lb, g * lb, blue * lb, r * lc, g * lc, blue * lc);
+    const la = ay === floor ? 190 : 255, lb = by === floor ? 190 : 255, lc = cy === floor ? 190 : 255, { r, g, b: blue } = tint;
+    color[at] = r * la; color[at + 1] = g * la; color[at + 2] = blue * la;
+    color[at + 3] = r * lb; color[at + 4] = g * lb; color[at + 5] = blue * lb;
+    color[at + 6] = r * lc; color[at + 7] = g * lc; color[at + 8] = blue * lc;
   }
 
   /** Flat polygon facing up. */
   flat(outer: Vector2[], holes: Vector2[][], y: number, tint: Color) {
-    const all = [outer, ...holes].flat();
-    for (const [i, j, k] of ShapeUtils.triangulateShape(outer, holes)) {
-      const [a, b, c] = [all[i], all[j], all[k]];
-      const up = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) < 0;
-      this.triangle([a.x, y, a.y], up ? [b.x, y, b.y] : [c.x, y, c.y], up ? [c.x, y, c.y] : [b.x, y, b.y], tint);
+    const all = holes.length ? [outer, ...holes].flat() : outer;
+    for (const face of ShapeUtils.triangulateShape(outer, holes)) {
+      const a = all[face[0]], b = all[face[1]], c = all[face[2]], up = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) < 0;
+      if (up) this.put(a.x, y, a.y, b.x, y, b.y, c.x, y, c.y, tint);
+      else this.put(a.x, y, a.y, c.x, y, c.y, b.x, y, b.y, tint);
     }
   }
 
   build() {
     const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(new Float32Array(this.position), 3));
-    g.setAttribute('normal', new BufferAttribute(new Int8Array(this.normal), 3, true));
-    g.setAttribute('uv', new BufferAttribute(new Float32Array(this.uv), 2));
-    g.setAttribute('color', new BufferAttribute(new Uint8Array(this.color), 3, true));
+    g.setAttribute('position', new BufferAttribute(this.position.done(), 3));
+    g.setAttribute('normal', new BufferAttribute(this.normal.done(), 3, true));
+    g.setAttribute('uv', new BufferAttribute(this.uv.done(), 2));
+    g.setAttribute('color', new BufferAttribute(this.color.done(), 3, true));
     return g;
   }
 }
@@ -145,8 +188,8 @@ export function buildingGeometry(buildings: Building[]) {
           // Columns are counted so that every seventh, where the entrances are, is a staircase.
           const first = shift + 7 * (((hash >> 3) + i * 5) % 28) + (7 - (hash % TEXTURE_WINDOWS) + 7) % 7;
           const [u0, u1, v1] = windows && top - bottom > 2 ? [first, first + windows, floors] : [0, 0, 0];
-          mesh.triangle([a.x, bottom, a.y], [a.x, top, a.y], [c.x, bottom, c.y], wall, [u0, 0, u0, v1, u1, 0], bottom);
-          mesh.triangle([c.x, bottom, c.y], [a.x, top, a.y], [c.x, top, c.y], wall, [u1, 0, u0, v1, u1, v1], bottom);
+          mesh.put(a.x, bottom, a.y, a.x, top, a.y, c.x, bottom, c.y, wall, u0, 0, u0, v1, u1, 0, bottom);
+          mesh.put(c.x, bottom, c.y, a.x, top, a.y, c.x, top, c.y, wall, u1, 0, u0, v1, u1, v1, bottom);
         }
       }
     }
@@ -640,42 +683,60 @@ export const bend = (a: Points, c: Points, b: Points): Points =>
 
 interface Strip { p: Points; from: number; to: number; y?: number | number[]; /** Metres already gone, for the pattern along the strip. */ start?: number; /** Texture coordinate at `from` and at `to`. */ across?: [number, number] }
 
+/** A level sheet of points and the triangles between them. */
+function sheet(position: Row<Float32Array>, uv: Row<Float32Array>, index: Row<Uint32Array>) {
+  const g = new BufferGeometry(), normal = new Int8Array(position.length), corners = index.done();
+  for (let i = 1; i < normal.length; i += 3) normal[i] = 127;
+  g.setAttribute('position', new BufferAttribute(position.done(), 3));
+  g.setAttribute('normal', new BufferAttribute(normal, 3, true));
+  g.setAttribute('uv', new BufferAttribute(uv.done(), 2));
+  return g.setIndex(new BufferAttribute(position.length / 3 > 65_535 ? corners : Uint16Array.from(corners), 1));
+}
+
 /** Flat strips with mitred corners, `from` and `to` metres to the right of the line. v runs along it in metres, u from 0 to 1 across. */
 function stripGeometry(strips: Strip[]) {
-  const position: number[] = [];
-  const uv: number[] = [];
-  const index: number[] = [];
+  const position = new Row(new Float32Array(384)), uv = new Row(new Float32Array(256)), index = new Row(new Uint32Array(384));
+  const xs: number[] = [], ys: number[] = [], heights: number[] = [];
   for (const { p, from, to, y = 0, start = 0, across = [0, 1] } of strips) {
-    const line: Vector2[] = [];
-    const heights: number[] = [];
+    xs.length = ys.length = heights.length = 0;
     for (let i = 0; i < p.length; i += 2) {
-      const next = new Vector2(p[i] / 10, p[i + 1] / 10);
-      if (line.length && line.at(-1)!.distanceTo(next) <= 0.05) continue;
-      line.push(next);
+      const x = p[i] / 10, z = p[i + 1] / 10, last = xs.length - 1, dx = xs[last] - x, dz = ys[last] - z;
+      if (last >= 0 && Math.sqrt(dx * dx + dz * dz) <= 0.05) continue;
+      xs.push(x);
+      ys.push(z);
       heights.push(typeof y === 'number' ? y : y[i / 2]);
     }
-    if (line.length < 2) continue;
+    const count = xs.length;
+    if (count < 2) continue;
     let along = start;
-    line.forEach((point, i) => {
-      const before = point.clone().sub(line[i - 1] ?? point).normalize();
-      const after = (line[i + 1] ?? point).clone().sub(point).normalize();
-      const tangent = before.clone().add(after).normalize();
-      if (!tangent.lengthSq()) tangent.copy(after.lengthSq() ? after : before);
+    for (let i = 0; i < count; i++) {
+      const x = xs[i], z = ys[i];
+      // The way one has come, the way one goes on, and the middle between them.
+      let bx = i ? x - xs[i - 1] : 0, bz = i ? z - ys[i - 1] : 0, ax = i + 1 < count ? xs[i + 1] - x : 0, az = i + 1 < count ? ys[i + 1] - z : 0;
+      const came = 1 / (Math.sqrt(bx * bx + bz * bz) || 1), goes = 1 / (Math.sqrt(ax * ax + az * az) || 1);
+      bx *= came; bz *= came; ax *= goes; az *= goes;
+      let tx = bx + ax, tz = bz + az;
+      const middle = 1 / (Math.sqrt(tx * tx + tz * tz) || 1);
+      tx *= middle; tz *= middle;
+      const on = ax * ax + az * az ? 1 : 0, ox = on ? ax : bx, oz = on ? az : bz;
+      if (!(tx * tx + tz * tz)) [tx, tz] = [ox, oz];
       // Sharp corners would throw the miter far out: limit it.
-      const miter = 1 / Math.max(0.5, tangent.dot(after.lengthSq() ? after : before));
-      const base = position.length / 3;
-      if (i) along += point.distanceTo(line[i - 1]);
-      for (const side of [to * miter, from * miter]) position.push(point.x - tangent.y * side, heights[i], point.y + tangent.x * side);
-      uv.push(across[1], along, across[0], along);
-      if (i) index.push(base - 2, base, base - 1, base - 1, base, base + 1);
-    });
+      const miter = 1 / Math.max(0.5, tx * ox + tz * oz), base = position.length / 3;
+      if (i) {
+        const dx = x - xs[i - 1], dz = z - ys[i - 1];
+        along += Math.sqrt(dx * dx + dz * dz);
+      }
+      const at = position.more(6), place = position.all, right = to * miter, left = from * miter;
+      place[at] = x - tz * right; place[at + 1] = heights[i]; place[at + 2] = z + tx * right;
+      place[at + 3] = x - tz * left; place[at + 4] = heights[i]; place[at + 5] = z + tx * left;
+      const t = uv.more(4), places = uv.all;
+      places[t] = across[1]; places[t + 1] = along; places[t + 2] = across[0]; places[t + 3] = along;
+      if (!i) continue;
+      const k = index.more(6), corners = index.all;
+      corners[k] = base - 2; corners[k + 1] = base; corners[k + 2] = base - 1; corners[k + 3] = base - 1; corners[k + 4] = base; corners[k + 5] = base + 1;
+    }
   }
-  const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array(position), 3));
-  g.setAttribute('normal', new BufferAttribute(new Int8Array(position.length).map((_, i) => (i % 3 === 1 ? 127 : 0)), 3, true));
-  g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
-  g.setIndex(index);
-  return g;
+  return sheet(position, uv, index);
 }
 
 export const ribbonGeometry = (lines: { p: Points; w: number }[]) => grounded(stripGeometry(lines.map(({ p, w }) => ({ p, from: -w / 20, to: w / 20 }))));
@@ -741,8 +802,13 @@ export function roadGeometry(roads: Road[]) {
     return { p, from: -w / 20, to: w / 20, across: [o ? 0 : -lanes, lanes], y: y?.map(h => h / 10 + DECK) };
   }));
   const uv = ribbon.getAttribute('uv');
-  const lane = Array.from({ length: uv.count }, (_, i) => [uv.getX(i), uv.getY(i), 1]).flat();
-  ribbon.setAttribute('lane', new BufferAttribute(new Float32Array(lane), 3));
+  const lane = new Float32Array(uv.count * 3);
+  for (let i = 0; i < uv.count; i++) {
+    lane[i * 3] = uv.getX(i);
+    lane[i * 3 + 1] = uv.getY(i);
+    lane[i * 3 + 2] = 1;
+  }
+  ribbon.setAttribute('lane', new BufferAttribute(lane, 3));
   const caps = capGeometry(roads);
   caps.setAttribute('lane', new BufferAttribute(new Float32Array(caps.getAttribute('position').count * 3), 3));
   return mergeGeometries([grounded(ribbon), caps]);
@@ -767,30 +833,20 @@ export const middleGeometry = (list: Points[]) => grounded(areaGeometry(list.map
 
 /** Round ends, so that roads flow into each other at every bend and junction. */
 export function capGeometry(roads: Road[]) {
-  const position: number[] = [];
-  const uv: number[] = [];
-  const index: number[] = [];
-  for (const { p, w, y } of roads) {
-    for (const at of [0, p.length - 2]) {
-      const height = y ? y[at / 2] / 10 + DECK : 0;
-      const [x, z] = [p[at] / 10, p[at + 1] / 10];
-      const base = position.length / 3;
-      position.push(x, height, z);
-      uv.push(x, z);
-      for (let i = 0; i < 16; i++) {
-        const [u, v] = [(Math.cos((i * Math.PI) / 8) * w) / 20, (Math.sin((i * Math.PI) / 8) * w) / 20];
-        position.push(x + u, height, z + v);
-        uv.push(x + u, z + v);
-        index.push(base, base + 1 + ((i + 1) % 16), base + 1 + i);
-      }
+  const position = new Row(new Float32Array(1024)), uv = new Row(new Float32Array(1024)), index = new Row(new Uint32Array(1024));
+  for (const { p, w, y } of roads) for (let end = 0; end < 2; end++) {
+    const at = end ? p.length - 2 : 0, height = y ? y[at / 2] / 10 + DECK : 0, x = p[at] / 10, z = p[at + 1] / 10, base = position.length / 3;
+    let n = position.more(17 * 3), t = uv.more(17 * 2), k = index.more(16 * 3);
+    position.all[n++] = x; position.all[n++] = height; position.all[n++] = z;
+    uv.all[t++] = x; uv.all[t++] = z;
+    for (let i = 0; i < 16; i++) {
+      const u = (Math.cos((i * Math.PI) / 8) * w) / 20, v = (Math.sin((i * Math.PI) / 8) * w) / 20;
+      position.all[n++] = x + u; position.all[n++] = height; position.all[n++] = z + v;
+      uv.all[t++] = x + u; uv.all[t++] = z + v;
+      index.all[k++] = base; index.all[k++] = base + 1 + ((i + 1) % 16); index.all[k++] = base + 1 + i;
     }
   }
-  const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array(position), 3));
-  g.setAttribute('normal', new BufferAttribute(new Int8Array(position.length).map((_, i) => (i % 3 === 1 ? 127 : 0)), 3, true));
-  g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
-  g.setIndex(index);
-  return g;
+  return sheet(position, uv, index);
 }
 
 /** How far the surface of a raised road lies above its nominal height, to stay clear of the ground. */

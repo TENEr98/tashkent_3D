@@ -56,13 +56,21 @@ export function copyFor(distance: number, slack: number, size = 1) {
   return copy;
 }
 
-let worker: Worker | null | undefined;
+let worker: Worker | null | undefined, rest: ReturnType<typeof setTimeout> | undefined;
 const asked: ((answer: Lighter | null) => void)[] = [];
 /** Shapes are lightened one after another in a thread of its own, so no frame waits for it. Null when this cannot be done. */
 function ask(shape: Shape) {
+  clearTimeout(rest);
   if (worker === undefined) {
     worker = new Worker(new URL('./lighten.ts', import.meta.url), { type: 'module' });
-    worker.onmessage = ({ data }) => asked.shift()?.(data);
+    worker.onmessage = ({ data }) => {
+      asked.shift()?.(data);
+      // It goes home when there is nothing more to do: the room it has taken for the largest shape, a hundred and fifty megabytes, is given back only so.
+      if (!asked.length) rest = setTimeout(() => {
+        worker?.terminate();
+        worker = undefined;
+      }, 5000);
+    };
     worker.onerror = error => {
       console.error('everything is drawn as it is', error);
       worker = null;

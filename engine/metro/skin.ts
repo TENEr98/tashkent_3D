@@ -86,29 +86,44 @@ export function grains(size = 512) {
     return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
   };
   const smooth = (t: number) => t * t * (3 - 2 * t);
+  // What the dice say at the crossings of a net of `n` lines is asked for a hundred times over: it is written down once.
+  const nets = new Map<number, Float64Array>();
+  const net = (n: number, seed: number) => {
+    let all = nets.get(n * 1000 + seed);
+    if (!all) {
+      all = new Float64Array(n * n);
+      for (let y = 0, k = 0; y < n; y++) for (let x = 0; x < n; x++) all[k++] = dice(x, y, seed);
+      nets.set(n * 1000 + seed, all);
+    }
+    return all;
+  };
+  const round = (v: number, n: number) => ((v % n) + n) % n;
   /** Smooth spots, `n` of them along a side. */
   const soft = (u: number, v: number, n: number, seed: number) => {
-    const [x, y] = [u * n, v * n], [i, j] = [Math.floor(x), Math.floor(y)], [a, b] = [smooth(x - i), smooth(y - j)], at = (p: number, q: number) => dice(((p % n) + n) % n, ((q % n) + n) % n, seed);
-    return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b;
+    const all = net(n, seed), x = u * n, y = v * n, i = Math.floor(x), j = Math.floor(y), a = smooth(x - i), b = smooth(y - j);
+    const left = round(i, n), right = round(i + 1, n), top = round(j, n) * n, low = round(j + 1, n) * n;
+    return (all[top + left] * (1 - a) + all[top + right] * a) * (1 - b) + (all[low + left] * (1 - a) + all[low + right] * a) * b;
   };
   const clouds = (u: number, v: number, from: number, times: number, seed: number) => {
-    let [sum, all, part] = [0, 0, 1];
+    let sum = 0, all = 0, part = 1;
     for (let k = 0, n = from; k < times; k++, n *= 2, part *= 0.55) {
       sum += soft(u, v, n, seed + k) * part;
       all += part;
     }
     return sum / all;
   };
-  const cells = size / 4;
+  const cells = size / 4, [across, down, kind] = [11, 12, 13].map(seed => net(cells, seed));
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
-    const [u, v] = [i / size, j / size], k = (j * size + i) * 4;
+    const u = i / size, v = j / size, k = (j * size + i) * 4;
     // A crystal is the nearest of the seeds strewn about.
-    const [x, y] = [u * cells, v * cells];
-    let [near, which] = [9, 0];
+    const x = u * cells, y = v * cells, column = Math.floor(x), row = Math.floor(y);
+    let near = 9, which = 0;
     for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
-      const [p, q] = [Math.floor(x) + a, Math.floor(y) + b], [pp, qq] = [(p + cells) % cells, (q + cells) % cells];
-      const away = (p + dice(pp, qq, 11) - x) ** 2 + (q + dice(pp, qq, 12) - y) ** 2;
-      if (away < near) [near, which] = [away, dice(pp, qq, 13)];
+      const p = column + a, q = row + b, seed = ((q + cells) % cells) * cells + ((p + cells) % cells), dx = p + across[seed] - x, dy = q + down[seed] - y, away = dx * dx + dy * dy;
+      if (away < near) {
+        near = away;
+        which = kind[seed];
+      }
     }
     const bend = clouds(u, v, 4, 4, 40) - 0.5, line = clouds(u + bend * 0.16, v + bend * 0.22, 5, 4, 60);
     out[k] = which * 255;

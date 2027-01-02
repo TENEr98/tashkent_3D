@@ -9,6 +9,7 @@ import { keepsFineDepth, slimShadow } from './card.ts';
 import { counted, firstView, loadModel, loadModels, type Model, type ModelName, photo, seenOutline, type Stand, standIn } from './models/assets.ts';
 import { editions } from './models/edition.ts';
 import { Press, pressWith } from './models/press.ts';
+import { Patience } from './patience.ts';
 import { carOf, colourOf, driveIn } from './traffic/cars.ts';
 import { CellWindow } from './ground/cellWindow.ts';
 import { worn } from './ground/asphalt.ts';
@@ -287,6 +288,7 @@ export class CityScene {
   private cover = new WallCover();
   private renderer: THREE.WebGLRenderer;
   private press: Press;
+  private patience: Patience;
   // Rebuilding the identity at the root would force every child to update its world matrix.
   private scene = stationary(new THREE.Scene());
   private camera = new THREE.PerspectiveCamera(45, 1, 5, 40_000);
@@ -496,6 +498,7 @@ export class CityScene {
     this.renderer.toneMappingExposure = 1;
     this.renderer.shadowMap.enabled = true;
     pressWith((this.press = new Press(this.renderer, firstView)));
+    this.patience = new Patience(this.renderer);
     const canvas = this.renderer.domElement;
     canvas.tabIndex = 0;
     canvas.addEventListener('webglcontextlost', () => this.events.onError(new Error('webglcontextlost')));
@@ -1146,7 +1149,7 @@ export class CityScene {
       );
     }
     // Once the blocks around the viewer stand, the rest arrives without a word.
-    const waiting = !this.standing || nearby.some(key => !this.cells.get(key) && distance(key) < 1100);
+    const waiting = !this.standing || nearby.some(key => !this.cells.get(key) && distance(key) < 1100) || (this.loading && this.patience.late > 0);
     if (!waiting) loadModels();
     if (!waiting && this.loading) this.events.onProgress(1);
     if (waiting !== this.loading) this.events.onLoading((this.loading = waiting));
@@ -1549,7 +1552,12 @@ export class CityScene {
     this.conceal();
     const eye = this.camera.position;
     this.cover.update(this.camera, this.mode === 'fly' ? null : this.cells.get(cellKey(eye.x, eye.z)), shared.upTo.value);
-    this.renderer.render(this.scene, this.camera);
+    // A picture that is taken from outside has to be whole.
+    if (this.frozen) this.renderer.render(this.scene, this.camera);
+    else {
+      this.patience.render(this.scene, this.camera);
+      if (this.patience.late) this.redraw();
+    }
     this.actors.shades(true);
   }
 

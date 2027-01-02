@@ -6,6 +6,7 @@ import { papersOf } from './papers.ts';
 import type { Station } from './station.ts';
 import { along } from '../traffic/net.ts';
 import { ON_RAILS } from '../ground/geometry.ts';
+import { Patience } from '../patience.ts';
 import { every, type Hours, LineTimes, spanAt } from './service.ts';
 import { AWAY, TOP } from './timetable.ts';
 import { Trains } from './train.ts';
@@ -37,6 +38,7 @@ export class Underground {
   /** Where the visitor looks when they come into a hall. */
   facing: Look = { yaw: -Math.PI / 2, pitch: 0.03 };
   private renderer: THREE.WebGLRenderer;
+  private patience: Patience;
   private build: (stop: Stop) => Station | Promise<Station>;
   private trouble: (what: 'trains' | 'hall', error: unknown) => void;
   private hall: Station | null = null;
@@ -67,6 +69,7 @@ export class Underground {
 
   constructor(renderer: THREE.WebGLRenderer, build: (stop: Stop) => Station | Promise<Station>, trouble: (what: 'trains' | 'hall', error: unknown) => void, outside: Outside | null = null) {
     [this.renderer, this.build, this.trouble, this.outside] = [renderer, build, trouble, outside];
+    this.patience = new Patience(renderer);
     renderer.setClearColor(0, 0);
     const maker = new THREE.PMREMGenerator(renderer), room = new RoomEnvironment();
     this.around = maker.fromScene(room, 0.04);
@@ -189,8 +192,12 @@ export class Underground {
     this.look(now);
     const picture = this.pictures.shift();
     if (picture) this.renderer.initTexture(picture);
-    this.renderer.render(this.scene, camera);
+    this.patience.render(this.scene, camera);
     return out;
+  }
+  /** Is everything in the picture that belongs there? On a first visit much of it is still being made ready. */
+  get whole() {
+    return !!this.hall && !this.patience.late;
   }
 
   /** How far the visitor is from the next place in the open, metres; 0 where the train runs above the streets. */

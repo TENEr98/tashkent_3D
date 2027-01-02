@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Building, Cell, Mark } from '../types.ts';
-import { prepare } from './handOver.ts';
+import { own, prepare } from './handOver.ts';
 import { lanes, type Look, type Part, quarter, trims } from './quarter.ts';
 
 // Squares of the city are built beside the page: working out the walls, roads and bridges of one takes a phone a tenth of a second, in which the
@@ -29,6 +29,7 @@ export function packed({ geometry, ...part }: Part, bare: Look[]): Packed {
 export function unpacked({ numbers, ball, box, ...part }: Packed): Part {
   const geometry = new THREE.BufferGeometry();
   for (const { name, array, size, step, normalized } of numbers) {
+    own(array);
     if (name === 'index') geometry.setIndex(new THREE.BufferAttribute(array, 1));
     else geometry.setAttribute(name, step === size ? new THREE.BufferAttribute(array, size, normalized) : new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(array, step), size, 0, normalized));
   }

@@ -676,7 +676,7 @@ export async function loadStation(design: Design, colour: string, month?: number
     if (fault) console.error(`${design.model}: ${fault}`);
     kit.bright.value *= design.light ?? 1;
     for (const mesh of lit(scene)) mesh.material.ready();
-    return furnished(readStation(scene), { ...design, light: 1 }, colour, month, kit.rooms, kit.signs);
+    return furnished(readStation(scene, 0, false), { ...design, light: 1 }, colour, month, kit.rooms, kit.signs);
   }
   const response = await fetch(`${import.meta.env.BASE_URL}models/metro/stations/${design.model}.glb`);
   if (!response.ok) throw new Error(`${design.model}: HTTP ${response.status}`);

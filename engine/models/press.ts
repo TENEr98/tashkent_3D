@@ -177,7 +177,7 @@ export class Press {
       if (this.words.length < size) this.words = new Uint32Array(size);
       const words = this.words.subarray(0, size);
       await renderer.readRenderTargetPixelsAsync(drawing, 0, 0, wide, rows, words);
-      const mipmaps = tighten(new Uint8Array(words.buffer), list), source = new THREE.Source({ width, height }), looks = [...live];
+      const mipmaps = tighten(new Uint8Array(words.buffer), list), source = new THREE.TextureSource({ width, height }), looks = [...live];
       for (const look of looks) {
         look.dispose();
         Object.assign(look, { isCompressedTexture: true, source, mipmaps, format: THREE.RGBA_ASTC_4x4_Format, generateMipmaps: false, flipY: false });

@@ -69,9 +69,11 @@ export function Station({ name, line, colour, date, hour = 12, outside = null, w
     metro.moment = { date, hour };
     metro.service = line => ({ rush: city.metro?.intervals?.[line] ?? 300, hours: day => city.metro?.hours?.(line, day) ?? [0, 24] });
     let { yaw, pitch } = metro.facing;
+    /** When the hall was built: its name leaves the screen once everything in it can be seen, or after a while whatever happens. */
+    let came: number | null = null;
     const arrive = (stop: Stop, down: boolean) => metro.enter(stop, down).then(() => {
       ({ yaw, pitch } = metro.facing);
-      setComing(null);
+      came = performance.now();
     });
     loadLines().then(all => {
       const stop = all.find(l => l.name === line)?.stops.find(s => s.name === name);
@@ -100,6 +102,10 @@ export function Station({ name, line, colour, date, hour = 12, outside = null, w
       const on = (c: Command) => Number(held.current.has(c));
       if (metro.frame(dt, now, { yaw, pitch }, { ahead: on('up') - on('down'), aside: on('right') - on('left'), fast: held.current.has('fast') })) return leave(true);
       if (!metro.trip) return;
+      if (came !== null && (metro.whole || now - came > 8000)) {
+        came = null;
+        setComing(null);
+      }
       // The city lies under this screen and is seen through the holes in its picture.
       screen.current?.classList.toggle('open', metro.open);
       const next = metro.trip.view(), words = told(next);
