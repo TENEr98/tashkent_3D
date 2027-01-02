@@ -321,16 +321,16 @@ test('a car that has turned on green leaves the crossing past the red light on i
   const [north, west] = [road([0, 100, 0, -10], true, 3.4), road([200, -10, 0, -10, -200, -10], true, 3.4)];
   net.add(north);
   net.add(west);
-  // One light before the crossing, green from 24 to 44 s, and one behind it for those who drive along the avenue, red till 48 s.
+  // One light before the crossing, green from 28 to 52 s, and one behind it for those who drive along the avenue, red till 56 s.
   const lights = new Signals([0, 14, 90, 34, 0, -18, -10, 180, 34, 0]);
   const driving = new Driving(net, seeded()), [a] = new Crowd(net, 'car', 1, seeded()).agents;
   assert.ok(driving.appear(a, north, 1, 40));
   let gone = Infinity;
-  for (let t = 26; t < 90 && gone === Infinity; t += 0.05) {
+  for (let t = 30; t < 90 && gone === Infinity; t += 0.05) {
     driving.drive(a, 0.05, at => lights.ahead(at, t), false, []);
     if (a.x < -30) gone = t;
   }
-  assert.ok(gone < 44, `it left at ${gone}`);
+  assert.ok(gone < 52, `it left at ${gone}`);
 });
 
 test('where a road divides into two one-way ones, those who meet pass each other', () => {
@@ -390,8 +390,8 @@ test('at red a queue stands before the line, and moves off one by one', () => {
   watch(net, 8, 100, 320, a => lights.ahead(a, clock), (cars, t) => {
     clock = t;
     const speeds = cars.agents.map(a => a.speed);
-    if (signalState(t, true) === 0 && t % 48 > 30) for (const a of cars.agents) assert.ok(!a.path || a.x < 95 || a.x > 100 || a.speed < 0.5, 'ran the red light');
-    if (t > 48 && t < 62) speeds.forEach((v, i) => v > 0.3 && before[i] <= 0.3 && starts.push(t));
+    if (signalState(t, true) === 0 && t % 56 > 34) for (const a of cars.agents) assert.ok(!a.path || a.x < 95 || a.x > 100 || a.speed < 0.5, 'ran the red light');
+    if (t > 56 && t < 70) speeds.forEach((v, i) => v > 0.3 && before[i] <= 0.3 && starts.push(t));
     before = speeds;
   });
   assert.ok(starts.length > 1 && new Set(starts).size === starts.length, 'they started together');

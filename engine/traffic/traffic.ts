@@ -464,8 +464,8 @@ export class Service {
   }
 }
 
-/** Seconds from green to green. The longer it is, the longer a whole queue stands: with 56 those at its end waited over forty seconds. People still get over the widest avenue while it is red. */
-const CYCLE = 48;
+/** Seconds from green to green. With 48 the queues of cars were shorter, but twice as many people were left standing at the widest avenues. */
+const CYCLE = 56;
 /** Seconds cars stand at red. */
 export const RED = CYCLE / 2 + 1;
 /** 0 red, 1 yellow, 2 green for traffic running mostly east-west, or mostly north-south. */

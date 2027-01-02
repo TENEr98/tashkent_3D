@@ -635,7 +635,7 @@ export class Driving {
     // Those who have turned already leave the crossing whatever the lights on its other side show: waiting there they would close it to all behind them.
     if (a.done + red - pilot.turned < EXIT) return Infinity;
     // No light is red for so long: it stands before two that are never green together. When the near one is green, it drives past both.
-    if (a.atRed > 30 && red > 12) {
+    if (a.atRed > 34 && red > 12) {
       a.waved = a.done + red + 5;
       return Infinity;
     }
