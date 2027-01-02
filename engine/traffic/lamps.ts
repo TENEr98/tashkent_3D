@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Cells } from '../models/models.ts';
 import type { Part } from '../models/many.ts';
+import { BROKEN, wounds } from './wounds.ts';
 
 /**
  * A lamp as it is seen from straight ahead or from behind: the one on the right, the left one is its mirror image. Metres to the side and up:
@@ -201,6 +202,7 @@ export function lampsOf(parts: Pick<Part, 'geometry'>[], lamps: Lamps | Cells) {
 export const LAMPLIGHT = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide });
 LAMPLIGHT.onBeforeCompile = shader => {
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\nattribute float shine;\nattribute float shines;')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (shine > 0.5 && mod(floor(shines / shine), 2.0) < 0.5) transformed *= 0.0;');
+    .replace('#include <common>', `#include <common>\nattribute float shine;\nattribute float shines;${BROKEN.common}`)
+    .replace('#include <begin_vertex>', `#include <begin_vertex>\nif (shine > 0.5 && mod(floor(shines / shine), 2.0) < 0.5) transformed *= 0.0;\n${BROKEN.vertex}`);
+  shader.uniforms.wounds = { value: wounds.picture };
 };

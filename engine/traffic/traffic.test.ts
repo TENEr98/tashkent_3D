@@ -268,6 +268,34 @@ function watch(net: Network, count: number, seconds: number, radius = 200, stop?
 }
 const boxesApart = (a: Agent, b: Agent) => !boxes(a.x, a.z, Math.cos(a.heading), Math.sin(a.heading), 2.2, 0.85, b.x, b.z, Math.cos(b.heading), Math.sin(b.heading), 2.2, 0.85);
 
+test('a car that somebody ran into stands there for a while, the others go round it, and then it drives on', () => {
+  const net = new Network();
+  net.add(road([-400, 0, 400, 0], true, 10));
+  const cars = new Crowd(net, 'car', 14, seeded());
+  for (let i = 0; i < 300; i++) cars.update(FRAME, 0, 0, 300);
+  const hit = cars.agents.filter(a => a.path && a.x < -40).sort((a, b) => b.x - a.x)[0];
+  cars.knock(hit);
+  let [stood, passed, touched, waited] = [0, 0, 0, 0];
+  for (let t = 0; t < 40 && hit.loose; t += FRAME) {
+    const around = new Neighbours(), { x, z, heading } = hit;
+    around.add({ x, z, heading, speed: 0 });
+    const before = cars.agents.map(a => a.x);
+    cars.update(FRAME, 0, 0, 300, around);
+    if (hit.loose && hit.speed === 0) stood += FRAME;
+    for (const a of cars.agents) if (a !== hit && a.path && Math.abs(a.x - before[a.rank]) < 2) {
+      if (!boxesApart(a, hit)) touched++;
+      waited = Math.max(waited, a.waited);
+      if (before[a.rank] < hit.x && a.x >= hit.x) passed++;
+    }
+  }
+  assert.ok(stood > 9 && stood < 22, `it stood for ${stood} s`);
+  assert.ok(passed > 0 && waited < 3, `${passed} got past it, somebody waited ${waited} s`);
+  assert.equal(touched, 0);
+  const from = hit.x;
+  for (let t = 0; t < 12; t += FRAME) cars.update(FRAME, 0, 0, 300);
+  assert.ok(hit.path && !hit.rejoins && hit.x > from + 25, `it is at ${hit.x}, was at ${from}`);
+});
+
 test('on a street too narrow for two lanes cars that meet pass each other, and nobody waits for ever', () => {
   const net = new Network();
   net.add(road([-150, 0, 150, 0], false, 3.6));

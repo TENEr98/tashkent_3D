@@ -1,5 +1,5 @@
 import type { Body } from './traffic.ts';
-import { boxes, halfLength, halfWidth } from './driving.ts';
+import { collide, type Crashed, type Hit, slide, type Street, weigh } from './crash.ts';
 import { blocked, type Obstacles } from '../ground/walk.ts';
 
 export type Mode = 'fly' | 'walk' | 'drive';
@@ -49,18 +49,33 @@ const [BRAKES, SLOWING, BACK] = [8, 3.2, 2.6];
 export class Player {
   body: Body = { x: 0, z: 0, heading: 0, speed: 0 };
   pitch = 0;
-  /** Hard knocks so far. */
+  /** Hard knocks so far, and all the blows of this step. */
   crashes = 0;
+  hits: Hit[] = [];
+  /** What a blow has added to its own driving: how it slides over the ground and turns, until the tyres hold again. */
+  drift = { x: 0, z: 0 };
+  spin = 0;
+  /** Indicators: -1 left, 1 right, 0 none; and all four at once. */
+  signal: -1 | 0 | 1 = 0;
+  hazard = false;
+  /** How far the car has turned since it began to show where, radians to the right. */
+  private turned = 0;
+  /** The lever on the steering column: pushed once more the same way it goes back. */
+  flip(side: -1 | 1) {
+    this.signal = this.signal === side ? 0 : side;
+    this.turned = 0;
+  }
   held = new Hands();
   /** How hard the car brakes just now, and how its front wheels stand, radians to the right. */
   foot = 0;
   steer = 0;
 
-  step(mode: 'walk' | 'drive', dt: number, cells: Obstacles[], cars: Body[], { top = 170, brisk = 12, size = [4.5, 1.5, 1.8] }: Drive = {}): void {
+  step(mode: 'walk' | 'drive', dt: number, cells: Obstacles[], street: Street, { top = 170, brisk = 12, size = [4.5, 1.5, 1.8] }: Drive = {}, whole = true): void {
+    if (whole) this.hits = [];
     // At two hundred an hour one frame is longer than a wall is thick.
     const parts = mode === 'drive' ? Math.ceil((Math.abs(this.body.speed) * dt) / 1.2) : 1;
     if (parts > 1) {
-      for (let i = 0; i < parts; i++) this.step(mode, dt / parts, cells, cars, { top, brisk, size });
+      for (let i = 0; i < parts; i++) this.step(mode, dt / parts, cells, street, { top, brisk, size }, false);
       return;
     }
     const { body, held } = this;
@@ -89,18 +104,24 @@ export class Player {
     body.speed = Math.max(-7, body.speed);
     this.steer += (turn * Math.max(0.12, 0.6 - fast * 0.02) - this.steer) * Math.min(1, dt * 8);
     const grip = Math.min(1, fast / 6) * Math.min(Math.max(0.5, 1.6 - fast * 0.035), 19 / Math.max(1, fast));
-    const heading = body.heading + turn * grip * Math.sign(body.speed) * dt;
-    const [dx, dz] = [Math.cos(heading), Math.sin(heading)];
-    const x = body.x + dx * body.speed * dt;
-    const z = body.z + dz * body.speed * dt;
-    const wall = [-1.7, 0, 1.7].some(l => blocked(cells, x + dx * l, z + dz * l));
-    // Bumper to bumper, side by side: as the bodies are. Out of one that has run into it a car may drive away, wherever it likes.
-    const meets = (c: Body, x: number, z: number, heading: number) => boxes(x, z, Math.cos(heading), Math.sin(heading), size[0] / 2, size[2] / 2, c.x, c.z, Math.cos(c.heading), Math.sin(c.heading), halfLength(c), halfWidth(c));
-    const crash = cars.some(c => Math.abs((c.y ?? 0) - (body.y ?? 0)) < 3 && meets(c, x, z, heading) && !meets(c, body.x, body.z, body.heading));
-    if (wall || crash) {
-      if (Math.abs(body.speed) > 3) this.crashes++;
-      body.speed *= -0.25;
-    }
-    else Object.assign(body, { x, z, heading });
+    const turning = turn * grip * Math.sign(body.speed) * dt;
+    body.heading += turning;
+    this.turned += turning;
+    // As in a real car the lever springs back when the turn is done and the wheel is straight again.
+    if (this.signal && Math.abs(this.turned) > 0.8 && Math.abs(turn) < 0.05) this.signal = 0;
+    const me: Crashed = {
+      x: body.x, z: body.z, heading: body.heading, spin: this.spin, long: size[0] / 2, wide: size[2] / 2, mass: weigh(size[0] / 2, size[2] / 2, size[1]),
+      vx: Math.cos(body.heading) * body.speed + this.drift.x, vz: Math.sin(body.heading) * body.speed + this.drift.z,
+    };
+    // Its own wheels roll; only what a blow has added wears off.
+    slide(me, dt, 0);
+    const hits = collide(me, street, cells, dt, body.y);
+    this.hits.push(...hits);
+    this.crashes += hits.filter(h => h.blow > 3).length;
+    const [fx, fz] = [Math.cos(me.heading), Math.sin(me.heading)];
+    const speed = me.vx * fx + me.vz * fz;
+    Object.assign(body, { x: me.x, z: me.z, heading: me.heading, speed });
+    this.drift = { x: me.vx - fx * speed, z: me.vz - fz * speed };
+    this.spin = me.spin;
   }
 }

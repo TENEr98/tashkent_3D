@@ -1,4 +1,5 @@
-import { Driving, halfLength, type Pose, verge } from './driving.ts';
+import { type Crashed, HELD, slide, type Wreck, wreck } from './crash.ts';
+import { Driving, FENCED, halfLength, type Pose, verge } from './driving.ts';
 import { PAVEMENT } from '../ground/geometry.ts';
 import { along, type Goal, nearestOn, type Network, type Path, type Way } from './net.ts';
 import type { Trip } from './trips.ts';
@@ -22,6 +23,14 @@ export interface Body {
   /** A person rather than a vehicle. */
   slim?: boolean;
 }
+
+/** Where a car is seen: one that drives back into its lane is still on its way to its place there. */
+export function seen({ x, z, heading, rejoins: b }: Agent) {
+  if (!b) return { x, z, heading };
+  const k = b.left * b.left * (3 - 2 * b.left);
+  return { x: x + b.x * k, z: z + b.z * k, heading: heading + b.heading * k };
+}
+const pairs = (list: number[]) => Array.from({ length: list.length / 2 }, (_, i) => [list[i * 2], list[i * 2 + 1]]);
 
 /** Luck that is always the same for the same number. */
 export const seeded = (n: number) => () => ((n = (n * 48271) % 2147483647) / 2147483647);
@@ -76,6 +85,10 @@ export interface Agent extends Body {
   blocked: number;
   /** Those whose way ahead lies across the place where it may have to stand. */
   crossed: Set<Agent>;
+  /** Somebody ran into it: pushed off its way it slides, then stands for so many seconds while its driver looks at what has happened. */
+  loose: Wreck | null;
+  /** On its way back into the lane: how far it still is from its place there, metres and radians, and how much of that is left to do, 1 to 0. */
+  rejoins: { x: number; z: number; heading: number; left: number } | null;
   /** Metres to the left of its track, now and wanted. */
   aside: number;
   leans: number;
@@ -183,7 +196,7 @@ export class Crowd {
     this.kind = kind;
     this.random = random;
     this.driving = new Driving(net, random);
-    this.agents = Array.from({ length: count }, (_, rank) => ({ rank, waited: 0, turning: 0, braking: false, track: [], pilot: { route: [], s: 0, since: 0, offset: 0, hold: 0, turned: 0 }, done: 0, taken: 0, why: '', pause: 0, red: Infinity, look: 0, atRed: 0, waved: 0, known: 0, past: [], trip: null, goal: null, plan: [], passed: new Set<number>(), parked: 0, held: false, blocked: 0, crossed: new Set<Agent>(), aside: 0, leans: 0, slim: kind === 'foot', path: null, dir: 1, s: 0, taste: random(), offset: 0, x: 0, z: 0, heading: 0, speed: 0 }));
+    this.agents = Array.from({ length: count }, (_, rank) => ({ rank, waited: 0, turning: 0, braking: false, track: [], pilot: { route: [], s: 0, since: 0, offset: 0, hold: 0, turned: 0 }, done: 0, taken: 0, why: '', pause: 0, red: Infinity, look: 0, atRed: 0, waved: 0, known: 0, past: [], trip: null, goal: null, plan: [], passed: new Set<number>(), parked: 0, held: false, blocked: 0, crossed: new Set<Agent>(), loose: null, rejoins: null, aside: 0, leans: 0, slim: kind === 'foot', path: null, dir: 1, s: 0, taste: random(), offset: 0, x: 0, z: 0, heading: 0, speed: 0 }));
   }
 
   /** Where to go: for somebody passing here, or starting out from here. Without it cars wander. */
@@ -193,9 +206,64 @@ export class Crowd {
 
   /** What stands on the road and has to be driven round: x, z, x, z, ... */
   set obstacles(list: number[]) {
-    this.driving.obstacles = list;
+    this.works = list;
+    this.bar();
+  }
+  private works: number[] = [];
+  private bar() {
+    const wrecks = [...this.wrecks, ...this.agents.flatMap(a => a.loose ?? [])].filter(m => m.stood > 1);
+    this.driving.obstacles = [...pairs(this.works).flatMap(([x, z]) => [x, z, FENCED]), ...wrecks.flatMap(m => [m.x, m.z, m.long + 0.9])];
+  }
+  /** Parked cars that somebody has pushed: they may stand on the road now. */
+  wrecks: Wreck[] = [];
+  /** Slides on after a blow. Once it stands the others find their way round it. */
+  private settle(m: Wreck, dt: number) {
+    const before = m.stood;
+    slide(m, dt, HELD);
+    m.stood = m.vx || m.vz || m.spin ? 0 : before + dt;
+    if (before > 1 || m.stood <= 1) return;
+    this.bar();
+    this.driving.relay(this.agents, m);
   }
 
+  /** Somebody has run into this car: from now on it can be pushed, and for a while it stands where the blow has left it. */
+  knock(a: Agent): Crashed {
+    if (!a.loose) {
+      const at = { ...a, ...seen(a) };
+      this.driving.vanish(a);
+      a.loose = wreck(at, Math.cos(at.heading) * a.speed, Math.sin(at.heading) * a.speed);
+      a.rejoins = null;
+    }
+    a.loose.stood = 0;
+    return a.loose;
+  }
+  private recover(a: Agent, dt: number) {
+    const m = a.loose!, before = m.stood;
+    this.settle(m, dt);
+    Object.assign(a, { x: m.x, z: m.z, heading: m.heading, speed: Math.hypot(m.vx, m.vz), braking: true, turning: 0, waited: 0 });
+    // Then the driver gets in again and looks for a gap, once a second.
+    if (m.stood < 10 + a.taste * 8 || Math.floor(m.stood) === Math.floor(before)) return;
+    let best: { path: Path; s: number; distance: number } | null = null;
+    for (const path of this.net.paths) {
+      const near = nearestOn(path, m.x, m.z);
+      if (!best || near.distance < best.distance) best = { path, ...near };
+    }
+    if (!best || best.distance > 25) return;
+    const { path, s } = best, at = along(path, s), dir = path.oneway || Math.cos(m.heading) * at.dx + Math.sin(m.heading) * at.dz >= 0 ? 1 : -1;
+    a.loose = null;
+    for (const ahead of [9, 14, 6, 20]) {
+      const place = s + dir * ahead;
+      if (place < 1 || place > path.length - 1 || !this.driving.appear(a, path, dir, place)) continue;
+      a.rejoins = { x: m.x - a.x, z: m.z - a.z, heading: Math.atan2(Math.sin(m.heading - a.heading), Math.cos(m.heading - a.heading)), left: 1 };
+      a.speed = 0;
+      this.bar();
+      return;
+    }
+    Object.assign(a, { loose: m, x: m.x, z: m.z, heading: m.heading, path: null });
+  }
+
+  /** Called when a car comes into the city anew. */
+  born = (_a: Agent) => {};
   /** Ambulances, police and fire engines hurry, and do not wait at red lights. */
   urgent = (a: Agent) => a.rank % 13 === 6;
 
@@ -358,8 +426,18 @@ export class Crowd {
     let tries = this.fresh > 0 ? 150 : 40;
     let plans = this.fresh > 0 ? 12 : 3;
     const off = (a: Agent, limit: number) => (a.x - x) ** 2 + (a.z - z) ** 2 > limit * limit;
+    for (const m of this.wrecks) if (m.stood <= 1) this.settle(m, dt);
     for (let i = 0; i < this.agents.length; i++) {
       const a = this.agents[i];
+      if (a.loose) {
+        if (!off(a, radius * 1.25)) {
+          this.recover(a, dt);
+          continue;
+        }
+        a.loose = null;
+        this.bar();
+      }
+      if (a.rejoins && (a.rejoins.left -= dt / 3.5) <= 0) a.rejoins = null;
       // Nobody disappears before the viewer's eyes.
       if (a.path && (!this.net.paths.has(a.path) || off(a, radius * 1.25) || (i >= room && (this.fresh > 0 || off(a, radius * EDGE))))) this.driving.vanish(a);
       if (!a.path) {
@@ -391,6 +469,7 @@ export class Crowd {
           this.driving.vanish(a);
           continue;
         }
+        this.born(a);
       }
       if (this.aim && !a.goal && a.parked <= 0 && plans-- > 0) {
         const stands = a.track.length < 2;

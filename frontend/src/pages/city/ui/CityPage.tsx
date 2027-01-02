@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { Command, Mode } from '../../../../../engine/traffic/player.ts';
-import { CityScene, type House, type MetroStop, type Spot, type TaxiView, type WalkerView } from '../../../../../engine/scene.ts';
+import { CityScene, type House, type MetroStop, type Signalling, type Spot, type TaxiView, type WalkerView } from '../../../../../engine/scene.ts';
 import { Sound } from '../../../../../engine/sound.ts';
 import type { Building, OldStreet, SiteCard } from '../../../../../engine/types.ts';
 import type { Table } from '../../../../../engine/tea/seat.ts';
@@ -11,6 +11,7 @@ import { BuildingCard, ParkCard, StationCard, WalkerCard } from '../../../widget
 import type { Park } from '../../../../../engine/ground/parks-layout.ts';
 import { Icon } from '../../../shared/ui/Icon.tsx';
 import { Stick } from '../../../shared/ui/Stick.tsx';
+import { Signals } from './Signals.tsx';
 import { Guide } from '../../../features/guide/index.ts';
 import { History } from '../../../features/history/index.ts';
 import type { Asked } from '../../../shared/lib/asked.ts';
@@ -109,6 +110,7 @@ export function CityPage() {
   const [heard, setHeard] = useState(() => localStorage.getItem('sound') === '1');
   const [volume, setVolume] = useState(() => Number(localStorage.getItem('volume') ?? 0.7));
   const [tip, setTip] = useState(() => !localStorage.getItem('tip'));
+  const [signals, setSignals] = useState<Signalling>({ signal: 0, hazard: false, lit: false });
 
   useEffect(() => {
     try {
@@ -122,6 +124,8 @@ export function CityPage() {
         onProgress: setBuilt,
         onMode: setMode,
         onSpeed: setSpeed,
+        onSignal: signals => { setSignals(signals); if (signals.signal || signals.hazard) sound.current?.tick(signals.lit); },
+        onCrash: blow => sound.current?.bang(blow),
         onPoint: setPoint,
         onTaxi: setTaxi,
         onMetro: setStop,
@@ -481,11 +485,12 @@ export function CityPage() {
             <button onClick={() => scene.current?.leave()}>Вернуться наверх</button>
             {mode === 'drive' && <output className="speed">{speed} км/ч</output>}
           </div>
-          <p className="hint">{mode === 'walk' ? 'WASD или стрелки: идти, Shift: бежать. Щёлкните, чтобы осматриваться мышью. M: карта, Esc: выход' : 'W или ↑: газ, пробел: тормоз, S или ↓: назад, A и D: руль, M: карта, Esc: выход'}</p>
+          <p className="hint">{mode === 'walk' ? 'WASD или стрелки: идти, Shift: бежать. Щёлкните, чтобы осматриваться мышью. M: карта, Esc: выход' : 'WASD или стрелки: ехать, пробел: тормоз, Q и E: поворотники, X: аварийка, M: карта, Esc: выход'}</p>
           <Stick
             key={mode} name={mode === 'walk' ? 'Куда идти' : 'Руль'} onLead={(...way) => scene.current?.lead(...way)}
             hint={mode === 'walk' ? 'Кружок ведёт туда, куда его толкнуть. Другим пальцем осматривайтесь.' : 'Кружок рулит, справа педали.'}
           />
+          {mode === 'drive' && <Signals {...signals} onFlip={side => scene.current?.signal(side)} onHazard={() => scene.current?.hazard()} />}
           {mode === 'drive' && (
             <div className="pedals">
               {/* As long as the car runs this pedal stops it; pressed again when it stands, it goes backwards. */}

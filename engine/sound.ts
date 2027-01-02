@@ -167,6 +167,38 @@ export class Sound {
     this.gains.crowd = this.loop(noise(13, t => 0.15 + Math.max(0, wave(t, 23, 13) * wave(t, 37, 13)) * 0.8), 0, 13, new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 1200, Q: 0.6 }));
   }
 
+  /** Somebody close by sounds the horn. */
+  honk() {
+    if (this.ctx && this.on && !document.hidden) this.fire('horn');
+  }
+  /** Metal on metal, `blow` metres a second fast: a dull thud, and the harder it was the longer things rattle. */
+  bang(blow: number) {
+    const { ctx } = this;
+    if (!ctx || !this.on || document.hidden) return;
+    const loud = Math.min(1, 0.2 + blow / 14), long = 0.15 + loud * 0.5, now = ctx.currentTime;
+    const noise = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * long), ctx.sampleRate), data = noise.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 3 * (Math.random() < 0.35 ? 1 : 0.35);
+    const metal = new AudioBufferSourceNode(ctx, { buffer: noise }), tone = new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 900 + blow * 90, Q: 0.7 });
+    const thud = new OscillatorNode(ctx, { type: 'sine', frequency: 90 }), body = new GainNode(ctx, { gain: loud * 0.9 });
+    thud.frequency.exponentialRampToValueAtTime(34, now + 0.18);
+    body.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    metal.connect(tone).connect(new GainNode(ctx, { gain: loud * 0.8 })).connect(this.master);
+    thud.connect(body).connect(this.master);
+    metal.start();
+    thud.start();
+    thud.stop(now + 0.25);
+  }
+  /** The relay of the indicators: tick, and a little lower, tock. */
+  tick(on: boolean) {
+    const { ctx } = this;
+    if (!ctx || !this.on || document.hidden) return;
+    const click = new OscillatorNode(ctx, { type: 'square', frequency: on ? 1900 : 1500 }), gain = new GainNode(ctx, { gain: 0.035 });
+    gain.gain.exponentialRampToValueAtTime(0.0005, ctx.currentTime + 0.02);
+    click.connect(gain).connect(this.master);
+    click.start();
+    click.stop(ctx.currentTime + 0.025);
+  }
+
   /** A bowl is put back on the table at which the listener sits. */
   clink() {
     if (this.ctx && this.on && !document.hidden) this.fire('cup');

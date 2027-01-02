@@ -4,7 +4,7 @@ import { MapControls } from 'three/addons/controls/MapControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Weather } from './sky/weather.ts';
 import { air, awake, HAZE, health, LAMPS, LampLight, relate, skyAt, TRADING } from './sky/air.ts';
-import { Actors, type Found } from './actors.ts';
+import { Actors, BEAT, type Found, standsAt } from './actors.ts';
 import { keepsFineDepth, slimShadow } from './card.ts';
 import { counted, firstView, loadModel, loadModels, type Model, type ModelName, photo, seenOutline, type Stand, standIn } from './models/assets.ts';
 import { editions } from './models/edition.ts';
@@ -34,6 +34,8 @@ import { placeOf } from './people/errands.ts';
 import { StopBoards, stopsOf } from './ground/boards.ts';
 import { BOW, dusty, rainbow, type Rgb, SECOND, underlight } from './sky/evening.ts';
 import { type Command, commandFor, type Mode, Player } from './traffic/player.ts';
+import type { Hit } from './traffic/crash.ts';
+import { SHINE } from './traffic/lamps.ts';
 import { WallCover } from './ground/wallCover.ts';
 import { ROOM_FUNCTIONS, ROOM_PIXEL } from './rooms/rooms.ts';
 import { type Block, sunMinutes } from './ground/shade.ts';
@@ -86,6 +88,9 @@ export interface Quality { shadows: boolean; people: number; cars: number; trees
 /** A house one may look out of: its outline in metres, its storeys, and whether a place is inside a neighbour. */
 export interface House { p: number[]; floors: number; taken(x: number, z: number, y: number): boolean }
 
+/** Indicators of the visitor's car: -1 left, 1 right, 0 none; all four at once; and whether the lamps are lit at this moment. */
+export interface Signalling { signal: -1 | 0 | 1; hazard: boolean; lit: boolean }
+
 export interface SceneEvents {
   onPick(building: Building | null): void;
   onSite(site: SiteCard | null): void;
@@ -97,6 +102,10 @@ export interface SceneEvents {
   onProgress(share: number): void;
   onMode(mode: Mode): void;
   onSpeed(kmh: number): void;
+  /** The indicators of the visitor's car have changed. */
+  onSignal(signals: Signalling): void;
+  /** The visitor's car has hit something, so many metres a second fast. */
+  onCrash(blow: number): void;
   /** An answer to `ask`: where the visitor clicked, and height above the ground. */
   onPoint(point: Spot): void;
   onTaxi(state: TaxiView | null): void;
@@ -620,6 +629,7 @@ export class CityScene {
     this.dim.frustumCulled = false;
     this.dim.renderOrder = 50;
     this.dim.visible = false;
+    this.actors.walls = (x, z) => this.nearby(x, z);
     this.scene.add(plane, this.dome, this.sun, this.sun.target, this.wide, this.wide.target, this.sky, this.actors.group, this.roofs.group, this.pharmacies.group, this.boards.group, this.falling, this.dim, this.stars.group, this.around.group, this.trees.group, this.leaves.group, this.droppings.group, this.company.group, this.newYear.group);
     this.actors.absent = this.company.has;
     this.company.clink = () => this.events.onClink();
@@ -665,6 +675,7 @@ export class CityScene {
         this.hold(command, true);
         e.preventDefault();
       } else if (e.code === 'Escape') this.seat ? this.rise() : this.leave();
+      else if (this.mode === 'drive' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) e.code === 'KeyQ' ? this.signal(-1) : e.code === 'KeyE' ? this.signal(1) : e.code === 'KeyX' && this.hazard();
     }, { signal });
     addEventListener('keyup', e => {
       const command = commandFor(e.code);
@@ -1225,14 +1236,16 @@ export class CityScene {
     const near: { number: number; x: number; z: number; heading: number; range: number; mesh: Many; i: number }[] = [];
     const meshes: Many[] = [];
     const reach = this.light ? 35 : 75;
+    // Those that somebody has pushed are not to be seen back in their places from further away.
+    const { shoved } = this.actors, far = shoved.size ? 400 : reach;
     const lots = [...this.cells].flatMap(([key, group]) => (group?.userData.parked ? [[group.userData.parked as Many, ...cellOrigin(key)] as const] : []));
     for (const [mesh, cx, cz] of this.bays ? [...lots, [this.bays, 0, 0] as const] : lots) {
       if (mesh.userData.away.size) meshes.push(mesh);
-      if (!close || (mesh !== this.bays && (x < cx - reach || z < cz - reach || x > cx + 1000 + reach || z > cz + 1000 + reach))) continue;
+      if (!close || (mesh !== this.bays && (x < cx - far || z < cz - far || x > cx + 1000 + far || z > cz + 1000 + far))) continue;
       const places = mesh.userData.places as number[];
       for (let i = 0; i < places.length; i += 3) {
-        const range = Math.hypot(cx + places[i] / 10 - x, cz + places[i + 1] / 10 - z);
-        if (range < reach) near.push({ number: places[i] + places[i + 1], x: cx + places[i] / 10, z: cz + places[i + 1] / 10, heading: (places[i + 2] * Math.PI) / 180, range, mesh, i: i / 3 });
+        const at = { x: cx + places[i] / 10, z: cz + places[i + 1] / 10 }, away = Math.hypot(at.x - x, at.z - z), range = away < far && shoved.size && shoved.has(standsAt(at)) ? 0 : away;
+        if (range < reach) near.push({ number: places[i] + places[i + 1], ...at, heading: (places[i + 2] * Math.PI) / 180, range, mesh, i: i / 3 });
       }
     }
     this.actors.parked = near.sort((a, b) => a.range - b.range).slice(0, this.light ? 15 : 60);
@@ -1573,7 +1586,7 @@ export class CityScene {
     const clock = this.hour * 3600 + (now - this.clockAt) / 1000;
     const view = { x: target.x, z: target.z, eye: this.camera.position, distance, hour: this.hour, clock, date: this.date, month: Number(this.date.slice(5, 7)), rest: dayOff(this.date), day: Date.parse(this.date) / 864e5, wind: this.weather?.windFrom ?? 90, night: this.night,
       air: { temperature: this.weather?.temperature ?? 18, rain: this.weather?.rain ?? 0, sun: this.sunDirection.y > 0.12 && (this.weather?.cloud ?? 0) < 70 } };
-    const visitor = this.mode === 'fly' ? null : { body: this.player.body, driving: this.mode === 'drive', brakes: this.player.foot > 0.5, steer: this.player.steer };
+    const visitor = this.mode === 'fly' ? null : { body: this.player.body, driving: this.mode === 'drive', brakes: this.player.foot > 0.5, steer: this.player.steer, signal: this.blink(now) };
     if (!given || frame - this.valetAt > 400) {
       this.valetAt = frame;
       this.valet(target.x, target.z, distance < 260);
@@ -1586,7 +1599,7 @@ export class CityScene {
       this.redraw();
     }
     if (this.followed && frame - this.followedAt > 400) this.follow(this.followed, frame);
-    if (this.droppings.update(now, { x: view.x, z: view.z, clock, cars: this.actors.parked, light: this.light, own: visitor?.driving ? { ...visitor.body, car: this.actors.own } : null, birds: this.actors.droppers, rain: this.weather?.rain ?? 0, shaded: this.around.shaded }, this.camera)) this.dirty = true;
+    if (this.droppings.update(now, { x: view.x, z: view.z, clock, cars: this.actors.standing, light: this.light, own: visitor?.driving ? { ...visitor.body, car: this.actors.own } : null, birds: this.actors.droppers, rain: this.weather?.rain ?? 0, shaded: this.around.shaded }, this.camera)) this.dirty = true;
     if (this.fountains?.update(now, view, this.breeze.value)) this.dirty = true;
     if (this.leaves.update(this.camera, target, now / 1000, this.breeze.value)) this.dirty = true;
     if (this.boards.update(this.camera.position, clock, this.hour)) this.dirty = true;
@@ -1743,7 +1756,8 @@ export class CityScene {
     const { x, z } = body;
     // Houses do not reach down into an underpass.
     const walls = this.nearby(x, z).filter(o => this.mode === 'drive' || !(this.fenced.has(o) || this.around.doors.has(o)));
-    player.step(this.mode as 'walk' | 'drive', dt, (body.y ?? 0) < -2.5 ? [] : walls, this.actors.vehicles(), this.actors.own);
+    player.step(this.mode as 'walk' | 'drive', dt, (body.y ?? 0) < -2.5 ? [] : walls, this.actors.traffic(), this.actors.own);
+    if (player.hits.length) this.bump(player.hits);
     const stairs = this.mode === 'walk' ? this.descend({ x, z }) : null;
     // With the eyes at the level of the street it would be cut by the screen and leave a gap.
     this.lid.visible = !stairs;
@@ -1762,7 +1776,10 @@ export class CityScene {
     } else {
       const [dx, dz] = [Math.cos(body.heading), Math.sin(body.heading)];
       camera.position.lerp(new THREE.Vector3(body.x - dx * 8.5, y + 3.4, body.z - dz * 8.5), 1 - Math.exp(-dt * 7));
-      camera.lookAt(body.x + dx * 5, y + 1.3, body.z + dz * 5);
+      // A blow goes through whoever sits in the car, and is over in half a second.
+      this.jolt *= Math.exp(-dt * 7);
+      const beat = this.ticks(), shake = [Math.sin(beat / 23), Math.sin(beat / 17 + 1)].map(v => v * this.jolt);
+      camera.lookAt(body.x + dx * 5 - dz * shake[0], y + 1.3 + shake[1] * 0.6, body.z + dz * 5 + dx * shake[0]);
       const kmh = Math.round(Math.abs(body.speed) * 3.6);
       if (kmh !== this.spoken) this.events.onSpeed((this.spoken = kmh));
     }
@@ -1868,7 +1885,37 @@ export class CityScene {
     this.dirty = true;
   }
 
+  /** What a blow does: dents, a jolt and a bang. */
+  private bump(hits: Hit[]) {
+    this.actors.crashed(hits);
+    const blow = Math.max(...hits.map(h => h.blow));
+    if (blow < 1.5) return;
+    this.jolt = Math.max(this.jolt, Math.min(0.5, blow * 0.035));
+    this.events.onCrash(blow);
+  }
+  private jolt = 0;
+
   // ---------- controls for the page ----------
+
+  /** Left or right indicator, and the same once more puts it out. */
+  signal(side: -1 | 1) {
+    this.player.flip(side);
+  }
+  /** All four, on and off. */
+  hazard() {
+    this.player.hazard = !this.player.hazard;
+  }
+  private signalling = { signal: 0, hazard: false, lit: false, since: 0 };
+  /** Which of the visitor's indicators are lit just now; the buttons of the page blink with them. */
+  private blink(now: number) {
+    const { signal, hazard } = this.player, was = this.signalling;
+    const since = signal === was.signal && hazard === was.hazard ? was.since : now, lit = (hazard || signal !== 0) && ((now - since) / BEAT) % 1 < 0.5;
+    if (since !== was.since || lit !== was.lit) {
+      this.signalling = { signal, hazard, lit, since };
+      this.events.onSignal({ signal, hazard, lit });
+    }
+    return !lit ? 0 : hazard ? SHINE.left + SHINE.right : signal > 0 ? SHINE.right : SHINE.left;
+  }
 
   hold(command: Command, on: boolean) {
     this.player.held.hold(command, on);
@@ -1897,8 +1944,13 @@ export class CityScene {
     }
     this.select(null);
     this.flight = null;
+    this.calm();
     this.setMode(mode);
     this.renderer.domElement.focus();
+  }
+  /** Nothing of the last drive is left: no indicator is on and nothing slides. */
+  private calm() {
+    Object.assign(this.player, { signal: 0, hazard: false, drift: { x: 0, z: 0 }, spin: 0 });
   }
 
   /** On a phone a card covers the lower half: the picture moves up, so that what the card tells about stays in sight. */

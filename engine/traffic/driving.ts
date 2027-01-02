@@ -55,7 +55,7 @@ const TIGHTEST = 1 / 4.5;
 const HORIZON = 34;
 const BRAKING = 3.5;
 /** Distance from the middle of a fenced place at which a car passes it, metres. */
-const ROUND = 4.8;
+export const FENCED = 4.8;
 /** How far to the right of its line each half of a divided road lies where they part, metres. */
 const FORK = 2;
 /** A light closer than this behind the place where a car has turned stands on the same crossing, metres: an avenue with a strip of green in its middle is that wide. */
@@ -124,7 +124,7 @@ const NOBODY: readonly Pose[] = [];
 const AIM = { x: 0, z: 0, dx: 0, dz: 0, y: 0, climb: 0 }, UNDER = { ...AIM };
 
 export class Driving {
-  /** What stands on the road and has to be driven round: x, z, x, z, ... */
+  /** What stands on the road and has to be driven round: x, z and how far from its middle a car passes it, one after another. */
   obstacles: number[] = [];
   private grid = { planned: new Map<number, Pose[]>(), taken: new Map<number, Pose[]>() };
   private tickets = 0;
@@ -308,12 +308,15 @@ export class Driving {
       const right = pilot.offset + this.apart(pilot);
       [x, z] = [at.x + dx * over - dz * right - last.x, at.z + dz * over + dx * right - last.z];
       pushed = false;
-      for (let i = 0; i < this.obstacles.length; i += 2) {
+      for (let i = 0; i < this.obstacles.length; i += 3) {
         // Aim beside it, on the side the lane is on already.
         const [ox, oz] = [last.x + x - this.obstacles[i], last.z + z - this.obstacles[i + 1]];
-        const [ahead, aside] = [ox * dx + oz * dz, oz * dx - ox * dz];
-        if (Math.abs(ahead) > 12 || Math.abs(aside) > ROUND) continue;
-        const push = (aside < 0 ? -ROUND : ROUND) - aside;
+        const [ahead, aside, round] = [ox * dx + oz * dz, oz * dx - ox * dz, this.obstacles[i + 2]];
+        if (Math.abs(ahead) > 12 || Math.abs(aside) > round) continue;
+        const sides = (aside < 0 ? [-round, round] : [round, -round]).map(v => v - aside), fits = sides.find(v => Math.abs(right + v) < path.width / 2 - 0.8);
+        // Round a car that stands there only on the asphalt: it will drive on, a fenced place will not.
+        if (fits === undefined && round < FENCED) continue;
+        const push = fits ?? sides[0];
         x -= dz * push;
         z += dx * push;
         pushed = true;
@@ -769,6 +772,18 @@ export class Driving {
     if (a.speed) return;
     a.back = undefined;
     a.pause = 4; // the other one goes first
+  }
+
+  /** Something stands on the road now: whoever comes here lays the way anew from the last place that is taken, and goes round it. */
+  relay(agents: Agent[], { x, z }: { x: number; z: number }) {
+    for (const a of agents) {
+      if (!a.path || a.parked > 0 || a.back !== undefined || !a.track.some(p => p.n > a.taken && Math.hypot(p.x - x, p.z - z) < 7)) continue;
+      const i = a.taken - a.track[0].n, from = a.track[i];
+      for (const p of a.track.splice(i + 1)) this.set(p, 'gone');
+      a.pilot = { ...from.pilot, route: [...from.pilot.route] };
+      a.known = 0;
+      if (a.goal) this.plan(a);
+    }
   }
 
   /** The way it chose is full: take another from where it stands, unless that one is no better or leads round in a circle. */
