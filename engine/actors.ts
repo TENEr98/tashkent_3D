@@ -434,6 +434,7 @@ export class Actors {
   private birds: { kind: models.Species; flying: Flock; standing: Flock | null }[] = [];
   /** Those on the ground around the viewer, and how many have taken wing close by since somebody listened. */
   private grounded: Birds;
+  private luck: () => number = Math.random;
   wings = 0;
   private time = { value: 0 };
 
@@ -540,6 +541,8 @@ export class Actors {
     for (const [id] of squares) this.removeRoads(id);
     // Luck of their own: three.js asks Math.random for the name of every object it makes, and how many it makes depends on what has been loaded.
     this.cars = this.crowd(seeded(1));
+    this.luck = seeded(2);
+    this.grounded = new Birds(this.light ? 3 : 7, seeded(3));
     this.people = this.walkers();
     this.people.learn(atlas);
     this.people.atlas.known = atlas.known;
@@ -915,10 +918,10 @@ export class Actors {
     // The visitor stands though it is green, or in the middle of a street.
     const me = visitor?.driving && Math.abs(visitor.body.speed) < 0.3 ? visitor.body : null;
     this.keeps = me && this.signals?.ahead(me, view.clock) === Infinity ? this.keeps + dt : 0;
-    if (this.keeps > 2.5 && Math.random() < dt * 0.35) this.cars.urge(me!);
+    if (this.keeps > 2.5 && this.luck() < dt * 0.35) this.cars.urge(me!);
     for (const a of this.cars.honks.splice(0)) if (Math.hypot(a.x - view.x, a.z - view.z) < 80) this.horns++;
     const stand = this.cars.agents.filter(a => a.loose && a.loose.stood > 1 && Math.hypot(a.x - view.x, a.z - view.z) < 70);
-    for (const w of stand) for (const a of this.cars.agents) if (a.path && a.waited > 1.5 && Math.hypot(a.x - w.x, a.z - w.z) < 16 && Math.random() < dt * 0.22) this.horns++;
+    for (const w of stand) for (const a of this.cars.agents) if (a.path && a.waited > 1.5 && Math.hypot(a.x - w.x, a.z - w.z) < 16 && this.luck() < dt * 0.22) this.horns++;
   }
   /** What was pushed and still moves pushes on what it meets, and stops at walls. */
   private jostle(dt: number) {
