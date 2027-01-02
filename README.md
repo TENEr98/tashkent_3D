@@ -43,11 +43,10 @@ Then open http://localhost:5173. If `git clone` complains about the hash algorit
 
 | Folder | What is in it |
 | --- | --- |
-| [`app`](app) | the site: buttons, search, cards |
+| [`frontend`](frontend) | the site, all that opens in the browser: pages and buttons in `src`, Tashkent itself in `tashkent` (landmarks, metro, cars, customs, buildings sent in by residents), the map, models, sounds and pictures in `public` |
+| [`backend`](backend) | a small server in Rust that prepares lighter pieces of the city for phones. The site works without it |
 | [`engine`](engine) | the engine: roads, cars, people, sky. It knows nothing about Tashkent and can show any city |
-| [`tashkent`](tashkent) | Tashkent itself: landmarks, metro, cars, customs, buildings sent in by residents |
-| [`public`](public) | what the browser loads: the map, models, sounds, pictures |
-| [`tools`](tools) | for developers: the map builder, Blender scripts, the photo studio, checks |
+| [`tools`](tools) | for developers, never sent to a visitor: the map builder, Blender scripts, the photo studio, checks |
 | [`docs`](docs) | how it works, how to help, what is real and what is invented |
 | [`deploy`](deploy) | putting it on a server |
 
@@ -55,9 +54,9 @@ Then open http://localhost:5173. If `git clone` complains about the hash algorit
 
 | Chorsu Bazaar | Tashkent Circus |
 |:---:|:---:|
-| ![Chorsu Bazaar](public/places/bazar-chorsu.jpg) | ![Tashkent Circus](public/places/tashkentskiy-tsirk.jpg) |
+| ![Chorsu Bazaar](frontend/public/places/bazar-chorsu.jpg) | ![Tashkent Circus](frontend/public/places/tashkentskiy-tsirk.jpg) |
 | **Amir Timur Museum** | **Alisher Navoi metro station** |
-| ![Amir Timur Museum](public/places/gosudarstvennyy-muzey-istorii-temuridov.jpg) | ![Alisher Navoi metro station](docs/metro.jpg) |
+| ![Amir Timur Museum](frontend/public/places/gosudarstvennyy-muzey-istorii-temuridov.jpg) | ![Alisher Navoi metro station](docs/metro.jpg) |
 
 ![One street in April, July, October and January](docs/shots/trees-seasons.jpg)
 
@@ -84,13 +83,13 @@ You can also add a building yourself: put a 3D model and a short description int
 
 ## Built with
 
-TypeScript, React, [Three.js](https://threejs.org) and Vite. No backend: the site is static files.
+TypeScript, React, [Three.js](https://threejs.org) and Vite. The site is static files, any web server can give them out.
 
-Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. Weather and air quality: [Open-Meteo](https://open-meteo.com). Settlement history: WSF Evolution, DLR. Building sites: the [Shaffof qurilish](https://dshk.shaffofqurilish.uz) register of the Ministry of Construction of Uzbekistan. Authors of the 3D models are listed in [credits.html](public/credits.html).
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. Weather and air quality: [Open-Meteo](https://open-meteo.com). Settlement history: WSF Evolution, DLR. Building sites: the [Shaffof qurilish](https://dshk.shaffofqurilish.uz) register of the Ministry of Construction of Uzbekistan. Authors of the 3D models are listed in [credits.html](frontend/public/credits.html).
 
 ## License
 
-The code is under the [MIT License](LICENSE). It does not cover the models, photos and data in `public/`: they keep their own licenses, listed in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and [credits.html](public/credits.html). A few models and the building register may be used for non-commercial purposes only.
+The code is under the [MIT License](LICENSE). It does not cover the models, photos and data in `frontend/public/`: they keep their own licenses, listed in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and [credits.html](frontend/public/credits.html). A few models and the building register may be used for non-commercial purposes only.
 
 ---
 

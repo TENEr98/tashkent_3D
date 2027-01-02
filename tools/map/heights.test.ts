@@ -117,7 +117,7 @@ test('the ramps of a cutting are as deep as the cutting, and a road may go from 
 });
 
 // The ready city, as the browser gets it.
-const city = new URL('../../public/city/', import.meta.url);
+const city = new URL('../../frontend/public/city/', import.meta.url);
 /** Roads, railways and paths: the places of their points in decimetres, heights and lengths of their pieces in metres. */
 const roads: { c: Road['c']; at: string[]; y: number[]; length: number[] }[] = [];
 {

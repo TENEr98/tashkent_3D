@@ -1,6 +1,6 @@
 # Выкладка на сервер
 
-Сайт это готовые файлы, их раздаёт Caddy. Базы данных и бэкенда нет.
+Сайт это готовые файлы, их раздаёт Caddy. База данных не нужна, сервер из [`backend`](../backend/README.md) пока не выкладывается.
 
 ```sh
 docker compose -f deploy/docker-compose.prod.yml up -d --build

@@ -7,11 +7,11 @@ import { Shade, shadedWay } from '../../engine/traffic/shade.ts';
 import { stroll, type Thing } from '../../engine/traffic/stroll.ts';
 import { open } from '../../engine/city.ts';
 import { sunVector } from '../../engine/sky/sun.ts';
-import { tashkent } from '../../tashkent/index.ts';
-import { cellsAround, thingsOf } from '../../app/shared/lib/around.ts';
+import { tashkent } from '../../frontend/tashkent/index.ts';
+import { cellsAround, thingsOf } from '../../frontend/src/shared/lib/around.ts';
 import { pace } from '../pace.ts';
 
-const read = (file: string) => JSON.parse(readFileSync(new URL(`../../public/city/${file}.json`, import.meta.url), 'utf8'));
+const read = (file: string) => JSON.parse(readFileSync(new URL(`../../frontend/public/city/${file}.json`, import.meta.url), 'utf8'));
 let ways: Walkways;
 before(() => {
   open(tashkent);

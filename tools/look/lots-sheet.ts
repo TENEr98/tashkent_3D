@@ -2,7 +2,7 @@
 import { finish } from '../../engine/ground/kit.ts';
 import { lotsGeometry, type Lot } from '../../engine/ground/lots.ts';
 import { open } from '../../engine/city.ts';
-import { tashkent } from '../../tashkent/index.ts';
+import { tashkent } from '../../frontend/tashkent/index.ts';
 
 open(tashkent);
 

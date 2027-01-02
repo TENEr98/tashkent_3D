@@ -8,7 +8,7 @@ import { fly, settle, sheet, stand } from './city.mjs';
 
 const out = studio('builds', 'town');
 execFileSync('nice', ['npx', 'vite', 'build', 'engine/example', '-c', 'tools/look/build.config.ts', '--base', './', '--outDir', out, '--emptyOutDir'], { cwd: ROOT, stdio: 'inherit' });
-const site = await serve(out, join(ROOT, 'public'));
+const site = await serve(out, join(ROOT, 'frontend/public'));
 const files = [];
 const labels = [];
 await open(site.url, async page => {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { tashkent } from '../../tashkent/index.ts';
+import { tashkent } from '../../frontend/tashkent/index.ts';
 import { open } from '../city.ts';
 import type { Transport } from '../types.ts';
 import { type Door, entranceKind, ENTRANCES, gate, walkIn } from './stationEntrances.ts';
@@ -56,7 +56,7 @@ test('the gate of a shut station closes the whole way in', () => {
 });
 
 test('every entrance of the city can be walked into', () => {
-  const { entrances, metro } = JSON.parse(readFileSync(new URL('../../public/city/transport.json', import.meta.url), 'utf8')) as Transport;
+  const { entrances, metro } = JSON.parse(readFileSync(new URL('../../frontend/public/city/transport.json', import.meta.url), 'utf8')) as Transport;
   for (let i = 0; i < entrances.length; i += 3) {
     const [x, z, turn] = entrances.slice(i, i + 3);
     const kind = entranceKind(metro, x, z);

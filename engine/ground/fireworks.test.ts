@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BURSTS, bursts, COMETS, KINDS, Salute } from './fireworks.ts';
 import { air } from '../sky/air.ts';
-import { tashkent } from '../../tashkent/index.ts';
+import { tashkent } from '../../frontend/tashkent/index.ts';
 
 const sites = tashkent.newYear!.rockets;
 const near = (a: number, b: number, by = 1e-6) => Math.abs(a - b) < by;

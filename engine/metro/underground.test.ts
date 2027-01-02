@@ -7,7 +7,7 @@ import { nearestOn } from '../traffic/traffic.ts';
 import { after, linesOf } from './line.ts';
 import { placeIn } from './underground.ts';
 
-const { metro } = JSON.parse(readFileSync(new URL('../../public/city/transport.json', import.meta.url), 'utf8')) as Transport;
+const { metro } = JSON.parse(readFileSync(new URL('../../frontend/public/city/transport.json', import.meta.url), 'utf8')) as Transport;
 const lines = linesOf(metro);
 
 test('the platforms of the viaduct lie on it, along it', () => {

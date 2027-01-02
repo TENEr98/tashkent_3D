@@ -6,7 +6,7 @@ const [south, west, north, east] = [41.16, 69.11, 41.43, 69.42];
 const GRID = 4;
 // The main server refuses clients that ask too much; OVERPASS_URL switches to a mirror.
 const HOST = process.env.OVERPASS_URL ?? 'https://overpass-api.de/api/interpreter';
-const OUT = new URL('../../data-cache/', import.meta.url);
+const OUT = new URL('../data-cache/', import.meta.url);
 
 const query = (bbox: string, what: string) => `[out:json][timeout:170][maxsize:1000000000][bbox:${bbox}];
 (${what});

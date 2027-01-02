@@ -28,7 +28,7 @@ test('the building the track runs through is a station, a house beside it is not
 });
 
 test('every station of the viaduct has its hall on the track, and every station of the city a way in from the street', () => {
-  const { metro, entrances } = JSON.parse(readFileSync(new URL('../../public/city/transport.json', import.meta.url), 'utf8')) as Transport;
+  const { metro, entrances } = JSON.parse(readFileSync(new URL('../../frontend/public/city/transport.json', import.meta.url), 'utf8')) as Transport;
   let high = 0;
   for (const { name, stops, raised = [], halls = [] } of metro) {
     for (let i = 0; i < halls.length; i += 4) {

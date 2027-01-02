@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { ALWAYS, awake, closing, health, sickly, skyAt, trading } from './air.ts';
 import { moonVector, sunVector } from './sun.ts';
 import { open } from '../city.ts';
-import { tashkent } from '../../tashkent/index.ts';
+import { tashkent } from '../../frontend/tashkent/index.ts';
 
 open(tashkent);
 

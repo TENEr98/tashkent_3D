@@ -6,7 +6,7 @@ import { bake, BONES, bytes, type Clips, FEET, type Motion, MOTIONS, ON_MAT, rea
 import { bowl, china } from '../tea/china.ts';
 import { stationary } from '../ground/stationary.ts';
 
-/** Files in public/models/people; a name stands twice when one meets such people more often. */
+/** Files in frontend/public/models/people; a name stands twice when one meets such people more often. */
 export const TOWNSFOLK = [
   'm02', 'f02', 'm08', 'f01', 'b06', 'f06', 'm14', 'f05', 'm03', 'f11', 'm11', 'g02', 'm17', 'f08', 'b01', 'bf3',
   'm10', 'f15', 'k01', 'f14', 'm05', 'm08', 'g01', 'f06', 'm02', 'f11', 'm15', 'f05', 'b06',

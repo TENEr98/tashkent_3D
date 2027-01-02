@@ -60,7 +60,7 @@ for (const [name, b] of Object.entries(samples)) {
 
 test('real quarters: every building gets a sound plan', () => {
   for (const cell of ['0_0', '-3_-2']) {
-    const { buildings } = JSON.parse(readFileSync(new URL(`../../public/city/${cell}.json`, import.meta.url), 'utf8')) as Cell;
+    const { buildings } = JSON.parse(readFileSync(new URL(`../../frontend/public/city/${cell}.json`, import.meta.url), 'utf8')) as Cell;
     buildings.forEach((b, i) => check(`${cell} #${i}`, b, layout(b)));
   }
 });

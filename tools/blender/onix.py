@@ -1,6 +1,6 @@
 """
 Chevrolet Onix, the second generation saloon: on sale in Uzbekistan since November 2022, built in Asaka since February 2023.
-blender --background --python-exit-code 1 --python tools/blender/onix.py -- public/models/cars [folder for pictures] [views] [trim] [colour]
+blender --background --python-exit-code 1 --python tools/blender/onix.py -- frontend/public/models/cars [folder for pictures] [views] [trim] [colour]
 Sizes: 4.474 x 1.730 x 1.471, wheelbase 2.600, track 1.506 / 1.510, tyres 185/65 R15 or 195/55 R16.
 Trims: base (LT: halogen lamps, round fog lamps, wheel caps) and rich (Premier: projectors, running lights in the bumper, chrome round
 the grille and under the windows, 16 inch alloys).

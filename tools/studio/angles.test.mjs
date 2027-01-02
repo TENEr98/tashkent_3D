@@ -132,13 +132,13 @@ test('somebody right before the lens spoils the picture, somebody further away d
 });
 
 /** The city as far as lines of sight need it, out of the files it is made of. */
-const read = file => JSON.parse(readFileSync(new URL(`../../public/city/${file}.json`, import.meta.url), 'utf8'));
+const read = file => JSON.parse(readFileSync(new URL(`../../frontend/public/city/${file}.json`, import.meta.url), 'utf8'));
 test('fifty places by lot: never in a wall, in a tree or under the ground, and the subject is not hidden', () => {
   const [overview, sites] = [read('overview'), read('transport').sites.map(rising)];
   const mains = Object.entries(overview).map(([key, { roads }]) => [key, roads.filter(r => r.c < 2)]);
   const squares = new Map();
   const square = key => {
-    const cell = existsSync(new URL(`../../public/city/${key}.json`, import.meta.url)) ? { ...BARE, ...read(key) } : BARE;
+    const cell = existsSync(new URL(`../../frontend/public/city/${key}.json`, import.meta.url)) ? { ...BARE, ...read(key) } : BARE;
     return squares.get(key) ?? squares.set(key, { corner: cellOrigin(key), houses: [...plain(key, { ...BARE, ...overview[key] }), ...plain(key, cell)], trees: plant(key, cell, openTrees(key, cell), mainsAround(mains, ...cellOrigin(key))) }).get(key);
   };
   const names = [...read('search').map(([name, x, z]) => [name, x, z]), ...Object.entries(read('addresses')).flatMap(([street, list]) => list.map(([number, x, z]) => [`${street}, ${number}`, x, z]))];

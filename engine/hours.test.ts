@@ -25,7 +25,7 @@ test('at eleven at night the school is shut and the pharmacy on duty is open; as
 });
 
 test('most of the hours the map of the city has can be read', () => {
-  const rows: [number, number, string][] = JSON.parse(readFileSync(new URL('../public/city/hours.json', import.meta.url), 'utf8'));
+  const rows: [number, number, string][] = JSON.parse(readFileSync(new URL('../frontend/public/city/hours.json', import.meta.url), 'utf8'));
   const read = rows.filter(([, , text]) => parseOpening(text, monday)).length;
   assert.ok(rows.length > 2000 && read > rows.length * 0.9, `${read} of ${rows.length}`);
 });

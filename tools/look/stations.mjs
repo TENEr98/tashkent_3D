@@ -7,7 +7,7 @@ import { HERE, ROOT, studio } from '../studio.mjs';
 import { open, serve, sleep } from './browser.mjs';
 import { sheet } from './city.mjs';
 
-const { metro } = JSON.parse(readFileSync(join(ROOT, 'public/city/transport.json'), 'utf8'));
+const { metro } = JSON.parse(readFileSync(join(ROOT, 'frontend/public/city/transport.json'), 'utf8'));
 const all = metro.flatMap(line => line.stops.map(([name]) => [name, line.name, line.colour]));
 const wanted = process.argv.slice(2);
 for (const name of wanted) if (!all.some(([n]) => n === name)) throw new Error(`Нет станции ${name}. Есть: ${all.map(([n]) => n).join(', ')}`);
@@ -15,7 +15,7 @@ const list = wanted.length ? all.filter(([name]) => wanted.includes(name)) : all
 const out = studio('builds', `station-${HERE}`);
 execFileSync('npx', ['vite', 'build', '-c', 'tools/look/station/build.config.ts', '--outDir', out], { cwd: ROOT, stdio: 'inherit' });
 const folder = studio('shots', 'stations');
-const site = await serve(out, join(ROOT, 'public'));
+const site = await serve(out, join(ROOT, 'frontend/public'));
 const [files, labels] = [[], []];
 await open(site.url, async page => {
   await sleep(500);

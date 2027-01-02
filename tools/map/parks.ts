@@ -1,4 +1,4 @@
-// Writes public/city/parks.json, adds the parks to search.json and clears trees from under the rides.
+// Writes frontend/public/city/parks.json, adds the parks to search.json and clears trees from under the rides.
 // Runs after build-city.ts, which rewrites the whole folder.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { hill, type Park, type ParksData, type Prop, reach } from '../../engine/ground/parks-layout.ts';
@@ -469,8 +469,8 @@ export function resample(line: Pt[], n: number): Pt[] {
 }
 
 if (process.argv[1]?.endsWith('parks.ts')) {
-  const CACHE = new URL('../../data-cache/', import.meta.url);
-  const OUT = new URL('../../public/city/', import.meta.url);
+  const CACHE = new URL('../data-cache/', import.meta.url);
+  const OUT = new URL('../../frontend/public/city/', import.meta.url);
   const elements = new Map<string, Element>();
   for (const file of readdirSync(CACHE).filter(f => /^(\d_\d(\.street)?|places|parks)\.json$/.test(f))) {
     for (const e of JSON.parse(readFileSync(new URL(file, CACHE), 'utf8')).elements as Element[]) elements.set(`${e.type}${e.id}`, e);

@@ -6,7 +6,7 @@
 // Only sites of organisations are taken: the register also holds private houses with the names and addresses of their owners,
 // and those must not end up on a public page.
 import type { SiteCard } from '../../engine/types.ts';
-import { STATUS_WORDS } from '../../app/entities/site/model/register.ts';
+import { STATUS_WORDS } from '../../frontend/src/entities/site/model/register.ts';
 import { project } from './geo.ts';
 
 const API = 'https://api-dshk.shaffofqurilish.uz/api';

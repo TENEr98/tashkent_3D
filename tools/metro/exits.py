@@ -1,6 +1,6 @@
 """Street entrances of stations in the axes of their platforms: metres along, towards the next station of the line, aside, to the right, and how they are turned. python3 tools/metro/exits.py Космонавтов"""
 import json, math, sys
-d=json.load(open('public/city/transport.json'))
+d=json.load(open('frontend/public/city/transport.json'))
 E=[d['entrances'][i:i+3] for i in range(0,len(d['entrances']),3)]
 want=set(sys.argv[1:])
 for l in d['metro']:

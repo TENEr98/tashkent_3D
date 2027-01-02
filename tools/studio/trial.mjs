@@ -8,7 +8,7 @@ import { ROOT, studio } from '../studio.mjs';
 const KEEP = 3;
 const PAGE = 'tools/studio/page/index.html';
 /** All that the page is built of. */
-const CODE = ['engine', 'tashkent', 'tools/studio/page', 'tools/studio/angles.ts', 'package-lock.json'];
+const CODE = ['engine', 'frontend/tashkent', 'tools/studio/page', 'tools/studio/angles.ts', 'package-lock.json'];
 const digest = parts => { const hash = createHash('sha256'); for (const part of parts) hash.update(part).update('\0'); return hash.digest('hex').slice(0, 16); };
 
 /** Changes with every change of the code, also of what is not in git yet. */
@@ -33,5 +33,5 @@ export function trial(say = console.error, { root = ROOT, builds = studio('build
   utimesSync(out, new Date(), new Date());
   const old = readdirSync(builds).filter(n => n.startsWith('studio-') && n !== name).map(n => ({ n, used: statSync(join(builds, n)).mtimeMs })).sort((a, b) => b.used - a.used).slice(KEEP - 1);
   for (const { n } of old) rmSync(join(builds, n), { recursive: true, force: true });
-  return { folders: [out, join(root, 'public')], page: PAGE, stamp: things(join(root, 'public')) };
+  return { folders: [out, join(root, 'frontend/public')], page: PAGE, stamp: things(join(root, 'frontend/public')) };
 }

@@ -3,15 +3,15 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { groundAt, type Post } from './station.ts';
 import { CYCLE, doorsAt, lasts, runAt, stays, TOP, TRACKS, trainAt } from './timetable.ts';
-import { DESIGNS, OWN_DESIGN } from '../../tashkent/stations.ts';
+import { DESIGNS, OWN_DESIGN } from '../../frontend/tashkent/stations.ts';
 import { entrance, ENTRANCES, entranceKind, PITS } from './stationEntrances.ts';
 import type { Transport } from '../types.ts';
 import { open } from '../city.ts';
-import { tashkent } from '../../tashkent/index.ts';
+import { tashkent } from '../../frontend/tashkent/index.ts';
 
 open(tashkent);
 
-const { metro } = JSON.parse(readFileSync(new URL('../../public/city/transport.json', import.meta.url), 'utf8')) as Transport;
+const { metro } = JSON.parse(readFileSync(new URL('../../frontend/public/city/transport.json', import.meta.url), 'utf8')) as Transport;
 
 test('every station of the map has a design, and no design is left without a station', () => {
   const names = new Set(metro.flatMap(line => line.stops.map(([name]) => name)));
@@ -91,7 +91,7 @@ test('one walks on the platform and up the stairs, not onto the rails or through
 });
 
 test('entrances fit the ground they were given, and only those on the viaduct lead up', () => {
-  const { entrances } = JSON.parse(readFileSync(new URL('../../public/city/transport.json', import.meta.url), 'utf8')) as Transport;
+  const { entrances } = JSON.parse(readFileSync(new URL('../../frontend/public/city/transport.json', import.meta.url), 'utf8')) as Transport;
   const count = Object.fromEntries(ENTRANCES.map(kind => [kind, 0]));
   for (let i = 0; i < entrances.length; i += 3) count[entranceKind(metro, entrances[i], entrances[i + 1])]++;
   assert.ok(ENTRANCES.every(kind => count[kind] > 0), JSON.stringify(count));

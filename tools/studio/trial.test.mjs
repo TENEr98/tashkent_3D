@@ -12,7 +12,7 @@ function project() {
   const write = (file, text) => { mkdirSync(join(root, file, '..'), { recursive: true }); writeFileSync(join(root, file), text); };
   execFileSync('git', ['init', '-q'], { cwd: root });
   write('engine/scene.ts', 'one');
-  write('public/models/onix.glb', 'model');
+  write('frontend/public/models/onix.glb', 'model');
   const [builds, built] = [mkdtempSync(join(tmpdir(), 'builds-')), []];
   const build = (_, out) => { built.push(out); mkdirSync(join(out, 'tools/studio/page'), { recursive: true }); writeFileSync(join(out, 'tools/studio/page/index.html'), ''); };
   return { root, write, builds, built, make: () => trial(() => {}, { root, builds, build }) };
@@ -34,7 +34,7 @@ test('a build is made anew only when the code has changed', () => {
 test('a new model is seen without a build', () => {
   const { write, built, make } = project();
   const first = make();
-  write('public/models/onix.glb', 'a better model');
+  write('frontend/public/models/onix.glb', 'a better model');
   const next = make();
   assert.equal(next.folders[0], first.folders[0]);
   assert.notEqual(next.stamp, first.stamp);

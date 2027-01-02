@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
-import { tashkent } from '../../tashkent/index.ts';
+import { tashkent } from '../../frontend/tashkent/index.ts';
 import { open } from '../city.ts';
 import { isLoading, loadModels } from '../models/assets.ts';
 import { lookFrom, mayBeSeen } from '../models/many.ts';
@@ -12,7 +12,7 @@ import { treeGeometry, unpack } from './treeModels.ts';
 import { Trees } from './trees.ts';
 
 open(tashkent);
-const file = (name: string) => new URL(`../../public/models/trees/trees-${name}`, import.meta.url);
+const file = (name: string) => new URL(`../../frontend/public/models/trees/trees-${name}`, import.meta.url);
 
 test('the models are as tall as planting says, light enough, and stand on the ground', () => {
   for (const [name, most] of [['near', 12_000], ['far', 3000]] as const) {
@@ -71,7 +71,7 @@ test('every tree is drawn by somebody, however fast one goes and however thick t
   });
   const renderer = { getClearColor: (c: THREE.Color) => c, getClearAlpha: () => 1, setClearColor() {}, shadowMap: {}, setRenderTarget() {}, render() {} } as unknown as THREE.WebGLRenderer;
   const trees = new Trees({ value: 0 }, { value: new THREE.Vector2() }, new THREE.Vector3(0, 1, 0), false);
-  const loaded = trees.load(new URL('../../public/models/trees/', import.meta.url).pathname);
+  const loaded = trees.load(new URL('../../frontend/public/models/trees/', import.meta.url).pathname);
   const seen = trees as unknown as { far: unknown };
   while (!seen.far || isLoading()) await new Promise(done => setTimeout(done, 5));
   // The studio lets the first view stand only when nothing is on its way: the full models must not be waited for yet.

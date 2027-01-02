@@ -6,7 +6,7 @@ import { busLines } from '../people/walkers.ts';
 import { NO_LINES, type Transport } from '../types.ts';
 import { rows, running, stopsOf } from './boards.ts';
 
-const transport: Transport = { ...NO_LINES, ...JSON.parse(readFileSync(new URL('../../public/city/transport.json', import.meta.url), 'utf8')) };
+const transport: Transport = { ...NO_LINES, ...JSON.parse(readFileSync(new URL('../../frontend/public/city/transport.json', import.meta.url), 'utf8')) };
 const services = busLines(transport).map(l => l.service);
 const stops = stopsOf(transport, services);
 

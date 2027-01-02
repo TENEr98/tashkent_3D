@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { type ModelName, SOURCES } from '../../engine/models/assets.ts';
 
-/** For tests: the triangles of a model of public/models that faces +x, fitted as loadModel in assets.ts fits them. */
+/** For tests: the triangles of a model of frontend/public/models that faces +x, fitted as loadModel in assets.ts fits them. */
 export function triangles(name: string, length: number) {
-  const glb = readFileSync(new URL(`../../public/models/${SOURCES[name as ModelName].folder}/${name}.glb`, import.meta.url));
+  const glb = readFileSync(new URL(`../../frontend/public/models/${SOURCES[name as ModelName].folder}/${name}.glb`, import.meta.url));
   const size = glb.readUInt32LE(12);
   const json = JSON.parse(glb.subarray(20, 20 + size).toString());
   const data = new DataView(glb.buffer, glb.byteOffset + 28 + size);

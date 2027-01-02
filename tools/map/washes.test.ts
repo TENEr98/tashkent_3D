@@ -6,7 +6,7 @@ import { type Cell, cellKey, cellOrigin } from '../../engine/types.ts';
 import { blocked, obstacles } from '../../engine/ground/walk.ts';
 import { clearWashes, footprint, groundOf, LOOKS, onWash, WASH, type Wash, washLooks, washParts, washWalls } from '../../engine/ground/wash.ts';
 
-const city = new URL('../../public/city/', import.meta.url);
+const city = new URL('../../frontend/public/city/', import.meta.url);
 const json = (file: string) => JSON.parse(readFileSync(new URL(file, city), 'utf8'));
 const washes: Wash[] = json('washes.json');
 const overview: Record<string, Cell> = json('overview.json');

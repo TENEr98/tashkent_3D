@@ -9,14 +9,14 @@ description: "Сделать станцию метро, вестибюль, пе
 
 ## Порядок
 
-Подробно, с примерами: `docs/metro.md`. Прочитай его и образец `tashkent/stations/kosmonavtlar.ts` целиком до начала. Станция строится кодом, Blender не нужен.
+Подробно, с примерами: `docs/metro.md`. Прочитай его и образец `frontend/tashkent/stations/kosmonavtlar.ts` целиком до начала. Станция строится кодом, Blender не нужен.
 
 1. Прочитать задачу станции и `.studio/refs/station-<имя>/разведка.md`: там факты, числа, фото и то, в чём задача ошибается. Открыть каждую фотографию.
 2. Обмер по снимку вдоль платформы: точка схода, масштаб по шагу колонн, развёртка пола, потолка и стены `tools/metro/flat.py`. Записать `обмер.md` и `views.json`.
-3. Зал: `tashkent/stations/<имя>.ts`. Сначала план и общие формы, быстрый свет, сверка `tools/look/hall.mjs`. Контуры не легли: чинить их, а не мелочи.
+3. Зал: `frontend/tashkent/stations/<имя>.ts`. Сначала план и общие формы, быстрый свет, сверка `tools/look/hall.mjs`. Контуры не легли: чинить их, а не мелочи.
 4. Материалы, орнамент, картины, буквы, лампы. Сверять вблизи.
 5. Лестницы, верхние залы и выходы: `finish` из `engine/metro/ends.ts`.
-6. Запись в `tashkent/stations.ts` с `about`, свет в чистовую, `node --test tashkent/stations/stations.test.ts`, проход от улицы до поезда.
+6. Запись в `frontend/tashkent/stations.ts` с `about`, свет в чистовую, `node --test frontend/tashkent/stations/stations.test.ts`, проход от улицы до поезда.
 
 ## Правила
 

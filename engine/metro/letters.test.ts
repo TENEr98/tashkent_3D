@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { words } from './letters.ts';
 
 test('every station can be written on its wall, in both alphabets', () => {
-  const { metro } = JSON.parse(readFileSync(new URL('../../public/city/transport.json', import.meta.url), 'utf8')) as { metro: { stops: [string][] }[] };
+  const { metro } = JSON.parse(readFileSync(new URL('../../frontend/public/city/transport.json', import.meta.url), 'utf8')) as { metro: { stops: [string][] }[] };
   for (const [name] of metro.flatMap(l => l.stops)) assert.ok(words(name.toUpperCase().replaceAll('Ё', 'Е'), { high: 0.3 }).long > 0.5, name);
   for (const name of ['КОСМОНАВТЛАР', "O'ZBEKISTON", 'ЎЗБЕКИСТОН', 'ҒАФУР ҒУЛОМ', 'ХАЛҚЛАР ДЎСТЛИГИ', 'ҲАМИД ОЛИМЖОН', 'QIPCHOQ', 'MASHINASOZLAR']) {
     const { shape, long } = words(name, { high: 0.3, pitch: 0.5 }), p = shape.getAttribute('position');

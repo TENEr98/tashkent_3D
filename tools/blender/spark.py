@@ -1,6 +1,6 @@
 """
 Chevrolet Spark, the M300 hatchback made in Asaka from 2010 to 2022, with the face it wore from 2013 on: a grille in two parts.
-blender --background --python-exit-code 1 --python tools/blender/spark.py -- public/models/cars [folder for pictures] [views] [trim] [colour]
+blender --background --python-exit-code 1 --python tools/blender/spark.py -- frontend/public/models/cars [folder for pictures] [views] [trim] [colour]
 Sizes: 3.640 x 1.597 x 1.522, wheelbase 2.375, track 1.410 / 1.417, tyres 165/65 R14.
 spark.glb is the plain LS: black mirrors and grille frames, steel wheels under caps. spark-ltz.glb has chrome frames, alloys and roof rails. spark-far.glb is light, for a distance.
 """

@@ -3,14 +3,14 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { open as openCity } from '../city.ts';
-import { tashkent } from '../../tashkent/index.ts';
-import { CARS } from '../../tashkent/cars.ts';
+import { tashkent } from '../../frontend/tashkent/index.ts';
+import { CARS } from '../../frontend/tashkent/cars.ts';
 import { type Around, Droppings, PLACES, seedOf, spotsOf, topsOf } from './droppings.ts';
 import { triangles } from '../../tools/checks/triangles.ts';
 import { type Cell, cellOrigin } from '../types.ts';
 
 openCity(tashkent);
-const city = new URL('../../public/city/', import.meta.url);
+const city = new URL('../../frontend/public/city/', import.meta.url);
 
 test('a third to a half of the cars under trees are marked, few in the open, always the same ones', () => {
   // Five real squares of the city, those with the largest files among the squares of the centre.

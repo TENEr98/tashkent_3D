@@ -7,7 +7,7 @@ import type { ParksData } from './parks-layout.ts';
 import { cellOrigin, type Cell, type Transport } from '../types.ts';
 import { plan, YARD, yards, type YardKind, type YardThing } from './yard.ts';
 import { open } from '../city.ts';
-import { tashkent } from '../../tashkent/index.ts';
+import { tashkent } from '../../frontend/tashkent/index.ts';
 
 open(tashkent);
 const THINGS: Record<YardKind, YardThing> = { ...YARD, flowerbed: tashkent.flowerbed! };
@@ -35,8 +35,8 @@ test('yard things keep their sizes, stand on the ground and stay cheap', () => {
   }
 });
 
-const read = <T>(name: string) => JSON.parse(readFileSync(new URL(`../../public/city/${name}.json`, import.meta.url), 'utf8')) as T;
-const exists = (name: string) => existsSync(new URL(`../../public/city/${name}.json`, import.meta.url));
+const read = <T>(name: string) => JSON.parse(readFileSync(new URL(`../../frontend/public/city/${name}.json`, import.meta.url), 'utf8')) as T;
+const exists = (name: string) => existsSync(new URL(`../../frontend/public/city/${name}.json`, import.meta.url));
 const PLACES = ['-7_3', '-8_3', '0_-6', '0_0', '-4_-2'];
 
 /** The ground the model takes below the height of a head, as boxes [x0, x1, z0, z1]; of the pipe only the posts. */

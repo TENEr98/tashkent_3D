@@ -1,4 +1,4 @@
-// Writes public/sky/stars.json from the Yale Bright Star Catalogue, 5th edition.
+// Writes frontend/public/sky/stars.json from the Yale Bright Star Catalogue, 5th edition.
 // Catalogue: http://tdc-www.harvard.edu/catalogs/bsc5.dat.gz, columns: http://tdc-www.harvard.edu/catalogs/ybsc5.readme
 // Usage: node tools/map/stars.ts <path to bsc5.dat.gz>
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -54,5 +54,5 @@ const json = {
   stars: kept.flatMap(r => [Math.round(r.ra * 100), Math.round(r.dec * 100), Math.round(r.mag * 10), Math.round(r.bv * 10)]),
   figures: figures.map(({ name, ends }) => ({ name, lines: ends.map(s => kept.indexOf(s)) })),
 };
-writeFileSync(new URL('../../public/sky/stars.json', import.meta.url), JSON.stringify(json));
+writeFileSync(new URL('../../frontend/public/sky/stars.json', import.meta.url), JSON.stringify(json));
 console.log(`${kept.length} stars, ${figures.length} figures`);

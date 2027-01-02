@@ -7,13 +7,13 @@ import { sloped } from '../../engine/ground/sight.ts';
 import { cellKey, cellOrigin } from '../../engine/types.ts';
 import { storeys } from '../../engine/ground/window.ts';
 import { normalize } from '../../engine/words.ts';
-import { PLACES } from '../../app/entities/place/model/known.ts';
-import { find, findAddress, prepare, prepareStreets, similar, STREET } from '../../app/shared/lib/find.ts';
-import { LANDMARKS } from '../../tashkent/landmarks/index.ts';
-import { entrance } from '../../tashkent/metro.ts';
-import { DESIGNS } from '../../tashkent/stations.ts';
+import { PLACES } from '../../frontend/src/entities/place/model/known.ts';
+import { find, findAddress, prepare, prepareStreets, similar, STREET } from '../../frontend/src/shared/lib/find.ts';
+import { LANDMARKS } from '../../frontend/tashkent/landmarks/index.ts';
+import { entrance } from '../../frontend/tashkent/metro.ts';
+import { DESIGNS } from '../../frontend/tashkent/stations.ts';
 
-const read = file => JSON.parse(readFileSync(new URL(`../../public/city/${file}.json`, import.meta.url), 'utf8'));
+const read = file => JSON.parse(readFileSync(new URL(`../../frontend/public/city/${file}.json`, import.meta.url), 'utf8'));
 /** Every file is read once, and only when it is asked for. */
 const files = new Map();
 const city = file => files.get(file) ?? files.set(file, read(file)).get(file);
@@ -42,7 +42,7 @@ function squares(x, z, reach) {
   const found = [];
   for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) {
     const key = `${i}_${j}`;
-    const own = existsSync(new URL(`../../public/city/${key}.json`, import.meta.url)) ? city(key) : {};
+    const own = existsSync(new URL(`../../frontend/public/city/${key}.json`, import.meta.url)) ? city(key) : {};
     const { roads = [], pavements = [], trees = [], lamps = [], signs = [], boards = [], parked = [] } = own;
     // Of lamps and signs every third or fourth number is a direction or a kind.
     const posts = [...trees, ...lamps.filter((_, i) => i % 3 < 2), ...signs.filter((_, i) => i % 4 === 1 || i % 4 === 2), ...boards.flatMap(b => [b.x, b.z])];
@@ -163,7 +163,7 @@ function front(ring, line) {
   return degrees(out * best.nx, out * best.nz);
 }
 
-// shortcut: places of tashkent/community/ are not known by their names here, read their place.json when the first of them comes.
+// shortcut: places of frontend/tashkent/community/ are not known by their names here, read their place.json when the first of them comes.
 const landmarks = () => [...LANDMARKS, ...city('transport').stadiums.map(arena)];
 const stops = () => city('transport').metro.flatMap(line => line.stops.map(([name, x, z]) => ({ name: `Станция «${name}»`, stop: name, line, x, z })));
 /** In the shape of search.json. */

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { decorated, elka, FENCE, NewYear, saluting, strings } from './newyear.ts';
 import { type Cell, cellOrigin } from '../types.ts';
 import { open } from '../city.ts';
-import { tashkent } from '../../tashkent/index.ts';
+import { tashkent } from '../../frontend/tashkent/index.ts';
 
 open(tashkent);
 
@@ -22,7 +22,7 @@ test('an ordinary day has nothing in the scene', () => {
   assert.ok(!n.group.visible);
 });
 
-const read = (name: string) => JSON.parse(readFileSync(new URL(`../../public/city/${name}.json`, import.meta.url), 'utf8'));
+const read = (name: string) => JSON.parse(readFileSync(new URL(`../../frontend/public/city/${name}.json`, import.meta.url), 'utf8'));
 const cell = (key: string): Cell => read(key);
 // The big buildings and the main streets are only in the overview.
 const overview: Record<string, Cell> = read('overview');

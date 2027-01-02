@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { CHANGES } from '../../tashkent/metro.ts';
+import { CHANGES } from '../../frontend/tashkent/metro.ts';
 import type { Transport } from '../types.ts';
 import { after, linesOf, openBetween } from './line.ts';
 import { lasts } from './timetable.ts';
 
-const { metro } = JSON.parse(readFileSync(new URL('../../public/city/transport.json', import.meta.url), 'utf8')) as Transport;
+const { metro } = JSON.parse(readFileSync(new URL('../../frontend/public/city/transport.json', import.meta.url), 'utf8')) as Transport;
 const lines = linesOf(metro, CHANGES);
 
 test('every line can be ridden from end to end and back, and no run is too short or too long', () => {

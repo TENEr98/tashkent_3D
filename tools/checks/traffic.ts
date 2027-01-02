@@ -9,14 +9,14 @@ import { blocked, type Obstacles, obstacles } from '../../engine/ground/walk.ts'
 import { open } from '../../engine/city.ts';
 import { furnish, solids, ways } from '../../engine/ground/furnish.ts';
 import { finish, whole } from '../../engine/ground/kit.ts';
-import { tashkent } from '../../tashkent/index.ts';
+import { tashkent } from '../../frontend/tashkent/index.ts';
 
 open(tashkent);
 
 /** Kinds of places, not favourite views: a big junction, the centre, the old town, a sleeping district, an interchange. */
 const PLACES: [name: string, x: number, z: number][] = [['проспект', 104, -611], ['центр', 4, 25], ['старый город', -3613, -1646], ['спальный район', -7200, 3500], ['развязка', -1500, 4700]];
 const STEP = 1 / 30;
-const read = <T>(name: string) => JSON.parse(readFileSync(new URL(`../../public/city/${name}.json`, import.meta.url), 'utf8')) as T;
+const read = <T>(name: string) => JSON.parse(readFileSync(new URL(`../../frontend/public/city/${name}.json`, import.meta.url), 'utf8')) as T;
 const seeded = (n: number) => () => ((n = (n * 48271) % 2147483647) / 2147483647);
 
 const transport = read<Transport>('transport');

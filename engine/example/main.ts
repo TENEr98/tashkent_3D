@@ -1,4 +1,4 @@
-// The smallest city: describe it, open it, give it a place on the page. Run `npm run dev` and look at /engine/example/.
+// The smallest city: describe it, open it, give it a place on the page. Run `npm run example`.
 import { CityScene, open } from '../index.ts';
 import { town } from './town.ts';
 

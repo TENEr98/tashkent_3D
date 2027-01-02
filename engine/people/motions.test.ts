@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { DataUtils } from 'three';
 import { BONES, bytes, MOTIONS, readClips, RIGHT_HAND, skeleton } from './motions.ts';
 
-const folder = new URL('../../public/models/people/', import.meta.url);
+const folder = new URL('../../frontend/public/models/people/', import.meta.url);
 const clips = readClips(JSON.parse(readFileSync(new URL('motions.json', folder), 'utf8')));
 const HEAD = 5;
 const FRAMES = 24;

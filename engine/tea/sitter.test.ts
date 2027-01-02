@@ -6,7 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { CLOTH, GREET, greeting, POUR, pouring, SIP, sipping } from './seat.ts';
 import { bend, readMoves, Sitter } from './sitter.ts';
 
-const near = new URL('../../public/models/people/near/', import.meta.url);
+const near = new URL('../../frontend/public/models/people/near/', import.meta.url);
 /** A model without its pictures: Node has nothing to draw them with. */
 async function person(name: string) {
   const file = fs.readFileSync(new URL(`${name}.glb`, near));

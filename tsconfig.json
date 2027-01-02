@@ -15,5 +15,5 @@
     "noFallthroughCasesInSwitch": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["app", "engine", "tashkent", "tools/map", "tools/site", "tools/checks", "tools/studio", "vite.config.ts"]
+  "include": ["frontend", "engine", "tools/map", "tools/site", "tools/checks", "tools/studio"]
 }

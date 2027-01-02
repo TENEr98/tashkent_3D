@@ -4,12 +4,12 @@ import { fetchLight, lit, shine } from '../../../engine/metro/light.ts';
 import { still } from '../../../engine/metro/mirror.ts';
 import { linesOf } from '../../../engine/metro/line.ts';
 import type { Room } from '../../../engine/metro/skin.ts';
-import { CHANGES } from '../../../tashkent/metro.ts';
-import { placeOf } from '../../../tashkent/station-names.ts';
-import { DESIGNS } from '../../../tashkent/stations.ts';
+import { CHANGES } from '../../../frontend/tashkent/metro.ts';
+import { placeOf } from '../../../frontend/tashkent/station-names.ts';
+import { DESIGNS } from '../../../frontend/tashkent/stations.ts';
 
 // One hall without trains and people, seen from any place: what hall.mjs asks for.
-const stations = import.meta.glob<{ default: (kit: StationKit) => Bays }>('../../../tashkent/stations/*.ts');
+const stations = import.meta.glob<{ default: (kit: StationKit) => Bays }>('../../../frontend/tashkent/stations/*.ts');
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 document.body.append(renderer.domElement);

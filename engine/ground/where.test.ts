@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { type Here, Whereabouts } from './where.ts';
 
-const data = (name: string) => JSON.parse(readFileSync(new URL(`../../public/city/${name}.json`, import.meta.url), 'utf8'));
+const data = (name: string) => JSON.parse(readFileSync(new URL(`../../frontend/public/city/${name}.json`, import.meta.url), 'utf8'));
 // The real border of Yakkasaray and Mirabad crosses the line z = 1000 near x = -1110.
 const BORDER = -1110;
 

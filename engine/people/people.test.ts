@@ -19,7 +19,7 @@ test('there is somebody to meet in every month, and nobody in a T-shirt in Janua
 });
 
 test('every person has a model, and those at a stop do not stand inside one another', () => {
-  for (const name of [...TOWNSFOLK, ...BUILDERS]) assert.ok(existsSync(`public/models/people/${name}.glb`), name);
+  for (const name of [...TOWNSFOLK, ...BUILDERS]) assert.ok(existsSync(`frontend/public/models/people/${name}.glb`), name);
   for (let stop = 0; stop < 200; stop++) {
     const people = waiting(stop);
     people.forEach((a, i) => people.slice(i + 1).forEach(b => assert.ok(Math.abs(a.aside - b.aside) >= 0.45)));

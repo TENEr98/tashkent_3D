@@ -2,14 +2,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { Vector3 } from 'three';
-import { CHANGES, hours, INTERVALS } from '../../tashkent/metro.ts';
+import { CHANGES, hours, INTERVALS } from '../../frontend/tashkent/metro.ts';
 import type { Transport } from '../types.ts';
 import { linesOf } from './line.ts';
 import { every, isOpen, LineTimes, spanAt } from './service.ts';
 import { AWAY, trainAt } from './timetable.ts';
 import { Trip } from './trip.ts';
 
-const { metro } = JSON.parse(readFileSync(new URL('../../public/city/transport.json', import.meta.url), 'utf8')) as Transport;
+const { metro } = JSON.parse(readFileSync(new URL('../../frontend/public/city/transport.json', import.meta.url), 'utf8')) as Transport;
 const lines = linesOf(metro, CHANGES), ring = 'Кольцевая', of = (line: string) => (day: string) => hours(line, day);
 
 test('every line has its own interval and hours: rush, day, late evening, night, and the night of the New Year', () => {

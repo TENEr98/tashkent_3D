@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Floor } from './floor.ts';
 
-// A station that comes as a file of its own, public/models/metro/stations/<name>.glb. Metres, x along the platform, its floor at y = 0, the first track where z > 0.
+// A station that comes as a file of its own, frontend/public/models/metro/stations/<name>.glb. Metres, x along the platform, its floor at y = 0, the first track where z > 0.
 //   hall       all that stands still and is not repeated
 //   up_1, up_2 the halls upstairs, where x grows and at the other end: they are drawn when the visitor is near
 //   bay        one piece of the hall; in its extras `step`, metres, and `count`, and `half` the hall when it goes on beyond them

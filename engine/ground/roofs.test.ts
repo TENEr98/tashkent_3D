@@ -6,7 +6,7 @@ import { ROOF_KINDS, type RoofKind, roofThings } from './roofs.ts';
 import { type Building, type Cell, Kind } from '../types.ts';
 import { Vector2 } from 'three';
 
-const cell = (key: string): Cell => JSON.parse(readFileSync(new URL(`../../public/city/${key}.json`, import.meta.url), 'utf8'));
+const cell = (key: string): Cell => JSON.parse(readFileSync(new URL(`../../frontend/public/city/${key}.json`, import.meta.url), 'utf8'));
 // The centre, old mahallas and a massif of five-storey blocks: courtyards, hipped roofs and odd outlines.
 const houses = ['0_0', '-4_-3', '-8_3'].flatMap(key => cell(key).buildings);
 

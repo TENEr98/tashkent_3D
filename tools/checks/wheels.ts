@@ -7,7 +7,7 @@ import { SOURCES, sourceOf } from '../../engine/models/assets.ts';
 import type { Axle } from '../../engine/models/axles.ts';
 import { sceneOf } from './glb.ts';
 
-export const fileOf = (name: string) => new URL(`../../public/models/${sourceOf(name)!.folder}/${name}.glb`, import.meta.url);
+export const fileOf = (name: string) => new URL(`../../frontend/public/models/${sourceOf(name)!.folder}/${name}.glb`, import.meta.url);
 
 /** Corners of every triangle of a model as loadModel() stands it: x ahead, y up from the ground, metres. */
 export function standing(name: string) {

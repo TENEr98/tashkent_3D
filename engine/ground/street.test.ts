@@ -28,8 +28,8 @@ test('street things keep their sizes, stand on the ground and stay cheap', () =>
   }
 });
 
-const read = (name: string) => JSON.parse(readFileSync(new URL(`../../public/city/${name}.json`, import.meta.url), 'utf8'));
-const exists = (name: string) => existsSync(new URL(`../../public/city/${name}.json`, import.meta.url));
+const read = (name: string) => JSON.parse(readFileSync(new URL(`../../frontend/public/city/${name}.json`, import.meta.url), 'utf8'));
+const exists = (name: string) => existsSync(new URL(`../../frontend/public/city/${name}.json`, import.meta.url));
 
 const PLACES: Record<string, [lon: number, lat: number]> = {
   centre: [69.2797, 41.3111], chorsu: [69.2357, 41.3265], chilanzar: [69.2034, 41.2755], yunusabad: [69.2885, 41.364], houses: [69.225, 41.345],

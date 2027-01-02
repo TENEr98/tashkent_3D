@@ -190,7 +190,7 @@ export async function work(scene: THREE.Object3D, { rays: many = 448, lamps: loo
 
 /** The stations that are built in code, by the name of their file. */
 export const built = async (name: string) => {
-  const { default: build } = (await import(`../../tashkent/stations/${name}.ts`)) as { default: (kit: StationKit) => Bays };
+  const { default: build } = (await import(`../../frontend/tashkent/stations/${name}.ts`)) as { default: (kit: StationKit) => Bays };
   const kit = new StationKit(), bay = build(kit);
   return { kit, bay, scene: kit.done(bay) };
 };
@@ -206,7 +206,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       continue;
     }
     const { counts, light, lead } = await work(scene, { ...(quick && { rays: 64, lamps: 24 }), say: text => console.log(`${name}: ${text}`) });
-    const file = join(dirname(fileURLToPath(import.meta.url)), '../../public/models/metro/stations', `${name}.light`), bytes = gzipSync(pack(counts, light, lead), { level: 9 });
+    const file = join(dirname(fileURLToPath(import.meta.url)), '../../frontend/public/models/metro/stations', `${name}.light`), bytes = gzipSync(pack(counts, light, lead), { level: 9 });
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, bytes);
     console.log(`${file}: ${(bytes.length / 1024).toFixed(0)} КБ`);

@@ -25,7 +25,7 @@ export type Lamp = 'ring' | 'skylight' | 'crystal' | 'brass' | 'gold' | 'torch' 
 export interface Design {
   /** Name on the walls. */
   latin: string;
-  /** File in public/models/metro/stations, when the station has one of its own: everything below only describes it then. A model, see model.ts, or with `build` the light of a station that is built in code. */
+  /** File in frontend/public/models/metro/stations, when the station has one of its own: everything below only describes it then. A model, see model.ts, or with `build` the light of a station that is built in code. */
   model?: string;
   /** Builds it out of shapes, see kit.ts. */
   build?: () => Promise<{ default: (kit: StationKit) => Bays }>;

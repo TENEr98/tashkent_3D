@@ -1,5 +1,9 @@
-import base from '../../vite.config.ts';
+import { existsSync } from 'node:fs';
 import { mergeConfig, type Plugin } from 'vite';
+
+// States from before the site had a folder of its own keep these settings in their root.
+const settings = ['../../frontend/vite.config.ts', '../../vite.config.ts'].map(file => new URL(file, import.meta.url)).find(file => existsSync(file))!;
+const { default: base } = await import(settings.href);
 
 // The city as it is, plus a handle for the tools: window.__s is the scene. LOOK_ONLY=onix,tracker fills the streets with those cars,
 // so that a rare one is met at once. None of this gets into the real site.

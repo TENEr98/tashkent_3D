@@ -27,7 +27,7 @@ test('pieces of a street become one line whichever way they were drawn', () => {
   assert.deepEqual(lines.map(l => l.length).sort(), [2, 4]);
 });
 test('the avenues of Tashkent answer with their names', () => {
-  const names = new StreetNames(JSON.parse(readFileSync(new URL('../../public/city/street-names.json', import.meta.url), 'utf8')));
+  const names = new StreetNames(JSON.parse(readFileSync(new URL('../../frontend/public/city/street-names.json', import.meta.url), 'utf8')));
   assert.ok(names.streets.length > 5000);
   // Points on the carriageways, from the map.
   for (const [lon, lat, said] of [[69.2841, 41.3206, 'проспект Амира Тимура'], [69.2405, 41.3176, 'проспект Навои'], [69.2178, 41.2937, 'проспект Бунёдкор']] as [number, number, string][]) {

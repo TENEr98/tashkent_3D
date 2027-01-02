@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { type District, districtOf } from '../../engine/ground/where.ts';
-import { districtFacts, type DistrictFacts, OUT, read } from './district-facts.ts';
+import type { DistrictFacts } from '../../frontend/src/features/districts/model/facts.ts';
+import { districtFacts, OUT, read } from './district-facts.ts';
 
 const stored: { districts: DistrictFacts[] } = JSON.parse(readFileSync(OUT, 'utf8'));
 

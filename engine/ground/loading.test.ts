@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { AT_ONCE, byUrgency, plan } from './loading.ts';
 
-const cells: string[] = JSON.parse(readFileSync(new URL('../../public/city/index.json', import.meta.url), 'utf8')).cells;
+const cells: string[] = JSON.parse(readFileSync(new URL('../../frontend/public/city/index.json', import.meta.url), 'utf8')).cells;
 // One looks north from 600 m south of a point near the edge of its square.
 const target = { x: 990, z: -10 }, eye = { x: 990, z: 590 };
 

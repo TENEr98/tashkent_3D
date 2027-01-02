@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { CARS } from '../../tashkent/cars.ts';
+import { CARS } from '../../frontend/tashkent/cars.ts';
 import { fileOf, standing } from '../../tools/checks/wheels.ts';
 import { AXLES } from '../models/axles.ts';
 import { hubsOf, wheeled } from './wheels.ts';

@@ -1,5 +1,5 @@
-// public/city/quarters.json: mahallas, massifs and quarters from the OpenStreetMap place nodes in data-cache (ODbL).
-// Run: node tools/map/quarters.ts (the city build runs it too, because it empties public/city).
+// frontend/public/city/quarters.json: mahallas, massifs and quarters from the OpenStreetMap place nodes in data-cache (ODbL).
+// Run: node tools/map/quarters.ts (the city build runs it too, because it empties frontend/public/city).
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { project } from './geo.ts';
 
@@ -7,7 +7,7 @@ import { project } from './geo.ts';
 const fix = (name: string) => name.trim().replace(/мах(ахлля|аля)/, 'махалля').replace(/масив$/, 'массив').replace('Самакранд', 'Самарканд')
   .replace(/[aAC]/g, c => (/[а-я]/i.test(name) ? { a: 'а', A: 'А', C: 'С' }[c]! : c));
 
-const cache = new URL('../../data-cache/', import.meta.url);
+const cache = new URL('../data-cache/', import.meta.url);
 const found: [name: string, uz: string, x: number, z: number][] = [];
 for (const file of readdirSync(cache).filter(f => /^\d_\d\.json$/.test(f)).sort()) {
   for (const e of JSON.parse(readFileSync(new URL(file, cache), 'utf8')).elements) {
@@ -20,4 +20,4 @@ for (const file of readdirSync(cache).filter(f => /^\d_\d\.json$/.test(f)).sort(
   }
 }
 if (!found.length) throw new Error('no places in data-cache');
-writeFileSync(new URL('../../public/city/quarters.json', import.meta.url), JSON.stringify(found));
+writeFileSync(new URL('../../frontend/public/city/quarters.json', import.meta.url), JSON.stringify(found));

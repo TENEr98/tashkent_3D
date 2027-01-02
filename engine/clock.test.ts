@@ -15,15 +15,15 @@ const ALLOWED: [file: string, line: RegExp, why: string][] = [
   ['engine/people/walkers.ts', /until/, 'how long a frame may work'],
   ['engine/ground/trees.ts', /until/, 'how long the page may work before it breathes'],
   ['engine/patience.ts', /now|asked/, 'how often a card may be asked whether its shaders are ready'],
-  ['app/widgets/station/ui/Station.tsx', /last|came/, 'steps of the frames inside a station, and how long its name may stay on the screen'],
-  ['app/widgets/where/ui/Where.tsx', /where\.at/, 'how long the visitor has been in a place'],
-  ['app/features/sites/ui/Sites.tsx', /Date\.now/, 'terms and news of the register go by the calendar of the reader'],
-  ['app/features/trouble/ui/Trouble.tsx', /report\(/, 'when a failure happened'],
-  ['app/sw.ts', /used/, 'which saved file was asked for longest ago'],
+  ['frontend/src/widgets/station/ui/Station.tsx', /last|came/, 'steps of the frames inside a station, and how long its name may stay on the screen'],
+  ['frontend/src/widgets/where/ui/Where.tsx', /where\.at/, 'how long the visitor has been in a place'],
+  ['frontend/src/features/sites/ui/Sites.tsx', /Date\.now/, 'terms and news of the register go by the calendar of the reader'],
+  ['frontend/src/features/trouble/ui/Trouble.tsx', /report\(/, 'when a failure happened'],
+  ['frontend/src/app/sw.ts', /used/, 'which saved file was asked for longest ago'],
 ];
 
 const root = new URL('../', import.meta.url);
-const files = ['engine', 'tashkent', 'app'].flatMap(folder => readdirSync(new URL(folder, root), { recursive: true, encoding: 'utf8' }).map(f => `${folder}/${f}`)).filter(f => /\.tsx?$/.test(f) && !f.endsWith('.test.ts'));
+const files = ['engine', 'frontend/tashkent', 'frontend/src'].flatMap(folder => readdirSync(new URL(folder, root), { recursive: true, encoding: 'utf8' }).map(f => `${folder}/${f}`)).filter(f => /\.tsx?$/.test(f) && !f.endsWith('.test.ts'));
 
 test('nothing but the clock of the city asks what time it is', () => {
   const found = files.flatMap(file =>

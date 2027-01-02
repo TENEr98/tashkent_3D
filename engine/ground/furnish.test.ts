@@ -9,11 +9,11 @@ import { type Building, type Cell, cellOrigin } from '../types.ts';
 import { blocked, obstacles } from './walk.ts';
 import { clearWashes, onWash } from './wash.ts';
 import { open } from '../city.ts';
-import { tashkent } from '../../tashkent/index.ts';
+import { tashkent } from '../../frontend/tashkent/index.ts';
 
 open(tashkent);
 
-const file = (name: string) => new URL(`../../public/city/${name}.json`, import.meta.url);
+const file = (name: string) => new URL(`../../frontend/public/city/${name}.json`, import.meta.url);
 const read = (name: string) => JSON.parse(readFileSync(file(name), 'utf8'));
 
 test('walls, things of the streets and of the yards keep clear of one another, of car washes and of parked cars', () => {

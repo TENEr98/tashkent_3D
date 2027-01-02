@@ -6,13 +6,13 @@ import { finish, whole } from './kit.ts';
 import { lots, lotsGeometry, opening, tuck, walls, wallsAfar, type Lot } from './lots.ts';
 import { cellOrigin, Kind, type Cell } from '../types.ts';
 import { open } from '../city.ts';
-import { tashkent } from '../../tashkent/index.ts';
+import { tashkent } from '../../frontend/tashkent/index.ts';
 
 open(tashkent);
 
-const read = (name: string) => JSON.parse(readFileSync(new URL(`../../public/city/${name}.json`, import.meta.url), 'utf8'));
+const read = (name: string) => JSON.parse(readFileSync(new URL(`../../frontend/public/city/${name}.json`, import.meta.url), 'utf8'));
 const outline = new Map(Object.entries(read('overview') as Record<string, Cell>));
-const details = (name: string): Cell | null => (existsSync(new URL(`../../public/city/${name}.json`, import.meta.url)) ? read(name) : null);
+const details = (name: string): Cell | null => (existsSync(new URL(`../../frontend/public/city/${name}.json`, import.meta.url)) ? read(name) : null);
 
 type Segment = number[];
 function toSegment(x: number, z: number, [ax, az, bx, bz]: Segment) {

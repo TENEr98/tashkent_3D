@@ -1,4 +1,4 @@
-// Turns data-cache/ (raw OpenStreetMap) into public/city/, the compact model the browser loads:
+// Turns data-cache/ (raw OpenStreetMap) into frontend/public/city/, the compact model the browser loads:
 //   overview.json  big buildings, main roads, water and parks of the whole city, by cell
 //   marks.json     lane lines of the main roads, by cell
 //   <x>_<z>.json   everything else in one 1 km cell, loaded when the camera is near
@@ -26,8 +26,8 @@ interface Element extends Partial<LatLon> {
 }
 interface Shape { outer: Pt[]; holes: Pt[][] }
 
-const CACHE = new URL('../../data-cache/', import.meta.url);
-const OUT = new URL('../../public/city/', import.meta.url);
+const CACHE = new URL('../data-cache/', import.meta.url);
+const OUT = new URL('../../frontend/public/city/', import.meta.url);
 
 const elements = new Map<string, Element>();
 const files = readdirSync(CACHE).filter(f => /^\d_\d(\.street)?\.json$/.test(f));
@@ -138,7 +138,7 @@ const worship = places.filter(e => e.type === 'node' && e.tags?.amenity === 'pla
 const drafts: Draft[] = [];
 const sites: Transport['sites'] = [];
 const siteCentres: Pt[] = [];
-/** Modelled by hand in tashkent/landmarks/arenas.ts: MDIS, Humo Arena and the shafts of Nest One. Their podium comes from the map. */
+/** Modelled by hand in frontend/tashkent/landmarks/arenas.ts: MDIS, Humo Arena and the shafts of Nest One. Their podium comes from the map. */
 const BY_HAND = new Set([2591088, 636288920, 897512593, 1330692191, 1330692192, 1330692193, 1330692194, 1330692195]);
 /** Bowls with an opening for the pitch. The colours of the seats are those of the clubs, not checked seat by seat. */
 const STADIUMS: Record<number, Omit<Transport['stadiums'][number], 'outer' | 'inner'>> = {

@@ -1,5 +1,5 @@
 // The sound of the city: a rule that says how loud everything is, and a small player on WebAudio.
-// The recordings and their authors are listed in public/credits.html.
+// The recordings and their authors are listed in frontend/public/credits.html.
 
 export type Layer = 'traffic' | 'birds' | 'crickets' | 'rain' | 'wind' | 'water' | 'crowd';
 export type Shot = 'pass' | 'horn' | 'pigeon' | 'myna' | 'crow' | 'cup' | 'dog' | 'steps';

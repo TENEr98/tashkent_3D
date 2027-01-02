@@ -1,5 +1,5 @@
-// public/city/old-names.json: what streets were called before, from the OpenStreetMap old_name tags in data-cache.
-// Run: node tools/map/old-names.ts (the city build runs it too, because it empties public/city).
+// frontend/public/city/old-names.json: what streets were called before, from the OpenStreetMap old_name tags in data-cache.
+// Run: node tools/map/old-names.ts (the city build runs it too, because it empties frontend/public/city).
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { normalize } from '../../engine/words.ts';
 import type { OldStreet } from '../../engine/types.ts';
@@ -100,7 +100,7 @@ function halfway(line: Pt[], length: number): Pt {
 }
 
 function build() {
-  const cache = new URL('../../data-cache/', import.meta.url);
+  const cache = new URL('../data-cache/', import.meta.url);
   const byName = new Map<string, Map<number, Way>>();
   const [low, high] = [project(69.11, 41.43), project(69.42, 41.16)]; // the city, as in build-city.ts
   for (const file of readdirSync(cache).filter(f => /^\d_\d\.json$/.test(f))) {
@@ -146,7 +146,7 @@ function build() {
     }
   }
   result.sort((a, b) => a.n.localeCompare(b.n, 'ru') || a.x - b.x);
-  writeFileSync(new URL('../../public/city/old-names.json', import.meta.url), JSON.stringify(result));
+  writeFileSync(new URL('../../frontend/public/city/old-names.json', import.meta.url), JSON.stringify(result));
   const years = result.filter(s => s.old.some(o => o[2])).length;
   console.log(`${result.length} streets, ${result.reduce((sum, s) => sum + s.old.length, 0)} old names, ${years} streets with a year`);
 }

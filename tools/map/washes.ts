@@ -1,4 +1,4 @@
-// public/city/washes.json: the car washes of OpenStreetMap (ODbL), each moved to free ground with its entry to the road.
+// frontend/public/city/washes.json: the car washes of OpenStreetMap (ODbL), each moved to free ground with its entry to the road.
 // A row is [x, z, degrees the entry looks to, number of bays, 0 by hand or 1 automatic, name or "", metres of drive to the road]; no bays: only a sign by a wall.
 // Run: node tools/map/washes.ts, after the city is built (the city build runs it too).
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -47,7 +47,7 @@ function addLine(p: number[], half: number, road: boolean) {
   }
 }
 
-const city = new URL('../../public/city/', import.meta.url);
+const city = new URL('../../frontend/public/city/', import.meta.url);
 const json = (file: string) => JSON.parse(readFileSync(new URL(file, city), 'utf8'));
 const overview: [string, Cell][] = Object.entries(json('overview.json'));
 for (const [key, cell] of [...overview, ...json('index.json').cells.map((key: string): [string, Cell] => [key, json(`${key}.json`)])]) {
@@ -201,7 +201,7 @@ function find(at: Pt, bays: number, kind: 0 | 1, reach: number) {
 // ---------- the places of the map ----------
 
 interface Wash { id: number; at: Pt; ring?: Pt[]; tags: Record<string, string> }
-const cache = new URL('../../data-cache/', import.meta.url);
+const cache = new URL('../data-cache/', import.meta.url);
 const places = new Map<string, Wash>();
 for (const file of readdirSync(cache).filter(f => /^\d_\d\.json$/.test(f))) {
   for (const e of JSON.parse(readFileSync(new URL(file, cache), 'utf8')).elements) {

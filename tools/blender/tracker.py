@@ -1,7 +1,7 @@
 """
 Chevrolet Tracker of the present generation as it is made in Asaka since July 2022: lamps high up beside the bonnet, angular
 indicators in the bumper. The split lamps of 2025 are a Brazilian face that was never built there.
-blender --background --python-exit-code 1 --python tools/blender/tracker.py -- public/models/cars [folder for pictures] [views] [trim] [colour]
+blender --background --python-exit-code 1 --python tools/blender/tracker.py -- frontend/public/models/cars [folder for pictures] [views] [trim] [colour]
 Sizes: 4.270 x 1.791 x 1.627 (with the rails), wheelbase 2.570, track 1.547 / 1.551, overhangs 0.860 / 0.840, tyres 205/60 R16 or 215/55 R17.
 Trims: base (LS: silver wheels, black rails), premier (two-tone wheels, diodes, chrome, silver rails, glass roof) and redline (black wheels, cross and bar).
 """

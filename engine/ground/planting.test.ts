@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { tashkent } from '../../tashkent/index.ts';
+import { tashkent } from '../../frontend/tashkent/index.ts';
 import { open } from '../city.ts';
 import { BARE, type Cell, cellOrigin, type Road } from '../types.ts';
 import { type Grove, KINDS, mainsAround, plant, type TreeKind, TREES } from './planting.ts';
 
 open(tashkent);
 
-const read = (name: string) => JSON.parse(readFileSync(new URL(`../../public/city/${name}.json`, import.meta.url), 'utf8'));
+const read = (name: string) => JSON.parse(readFileSync(new URL(`../../frontend/public/city/${name}.json`, import.meta.url), 'utf8'));
 const main = Object.entries(read('overview') as Record<string, Cell>).map(([key, { roads }]): [string, Road[]] => [key, roads.filter(r => r.c < 2)]);
 const kindOf = ({ looks }: Grove, i: number) => KINDS[Math.floor(looks[i * 4 + 1] / 3)];
 const toLine = (x: number, z: number, p: number[], closed: boolean) => {

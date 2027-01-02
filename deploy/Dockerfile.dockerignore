@@ -1,5 +1,8 @@
 node_modules
-dist
-data-cache
+**/dist
+**/target
+tools/data-cache
 .git
-.DS_Store
+.studio
+.claude
+**/.DS_Store

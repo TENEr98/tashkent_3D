@@ -4,15 +4,15 @@ import { test } from 'node:test';
 import { fromFile } from '../../engine/ground/landmark.ts';
 import { modelProblems, problems, triangles } from './community.ts';
 import { open } from '../../engine/city.ts';
-import { tashkent } from '../../tashkent/index.ts';
+import { tashkent } from '../../frontend/tashkent/index.ts';
 
 open(tashkent);
 
-const root = new URL('../../tashkent/community/', import.meta.url);
+const root = new URL('../../frontend/tashkent/community/', import.meta.url);
 const read = (folder: string) => JSON.parse(readFileSync(new URL(`${folder}/place.json`, root), 'utf8'));
 
 for (const folder of readdirSync(root, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name)) {
-  test(`tashkent/community/${folder}`, () => {
+  test(`frontend/tashkent/community/${folder}`, () => {
     const model = new URL(`${folder}/model.glb`, root);
     const found = problems(read(folder));
     if (!folder.startsWith('_')) {

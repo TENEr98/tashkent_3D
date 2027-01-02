@@ -10,7 +10,7 @@ import { Kind } from '../types.ts';
 export type Model = { geometry: THREE.BufferGeometry; material: THREE.Material }[];
 
 interface Source {
-  /** In public/models. */
+  /** In frontend/public/models. */
   folder: string;
   /** Which way the front points in the file. */
   front: '+x' | '-x' | '+z';
@@ -23,7 +23,7 @@ interface Source {
   /** Materials with thousands of triangles nobody can see. */
   skip?: string[];
 }
-/** The files of one folder of public/models. */
+/** The files of one folder of frontend/public/models. */
 const lying = <Name extends string>(folder: string, files: Record<Name, Omit<Source, 'folder'>>) =>
   Object.fromEntries(Object.entries<Omit<Source, 'folder'>>(files).map(([name, source]) => [name, { ...source, folder }])) as Record<Name, Source>;
 export const SOURCES = {

@@ -16,6 +16,6 @@ test('the engine takes nothing from the city or from the site', () => {
 test('the engine does not know which city it shows', () => {
   for (const file of files) {
     const code = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
-    assert.doesNotMatch(code, /tashkent|toshkent|ташкент/i, `${file}: this belongs to tashkent/, the engine is told of it through City`);
+    assert.doesNotMatch(code, /tashkent|toshkent|ташкент/i, `${file}: this belongs to frontend/tashkent/, the engine is told of it through City`);
   }
 });

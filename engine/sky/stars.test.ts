@@ -5,11 +5,11 @@ import * as THREE from 'three';
 import { type Catalogue, equatorial, planets, skyMatrix, starlight, Stars } from './stars.ts';
 import { moonVector } from './sun.ts';
 import { open } from '../city.ts';
-import { tashkent } from '../../tashkent/index.ts';
+import { tashkent } from '../../frontend/tashkent/index.ts';
 
 open(tashkent);
 
-const catalogue: Catalogue = JSON.parse(readFileSync(new URL('../../public/sky/stars.json', import.meta.url), 'utf8'));
+const catalogue: Catalogue = JSON.parse(readFileSync(new URL('../../frontend/public/sky/stars.json', import.meta.url), 'utf8'));
 const towards = (azimuth: number, height: number) => {
   const [a, h] = [(azimuth * Math.PI) / 180, (height * Math.PI) / 180];
   return new THREE.Vector3(Math.cos(h) * Math.sin(a), Math.sin(h), -Math.cos(h) * Math.cos(a));

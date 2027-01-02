@@ -8,8 +8,8 @@ import { compare, label } from './compare.ts';
 const { CityScene, open, Stage } = await import('../../../engine/index.ts');
 if (location.search === '?town') open((await import('../../../engine/example/town.ts')).town);
 else {
-  await import('../../../tashkent/community.ts');
-  open((await import('../../../tashkent/index.ts')).tashkent);
+  await import('../../../frontend/tashkent/community.ts');
+  open((await import('../../../frontend/tashkent/index.ts')).tashkent);
 }
 
 const box = document.getElementById('city')!;

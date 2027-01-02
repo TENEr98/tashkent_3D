@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { tashkent } from '../../tashkent/index.ts';
+import { tashkent } from '../../frontend/tashkent/index.ts';
 import { open } from '../city.ts';
 import { airborne, drifts, falling, leafAt, piles, type Tree } from './leaves.ts';
 import { fallen } from './treeLooks.ts';

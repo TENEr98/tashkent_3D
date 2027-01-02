@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 import { test } from 'node:test';
 import { type District, districtOf } from '../../engine/ground/where.ts';
-import { DISTRICT_IDS } from '../../tashkent/districts.ts';
+import { DISTRICT_IDS } from '../../frontend/tashkent/districts.ts';
 import { inside, joinRings, project, type Pt } from './geo.ts';
 
-const file = new URL('../../public/city/districts.json', import.meta.url);
+const file = new URL('../../frontend/public/city/districts.json', import.meta.url);
 const districts: District[] = JSON.parse(readFileSync(file, 'utf8'));
 
 test('all twelve districts in a small file', () => {

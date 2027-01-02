@@ -1,4 +1,4 @@
-// Grows the trees of Tashkent and writes public/models/trees/trees-far.* (simple models, the first to load) and trees-near.* (full ones).
+// Grows the trees of Tashkent and writes frontend/public/models/trees/trees-far.* (simple models, the first to load) and trees-near.* (full ones).
 //
 // The generator is EZ-Tree by Daniel Greenheck, MIT, https://github.com/dgreenheck/ez-tree. The site does not need it, so it is
 // not among the dependencies of the project. In an empty folder <tools>:
@@ -347,7 +347,7 @@ export function pack(trees) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const out = process.argv[3] ?? fileURLToPath(new URL('../../public/models/trees/', import.meta.url));
+  const out = process.argv[3] ?? fileURLToPath(new URL('../../frontend/public/models/trees/', import.meta.url));
   const grown = Object.keys(SPECIES).flatMap(name => [0, 1, 2].map(n => family(name, n)));
   const [near, far] = await pictures(path.join(TOOLS, 'photos'), Object.values(SPECIES), 512, 128);
   for (const [name, data] of [['near.bin', pack(grown.map(g => g.near))], ['far.bin', pack(grown.map(g => g.far))], ['near.webp', near], ['far.webp', far]]) {

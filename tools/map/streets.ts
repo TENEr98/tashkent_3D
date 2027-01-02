@@ -1,5 +1,5 @@
-// public/city/street-names.json: where the named streets run, for the name on the screen and on the map. From the name tags in data-cache.
-// Run: node tools/map/streets.ts (the city build runs it too, because it empties public/city).
+// frontend/public/city/street-names.json: where the named streets run, for the name on the screen and on the map. From the name tags in data-cache.
+// Run: node tools/map/streets.ts (the city build runs it too, because it empties frontend/public/city).
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import type { NamedStreets } from '../../engine/ground/names.ts';
 import { project, type Pt, simplify } from './geo.ts';
@@ -71,7 +71,7 @@ export function joined(pieces: Pt[][]): Pt[][] {
 }
 
 function build() {
-  const cache = new URL('../../data-cache/', import.meta.url);
+  const cache = new URL('../data-cache/', import.meta.url);
   const [low, high] = [project(69.11, 41.43), project(69.42, 41.16)]; // the city, as in build-city.ts
   const seen = new Set<number>(), streets = new Map<string, { names: [string, string]; rank: number; pieces: Pt[][] }>();
   for (const file of readdirSync(cache).filter(f => /^\d_\d\.json$/.test(f)).sort()) {
@@ -99,7 +99,7 @@ function build() {
       result.lines.push([names.get(key)!, rank, ...kept.flatMap(([x, z], i) => (i ? [x - kept[i - 1][0], z - kept[i - 1][1]] : [x, z]))]);
     }
   }
-  writeFileSync(new URL('../../public/city/street-names.json', import.meta.url), JSON.stringify(result));
+  writeFileSync(new URL('../../frontend/public/city/street-names.json', import.meta.url), JSON.stringify(result));
   console.log(`${result.names.length} street names on ${result.lines.length} lines, ${result.lines.reduce((sum, l) => sum + (l.length - 2) / 2, 0)} points`);
 }
 

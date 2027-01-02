@@ -44,7 +44,7 @@ test('distance to a shore', () => {
 });
 
 test('every recording is credited and all together they are light', () => {
-  const folder = new URL('../public/sounds/', import.meta.url);
+  const folder = new URL('../frontend/public/sounds/', import.meta.url);
   const files = readdirSync(folder);
   const credits = readFileSync(new URL('../credits.html', folder), 'utf8');
   for (const f of files) assert.ok(credits.includes(f), `${f} has no author in credits.html`);

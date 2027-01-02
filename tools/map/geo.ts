@@ -1,5 +1,5 @@
 import { projection } from '../../engine/ground/geo.ts';
-import { AT } from '../../tashkent/place.ts';
+import { AT } from '../../frontend/tashkent/place.ts';
 
 export type Pt = [x: number, z: number];
 

@@ -7,7 +7,7 @@ import { gzipSync } from 'node:zlib';
 const LIMIT = 2850;
 
 test('the first view does not grow heavier unnoticed', () => {
-  const root = new URL('../../public/', import.meta.url);
+  const root = new URL('../../frontend/public/', import.meta.url);
   const packed = ['index', 'overview'].map(f => gzipSync(readFileSync(new URL(`city/${f}.json`, root))).length);
   const pictures = readdirSync(new URL('textures/', root)).map(f => readFileSync(new URL(`textures/${f}`, root)).length);
   // Far trees come with the first squares; the full models of trees wait until those stand.

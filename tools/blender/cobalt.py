@@ -1,6 +1,6 @@
 """
 Chevrolet Cobalt, the car made in Asaka since 2012 with its own first face: the Brazilian one of 2016 was never built there.
-blender --background --python-exit-code 1 --python tools/blender/cobalt.py -- public/models/cars [folder for pictures] [views] [trim] [colour]
+blender --background --python-exit-code 1 --python tools/blender/cobalt.py -- frontend/public/models/cars [folder for pictures] [views] [trim] [colour]
 Sizes: 4.479 x 1.735 x 1.514, wheelbase 2.620, track 1.504 / 1.509, overhangs 0.906 / 0.954, tyres 195/65 R15.
 Trims: base (wheel caps, black strip under the windows), rich (alloys, chrome strip, black posts between the doors) and a taxi.
 """

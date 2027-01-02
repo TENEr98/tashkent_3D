@@ -13,11 +13,11 @@ npm install
 npm run dev
 ```
 
-Данные города уже лежат в `public/city`, скачивать и собирать их не нужно.
+Данные города уже лежат в `frontend/public/city`, скачивать и собирать их не нужно.
 
 ## Добавить своё здание
 
-Программировать не надо. Скопируйте папку `tashkent/community/_example`, назовите её латиницей, например `tashkent/community/tsum`, и положите туда два файла.
+Программировать не надо. Скопируйте папку `frontend/tashkent/community/_example`, назовите её латиницей, например `frontend/tashkent/community/tsum`, и положите туда два файла.
 
 **`model.glb`** — модель здания:
 
@@ -53,13 +53,13 @@ node --test tools/map/community.test.ts
 | ------------------------------------- | ------------------------------- |
 | `engine/scene.ts`                     | сцена, свет, камера             |
 | `engine/actors.ts`, `engine/traffic/` | машины, люди, поезда, светофоры |
-| `tashkent/landmarks/`                 | достопримечательности           |
-| `tashkent/stations.ts`                | облик станций метро             |
-| `app/entities/tour/model/tours.ts`                | экскурсии и уроки               |
-| `app/features/`, `app/widgets/`       | окна и панели: [по слоям](../app/README.md) |
-| `tools/map/`                            | сборка данных из OpenStreetMap  |
+| `frontend/tashkent/landmarks/`        | достопримечательности           |
+| `frontend/tashkent/stations.ts`       | облик станций метро             |
+| `frontend/src/entities/tour/model/tours.ts` | экскурсии и уроки         |
+| `frontend/src/features/`, `frontend/src/widgets/` | окна и панели: [по слоям](../frontend/README.md) |
+| `tools/map/`                          | сборка данных из OpenStreetMap  |
 
-`engine` ничего не знает о Ташкенте, `tashkent` описывает сам город: [как это устроено](../engine/README.md).
+`engine` ничего не знает о Ташкенте, `frontend/tashkent` описывает сам город: [как это устроено](../engine/README.md).
 
 - Решение должно работать во всём городе и с любой камеры, а не в одном кадре.
 - Пишите коротко, как соседний код. Комментарий нужен, только если непонятно «почему».

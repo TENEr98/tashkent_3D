@@ -5,7 +5,7 @@ import test from 'node:test';
 import { ROOT } from '../studio.mjs';
 
 test('visitors do not download the studio: neither the site nor the city asks for it', () => {
-  const files = globSync(['app/**/*.{ts,tsx}', 'tashkent/**/*.ts'], { cwd: ROOT }).filter(file => !/\.test\./.test(file));
+  const files = globSync(['frontend/src/**/*.{ts,tsx}', 'frontend/tashkent/**/*.ts'], { cwd: ROOT }).filter(file => !/\.test\./.test(file));
   assert.ok(files.length > 40, `${files.length}`);
   for (const file of files) assert.doesNotMatch(readFileSync(join(ROOT, file), 'utf8'), /['"][^'"\n]*(studio\/|\/stage\.ts)/, file);
 });

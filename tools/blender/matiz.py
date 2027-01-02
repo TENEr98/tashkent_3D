@@ -1,6 +1,6 @@
 """
 Daewoo / Chevrolet Matiz M150, the one with round lamps and round indicators below them, made in Asaka from 2001 to 2018.
-blender --background --python-exit-code 1 --python tools/blender/matiz.py -- public/models/cars [folder for pictures] [views] [trim] [colour]
+blender --background --python-exit-code 1 --python tools/blender/matiz.py -- frontend/public/models/cars [folder for pictures] [views] [trim] [colour]
 A dash in place of the first folder only takes the pictures. Trims: base (factory wheel caps), best (two colours, alloys, roof rails), old (dusty, bare steel wheels), taxi.
 Sizes: 3.495 x 1.495 x 1.485, wheelbase 2.340, track 1.315 / 1.280, overhangs 0.638 / 0.517, tyres 145/70 R13.
 """

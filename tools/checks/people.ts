@@ -4,8 +4,8 @@ import { open } from '../../engine/city.ts';
 import { dressed, furnish } from '../../engine/ground/furnish.ts';
 import { finish, toSegment, whole } from '../../engine/ground/kit.ts';
 import { floorOf, footprint, openCars } from '../../engine/ground/landmark.ts';
-import { tashkent } from '../../tashkent/index.ts';
-import { LANDMARKS } from '../../tashkent/landmarks/index.ts';
+import { tashkent } from '../../frontend/tashkent/index.ts';
+import { LANDMARKS } from '../../frontend/tashkent/landmarks/index.ts';
 import { along, makePath, Network } from '../../engine/traffic/net.ts';
 import { entranceKind, PITS } from '../../engine/metro/stationEntrances.ts';
 import { sizeFor } from '../../engine/traffic/cars.ts';
@@ -18,7 +18,7 @@ import type { Ways } from '../../engine/people/ways.ts';
 const STEP = 1 / 30;
 const RADIUS = 160;
 const HOURS = [8, 13, 19, 3];
-const read = <T>(name: string) => JSON.parse(readFileSync(new URL(`../../public/city/${name}.json`, import.meta.url), 'utf8')) as T;
+const read = <T>(name: string) => JSON.parse(readFileSync(new URL(`../../frontend/public/city/${name}.json`, import.meta.url), 'utf8')) as T;
 const seeded = (n: number) => () => ((n = (n * 48271) % 2147483647) / 2147483647);
 
 // Famous places paint their textures on a canvas, which node does not have.

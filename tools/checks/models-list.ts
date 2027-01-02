@@ -1,11 +1,10 @@
 // node tools/checks/models-list.ts
-// Counts the bytes and triangles of every model anew in public/models/about.json. Names, authors and licences are written there by hand.
+// Counts the bytes and triangles of every model anew in frontend/public/models/about.json. Names, authors and licences are written there by hand.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import type { About } from '../../frontend/src/pages/models/model/about.ts';
 
-export const ROOT = new URL('../../public/models/', import.meta.url);
+export const ROOT = new URL('../../frontend/public/models/', import.meta.url);
 export const ABOUT = new URL('about.json', ROOT);
-
-export interface About { title: string; author: string; licence: string; url?: string; changes?: string; /** Why a file is heavier than usual. */ why?: string; bytes: number; triangles: number }
 
 /** Keys of about.json: the path of every model without ".glb". */
 export const models = () => readdirSync(ROOT, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.glb')).map(f => f.slice(0, -4).replaceAll('\\', '/')).sort();

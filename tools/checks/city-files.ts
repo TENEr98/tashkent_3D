@@ -6,7 +6,7 @@ import { type CellRoad, Streets } from '../../engine/traffic/streets.ts';
 
 export interface MetreRoad { p: number[]; c: number; o?: 1; y?: number[] }
 
-const root = new URL('../../public/city/', import.meta.url);
+const root = new URL('../../frontend/public/city/', import.meta.url);
 export const read = (name: string) => JSON.parse(readFileSync(new URL(`${name}.json`, root), 'utf8'));
 let overview: Record<string, { roads: { p: number[]; c: number; o?: 1; y?: number[] }[] }> | null = null;
 export const overviewOf = () => (overview ??= read('overview'));

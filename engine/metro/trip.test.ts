@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { Vector3 } from 'three';
-import { CHANGES } from '../../tashkent/metro.ts';
+import { CHANGES } from '../../frontend/tashkent/metro.ts';
 import type { Transport } from '../types.ts';
 import { linesOf, type Stop } from './line.ts';
 import { lasts, STOP, TOP } from './timetable.ts';
 import { type Hall, Trip } from './trip.ts';
 
-const { metro } = JSON.parse(readFileSync(new URL('../../public/city/transport.json', import.meta.url), 'utf8')) as Transport;
+const { metro } = JSON.parse(readFileSync(new URL('../../frontend/public/city/transport.json', import.meta.url), 'utf8')) as Transport;
 const lines = linesOf(metro, CHANGES);
 const stop = (name: string) => lines.flatMap(l => l.stops).find(s => s.name === name)!;
 /** One platform between the tracks, or the tracks between two platforms. */

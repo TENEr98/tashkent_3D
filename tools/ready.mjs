@@ -12,7 +12,7 @@ const git = (...args) => execFileSync('git', args, { cwd: ROOT, maxBuffer: 1 << 
 export const stamp = commit => join(HOME, 'ready', commit);
 
 /** City data and the lock file are full of numbers that look like addresses; this check and its test hold the patterns themselves. */
-const SKIP = /^(public\/city|package-lock|tools\/ready\.)/;
+const SKIP = /^(frontend\/public\/city|package-lock|tools\/ready\.)/;
 
 /** Lines that must not leave this computer. Own words, such as addresses of servers, go into .studio/private-words.txt, one a line. */
 export function priv(diff, words = []) {
@@ -44,11 +44,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const commit = git('rev-parse', 'HEAD');
   const loose = git('status', '--porcelain', '--untracked-files=no');
   const results = await Promise.all([
-    run('тесты движка', 'node', '--test', 'engine/**/*.test.ts'), run('тесты города и сайта', 'node', '--test', 'tashkent/**/*.test.ts', 'app/**/*.test.ts'), run('тесты данных города', 'node', '--test', 'tools/**/*.test.ts'), run('тесты инструментов', 'node', '--test', 'tools/**/*.test.mjs'), run('типы', 'npx', 'tsc', '--noEmit'),
+    run('тесты движка', 'node', '--test', 'engine/**/*.test.ts'), run('тесты города и сайта', 'node', '--test', 'frontend/**/*.test.ts'), run('тесты данных города', 'node', '--test', 'tools/**/*.test.ts'), run('тесты инструментов', 'node', '--test', 'tools/**/*.test.mjs'), run('типы', 'npx', 'tsc', '--noEmit'),
   ]);
   // A folder of its own: two agents may ask at the same moment.
   const out = studio('builds', `ready-${process.pid}`);
-  results.push(await run('сборка', 'npx', 'vite', 'build', '--outDir', out, '--emptyOutDir'));
+  results.push(await run('сборка', 'npx', 'vite', 'build', 'frontend', '--outDir', out, '--emptyOutDir'));
   rmSync(out, { recursive: true, force: true });
   const secrets = await run('секреты', 'gitleaks', 'git', '--no-banner', '--redact', '--log-opts=origin/main..HEAD', '.');
   results.push(/No such file|ENOENT/.test(secrets.text) ? { ...secrets, title: 'секреты: нет программы gitleaks, пропущено', ok: true } : secrets);

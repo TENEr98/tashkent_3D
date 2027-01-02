@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { type Cell, cellKey, cellOrigin, type Mark } from '../../engine/types.ts';
 
-const city = new URL('../../public/city/', import.meta.url);
+const city = new URL('../../frontend/public/city/', import.meta.url);
 const read = (name: string) => JSON.parse(readFileSync(new URL(`${name}.json`, city), 'utf8'));
 
 test('no main road is left in the dark, bridges included', () => {

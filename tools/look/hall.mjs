@@ -15,7 +15,7 @@ if (!name) throw new Error('node tools/look/hall.mjs <станция> [--views v
 const file = resolve(values.views ?? studio('refs', `station-${name}`, 'views.json')), views = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
 const out = studio('builds', `hall-${HERE}`);
 execFileSync('npx', ['vite', 'build', '-c', 'tools/look/hall/build.config.ts', '--outDir', out], { cwd: ROOT, stdio: 'inherit' });
-const folder = studio('shots', values.out ?? `hall-${name}`), site = await serve(out, join(ROOT, 'public'));
+const folder = studio('shots', values.out ?? `hall-${name}`), site = await serve(out, join(ROOT, 'frontend/public'));
 mkdirSync(folder, { recursive: true });
 await open(site.url, async page => {
   while (!(await page.run('!!window.ready'))) await sleep(50);

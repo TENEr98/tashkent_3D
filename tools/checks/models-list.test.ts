@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { ABOUT, type About, measure, models } from './models-list.ts';
+import type { About } from '../../frontend/src/pages/models/model/about.ts';
+import { ABOUT, measure, models } from './models-list.ts';
 
 const about: Record<string, About> = JSON.parse(readFileSync(ABOUT, 'utf8'));
-const credits = readFileSync(new URL('../../public/credits.html', import.meta.url), 'utf8');
+const credits = readFileSync(new URL('../../frontend/public/credits.html', import.meta.url), 'utf8');
 /** Addresses that the page of credits already lists as not for commercial use. */
 const notForSale = credits.split('<h2>').filter(part => part.split('</h2>')[0].includes('CC BY-NC')).join();
 

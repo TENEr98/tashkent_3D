@@ -1,12 +1,12 @@
-// node tools/map/parking.ts: where the guests of the wedding halls leave their cars, tashkent/landmarks/parking.ts.
+// node tools/map/parking.ts: where the guests of the wedding halls leave their cars, frontend/tashkent/landmarks/parking.ts.
 // A row of cars square to a small street near the hall, off its carriageway and clear of houses, pavements, water, lamps and of cars that stand there already.
 // To be run again when the map or the halls have changed.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { open } from '../../engine/city.ts';
 import { footprint } from '../../engine/ground/landmark.ts';
 import { type Cell, cellKey, cellOrigin, type Transport } from '../../engine/types.ts';
-import { WEDDING_HALLS } from '../../tashkent/landmarks/weddingHalls.ts';
-import { tashkent } from '../../tashkent/index.ts';
+import { WEDDING_HALLS } from '../../frontend/tashkent/landmarks/weddingHalls.ts';
+import { tashkent } from '../../frontend/tashkent/index.ts';
 
 open(tashkent);
 // Only the shape of the halls matters, not their paint.
@@ -16,7 +16,7 @@ Object.assign(globalThis, { document: { createElement: () => ({ getContext: () =
 type XZ = [x: number, z: number];
 /** Cars stand so far apart, are so long and wide with room to open a door; how many a hall needs and how far its guests walk, metres. */
 const [STEP, LONG, WIDE, ENOUGH, FAR] = [2.6, 5.2, 2.5, 26, 75];
-const file = <T>(name: string, none?: T): T => { try { return JSON.parse(readFileSync(new URL(`../../public/city/${name}.json`, import.meta.url), 'utf8')); } catch (error) { if (none) return none; throw error; } };
+const file = <T>(name: string, none?: T): T => { try { return JSON.parse(readFileSync(new URL(`../../frontend/public/city/${name}.json`, import.meta.url), 'utf8')); } catch (error) { if (none) return none; throw error; } };
 const overview = file<Record<string, Partial<Cell>>>('overview');
 const { busStops } = file<Transport>('transport');
 
@@ -94,7 +94,7 @@ for (const hall of WEDDING_HALLS) {
   console.log(`${hall.name}: мест ${taken.length}`);
   found.push(`  ${JSON.stringify(hall.name).replaceAll("'", "\\'").replaceAll('"', "'")}: [${lines.join(', ')}],`);
 }
-writeFileSync(new URL('../../tashkent/landmarks/parking.ts', import.meta.url), `// Written by tools/map/parking.ts: rows of cars near the wedding halls.
+writeFileSync(new URL('../../frontend/tashkent/landmarks/parking.ts', import.meta.url), `// Written by tools/map/parking.ts: rows of cars near the wedding halls.
 /** First car: x, z and where its nose points, degrees; then how many, the others follow to its left, or to its right when it is negative. */
 export const PARKING: Record<string, [x: number, z: number, degrees: number, cars: number][]> = {
 ${found.join('\n')}

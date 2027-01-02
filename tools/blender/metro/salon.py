@@ -1,13 +1,13 @@
 """The inside of a blue carriage 81-717 of Tashkent: white walls, brown sofas, chrome rails.
 
-    tools/blender.sh tools/blender/metro/salon.py -- public/models/metro [--look .studio/shots/salon [--dark]] [--draft]
+    tools/blender.sh tools/blender/metro/salon.py -- frontend/public/models/metro [--look .studio/shots/salon [--dark]] [--draft]
 
 Made after these photographs, which were only looked at:
     https://commons.wikimedia.org/wiki/File:Tashkent_metro_drushbanarod.jpg      the same carriage at a platform with its doors open
     https://commons.wikimedia.org/wiki/File:Tashkent_Metro_(3926797234).jpg      rails, lamps and handles
     https://www.gazeta.uz/ru/2022/11/06/metro/                                   along the salon, the base of the sofas, the floor
 Width, aisle and sofas: https://studfile.net/preview/11193231/page:5/ and the drawing of Christo on Commons. Where doors and windows are is measured
-on the body, public/models/metro/carriage.glb, so that one sees through both.
+on the body, frontend/public/models/metro/carriage.glb, so that one sees through both.
 
 Axes are those of the body: x along, y up from the rails, z across, metres; the cab is where x is least. Nodes:
     bay, cab, tail        between two doors (its middle at x = 0), before the first door, behind the last one

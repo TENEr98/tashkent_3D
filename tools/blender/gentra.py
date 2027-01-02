@@ -1,6 +1,6 @@
 """
 Chevrolet Lacetti of the second kind, called Gentra by everybody in Tashkent: the J200 saloon with the new face, made in Asaka from 2013 to 2024.
-blender --background --python-exit-code 1 --python tools/blender/gentra.py -- public/models/cars [folder for pictures] [views] [trim] [colour]
+blender --background --python-exit-code 1 --python tools/blender/gentra.py -- frontend/public/models/cars [folder for pictures] [views] [trim] [colour]
 Sizes: 4.515 x 1.725 x 1.445, wheelbase 2.600, track 1.480, tyres 195/55 R15; overhangs 0.889 / 1.026 measured.
 Trims: base (steel wheels under plastic caps, lamps with a black bed), rich (alloy wheels, silver lamps, sunroof) and a taxi.
 The lid says LACETTI on some cars and GENTRA on others: base and rich have one each.

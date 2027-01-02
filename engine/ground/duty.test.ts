@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { lit, onWall, pharmaciesOf } from './duty.ts';
 
-const read = (file: string) => JSON.parse(readFileSync(new URL(`../../public/city/${file}.json`, import.meta.url), 'utf8'));
+const read = (file: string) => JSON.parse(readFileSync(new URL(`../../frontend/public/city/${file}.json`, import.meta.url), 'utf8'));
 const all = pharmaciesOf(read('search'), new Map(read('hours').map(([x, z, text]: [number, number, string]) => [`${x},${z}`, text])));
 
 test('at eleven at night some pharmacies of the city glow and most are dark', () => {

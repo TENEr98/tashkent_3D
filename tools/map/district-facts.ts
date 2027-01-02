@@ -1,31 +1,16 @@
-// public/city/district-facts.json: a few numbers about each of the twelve districts, counted from the ready files of the city.
+// frontend/public/city/district-facts.json: a few numbers about each of the twelve districts, counted from the ready files of the city.
 // Run: node tools/map/district-facts.ts, after districts.ts (the city build runs it too).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { type District, districtOf } from '../../engine/ground/where.ts';
-import { kindOfName } from '../../app/entities/place/model/kinds.ts';
+import { kindOfName } from '../../frontend/src/entities/place/model/kinds.ts';
+import type { DistrictFacts } from '../../frontend/src/features/districts/model/facts.ts';
 import { type Area, type Building, type Cell, cellOrigin, type CityIndex, type SearchEntry, type SiteCard, type Transport } from '../../engine/types.ts';
 import { inside, type Pt, signedArea } from './geo.ts';
 
-export const OUT = new URL('../../public/city/district-facts.json', import.meta.url);
-export const read = <T>(file: string): T => JSON.parse(readFileSync(new URL(`../../public/city/${file}.json`, import.meta.url), 'utf8'));
+export const OUT = new URL('../../frontend/public/city/district-facts.json', import.meta.url);
+export const read = <T>(file: string): T => JSON.parse(readFileSync(new URL(`../../frontend/public/city/${file}.json`, import.meta.url), 'utf8'));
 /** Parks and lawns are counted by points this far apart, metres: one polygon often lies inside another, and this counts the ground once. */
 const STEP = 10;
-
-export interface DistrictFacts {
-  id: string;
-  name: string;
-  /** km² */
-  area: number;
-  /** Share of the ground that the map paints green, per cent. */
-  green: number;
-  /** Building sites of the register at work now, bus stops and schools of the map, in the district. */
-  sites: number;
-  stops: number;
-  schools: number;
-  /** Mean height of the houses whose floors the map knows, metres, weighted by the ground they take; and their share, per cent. */
-  height: number;
-  known: number;
-}
 
 const ring = (p: number[], [ox, oz]: readonly [number, number] = [0, 0]) => Array.from({ length: p.length / 2 }, (_, i): Pt => [ox + p[i * 2] / 10, oz + p[i * 2 + 1] / 10]);
 

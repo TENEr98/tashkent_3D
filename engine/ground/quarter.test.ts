@@ -7,8 +7,8 @@ import { handOver } from './handOver.ts';
 import { Masons, packed, unpacked } from './masons.ts';
 import { lanes, quarter, trims } from './quarter.ts';
 
-const cell: Cell = { ...BARE, ...JSON.parse(readFileSync(new URL('../../public/city/0_0.json', import.meta.url), 'utf8')) };
-const { marks } = JSON.parse(readFileSync(new URL('../../public/city/far/0_0.json', import.meta.url), 'utf8'));
+const cell: Cell = { ...BARE, ...JSON.parse(readFileSync(new URL('../../frontend/public/city/0_0.json', import.meta.url), 'utf8')) };
+const { marks } = JSON.parse(readFileSync(new URL('../../frontend/public/city/far/0_0.json', import.meta.url), 'utf8'));
 const numbers = (g: THREE.BufferGeometry) => Object.fromEntries([...Object.entries(g.attributes), ['index', g.index] as const].filter(([, a]) => a).map(([name, a]) => [name, Array.from({ length: a!.count * a!.itemSize }, (_, i) => a!.getComponent(Math.floor(i / a!.itemSize), i % a!.itemSize))]));
 
 test('a square is the same whether it is built here or comes from another thread', async () => {

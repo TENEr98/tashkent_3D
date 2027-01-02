@@ -12,7 +12,7 @@ import { writeFileSync } from 'node:fs';
 
 const { values, positionals: [out, glb, measured, ...photos] } = parseArgs({ allowPositionals: true, options: { shift: { type: 'string', default: '0,0,0' } } });
 if (!photos.length) throw new Error('node tools/look/beside.mjs <картинка.jpg> <модель.glb> <measured.json> фото.jpg[:crop=x,y,w,h][=#цвет] [--shift x,y,z]');
-const model = existsSync(glb) ? resolve(glb) : join(ROOT, 'public/models', `${glb}.glb`);
+const model = existsSync(glb) ? resolve(glb) : join(ROOT, 'frontend/public/models', `${glb}.glb`);
 const { cams } = JSON.parse(readFileSync(measured, 'utf8'));
 const shift = values.shift.split(',').map(Number);
 const jobs = photos.map(text => {

@@ -1,8 +1,8 @@
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Station } from '../../../app/widgets/station/ui/Station.tsx';
+import { Station } from '../../../frontend/src/widgets/station/ui/Station.tsx';
 import { open } from '../../../engine/city.ts';
-import { tashkent } from '../../../tashkent/index.ts';
+import { tashkent } from '../../../frontend/tashkent/index.ts';
 
 open(tashkent);
 
