@@ -1,9 +1,10 @@
 // Three minutes of the streets without a picture: jams, collisions, red lights run, people stuck, cars that fall off a step in the road. Usage: node tools/checks/traffic.ts [minutes] [part of the name of a place, its metres x,z, or ''] [seed]
 import { readFileSync } from 'node:fs';
 import { isLorry, sizeFor } from '../../engine/traffic/cars.ts';
-import { EXIT } from '../../engine/traffic/driving.ts';
+import { LETS, type Mark, marksOf } from '../../engine/traffic/lanes.ts';
 import { along, makePath, Network } from '../../engine/traffic/net.ts';
-import { type Agent, type Body, Crowd, Neighbours, Signals } from '../../engine/traffic/traffic.ts';
+import { Signals } from '../../engine/traffic/lights.ts';
+import { type Agent, type Body, Crowd, Neighbours } from '../../engine/traffic/traffic.ts';
 import { Places, placesOf, type Trip } from '../../engine/traffic/trips.ts';
 import { type Cell, cellOrigin, type Transport } from '../../engine/types.ts';
 import { blocked, type Obstacles, obstacles } from '../../engine/ground/walk.ts';
@@ -63,13 +64,14 @@ for (const [name, x, z] of PLACES) {
   const roads = new Network();
   const walks = new Network();
   const walls: Obstacles[] = [], fences: Obstacles[] = [];
-  const parked: number[] = [];
+  const parked: number[] = [], arrows: Mark[] = [];
   for (const [key, cell] of Object.entries(overview)) {
     const [ox, oz] = cellOrigin(key);
     if (Math.abs(ox + 500 - x) > 2000 || Math.abs(oz + 500 - z) > 2000) continue;
     if (Math.abs(ox + 500 - x) < 1200 && Math.abs(oz + 500 - z) < 1200) {
       const near = read<Cell>(key);
       places.set(key, placesOf(near, [ox, oz]));
+      arrows.push(...marksOf(near.arrows ?? [], [ox, oz]));
       walls.push(obstacles(ox, oz, near.buildings));
       // Walls with their gates and the things of the yards, as the city builds them around the viewer.
       const made = finish(furnish(key, finish(whole(key, near, outline, details)), { washes, transport, parks }));
@@ -81,12 +83,19 @@ for (const [name, x, z] of PLACES) {
       for (const r of source.roads) if (r.c === 3) walks.add(makePath(r.p, [ox, oz], r.w / 10, false, false, r.y));
     }
   }
-  const signals = new Signals(transport.signals);
+  const signals = new Signals(transport.signals, transport.walks);
   const random = seeded(Number(args[2] ?? 7));
   const cars = new Crowd(roads, 'car', 1100, random);
+  cars.keepFree(transport.walks, transport.signals);
   cars.agents.forEach((a, i) => Object.assign(a, sizeFor(i, cars.urgent(a))));
   const people = new Crowd(walks, 'foot', 220, random);
   cars.active = 330;
+  cars.paint(name, process.env.BLIND ? [] : arrows);
+  const signs = new Map<string, Mark[]>(), sign = (px: number, pz: number) => `${Math.floor(px / 6)}_${Math.floor(pz / 6)}`;
+  for (const mark of arrows) signs.set(sign(mark.x, mark.z), [...(signs.get(sign(mark.x, mark.z)) ?? []), mark]);
+  /** How cars drove over the arrows: as they say, and another way; in the lane of the buses; and how far short of the line the first ones stand. */
+  let [asTold, otherwise, inBusLane] = [0, 0, 0];
+  const bumpers: number[] = [], over = new Map<Agent, Mark>();
   cars.aim = (a, at, starts) => places.trip(at, HOUR, random, { starts, lorry: isLorry(a.rank) });
   cars.solid = (px, pz) => blocked(walls, px, pz) || blocked(fences, px, pz) || parked.some((v, i) => i % 2 === 0 && Math.hypot(v - px, parked[i + 1] - pz) < 3);
   /** The trip a car is on, where it began, and the crossings it has passed on it. */
@@ -171,9 +180,25 @@ for (const [name, x, z] of PLACES) {
       worst = Math.max(worst, waits);
       if (waits > 40) stuck.add(a);
       // It was still short of the line a moment ago and now drives over it, though green ended more than the three seconds of yellow ago.
-      // Those who have just turned only leave the crossing they entered on green.
-      const light = signals.ahead(a, t), { turned } = a.track[Math.floor(a.done) - a.track[0].n].pilot;
-      if (!cars.urgent(a) && a.speed > 2 && light < 5.6 && signals.ahead(a, t - 3) < 5.6 && a.done + light - turned >= EXIT) red++;
+      const light = signals.ahead(a, t);
+      if (!cars.urgent(a) && a.speed > 2 && light < 1.2 && signals.ahead(a, t - 3) < 1.2) red++;
+      if (a.speed < 0.05 && light < 9 && still.get(a) === STEP * 6 * 5) bumpers.push(light - 2.2 - (a.long ?? 0));
+      const mark = signs.get(sign(a.x, a.z))?.find(m => Math.abs(m.x - a.x) + Math.abs(m.z - a.z) < 2.4 && m.fx * f + m.fz * s > 0.9);
+      if (mark && over.get(a) !== mark) {
+        over.set(a, mark);
+        // As it is planned for where the car is, not for the way laid out before it.
+        const { route, s: at } = a.track[Math.floor(a.done) - a.track[0].n].pilot;
+        // Where it goes at the next crossing; the two halves of an avenue that is crossed are one. Those still far from it may change their lane.
+        let turn = 0;
+        for (let k = 1, on = 0; k < route.length && on < 35 && !turn; k++) {
+          turn = route[k].turn;
+          on += Math.abs(route[k].path.at[route[k].to] - route[k].path.at[route[k].from]);
+        }
+        const near = Math.abs(route[0].path.at[route[0].to] - at) < 50;
+        if (mark.kind === 7) inBusLane++;
+        else if (near && LETS[mark.kind].includes(turn)) asTold++;
+        else if (near) otherwise++;
+      }
       for (const b of grid.around(a.x, a.z) as Iterable<Agent>) {
         if (b.rank <= a.rank || !overlap(a, b)) continue;
         const k = `${a.rank}_${b.rank}`;
@@ -183,5 +208,5 @@ for (const [name, x, z] of PLACES) {
     }
   }
   const on = cars.agents.filter(a => a.path).length;
-  console.log(`${name.padEnd(15)} машин ${on}, едут ${Math.round((100 * moving) / total)}%, столкновений ${crashes}, в стенах и гаражах ${rammed.size}, кадров с наездом на человека ${hurt}, на красный ${red}, стояли дольше 40 с ${stuck.size} (самое долгое ${Math.round(worst)} с), растворились в пробке ${vanished}, исчезли или возникли на виду ${jumps}, скачков по высоте больше 0,3 м за кадр ${falls} (самый большой ${deepest.toFixed(2)} м); с целью ${Math.round((100 * aimed) / total)}%, доехали ${arrived}, стоят у цели в среднем ${Math.round(waiting / samples)}, путь длиннее кратчайшего в ${(ratios.reduce((x, y) => x + y, 0) / ratios.length).toFixed(2)} раза, кружат ${circling.size}; людей ${people.agents.filter(a => a.path).length}; ${(spent / (seconds / STEP)).toFixed(2)} мс на кадр, из них процессор ${(busy / (seconds / STEP)).toFixed(2)}`);
+  console.log(`${name.padEnd(15)} машин ${on}, едут ${Math.round((100 * moving) / total)}%, столкновений ${crashes}, в стенах и гаражах ${rammed.size}, кадров с наездом на человека ${hurt}, на красный ${red}, не по стрелке ${otherwise} из ${asTold + otherwise}, по полосе автобусов ${inBusLane}, у линии ${bumpers.length} раз в ${bumpers.length ? (bumpers.sort((p, q) => p - q)[bumpers.length >> 1]).toFixed(1) : '-'} м от неё (${(bumpers[0] ?? 0).toFixed(1)}..${(bumpers.at(-1) ?? 0).toFixed(1)}), стояли дольше 40 с ${stuck.size} (самое долгое ${Math.round(worst)} с), растворились в пробке ${vanished}, исчезли или возникли на виду ${jumps}, скачков по высоте больше 0,3 м за кадр ${falls} (самый большой ${deepest.toFixed(2)} м); с целью ${Math.round((100 * aimed) / total)}%, доехали ${arrived}, стоят у цели в среднем ${Math.round(waiting / samples)}, путь длиннее кратчайшего в ${(ratios.reduce((x, y) => x + y, 0) / ratios.length).toFixed(2)} раза, кружат ${circling.size}; людей ${people.agents.filter(a => a.path).length}; ${(spent / (seconds / STEP)).toFixed(2)} мс на кадр, из них процессор ${(busy / (seconds / STEP)).toFixed(2)}`);
 }

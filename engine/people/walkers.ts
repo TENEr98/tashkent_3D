@@ -6,7 +6,8 @@ import type { Motion } from './motions.ts';
 import type { Name } from './people.ts';
 import { type Atlas, FAR, know, Neighbourhood, type Seat, type Spot, type Where } from './places.ts';
 import type { Dressed } from '../ground/furnish.ts';
-import { type Body, nearestOn, Neighbours, RED, Service, type Signals } from '../traffic/traffic.ts';
+import { RED, type Signals } from '../traffic/lights.ts';
+import { type Body, nearestOn, Neighbours, Service } from '../traffic/traffic.ts';
 import type { Transport } from '../types.ts';
 import { type Crossing, type Ground, LANE, PAVED, type Quarter, SIDES, THING, type Way } from './ways.ts';
 
@@ -40,6 +41,8 @@ export interface Walker extends Body {
   /** With whom they walk, and which of the company they are. */
   lead: Walker | null;
   nth: number;
+  /** With green and cars still turning before him: where drivers see him step out. */
+  foot?: Body | null;
   /** Seconds at a kerb. */
   waited: number;
   /** Has had a word on the way, or does not care for one. */
@@ -410,15 +413,22 @@ export class Walkers {
     const need = Math.min((to - from + 1) / w.pace, RED - 2);
     const me = { x: a.x - a.dx * 0.6, z: a.z - a.dz * 0.6, heading: Math.atan2(b.z - a.z, b.x - a.x), speed: 0 };
     // Green has to last until they are on the other side.
-    if (main && signals && (signals.kerb(me, clock) < 4 || signals.kerb(me, clock + need) < 4)) return false;
-    const [mx, mz, half] = [(a.x + b.x) / 2, (a.z + b.z) / 2, (to - from) / 2 + 1.5];
+    const lit = main && signals ? signals.walk(me, clock, need) : null;
+    w.foot = null;
+    if (lit === false) return false;
+    // By a light one looks only at the lanes that come first: whoever is further on sees him come, and lets him pass.
+    const end = lit ? along(w.way.path, Math.min(to, from + 8)) : b, [mx, mz, half] = [(a.x + end.x) / 2, (a.z + end.z) / 2, (lit ? Math.min(to - from, 8) : to - from) / 2 + 1.5];
     for (const c of cars) {
       const [dx, dz] = [mx - c.x, mz - c.z];
       if (Math.abs(dx) > 90 || Math.abs(dz) > 90 || Math.abs(c.y ?? 0) > 2) continue;
       const [fx, fz] = [Math.cos(c.heading), Math.sin(c.heading)];
       const ahead = dx * fx + dz * fz;
-      // Where cars never end one steps out at last before somebody who can still stop.
-      if (ahead > -3.5 - (c.long ?? 0) && Math.abs(dz * fx - dx * fz) < half && ahead < Math.max(3.5, c.speed < 0.5 ? 0 : w.waited > 15 ? 6 + c.speed : c.speed * (need + 1))) return false;
+      // Those who drive up to a red light will stand at it. Where cars never end one steps out at last before somebody who can still stop.
+      const reach = lit ? 2.7 + Math.max(0, c.speed - 0.5) ** 2 / 6 : Math.max(3.5, c.speed < 0.5 ? 0 : w.waited > 15 ? 6 + c.speed : c.speed * (need + 1));
+      if (ahead < -3.5 - (c.long ?? 0) || Math.abs(dz * fx - dx * fz) > half || ahead > reach) continue;
+      // Those who turn across the zebra would come one after the other for as long as he has green: he sets a foot on the road, and the next who can still stop does.
+      if (lit) w.foot = { ...me, x: a.x + a.dx * 1.4, z: a.z + a.dz * 1.4, slim: true, asks: true };
+      return false;
     }
     return true;
   }
@@ -656,8 +666,8 @@ export class Walkers {
   }
 
   /** Those whom cars have to let pass. */
-  onRoad() {
-    return this.agents.filter(w => w.doing === 'board' || (w.doing === 'walk' && w.way.crossings.some(c => w.s - LEAD > c.from - 0.5 && w.s - LEAD < c.to + 0.3)));
+  onRoad(): Body[] {
+    return this.agents.flatMap(w => (w.doing === 'board' || (w.doing === 'walk' && w.way.crossings.some(c => w.s - LEAD > c.from - 0.5 && w.s - LEAD < c.to + 0.3)) ? w : w.foot && w.doing === 'walk' && !w.speed ? w.foot : []));
   }
 
   /** What the card tells of somebody. */

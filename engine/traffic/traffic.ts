@@ -1,4 +1,5 @@
 import { type Crashed, HELD, slide, type Wreck, wreck } from './crash.ts';
+import type { Mark } from './lanes.ts';
 import { Driving, FENCED, halfLength, type Pose, verge } from './driving.ts';
 import { PAVEMENT } from '../ground/geometry.ts';
 import { along, type Goal, nearestOn, type Network, type Path, type Way } from './net.ts';
@@ -22,6 +23,8 @@ export interface Body {
   wide?: number;
   /** A person rather than a vehicle. */
   slim?: boolean;
+  /** Not on the road yet, but with one foot: only those stop who still can without standing on the brake. */
+  asks?: boolean;
 }
 
 /** Where a car is seen: one that drives back into its lane is still on its way to its place there. */
@@ -207,6 +210,14 @@ export class Crowd {
   /** Is there a wall or a parked car at this point? */
   solid: ((x: number, z: number) => boolean) | null = null;
 
+  /** What nobody stops on at crossings with lights, see Driving. */
+  keepFree(walks: number[], stops: number[]) {
+    this.driving.keepFree(walks, stops);
+  }
+  /** The arrows on the roads of a square of the city, see Driving. */
+  paint(square: string, marks?: Mark[]) {
+    this.driving.paint(square, marks);
+  }
   /** What stands on the road and has to be driven round: x, z, x, z, ... */
   set obstacles(list: number[]) {
     this.works = list;
@@ -543,74 +554,6 @@ export class Service {
       result.push(a.s + (b.s - a.s) * f);
     }
     return result;
-  }
-}
-
-/** Seconds from green to green. With 48 the queues of cars were shorter, but twice as many people were left standing at the widest avenues. */
-const CYCLE = 56;
-/** Seconds cars stand at red. */
-export const RED = CYCLE / 2 + 1;
-/** 0 red, 1 yellow, 2 green for traffic running mostly east-west, or mostly north-south. */
-export function signalState(clock: number, eastWest: boolean): 0 | 1 | 2 {
-  const t = (((clock + (eastWest ? 0 : CYCLE / 2)) % CYCLE) + CYCLE) % CYCLE;
-  return t < CYCLE / 2 - 4 ? 2 : t < CYCLE / 2 - 1 ? 1 : 0;
-}
-
-/** Traffic lights by square, `list` as in Transport. */
-export class Signals {
-  private grid = new Map<number, { x: number; z: number; /** How far before the light itself the line to stop at is. */ line: number; /** Direction and half the width of the road, or of both roads that cross here. */ roads: number[]; half: number }[]>();
-  constructor(list: number[]) {
-    for (let i = 0; i < list.length; i += 5) {
-      const [angle, half] = [(list[i + 2] * Math.PI) / 180, list[i + 3] / 20];
-      const k = Math.floor(list[i] / 30) * 100_003 + Math.floor(list[i + 1] / 30);
-      this.grid.set(k, [...(this.grid.get(k) ?? []), { x: list[i], z: list[i + 1], line: list[i + 4] ? half + 2 : 0, roads: list[i + 4] ? [angle, angle + Math.PI / 2] : [angle], half }]);
-    }
-  }
-  /** Metres to a red or yellow light ahead, for a car that can still stop. */
-  ahead(a: Look, clock: number) {
-    if (Math.abs(a.y ?? 0) > 2) return Infinity;
-    const [fx, fz] = [Math.cos(a.heading), Math.sin(a.heading)];
-    const list: { ahead: number; go: boolean }[] = [];
-    for (const { x, z, line, roads } of this.around(a)) {
-      const ahead = (x - a.x) * fx + (z - a.z) * fz - line;
-      if (ahead < -15 || Math.abs((z - a.z) * fx - (x - a.x) * fz) >= 9) continue;
-      // As its lamps show: by the direction of the road at the light, wherever the car is turning.
-      const road = roads.find(r => Math.abs(Math.cos(r) * fx + Math.sin(r) * fz) > 0.7);
-      if (road !== undefined) list.push({ ahead, go: signalState(clock, Math.abs(Math.cos(road)) > Math.abs(Math.sin(road))) === 2 });
-    }
-    list.sort((p, q) => p.ahead - q.ahead);
-    let first = -Infinity;
-    for (const { ahead, go } of list) {
-      // Of several lights on one crossing the first one decides, or one of them would always be red.
-      if (ahead - first < 15) continue;
-      first = ahead;
-      if (ahead > 5 && !go) return ahead;
-    }
-    return Infinity;
-  }
-  private around(a: Look) {
-    const [cx, cz] = [Math.floor(a.x / 30), Math.floor(a.z / 30)];
-    const found = [];
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
-      const list = this.grid.get((cx + i) * 100_003 + cz + j);
-      if (list) found.push(...list);
-    }
-    return found;
-  }
-  /** Metres to the kerb for somebody on foot about to cross a road by these lights whose cars do not stand at red. */
-  kerb(a: Look, clock: number) {
-    if (Math.abs(a.y ?? 0) > 2) return Infinity;
-    const [fx, fz] = [Math.cos(a.heading), Math.sin(a.heading)];
-    let best = Infinity;
-    for (const { x, z, roads, half } of this.around(a)) for (const road of roads) {
-      const [ux, uz] = [Math.cos(road), Math.sin(road)];
-      const into = fz * ux - fx * uz;
-      if (Math.abs(into) < 0.7 || signalState(clock, Math.abs(ux) > Math.abs(uz)) === 0) continue;
-      const [dx, dz] = [x - a.x, z - a.z];
-      const ahead = (dz * ux - dx * uz) * Math.sign(into) - half;
-      if (ahead > 0 && ahead < best && Math.abs(dx * ux + dz * uz) < 22) best = ahead;
-    }
-    return best;
   }
 }
 

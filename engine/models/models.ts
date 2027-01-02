@@ -404,16 +404,6 @@ export interface Species {
   /** Leaves its mark on parked cars, so many times as big as a pigeon's. */
   drops?: number;
 }
-/** Post at the origin with the arm over the road towards +x; the lenses face -z. */
-export const signalPost = () =>
-  mergeGeometries([
-    part(new THREE.CylinderGeometry(0.07, 0.1, 5.6, 7).translate(0, 2.8, 0), '#5e6568'),
-    part(box(3.4, 0.09, 0.09, 1.7, 5.5), '#5e6568'),
-    ...[[0, 3], [3.2, 5.2]].map(([x, y]) => part(box(0.36, 1.05, 0.24, x, y), '#1b1e20')),
-  ]);
-export const signalLens = (place: 0 | 1 | 2) =>
-  mergeGeometries([[0, 3], [3.2, 5.2]].map(([x, y]) => new THREE.CircleGeometry(0.13, 12).rotateY(Math.PI).translate(x, y + 0.33 - place * 0.33, -0.13)));
-
 export const train = () =>
   mergeGeometries([
     part(box(18.6, 2.5, 2.7, 0, 2), '#ffffff', { paint: true }),

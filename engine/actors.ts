@@ -25,11 +25,15 @@ import { type Air, Dining } from './people/dining.ts';
 import { BUILDERS, dressed, type Name, People } from './people/people.ts';
 import * as textures from './models/textures.ts';
 import { dress, marks } from './people/variety.ts';
-import { type Agent, type Body, Crowd, nearestOn, Neighbours, seen, seeded, Service, Signals, signalState, standsFor } from './traffic/traffic.ts';
+import { type Agent, type Body, Crowd, nearestOn, Neighbours, seen, seeded, Service, standsFor } from './traffic/traffic.ts';
+import { marksOf } from './traffic/lanes.ts';
+import { Signals } from './traffic/lights.ts';
+import { lampLook, lampsOfPost, lampsOfWalk, REACHES, signalPost, walkPost } from './traffic/signalPosts.ts';
 import { collide, dent, depth, type Hit, SCAR, type Street, type Wreck, wreck } from './traffic/crash.ts';
 import { dentable, OWN, wounds } from './traffic/wounds.ts';
 import { type Cabin, cabinOf } from './traffic/cabin.ts';
 import { type Blow, Riders } from './traffic/riders.ts';
+import { Ride, type Spot, Surface } from './traffic/ride.ts';
 import { Places, placesOf } from './traffic/trips.ts';
 import { CELL, type Cell, cellOrigin, type SiteCard, STOCK, type Stock, type Thing, type Transport } from './types.ts';
 import { handOver, PICKED } from './ground/handOver.ts';
@@ -89,7 +93,7 @@ export const BEAT = 680;
 export const standsAt = ({ x, z }: { x: number; z: number }) => (Math.round(x * 10) + 1e6) * 1e6 + Math.round(z * 10);
 
 /** How something stands that is turned and tilted as the road is. */
-const stands = (x: number, y: number, z: number, heading: number, pitch: number) => new THREE.Matrix4().compose(position.set(x, y, z), turn.setFromEuler(euler.set(0, -heading, pitch)), one);
+const stands = (x: number, y: number, z: number, heading: number, pitch: number, roll = 0) => new THREE.Matrix4().compose(position.set(x, y, z), turn.setFromEuler(euler.set(roll, -heading, pitch)), one);
 
 /** Vehicles drawn with a downloaded model. */
 class Closeup extends Many {
@@ -147,11 +151,11 @@ class Closeup extends Many {
     this.count = 0;
   }
   /** False when it has not loaded or all copies are in use: draw the simple one. `shines`: which of its lamps are on. `gone`: how far it has driven, metres, and `steer`: how its front wheels stand, radians to the right. */
-  put(x: number, y: number, z: number, heading: number, pitch: number, shines = 0, colour?: THREE.Color, number = 0, gone = number * 0.37, steer = 0, hurt = 0) {
+  put(x: number, y: number, z: number, heading: number, pitch: number, shines = 0, colour?: THREE.Color, number = 0, gone = number * 0.37, steer = 0, hurt = 0, roll = 0) {
     if (!this.parts.length) this.wake();
     if (!this.parts.length || this.count >= this.instanceMatrix.count) return false;
     if (!this.sees(x, y, z)) return true;
-    this.setMatrixAt(this.count, matrix.compose(position.set(x, y, z), turn.setFromEuler(euler.set(0, -heading, pitch)), one));
+    this.setMatrixAt(this.count, matrix.compose(position.set(x, y, z), turn.setFromEuler(euler.set(roll, -heading, pitch)), one));
     if (colour) this.setColorAt(this.count, colour);
     if (this.extras.carMarks) this.extras.carMarks.array[this.count] = marks(number);
     if (this.extras.shines) this.extras.shines.array[this.count] = shines;
@@ -371,6 +375,10 @@ export class Actors {
   parked: Parked[] = [];
   shoved = new Map<number, Wreck>();
   private riders = new Riders();
+  /** What lies in the roads around the viewer, how the cars there ride over it, and what a wheel of the visitor's car has dropped into since somebody asked. */
+  surface = new Surface();
+  private rides = new Map<number, Ride>();
+  bumped: Spot | null = null;
   /** Who is who among the cars of traffic(). */
   private names = new Map<Body, number>();
   /** The walls near a place. */
@@ -394,10 +402,11 @@ export class Actors {
   private rolled = new Float32Array(0);
   private benches = benchShadows([]);
   private signals: Signals | null = null;
+  private crossings: [walks: number[], stops: number[]] = [[], []];
   /** Billboards and boards that shine at night. */
   private signs: THREE.MeshStandardMaterial[] = [];
-  /** Red, yellow and green lenses of the lights facing each way. */
-  private lenses: { eastWest: boolean; place: 0 | 1 | 2; look: THREE.Material }[] = [];
+  /** Seconds of the day for the lamps of the traffic lights. */
+  private lampClock = { value: 0 };
   private spinners: { mesh: THREE.InstancedMesh; places: number[]; wheel: boolean }[] = [];
   private queues: number[] = [];
   /** Its stations, and which of them is not shown just now. */
@@ -493,6 +502,7 @@ export class Actors {
     const cars = new Crowd(this.roads, 'car', 1100 * (this.light ? 0.4 : 1), random);
     cars.agents.forEach((a, i) => Object.assign(a, sizeFor(i, cars.urgent(a), this.light)));
     cars.born = a => wounds.mend(a.rank);
+    cars.keepFree(...this.crossings);
     cars.aim = (a, at, starts) => this.places.trip(at, this.hour, random, { starts, lorry: isLorry(a.rank) });
     cars.solid = (x, z) => {
       for (const { walls, parked } of this.roadCells.values()) {
@@ -534,12 +544,14 @@ export class Actors {
     streets.forEach(p => this.roads.add(p));
     this.roadCells.set(id, { streets, walls: obstacles(ox, oz, cell.buildings), parked: cell.parked });
     this.places.set(id, placesOf(cell, [ox, oz]));
+    this.cars.paint(id, marksOf(cell.arrows ?? [], [ox, oz]));
     if (streets.length) this.cars.refresh();
     this.people.set(id, { ox, oz, cell });
   }
   removeRoads(id: string) {
     const streets = this.roadCells.get(id)?.streets ?? [];
     streets.forEach(p => this.roads.remove(p));
+    this.cars.paint(id);
     if (streets.length) this.cars.refresh();
     this.roadCells.delete(id);
     this.places.set(id, null);
@@ -673,23 +685,24 @@ export class Actors {
       }
     }
 
-    const posts = Array.from({ length: t.posts.length / 3 }, (_, i) => {
-      const [x, z, degrees] = t.posts.slice(i * 3, i * 3 + 3);
-      const angle = (degrees * Math.PI) / 180;
-      return { x, z, angle, eastWest: Math.abs(Math.cos(angle)) > Math.abs(Math.sin(angle)) };
-    });
-    const stand = (geometry: THREE.BufferGeometry, look: THREE.Material, list: typeof posts) =>
-      // The arm (+x) reaches left over the road and the lenses (-z) face the drivers.
-      scatter(geometry, look, list.length, i => matrix.makeRotationY(-list[i].angle + Math.PI / 2).setPosition(list[i].x, 0, list[i].z), 1500);
-    this.stand(stand(models.signalPost(), material, posts));
-    for (const eastWest of [true, false]) {
-      for (const lens of [0, 1, 2] as const) {
-        const look = new THREE.MeshBasicMaterial({ color: ['#ff2a1f', '#ffb000', '#22e06a'][lens], toneMapped: false });
-        this.lenses.push({ eastWest, place: lens, look });
-        this.stand(stand(models.signalLens(lens), look, posts.filter(p => p.eastWest === eastWest)));
-      }
-    }
-    this.signals = new Signals(t.signals);
+    const lit = lampLook(this.lampClock);
+    /** Posts with lamps that look to -z of theirs; the arm (+x) reaches left over the road. */
+    const posts = (post: THREE.BufferGeometry, lamps: THREE.BufferGeometry, list: { x: number; z: number; degrees: number; green: number }[]) => {
+      if (!list.length) return;
+      const places = list.map(({ x, z, degrees, green }) => Object.assign(new THREE.Matrix4().makeRotationY(Math.PI / 2 - (degrees * Math.PI) / 180).setPosition(x, 0, z), { green }));
+      this.stand(standing([{ geometry: post, material }], places, 1500));
+      // standing() has put them in its own order.
+      const faces = standing([{ geometry: lamps, material: lit, whole: true }], places, 1500);
+      faces.extras.green = new THREE.InstancedBufferAttribute(Float32Array.from(places, p => p.green), 1);
+      faces.castShadow = faces.receiveShadow = false;
+      this.stand(faces);
+    };
+    const fives = Array.from({ length: t.posts.length / 5 }, (_, i) => t.posts.slice(i * 5, i * 5 + 5)).map(([x, z, degrees, green, reach]) => ({ x, z, degrees, green, reach: REACHES.reduce((best, r) => (Math.abs(r - reach / 10) < Math.abs(best - reach / 10) ? r : best)) }));
+    for (const reach of REACHES) posts(signalPost(reach), lampsOfPost(reach), fives.filter(p => p.reach === reach));
+    posts(walkPost(), lampsOfWalk(), Array.from({ length: t.walkPosts.length / 4 }, (_, i) => t.walkPosts.slice(i * 4, i * 4 + 4)).map(([x, z, degrees, green]) => ({ x, z, degrees: degrees + 180, green })));
+    this.signals = new Signals(t.signals, t.walks);
+    this.crossings = [t.walks, t.signals];
+    this.cars.keepFree(...this.crossings);
   }
 
   /** Static building sites, with cranes over the larger ones. */
@@ -899,6 +912,13 @@ export class Actors {
   get standing(): Parked[] {
     return this.shoved.size ? this.parked.map(p => { const m = this.shoved.get(standsAt(p)); return m ? { number: p.number, x: m.x, z: m.z, heading: m.heading } : p; }) : this.parked;
   }
+  /** How wide the road under a place is; undefined beside all roads. Asked every frame, so it looks again only after some metres. */
+  private roadUnder(x: number, z: number) {
+    const { under } = this;
+    if (Math.hypot(x - under.x, z - under.z) > 4) Object.assign(under, { x, z, width: [...this.roads.paths].find(p => nearestOn(p, x, z, p.width / 2 + 0.5).distance < p.width / 2 + 0.5)?.width });
+    return under.width;
+  }
+  private under: { x: number; z: number; width?: number } = { x: Infinity, z: Infinity };
   nearestRoad(x: number, z: number): Body | null {
     let best: { path: Path; s: number; distance: number } | null = null;
     for (const path of this.roads.paths) {
@@ -946,15 +966,29 @@ export class Actors {
     if (view.distance < CONTACT_VIEW && Math.hypot(x - view.x, z - view.z) < CONTACT_RADIUS) under.put(0, x, y, z, heading, 0, stretch.set(length, 1, width));
   }
 
+  /** How a car rocks on the road, close by only: nobody sees it from further away. */
+  private sway(car: number, dt: number, view: View, x: number, z: number, heading: number, speed: number, width: number | undefined) {
+    let ride = this.rides.get(car);
+    if (Math.hypot(x - view.eye.x, z - view.eye.z) > 110) {
+      if (ride) this.rides.delete(car);
+      return null;
+    }
+    if (!ride) this.rides.set(car, (ride = new Ride()));
+    // Avenues are laid anew every few years, small streets are not.
+    const hit = dt ? ride.step(dt, this.surface, x, z, heading, speed, !width ? 3.4 : width > 11 ? 1.2 : width > 6.4 ? 2 : 3) : null;
+    if (hit && car === OWN && (!this.bumped || hit.deep > this.bumped.deep)) this.bumped = hit;
+    return ride;
+  }
+
   /** Draws the car with this number: the real model close by, a simple one of the same size and colour further away. `shines`: which of its lamps are on. */
-  private car(view: View, number: number, x: number, y: number, z: number, heading: number, pitch = 0, shines = this.dark ? SHINE.lit : 0, gone?: number, steer = 0, hurt = 0) {
+  private car(view: View, number: number, x: number, y: number, z: number, heading: number, pitch = 0, shines = this.dark ? SHINE.lit : 0, gone?: number, steer = 0, hurt = 0, roll = 0) {
     const car = carOf(number, this.light);
     const colour = paint(colourOf(car, number));
     const lens = closer();
     const far = (this.light ? 60 : 170) * lens;
     const away = Math.hypot(x - view.x, z - view.z);
     const model = this.model(car.far && away + view.distance > 110 * lens ? car.far : car.model);
-    if (view.distance < 420 * lens && away < far && model.put(x, y, z, heading, pitch, shines, colour, number, gone, steer, hurt)) {
+    if (view.distance < 420 * lens && away < far && model.put(x, y, z, heading, pitch, shines, colour, number, gone, steer, hurt, roll)) {
       this.beam(model, x, y, z, heading, pitch, shines);
       return model;
     }
@@ -1247,13 +1281,14 @@ export class Actors {
         // It bows a little when it brakes and sits down when it pulls away.
         if (dt) drove.dip += (THREE.MathUtils.clamp(((speed - drove.speed) / dt) * 0.0022, -0.018, 0.012) - drove.dip) * Math.min(1, dt * 7);
         if (dt) drove.speed = speed;
-        const [mine, pitch] = [this.model(this.own.model), Math.atan(climb) + drove.dip];
+        const sway = this.sway(OWN, dt, view, x, z, heading, speed, this.roadUnder(x, z)), [up, roll] = [y + (sway?.up ?? 0), sway?.roll ?? 0];
+        const [mine, pitch] = [this.model(this.own.model), Math.atan(climb) + drove.dip + (sway?.nod ?? 0)];
         this.blot(view, x, y, z, heading, this.own.size[0] + 0.9, this.own.size[2] + 0.95);
         const shines = lit + (brakes ? SHINE.brake : 0) + (speed < -0.1 ? SHINE.back : 0) + (visitor.signal ?? 0);
         drove.gone += speed * dt;
-        if (mine.put(x, y, z, heading, pitch, shines, this.ownColour, 0, drove.gone, visitor.steer, wounds.of(OWN))) {
-          this.beam(mine, x, y, z, heading, pitch, shines);
-          if (mine.cabin) this.riders.add(-1, mine.cabin, stands(x, y, z, heading, pitch), visitor.steer ?? 0, Math.abs(speed), 'driver');
+        if (mine.put(x, up, z, heading, pitch, shines, this.ownColour, 0, drove.gone, visitor.steer, wounds.of(OWN), roll)) {
+          this.beam(mine, x, up, z, heading, pitch, shines);
+          if (mine.cabin) this.riders.add(-1, mine.cabin, stands(x, up, z, heading, pitch, roll), visitor.steer ?? 0, Math.abs(speed), 'driver');
         }
         else cars.put(this.ownColour, x, y, z, heading, pitch, sizeOf(this.own));
       }
@@ -1270,21 +1305,21 @@ export class Actors {
           rolled[i * 3] = (rolled[i * 3] + way) % 5000;
           rolled[i * 3 + 1] = a.heading;
         }
-        const pitch = Math.atan(a.climb ?? 0);
-        const y = a.y ?? 0, { x, z, heading } = seen(a);
-        this.blot(view, x, y, z, heading, 5.4 + (a.long ?? 0) * 2, 2.7);
+        const { x, z, heading } = seen(a), sway = this.sway(a.rank, dt, view, x, z, heading, a.speed, a.path?.width), roll = sway?.roll ?? 0;
+        const pitch = Math.atan(a.climb ?? 0) + (sway?.nod ?? 0), y = (a.y ?? 0) + (sway?.up ?? 0);
+        this.blot(view, x, a.y ?? 0, z, heading, 5.4 + (a.long ?? 0) * 2, 2.7);
         // Whoever was run into stands with all four indicators on.
         const blink = a.loose ? SHINE.left + SHINE.right : a.turning ? (a.turning > 0 ? SHINE.right : SHINE.left) : 0;
         const shines = lit + (a.braking ? SHINE.brake : 0) + ((now / BEAT + a.taste) % 1 < 0.5 ? blink : 0), hurt = wounds.of(a.rank);
         // Every ninth is a lorry.
         const big = this.cars.urgent(a) ? services[a.rank % 3] : isLorry(i) && lorries[Math.floor(i / 9) % lorries.length];
-        if (big && big.put(x, y, z, heading, pitch, this.cars.urgent(a) ? shines + flash : shines, undefined, 0, rolled[i * 3], rolled[i * 3 + 2], hurt)) {
+        if (big && big.put(x, y, z, heading, pitch, this.cars.urgent(a) ? shines + flash : shines, undefined, 0, rolled[i * 3], rolled[i * 3 + 2], hurt, roll)) {
           this.beam(big, x, y, z, heading, pitch, shines);
-          if (big.cabin) this.riders.add(a.rank, big.cabin, stands(x, y, z, heading, pitch), rolled[i * 3 + 2], a.speed, 'all', this.blow(a));
+          if (big.cabin) this.riders.add(a.rank, big.cabin, stands(x, y, z, heading, pitch, roll), rolled[i * 3 + 2], a.speed, 'all', this.blow(a));
         }
         else {
-          const shown = this.car(view, a.rank, x, y, z, heading, pitch, shines, rolled[i * 3], rolled[i * 3 + 2], hurt);
-          if (shown?.cabin) this.riders.add(a.rank, shown.cabin, stands(x, y, z, heading, pitch), rolled[i * 3 + 2], a.speed, 'all', this.blow(a));
+          const shown = this.car(view, a.rank, x, y, z, heading, pitch, shines, rolled[i * 3], rolled[i * 3 + 2], hurt, roll);
+          if (shown?.cabin) this.riders.add(a.rank, shown.cabin, stands(x, y, z, heading, pitch, roll), rolled[i * 3 + 2], a.speed, 'all', this.blow(a));
         }
       });
       this.queue(view);
@@ -1315,7 +1350,7 @@ export class Actors {
         const count = of === cars.mesh ? awake : of.count;
         Object.assign(lamps, { count, visible: this.dark && count > 0 });
       }
-      for (const { eastWest, place, look } of this.lenses) look.visible = signalState(view.clock, eastWest) === place;
+      this.lampClock.value = view.clock;
       this.time.value = now / 1000;
       for (const things of this.still) {
         things.visible = view.distance < things.far * 1.6;

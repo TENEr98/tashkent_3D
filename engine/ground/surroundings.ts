@@ -1,3 +1,5 @@
+import { COVERS, covers, spotsOf } from './covers.ts';
+import type { Spot } from '../traffic/ride.ts';
 import * as THREE from 'three';
 import { city } from '../city.ts';
 import { along, makePath } from '../traffic/net.ts';
@@ -30,7 +32,7 @@ interface Scene {
   /** Is this square still on its way? Roads may run in from it. */
   coming(key: string): boolean;
   /** The walls and things of a square stand now, and its cars have made room for them. */
-  furnished(key: string, what: Dressed): void;
+  furnished(key: string, what: Dressed, spots: Spot[]): void;
   /** Something has been built or taken away. `afar`: its shadow is seen from far off. */
   changed(afar: boolean): void;
 }
@@ -73,6 +75,8 @@ export class Surroundings {
   private parks: Park[] | null = null;
   private street: Dressing;
   private yards: Dressing;
+  /** What lies in the roadway. */
+  private roads: Dressing;
   private plots: Plots;
   private plaster = new THREE.MeshStandardMaterial({ roughness: 0.95 });
   /** What is being worked out or built now. */
@@ -82,13 +86,14 @@ export class Surroundings {
     this.scene = scene;
     this.street = new Dressing(STREET, kind => (kind === 'grate' ? 0.02 : KERB), scene.trim, scene.leaves); // a grate lies on the ground beside the raised pavement
     this.yards = new Dressing({ ...YARD, ...(city.flowerbed && { flowerbed: city.flowerbed }) }, () => 0, scene.trim, scene.leaves);
+    this.roads = new Dressing(COVERS, () => 0, scene.trim, scene.leaves);
     this.plots = new Plots((plot, stands) => {
       if (stands) this.lamps.set(plot, { x: plot.x - CELL / 2, z: plot.z - CELL / 2, spots: plot.lamps });
       else this.lamps.delete(plot);
       // The plain walls have thrown the same shadows far and wide already; those of a wash, seen from afar, are new.
       scene.changed(plot.far > 500);
     });
-    this.group.add(this.street.group, this.yards.group, this.plots.group);
+    this.group.add(this.street.group, this.yards.group, this.roads.group, this.plots.group);
   }
 
   // ---------- what is known of the city ----------
@@ -127,6 +132,7 @@ export class Surroundings {
     this.squares.delete(key);
     this.street.remove(key);
     this.yards.remove(key);
+    this.roads.remove(key);
     this.plots.set(key, []);
   }
 
@@ -161,6 +167,7 @@ export class Surroundings {
   forget() {
     this.street.forget();
     this.yards.forget();
+    this.roads.forget();
   }
 
   /** Goes on with the work for so many milliseconds and shows what is near the eye. True when something close has changed. */
@@ -172,7 +179,7 @@ export class Surroundings {
       afar.visible = this.shown && eye.y < 900 && Math.hypot(x + CELL / 2 - target.x, z + CELL / 2 - target.z) < 1400;
     }
     this.plots.turn(now);
-    return [this.street.update(eye), this.yards.update(eye)].some(Boolean);
+    return [this.street.update(eye), this.yards.update(eye), this.roads.update(eye)].some(Boolean);
   }
 
   /** The nearest thing left to be done: a square to furnish, walls or a car wash to build. */
@@ -195,6 +202,8 @@ export class Surroundings {
     const made = yield* furnish(key, all, { washes: this.washes, transport: this.transport!, parks: this.parks! });
     yield* this.street.prepare(made.street);
     yield* this.yards.prepare(made.yard);
+    const lids = covers(all, [ox, oz]);
+    yield* this.roads.prepare(lids);
     const plots = this.tiles(made.lots, ox, oz);
     yield;
     const afar = made.lots.length ? wallsAfar(made.lots, this.plaster) : null, green = vines(made.lots);
@@ -220,10 +229,11 @@ export class Surroundings {
     Object.assign(square, { lots: made.lots, solid, shut, afar });
     this.street.add(key, made.street);
     this.yards.add(key, made.yard);
+    this.roads.add(key, lids);
     this.plots.set(key, plots);
     // The same list is held by all who have to know where cars stand.
     cell.parked.splice(0, cell.parked.length, ...made.parked);
-    this.scene.furnished(key, what);
+    this.scene.furnished(key, what, spotsOf(lids, cell.holes, [ox, oz]));
     this.scene.changed(true);
   }
 

@@ -9,7 +9,8 @@ import { LANDMARKS } from '../../frontend/tashkent/landmarks/index.ts';
 import { along, makePath, Network } from '../../engine/traffic/net.ts';
 import { entranceKind, PITS } from '../../engine/metro/stationEntrances.ts';
 import { sizeFor } from '../../engine/traffic/cars.ts';
-import { type Body, Crowd, Neighbours, Signals } from '../../engine/traffic/traffic.ts';
+import { Signals } from '../../engine/traffic/lights.ts';
+import { type Body, Crowd, Neighbours } from '../../engine/traffic/traffic.ts';
 import { type Cell, cellOrigin, type CityIndex, type SiteCard, type Transport } from '../../engine/types.ts';
 import type { Hosting } from '../../engine/people/dining.ts';
 import { busLines, kerbside, type Walker, Walkers } from '../../engine/people/walkers.ts';
@@ -30,7 +31,7 @@ const overview = read<Record<string, Cell>>('overview');
 const cards = read<SiteCard[]>('sites');
 const [parks, names] = [read<NonNullable<Walkers['atlas']['parks']>>('parks'), read<Walkers['atlas']['names']>('search')];
 const lines = busLines(transport);
-const signals = new Signals(transport.signals);
+const signals = new Signals(transport.signals, transport.walks);
 const washes = read<Parameters<typeof furnish>[2]['washes']>('washes');
 const outline = new Map(Object.entries(overview));
 const details = (key: string) => { try { return read<Cell>(key); } catch { return null; } };
@@ -149,6 +150,7 @@ for (const [name, x, z] of PLACES) {
   for (const hour of process.argv[5] ? [Number(process.argv[5])] : HOURS) {
     const random = seeded(7);
     const cars = new Crowd(roads, 'car', 260, random);
+    cars.keepFree(transport.walks, transport.signals);
     cars.agents.forEach((a, i) => Object.assign(a, sizeFor(i, cars.urgent(a))));
     cars.active = hour === 3 ? 45 : 150;
     let before = new Map<number, { x: number; z: number; y: number; doing: string }>();

@@ -22,3 +22,13 @@ export function laneLines(w: number, oneway?: boolean | 1, bus?: boolean | 1): L
   if (!oneway && w >= 5.5) lines.push(...(lanes > 1 ? [{ at: -0.16, solid: true }, { at: 0.16, solid: true }] : [{ at: 0, solid: false }]));
   return lines;
 }
+
+/** Arrows on the road, as numbered in the texture. */
+export const ARROW = { left: 0, ahead: 1, right: 2, leftAhead: 3, aheadRight: 4, leftRight: 5, back: 6, bus: 7 } as const;
+/** An arrow on the road: where it is, which way one drives over it, and what it says. */
+export interface Mark { x: number; z: number; fx: number; fz: number; kind: number }
+/** Where each of them lets one go: -1 left, 0 ahead, 1 right. A lane for buses is for nobody else. */
+export const LETS: readonly (readonly number[])[] = [[-1], [0], [1], [-1, 0], [0, 1], [-1, 1], [-1], []];
+/** The arrows of a cell, `list` as in Cell. */
+export const marksOf = (list: number[], [ox, oz]: readonly [number, number]): Mark[] =>
+  Array.from({ length: list.length / 4 }, (_, i) => list.slice(i * 4, i * 4 + 4)).map(([x, z, degrees, kind]) => ({ x: ox + x / 10, z: oz + z / 10, fx: Math.cos((degrees * Math.PI) / 180), fz: Math.sin((degrees * Math.PI) / 180), kind }));

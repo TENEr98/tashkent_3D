@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ARROW, approaches, type Carriageway, clip, laneArrows, narrowed, Roads } from './roads.ts';
+import { ARROW } from '../../engine/traffic/lanes.ts';
+import { approaches, type Carriageway, clip, laneArrows, narrowed, Roads } from './roads.ts';
 import type { Pt } from './geo.ts';
 
 const road = (line: Pt[], more: Partial<Carriageway> = {}): Carriageway => ({ line, y: line.map(() => 0), half: 7, oneway: false, rank: 5, main: true, ...more });

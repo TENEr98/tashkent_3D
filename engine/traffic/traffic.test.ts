@@ -5,7 +5,9 @@ import { boxes, Driving, goesFirst } from './driving.ts';
 import { planeAt } from './flights.ts';
 import { along, makePath, Network, type Path } from './net.ts';
 import { type Cell, cellOrigin } from '../types.ts';
-import { type Agent, Crowd, footing, nearestOn, Neighbours, Service, Signals, signalState } from './traffic.ts';
+import { ARROW, LETS, type Mark } from './lanes.ts';
+import { lightAt, Signals } from './lights.ts';
+import { type Agent, Crowd, footing, nearestOn, Neighbours, Service } from './traffic.ts';
 
 const seeded = () => {
   let n = 7;
@@ -138,15 +140,6 @@ test('people keep out of each other', () => {
   assert.ok(touching <= 1, `${touching} pairs overlap`);
 });
 
-test('crossing directions never have green together, and cars wait at red', () => {
-  for (let t = 0; t < 120; t++) assert.ok(!(signalState(t, true) && signalState(t, false)));
-  const lights = new Signals([100, 0, 0, 140, 1]);
-  const car = { x: 80, z: 3, heading: 0, speed: 10 };
-  assert.equal(lights.ahead(car, 10), Infinity); // green
-  assert.equal(lights.ahead(car, 40), 11, 'they stop before the crossing, not in the middle of it');
-  assert.equal(lights.ahead({ ...car, heading: Math.PI }, 40), Infinity); // already behind it
-});
-
 test('a car keeps a longer gap to a lorry than to another car', () => {
   const gap = (long?: number) => {
     const me = { x: 0, z: 0, heading: 0, speed: 5, rank: 1 } as Agent;
@@ -219,11 +212,9 @@ test('one stays on the level one is on, and falls neither off a bridge nor into 
 });
 
 test('people wait at the kerb while cars may go, and never stop in the middle of the road', () => {
-  const lights = new Signals([100, 0, 0, 140, 0]); // the road runs east, 14 m wide
+  const lights = new Signals([], [103, 0, 0, 140, 0]); // the road runs east, 14 m wide, and has green from the beginning of the cycle
   const walker = { x: 103, z: -8, heading: Math.PI / 2, speed: 1 };
-  assert.equal(signalState(10, true), 2);
   assert.ok(Math.abs(lights.kerb(walker, 10) - 1) < 1e-9);
-  assert.equal(signalState(40, true), 0);
   assert.equal(lights.kerb(walker, 40), Infinity, 'the cars stand');
   assert.equal(lights.kerb({ ...walker, z: -3 }, 10), Infinity, 'already on the road');
   assert.equal(lights.kerb({ ...walker, heading: 0 }, 10), Infinity, 'walking along it');
@@ -344,23 +335,6 @@ test('one who was to go first and got stuck before the crossing does not keep it
   assert.ok(through - stuck < 16, `the second got through ${through - stuck} s later`);
 });
 
-test('a car that has turned on green leaves the crossing past the red light on its other side', () => {
-  const net = new Network();
-  const [north, west] = [road([0, 100, 0, -10], true, 3.4), road([200, -10, 0, -10, -200, -10], true, 3.4)];
-  net.add(north);
-  net.add(west);
-  // One light before the crossing, green from 28 to 52 s, and one behind it for those who drive along the avenue, red till 56 s.
-  const lights = new Signals([0, 14, 90, 34, 0, -18, -10, 180, 34, 0]);
-  const driving = new Driving(net, seeded()), [a] = new Crowd(net, 'car', 1, seeded()).agents;
-  assert.ok(driving.appear(a, north, 1, 40));
-  let gone = Infinity;
-  for (let t = 30; t < 90 && gone === Infinity; t += 0.05) {
-    driving.drive(a, 0.05, at => lights.ahead(at, t), false, []);
-    if (a.x < -30) gone = t;
-  }
-  assert.ok(gone < 52, `it left at ${gone}`);
-});
-
 test('where a road divides into two one-way ones, those who meet pass each other', () => {
   // A fork of the real map: for fifteen metres its two halves lie almost on one line. Those in the lanes next to each other stopped nose to nose there.
   const overview = JSON.parse(readFileSync(new URL('../../frontend/public/city/overview.json', import.meta.url), 'utf8')) as Record<string, Cell>;
@@ -413,16 +387,20 @@ test('at red a queue stands before the line, and moves off one by one', () => {
   net.add(road([-300, 0, 300, 0], true, 3.4));
   const lights = new Signals([100, 0, 0, 34, 0]);
   let clock = 0;
-  const starts: number[] = [];
+  const [starts, stops]: number[][] = [[], []];
   let before: number[] = [];
   watch(net, 8, 100, 320, a => lights.ahead(a, clock), (cars, t) => {
     clock = t;
     const speeds = cars.agents.map(a => a.speed);
-    if (signalState(t, true) === 0 && t % 56 > 34) for (const a of cars.agents) assert.ok(!a.path || a.x < 95 || a.x > 100 || a.speed < 0.5, 'ran the red light');
+    if (lightAt(t, 0).shows === 0 && t % 56 > 34) for (const a of cars.agents) {
+      assert.ok(!a.path || a.x < 97 || a.x > 102 || a.speed < 0.5, 'ran the red light');
+      if (a.path && a.speed < 0.05 && a.x > 90 && a.x < 100) stops.push(a.x + 2.2);
+    }
     if (t > 56 && t < 70) speeds.forEach((v, i) => v > 0.3 && before[i] <= 0.3 && starts.push(t));
     before = speeds;
   });
   assert.ok(starts.length > 1 && new Set(starts).size === starts.length, 'they started together');
+  assert.ok(stops.length && Math.max(...stops) < 100 && Math.max(...stops) > 98, `the first bumper stands at ${Math.max(...stops)} m, the line is at 100`);
 });
 
 test('on a small ring a car takes a piece of the way ahead, and not one round after another', () => {
@@ -445,6 +423,68 @@ test('a road that only leads to a dead end is left alone', () => {
   net.remove([...net.paths][1]);
   net.add(road([200, 0, 200, 100, 200, 200]));
   watch(net, 8, 60, 400, undefined, cars => cars.agents.forEach(a => assert.ok(!a.path || a.x < 215 || Math.cos(a.heading) < 0, 'went into a dead end')));
+});
+
+/** Three lanes east and a road across them at x = 100: where each car went, and from which lane. */
+function sorted(marks: Mark[]) {
+  const net = new Network();
+  net.add(road([-200, 0, 100, 0, 300, 0], true, 10.2));
+  net.add(road([100, -200, 100, 0, 100, 200], false, 7));
+  const cars = new Crowd(net, 'car', 24, seeded()), seen = new Map<Agent, number>();
+  cars.paint('here', marks);
+  let [right, wrong, buses] = [0, 0, 0];
+  for (let t = 0; t < 240; t += FRAME) {
+    cars.update(FRAME, 50, 0, 260);
+    for (const a of cars.agents) {
+      if (!a.path || Math.abs(Math.cos(a.heading)) < 0.9) { seen.delete(a); continue; }
+      if (a.x > -60 && a.x < 40 && a.z > 2) buses++;
+      if (a.x < 78 || a.x > 82 || Math.cos(a.heading) < 0.9 || seen.has(a)) continue;
+      const turn = a.track[Math.floor(a.done) - a.track[0].n].pilot.route[1]?.turn ?? 0, lane = Math.round(a.z / 3.4) + 1;
+      seen.set(a, lane);
+      if (LETS[marks.length ? marks.find(m => Math.abs(m.z - (lane - 1) * 3.4) < 1)!.kind : [ARROW.left, ARROW.ahead, ARROW.right][lane]].includes(turn)) right++;
+      else wrong++;
+    }
+  }
+  return { right, wrong, buses };
+}
+const arrowsAt = (kinds: number[], places: number[]) => places.flatMap(x => kinds.map((kind, lane): Mark => ({ x, z: (lane - 1) * 3.4, fx: 1, fz: 0, kind })));
+
+test('drivers take the lane whose arrow leads where they go', () => {
+  const [blind, told] = [sorted([]), sorted(arrowsAt([ARROW.left, ARROW.ahead, ARROW.right], [60, 84]))];
+  assert.ok(told.right > 20 && told.wrong / told.right < 0.08, `${told.wrong} against the arrows, ${told.right} as they say`);
+  assert.ok(blind.wrong / blind.right > 0.2, 'without arrows they would not have known');
+});
+
+test('the lane of the buses is left to the buses', () => {
+  const marks = Array.from({ length: 12 }, (_, i): Mark => ({ x: -190 + i * 24, z: 3.4, fx: 1, fz: 0, kind: ARROW.bus }));
+  const [all, without] = [sorted([]), sorted([...marks, ...arrowsAt([ARROW.leftAhead, ARROW.aheadRight], [60, 84])])];
+  assert.ok(all.buses > 2000 && without.buses < all.buses / 12, `${without.buses} frames in it, ${all.buses} when it is a lane like any other`);
+});
+
+test('when the road beyond is full they wait before the line, and nobody stands on a zebra with lights, however long it takes', () => {
+  const net = new Network();
+  net.add(road([-200, 0, 0, 0, 250, 0], true, 3.4));
+  net.add(road([0, -100, 0, 0, 0, 100], true, 3.4));
+  net.add(road([-200, 0, -200, -100, 0, -100, 250, -100, 250, 0, 250, 100, 0, 100, -200, 100, -200, 0]));
+  const cars = new Crowd(net, 'car', 40, seeded()), around = new Neighbours();
+  // The line at -16, zebras on both sides of the crossing, and something that blocks the road forty metres behind it.
+  cars.keepFree([-12, 0, 0, 34, 0, 12, 0, 0, 34, 0], [-16, 0, 0, 34, 0]);
+  around.add({ x: 44, z: 0, heading: 0, speed: 0 });
+  const stood = new Map<Agent, number>();
+  let [inTheWay, before] = [0, 0];
+  for (let t = 0; t < 90; t += FRAME) {
+    cars.update(FRAME, -60, 0, 220, around);
+    for (const a of cars.agents) {
+      const still = a.path && a.speed < 0.05 && Math.abs(a.z) < 1 && Math.cos(a.heading) > 0.9 ? (stood.get(a) ?? 0) + FRAME : 0;
+      stood.set(a, still);
+      if (still < 2) continue;
+      // From the front bumper over the line to the tail off the zebra, and the zebra on the other side.
+      if ((a.x > -17.4 && a.x < -7.8) || (a.x > 7.8 && a.x < 16)) inTheWay++;
+      if (a.x > -23 && a.x < -17.4) before++;
+    }
+  }
+  assert.ok(before > 200, `${before} frames before the line`);
+  assert.equal(inTheWay, 0);
 });
 
 test('cars come and go only far from the viewer', () => {

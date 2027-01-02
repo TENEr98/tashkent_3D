@@ -272,7 +272,7 @@ export const netting = () =>
     c.stroke();
   }, 128);
 
-/** Pictures painted on lanes, four in a row, as numbered in ARROW of tools/map/roads.ts. Up is the way the traffic goes. */
+/** Pictures painted on lanes, four in a row, as numbered in ARROW of lanes.ts. Up is the way the traffic goes. */
 export const arrows = () =>
   canvas(c => {
     c.clearRect(0, 0, 1024, 1024);
@@ -613,6 +613,48 @@ export const paving = () =>
       }
     }
   }, 512);
+
+/** Cracks in old asphalt, black on nothing, for a piece of eleven metres: long ones that wander and fork, and places where they close into a net. */
+export const cracks = () =>
+  canvas(c => {
+    const size = 1024;
+    c.clearRect(0, 0, size, size);
+    c.lineCap = c.lineJoin = 'round';
+    /** Drawn once more beyond every edge, so that the pieces fit together. */
+    const stroke = (points: [number, number][], wide: number, css: string) => {
+      c.strokeStyle = css;
+      c.lineWidth = wide;
+      for (const ox of [-size, 0, size]) for (const oy of [-size, 0, size]) {
+        c.beginPath();
+        points.forEach(([x, y]) => c.lineTo(x + ox, y + oy));
+        c.stroke();
+      }
+    };
+    const crack = (x: number, y: number, angle: number, steps: number, salt: number, forks: number) => {
+      const points: [number, number][] = [[x, y]];
+      for (let i = 0; i < steps; i++) {
+        // It keeps its way and goes by short straight pieces, as stone breaks.
+        angle += (value(i, salt, 61) - 0.5) * 0.24;
+        const jag = angle + (value(i, salt, 60) - 0.5) * 1.9, far = 6 + value(i, salt, 59) * 15;
+        x += Math.cos(jag) * far;
+        y += Math.sin(jag) * far;
+        points.push([x, y]);
+        if (forks && value(i, salt, 62) > 0.93) crack(x, y, angle + (value(i, salt, 63) > 0.5 ? 0.9 : -0.9), steps >> 1, salt * 31 + i, forks - 1);
+      }
+      stroke(points, 4, '#00000028');
+      stroke(points, 1.5, '#000000d8');
+    };
+    for (let i = 0; i < 9; i++) crack(value(i, 1, 64) * size, value(i, 2, 64) * size, (i % 2 ? 0 : Math.PI / 2) + value(i, 3, 64) * 0.7, 46, i + 1, 2);
+    // Where lorries stand the cracks close into cells as big as a hand.
+    for (let n = 0; n < 4; n++) {
+      const [cx, cy, wide] = [value(n, 4, 65) * size, value(n, 5, 65) * size, 70 + value(n, 6, 65) * 70];
+      const knot = (i: number, j: number): [number, number] => [cx + (i + value(i + 20, j + 20 * n, 66) * 0.8) * 17, cy + (j + value(i + 20, j + 20 * n, 67) * 0.8) * 17];
+      for (let i = -8; i < 8; i++) for (let j = -8; j < 8; j++) if (Math.hypot(i, j) * 17 < wide * (0.7 + value(i, j, 68) * 0.4)) {
+        if (value(i, j, 69) > 0.15) stroke([knot(i, j), knot(i + 1, j)], 1.5, '#000000d0');
+        if (value(i, j, 70) > 0.15) stroke([knot(i, j), knot(i, j + 1)], 1.5, '#000000d0');
+      }
+    }
+  }, 1024);
 
 /** A broken patch of asphalt with gravel inside. */
 export const pothole = () =>

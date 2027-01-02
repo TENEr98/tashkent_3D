@@ -36,6 +36,7 @@ import { BOW, dusty, rainbow, type Rgb, SECOND, underlight } from './sky/evening
 import { type Command, commandFor, type Mode, Player } from './traffic/player.ts';
 import type { Hit } from './traffic/crash.ts';
 import { SHINE } from './traffic/lamps.ts';
+import type { Spot as Bump } from './traffic/ride.ts';
 import { WallCover } from './ground/wallCover.ts';
 import { ROOM_FUNCTIONS, ROOM_PIXEL } from './rooms/rooms.ts';
 import { type Block, sunMinutes } from './ground/shade.ts';
@@ -108,6 +109,8 @@ export interface SceneEvents {
   onCrash(blow: number): void;
   /** Somebody close by sounds the horn. */
   onHorn(): void;
+  /** A wheel of the visitor's car has dropped so many metres into something; a lid may rattle. */
+  onBump(deep: number, rattles: boolean): void;
   /** An answer to `ask`: where the visitor clicked, and height above the ground. */
   onPoint(point: Spot): void;
   onTaxi(state: TaxiView | null): void;
@@ -456,11 +459,12 @@ export class CityScene {
   private railing = new THREE.MeshStandardMaterial({ map: textures.railing(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.5 });
   private dashes = this.flat('#eeece4', { map: textures.dashes(), transparent: true });
   private path = this.flat('#cdbfa8');
-  private street = this.flat('#ffffff', { map: photo('street.jpg'), emissive: '#ffb765', emissiveIntensity: 0 });
-  private avenue = worn(this.flat('#8f9092', { map: photo('street.jpg'), emissive: '#ffa64d', emissiveIntensity: 0 }));
+  private cracks = textures.cracks();
+  private street = worn(this.flat('#ffffff', { map: photo('street.jpg'), emissive: '#ffb765', emissiveIntensity: 0 }), this.cracks, 1);
+  private avenue = worn(this.flat('#8f9092', { map: photo('street.jpg'), emissive: '#ffa64d', emissiveIntensity: 0 }), this.cracks, 0.4);
   private stains = this.flat('#ffffff', { map: textures.stains(), transparent: true });
   private runway = this.flat('#4a4c4f');
-  private deck = worn(new THREE.MeshStandardMaterial({ color: '#8f9092', map: this.avenue.map, roughness: 0.95 }));
+  private deck = worn(new THREE.MeshStandardMaterial({ color: '#8f9092', map: this.avenue.map, roughness: 0.95 }), this.cracks, 0.4);
   private gravel = new THREE.MeshStandardMaterial({ color: '#8f877b', roughness: 1 });
   private deckPath = new THREE.MeshStandardMaterial({ color: '#cdbfa8', roughness: 0.95 });
   private chevrons = this.flat('#ffffff', { map: textures.chevrons(), transparent: true });
@@ -482,7 +486,7 @@ export class CityScene {
   private around = new Surroundings({
     light: this.light, trim: this.trim, leaves: this.trees.bushes, asphalt: this.street, outline: this.outline,
     coming: key => this.awaited.has(key) && !this.cells.get(key) && this.index!.distance(key, this.controls.target) < this.radius,
-    furnished: (key, what) => this.furnished(key, what),
+    furnished: (key, what, spots) => this.furnished(key, what, spots),
     changed: afar => {
       this.lampVersion++;
       this.dirty = true;
@@ -1034,7 +1038,8 @@ export class CityScene {
   }
 
   /** The walls and things of a square stand now: cars have moved off the walls, people walk round what is new. */
-  private furnished(key: string, what: Dressed) {
+  private furnished(key: string, what: Dressed, spots: Bump[]) {
+    this.actors.surface.set(key, spots);
     const cars = this.cells.get(key)?.userData.parked as Many | undefined;
     if (cars) {
       const { places, away } = cars.userData as { places: number[]; away: Map<number, THREE.Matrix4> };
@@ -1113,6 +1118,7 @@ export class CityScene {
       this.cells.delete(key);
       for (const name of [key, `${key} doors`]) if (this.lampCells.delete(name)) this.lampVersion++;
       this.around.leave(key);
+      this.actors.surface.set(key);
       this.trees.remove(key);
       this.leaves.remove(key);
       this.actors.fence(key);
@@ -1596,6 +1602,12 @@ export class CityScene {
     }
     if (this.actors.update(dt, now, view, visitor)) this.dirty = true;
     for (; this.actors.horns > 0; this.actors.horns--) this.events.onHorn();
+    const { bumped } = this.actors;
+    if (bumped) {
+      this.actors.bumped = null;
+      if (bumped.deep > 0.025) this.jolt = Math.max(this.jolt, bumped.deep * 0.7);
+      this.events.onBump(bumped.deep, bumped.loose);
+    }
     this.wind(clock);
     if (this.actors.grown) {
       this.actors.grown = false;

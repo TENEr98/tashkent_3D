@@ -10,9 +10,10 @@ import { type Addresses, type Area, type Building, type Cell, cellKey, cellOrigi
 import { fountains } from './fountains.ts';
 import { writeRegions } from './regions.ts';
 import { COVERED, liftWays, type Way } from './heights.ts';
-import { ARROW, approaches, type Approach, type Carriageway, clip, laneArrows, narrowed, Roads, walk as along } from './roads.ts';
+import { approaches, type Approach, type Carriageway, clip, type Clipped, laneArrows, narrowed, Roads, walk as along } from './roads.ts';
+import { crossingsOf, greens, type Leg } from './lights.ts';
 import { bend as curve } from '../../engine/ground/geometry.ts';
-import { laneCount } from '../../engine/traffic/lanes.ts';
+import { ARROW, laneCount } from '../../engine/traffic/lanes.ts';
 import { aloft, type Hall, hallIn, HEIGHT, type Track } from './metro.ts';
 import { centroid, inside, joinRings, joinRoute, metres, Occupancy, project, simplify, unproject, type Pt, signedArea } from './geo.ts';
 
@@ -463,7 +464,6 @@ for (const e of elements.values()) {
 // ---------- lane lines, junctions ----------
 const SQUARE = 40;
 const roads = new Roads(carriageways);
-const signals = read('signals.json').map(e => project(e.lon!, e.lat!));
 /** Zebras are points of the road they cross. */
 const zebras = new Map<string, Pt[]>();
 for (const e of elements.values()) {
@@ -532,9 +532,61 @@ const openings = new Map<Carriageway, [side: number, from: number, to: number][]
 const decimetres = (cuts: [number, number, number][]) => cuts.flatMap(([n, from, to]) => [n, round(from), round(to)]);
 let goreCount = 0;
 let boardCount = 0;
+const clips = new Map<Street, Clipped>();
+/** A gap in the middle of an avenue, from one of its carriageways to the other: whoever turned into it on green is not to be held up there. */
+function through(road: Street) {
+  const length = [...along(road)].at(-1)?.s ?? 0;
+  if (length > 45) return false;
+  const [a, b] = [0, length].map(s => {
+    const { p, dx, dz } = pointAt(road, s);
+    return [...roads.near(p, road)].filter(o => Math.abs(o.side) < 1 && o.road.main && o.road.oneway && Math.abs(o.dx * dx + o.dz * dz) < 0.75);
+  });
+  return a.some(p => b.some(q => p.road !== q.road && p.dx * q.dx + p.dz * q.dz < -0.8));
+}
+/** Every way one drives up to a crossing. */
+const legsOf = new Map<Street, { a: Approach; leg: Leg }[]>();
 for (const road of carriageways) {
   if (!road.main) continue;
   const clipped = clip(road, roads);
+  clips.set(road, clipped);
+  if (!road.line.some(inCity) || through(road)) continue;
+  legsOf.set(road, approaches(road, roads, clipped).flatMap(a => {
+    const edge = pointAt(road, a.s);
+    return Math.abs(edge.h) > 0.3 ? [] : [{ a, leg: { p: edge.p, dx: edge.dx * a.way, dz: edge.dz * a.way, middle: pointAt(road, (a.crossing.from + a.crossing.to) / 2).p, h: edge.h, rank: road.rank, half: road.half, oneway: road.oneway } }];
+  }));
+}
+const lamps = read('signals.json').map(e => ({ p: project(e.lon!, e.lat!), tags: e.tags ?? {} })).filter(({ p }) => inCity(p));
+const { green, used } = greens(crossingsOf([...legsOf.values()].flat().map(w => w.leg)), lamps.map(l => l.p));
+/** The highest rank of the roads that meet at a point. */
+const rankAt = new Map<string, number>();
+for (const { line, rank } of carriageways) for (const p of line) rankAt.set(p.map(round).join(), Math.max(rank, rankAt.get(p.map(round).join()) ?? 0));
+/** Lights in between: where people cross, and where a small street comes out. */
+const between = lamps.filter(l => !used.has(l.p)).flatMap(({ p, tags }): Leg[] => {
+  const key = p.map(round).join(), found = roadAt.get(key);
+  if (!found) return [];
+  const { road, angle } = found, [dx, dz] = [Math.cos((angle * Math.PI) / 180), Math.sin((angle * Math.PI) / 180)], i = road.line.findIndex(q => q.map(round).join() === key);
+  const leg = (ux: number, uz: number, back: number, middle: Pt): Leg => ({ p: [p[0] - ux * back, p[1] - uz * back], dx: ux, dz: uz, middle, h: 0, rank: road.rank, half: road.half, oneway: road.oneway });
+  const corner = (q: Pt) => (meetings.get(q.map(round).join()) ?? 0) > 2;
+  if (corner(p)) return (road.oneway ? [[dx, dz], [-dz, dx], [dz, -dx]] : [[dx, dz], [-dx, -dz], [-dz, dx], [dz, -dx]]).map(([ux, uz]) => leg(ux, uz, road.half + 2, p));
+  /** The crossing one comes to next that way, if it is near, how far it is, and whether a bigger road is there. */
+  const next = (way: 1 | -1): { p: Pt; far: number; big: boolean } | null => {
+    for (let k = i + way, far = 0; road.line[k]; k += way) {
+      far += Math.hypot(road.line[k][0] - road.line[k - way][0], road.line[k][1] - road.line[k - way][1]);
+      if (far > 45) return null;
+      if (corner(road.line[k])) return { p: road.line[k], far, big: rankAt.get(road.line[k].map(round).join())! > road.rank + 0.9 };
+    }
+    return null;
+  };
+  const [ahead, behind] = [next(1), next(-1)], told = tags['traffic_signals:direction'] ?? tags.direction, way = (told === 'forward' ? 1 : told === 'backward' ? -1 : 0) * (road.reversed ? -1 : 1);
+  // Nobody said for whom it is: for those who drive up to the bigger road, or to the crossing that is clearly nearer; where there is none such, for everybody.
+  const before = (a: typeof ahead, b: typeof ahead) => !!a && (!b || (a.big && !b.big) || (a.big === b.big && a.far < 20 && b.far > a.far * 2));
+  const fits = (w: 1 | -1) => (w > 0 || !road.oneway) && (way ? w === way : w > 0 ? !before(behind, ahead) : !before(ahead, behind));
+  return ([1, -1] as const).filter(fits).map(w => leg(dx * w, dz * w, tags.crossing ? 3 : 1, (w > 0 ? ahead : behind)?.p ?? p));
+});
+const more = greens(crossingsOf(between), lamps.map(l => l.p)).green;
+for (const road of carriageways) {
+  if (!road.main) continue;
+  const clipped = clips.get(road)!;
   openings.set(road, [...(openings.get(road) ?? []), ...clipped.cut.filter(([n, from, to]) => n < 2 && to - from > 3.5)]); // shorter ones are only bends where two ways meet
   if (!road.line.some(inCity)) continue;
   const { cell: target, local } = cell('overview', road.line[0]);
@@ -562,10 +614,9 @@ for (const road of carriageways) {
     if (h === 0) mark([p[0] - dz * lane(lanes - 1), p[1] + dx * lane(lanes - 1)], dx, dz, ARROW.bus);
   }
   if (road.ring) continue;
-  for (const a of approaches(road, roads, clipped)) {
+  for (const { a, leg } of legsOf.get(road) ?? []) {
     const edge = pointAt(road, a.s);
-    if (Math.abs(edge.h) > 0.3) continue;
-    const light = signals.some(p => Math.hypot(p[0] - edge.p[0], p[1] - edge.p[1]) < 32);
+    const light = green.has(leg);
     if (!light && !a.crossing.ring && Math.floor(a.crossing.rank) < Math.floor(road.rank)) continue; // the others give way
     // Before the zebra, not on it.
     let s = a.s;
@@ -577,6 +628,8 @@ for (const road of carriageways) {
     if (s < 1 || s > clipped.length - 1) continue;
     const { p, dx, dz } = pointAt(road, s);
     const [ux, uz] = [dx * a.way, dz * a.way];
+    // They stand where the line is painted.
+    leg.p = p;
     const middle = road.oneway ? 0 : road.half / 2;
     const stop: Pt = [p[0] - uz * middle, p[1] + ux * middle];
     if (!inCity(stop)) continue;
@@ -1189,7 +1242,7 @@ const at = (e: Partial<LatLon>) => project(e.lon!, e.lat!);
 const route = (e: Element) => joinRoute(e.members!.filter(m => m.type === 'way' && m.geometry && m.role === '').map(m => lifted.get(m.ref)?.line ?? points(m.geometry!)));
 const METRO_COLOURS: Record<string, string> = { 1: '#e2352f', 2: '#2f6fe0', 3: '#2fa84f', 4: '#9a45e8' };
 const stations = extra.filter(e => e.type === 'node' && e.tags?.station === 'subway').map(e => ({ name: name(e.tags!), p: at(e) }));
-const transport: Transport = { metro: [], entrances: [], buses: [], busStops: [], runways: [], rails: [], stock: [], things: {}, fountains: [], levels: [], works: repairs, signals: [], posts: [], queues: [], sites, scans: [], stadiums };
+const transport: Transport = { metro: [], entrances: [], buses: [], busStops: [], runways: [], rails: [], stock: [], things: {}, fountains: [], levels: [], works: repairs, signals: [], posts: [], walks: [], walkPosts: [], queues: [], sites, scans: [], stadiums };
 const surfaces: { p: Pt[]; w: number }[] = [];
 const entrances: Pt[] = [];
 /** The station of the viaduct at a stop as x, z, degrees and metres; nothing where the track is not up there. */
@@ -1356,21 +1409,35 @@ for (const e of extra) {
 
 // ---------- traffic lights ----------
 transport.levels = tracksOn.filter(p => inCity(p) && !roadAt.get(p.map(round).join())!.road.up).flat();
-for (const e of read('signals.json')) {
-  const p = at(e);
-  const key = p.map(round).join();
-  const road = roadAt.get(key);
-  if (!road || !inCity(p)) continue;
-  const junction = (meetings.get(key) ?? 0) > 2;
-  transport.signals.push(...p.map(v => Math.round(v * 10) / 10), road.angle, round(road.width), junction ? 1 : 0);
-  const half = road.width / 2;
-  for (const quarter of junction ? [0, 1, 2, 3] : road.road.oneway ? [0] : [0, 2]) {
-    const a = (road.angle * Math.PI) / 180 + (quarter * Math.PI) / 2;
-    const [dx, dz] = [Math.cos(a), Math.sin(a)];
-    // On the right of those who drive along a, on the far side when the light stands in the crossing itself; behind the kerb, wherever that is.
-    const forward = junction ? half + 1 : 0;
-    const spot = [0.8, 2, 3.5, 5, 7].map((out): Pt => [p[0] + dx * forward - dz * (half + out), p[1] + dz * forward + dx * (half + out)]).find(q => !roads.covered(q, null, 0, 0.4));
-    if (spot) transport.posts.push(...spot.map(v => Math.round(v * 10) / 10), degrees(dx, dz));
+const tenth = (p: Pt) => p.map(v => Math.round(v * 10) / 10);
+for (const { p, dx, dz, half, oneway } of more.keys()) {
+  const middle = oneway ? 0 : half / 2, stop: Pt = [p[0] - dz * middle, p[1] + dx * middle], { cell: near, local: spot } = cell('detail', stop);
+  (near.stops ??= []).push(...spot([stop]), degrees(dx, dz), round((oneway ? half * 2 : half) - 0.8));
+}
+const lights = [...green, ...more];
+for (const [{ p, dx, dz, half, oneway }, from] of lights) {
+  transport.signals.push(...tenth(p), degrees(dx, dz), round(half * 2), from);
+  // Behind the kerb on the right, a step beyond the line, with the arm over the lanes of those who are to see it.
+  const spot = (out: number): Pt => [p[0] + dx * 1.2 - dz * (half + out), p[1] + dz * 1.2 + dx * (half + out)], free = (o: number) => !roads.covered(spot(o), null, 0, 0.4);
+  const out = [0.8, 1.6, 2.6, 4, 6].find(free), lanes = oneway ? half * 2 : half;
+  // Where a slip road runs along on the right it stands on the left, between the carriageways, and the arm reaches the other way.
+  const left = out || !oneway ? undefined : [-half * 2 - 0.8, -half * 2 - 1.6, -half * 2 - 2.6].find(free);
+  const at = out ?? left ?? [8, 10, 12].find(free);
+  if (at) transport.posts.push(...tenth(spot(at)), degrees(dx, dz), from, round(Math.min(8.6, Math.max(3, (left ? -half * 2 - left : at) + lanes * 0.7))) * (left ? -1 : 1));
+}
+// Zebras at these crossings: people go while the cars of that road stand, and have lights of their own at both ends.
+for (const p of [...zebras.values()].flat()) {
+  const { angle, width } = roadAt.get(p.map(round).join())!, [dx, dz] = [Math.cos((angle * Math.PI) / 180), Math.sin((angle * Math.PI) / 180)];
+  let near = 45, from: number | null = null;
+  for (const [leg, moment] of lights) {
+    const far = Math.hypot(leg.p[0] - p[0], leg.p[1] - p[1]);
+    if (far < near && Math.abs(leg.dx * dx + leg.dz * dz) > 0.75 && Math.hypot(leg.middle[0] - p[0], leg.middle[1] - p[1]) < 45) [near, from] = [far, moment];
+  }
+  if (from === null) continue;
+  transport.walks.push(...tenth(p), angle, round(width), from);
+  for (const side of [1, -1]) {
+    const spot = [0.9, 1.8, 3].flatMap(out => [2.2, -2.2].map((aside): Pt => [p[0] + dx * aside - dz * side * (width / 2 + out), p[1] + dz * aside + dx * side * (width / 2 + out)])).find(q => !roads.covered(q, null, 0, 0.3));
+    if (spot) transport.walkPosts.push(...tenth(spot), degrees(dz * side, -dx * side), from);
   }
 }
 

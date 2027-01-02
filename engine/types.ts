@@ -232,14 +232,18 @@ export interface Transport {
   levels: number[];
   /** Places fenced off on the road, which cars drive round: x, z. */
   works: number[];
-  /** Traffic lights: x, z, direction of the road in degrees, width in decimetres, 1 when it is the crossing itself. */
+  /** Where cars stop at a light: x, z of the middle of the road, direction in degrees in which those drive who stop there, width of the road in decimetres, second of the cycle at which they get green. */
   signals: number[];
-  /** Their posts: x, z, direction in degrees of the traffic they are for. */
+  /** The posts of these lights: x, z, direction of the traffic they are for, the same second, how far the arm reaches over the road to the left in decimetres, below nought to the right. */
   posts: number[];
+  /** Zebras with lights: x, z, direction of the road, its width in decimetres, second of the cycle at which its cars get green. */
+  walks: number[];
+  /** The posts for those on foot: x, z, direction in degrees in which the lamps look, the same second. */
+  walkPosts: number[];
 }
 
 /** What transport.json may leave out. */
-export const NO_LINES: Transport = { metro: [], entrances: [], buses: [], busStops: [], runways: [], rails: [], stock: [], things: {}, fountains: [], sites: [], stadiums: [], scans: [], queues: [], levels: [], works: [], signals: [], posts: [] };
+export const NO_LINES: Transport = { metro: [], entrances: [], buses: [], busStops: [], runways: [], rails: [], stock: [], things: {}, fountains: [], sites: [], stadiums: [], scans: [], queues: [], levels: [], works: [], signals: [], posts: [], walks: [], walkPosts: [] };
 
 /** walk.json: pieces of path between junctions, decimetres from the city centre, with flags of WALK. */
 export interface WalkEdge { p: Points; f: number }

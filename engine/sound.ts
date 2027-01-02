@@ -188,6 +188,26 @@ export class Sound {
     thud.start();
     thud.stop(now + 0.25);
   }
+  /** A wheel drops so many metres: a dull knock from below, and a loose iron lid rings after it. */
+  bump(deep: number, rattles: boolean) {
+    const { ctx } = this;
+    if (!ctx || !this.on || document.hidden) return;
+    const now = ctx.currentTime, loud = Math.min(0.5, 0.05 + deep * 5);
+    const knock = new OscillatorNode(ctx, { type: 'triangle', frequency: 74 }), body = new GainNode(ctx, { gain: loud });
+    knock.frequency.exponentialRampToValueAtTime(38, now + 0.09);
+    body.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+    knock.connect(body).connect(this.master);
+    knock.start();
+    knock.stop(now + 0.14);
+    if (rattles) for (const [pitch, after, long] of [[512, 0.015, 0.16], [1187, 0.018, 0.11], [1930, 0.06, 0.07], [530, 0.1, 0.12]]) {
+      const ring = new OscillatorNode(ctx, { type: 'sine', frequency: pitch }), fades = new GainNode(ctx, { gain: 0 });
+      fades.gain.setValueAtTime(loud * 0.35, now + after);
+      fades.gain.exponentialRampToValueAtTime(0.0006, now + after + long);
+      ring.connect(fades).connect(this.master);
+      ring.start(now + after);
+      ring.stop(now + after + long + 0.01);
+    }
+  }
   /** The relay of the indicators: tick, and a little lower, tock. */
   tick(on: boolean) {
     const { ctx } = this;

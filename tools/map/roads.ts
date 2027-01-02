@@ -1,5 +1,5 @@
 // What is painted on the roads and what stands along them depends on how they overlap: this finds out where.
-import { laneCount, laneLines } from '../../engine/traffic/lanes.ts';
+import { ARROW, laneCount, laneLines } from '../../engine/traffic/lanes.ts';
 import type { Pt } from './geo.ts';
 
 export interface Carriageway {
@@ -233,6 +233,22 @@ export interface Approach {
   names: { left?: string; ahead?: string; right?: string };
   crossing: Clipped['crossings'][number];
 }
+/** A road that bends behind a crossing goes on all the same: follows it step by step for so many metres. */
+function goesOn(roads: Roads, from: Pt, way: readonly [number, number], h: number, metres: number) {
+  let [p, d, level] = [from, way, h];
+  for (let gone = 0; gone < metres; gone += 5) {
+    const q: Pt = [p[0] + d[0] * 5, p[1] + d[1] * 5];
+    let best: { cos: number; foot: Pt; way: [number, number]; h: number } | null = null;
+    for (const o of roads.near(q, null)) {
+      const along = o.dx * d[0] + o.dz * d[1], cos = o.road.oneway ? along : Math.abs(along);
+      if (!o.road.main || Math.abs(o.side) > 4 || Math.abs(o.h - level) > 1.7 || cos < 0.8 || (best && cos < best.cos)) continue;
+      best = { cos, foot: o.foot, way: along < 0 ? [-o.dx, -o.dz] : [o.dx, o.dz], h: o.h };
+    }
+    if (!best) return false;
+    [p, d, level] = [best.foot, best.way, best.h];
+  }
+  return true;
+}
 /** The crossings one drives up to on this road. */
 export function approaches(road: Carriageway, roads: Roads, { crossings, length }: Clipped): Approach[] {
   const steps = [...walk(road)];
@@ -260,14 +276,12 @@ export function approaches(road: Carriageway, roads: Roads, { crossings, length 
         }
         return found;
       };
-      result.push({ s, way, left: leads('left'), ahead: leads('ahead'), right: leads('right'), names, crossing });
+      result.push({ s, way, left: leads('left'), ahead: leads('ahead') || goesOn(roads, at.p, [dx, dz], at.h, crossing.to - crossing.from + 36), right: leads('right'), names, crossing });
     }
   }
   return result;
 }
 
-/** Arrows on the road, as numbered in the texture. */
-export const ARROW = { left: 0, ahead: 1, right: 2, leftAhead: 3, aheadRight: 4, leftRight: 5, back: 6, bus: 7 } as const;
 /** One arrow per lane from the tag turn:lanes when the map has it, or else by where the crossing leads. */
 export function laneArrows(road: Carriageway, a: Approach, turns?: string): (number | null)[] {
   const lanes = laneCount(road.half * 2, road.oneway);
