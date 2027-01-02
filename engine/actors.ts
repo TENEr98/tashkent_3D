@@ -28,6 +28,8 @@ import { dress, marks } from './people/variety.ts';
 import { type Agent, type Body, Crowd, nearestOn, Neighbours, seen, seeded, Service, Signals, signalState } from './traffic/traffic.ts';
 import { collide, dent, depth, type Hit, type Street, type Wreck, wreck } from './traffic/crash.ts';
 import { dentable, OWN, wounds } from './traffic/wounds.ts';
+import { type Cabin, cabinOf } from './traffic/cabin.ts';
+import { Riders } from './traffic/riders.ts';
 import { Places, placesOf } from './traffic/trips.ts';
 import { CELL, type Cell, cellOrigin, type SiteCard, STOCK, type Stock, type Thing, type Transport } from './types.ts';
 import { handOver, PICKED } from './ground/handOver.ts';
@@ -86,6 +88,9 @@ export const BEAT = 680;
 /** A parked car by the place where it stood first. */
 export const standsAt = ({ x, z }: { x: number; z: number }) => (Math.round(x * 10) + 1e6) * 1e6 + Math.round(z * 10);
 
+/** How something stands that is turned and tilted as the road is. */
+const stands = (x: number, y: number, z: number, heading: number, pitch: number) => new THREE.Matrix4().compose(position.set(x, y, z), turn.setFromEuler(euler.set(0, -heading, pitch)), one);
+
 /** Vehicles drawn with a downloaded model. */
 class Closeup extends Many {
   /** The hearts of its headlights and of its tail lamps, see lampsOf. */
@@ -94,7 +99,9 @@ class Closeup extends Many {
   private rim = 0.3;
   /** Fetched when the first of its kind comes near, and not before: until then, and while it is on its way, the simple one is drawn. */
   private fetch: (() => void) | null;
-  constructor(name: ModelName, capacity: number, tint: string | null = null, lamps?: Parameters<typeof lampsOf>[1]) {
+  /** For those who sit in it; null for what nobody sees into. */
+  cabin: Cabin | null = null;
+  constructor(name: ModelName, capacity: number, tint: string | null = null, lamps?: Parameters<typeof lampsOf>[1], size?: Car['size']) {
     super([], capacity);
     this.count = 0;
     this.castShadow = this.receiveShadow = true;
@@ -108,6 +115,7 @@ class Closeup extends Many {
           wheeled(parts.map(p => p.geometry), axles);
           this.extras.roll = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 2), 2);
         }
+        this.cabin = cabinOf(name, size, parts, tint);
         const own: Part[] = parts.map(part => {
           const dressed = this.extras.carMarks ? dress(part) : part;
           return { ...dentable(axles ? spinning(dressed, axles) : dressed, !!axles), plain: part.material.name !== tint };
@@ -284,7 +292,7 @@ function label(text: string, colour: string) {
 /** Something in the streets: where it stands, which way it looks, radians from east to south, and how long, high and wide it is, metres. */
 export interface Found { name: string; at: { x: number; y: number; z: number }; heading: number; size: { x: number; y: number; z: number } }
 
-export interface View { x: number; z: number; /** Where the viewer is. */ eye: { x: number; z: number }; distance: number; hour: number; clock: number; /** The day, 2026-01-31; any when nobody says. */ date?: string; month: number; /** A weekend or a holiday. */ rest: boolean; /** Number of the day. */ day: number; air: Air; wind: number; /** From 0 by day to 1 in the dark. */ night: number }
+export interface View { x: number; z: number; /** Where the viewer is. */ eye: { x: number; y?: number; z: number }; distance: number; hour: number; clock: number; /** The day, 2026-01-31; any when nobody says. */ date?: string; month: number; /** A weekend or a holiday. */ rest: boolean; /** Number of the day. */ day: number; air: Air; wind: number; /** From 0 by day to 1 in the dark. */ night: number }
 
 /** Everything in the city that moves, plus stops and metro. */
 export class Actors {
@@ -362,6 +370,7 @@ export class Actors {
   /** Cars parked around the viewer, and where those stand now that somebody has run into, by the place where they stood first. */
   parked: Parked[] = [];
   shoved = new Map<number, Wreck>();
+  private riders = new Riders();
   /** Who is who among the cars of traffic(). */
   private names = new Map<Body, number>();
   /** The walls near a place. */
@@ -437,7 +446,7 @@ export class Actors {
       this.street.add(...this.shoes);
     }, error => console.error('no shoes by the topchans', error));
     const { material } = this.solid;
-    this.real = { bus: new Closeup('bus', 60, null, LAMPS.bus), metro: new Closeup('carriage', light ? 16 : 90), ambulance: new Closeup('ambulance', 260, null, LAMPS.ambulance), police: new Closeup('police', 260, null, LAMPS.police), engine: new Closeup('engine', 160, null, LAMPS.engine), ...(Object.fromEntries([...new Set(LORRIES)].map(k => [k, new Closeup(k, 60, null, LAMPS[k])])) as Record<(typeof LORRIES)[number], Closeup>) };
+    this.real = { bus: new Closeup('bus', 60, null, LAMPS.bus), metro: new Closeup('carriage', light ? 16 : 90), ambulance: new Closeup('ambulance', 260, null, LAMPS.ambulance), police: new Closeup('police', 260, null, LAMPS.police, [4.48, 1.39, 1.66]), engine: new Closeup('engine', 160, null, LAMPS.engine), ...(Object.fromEntries([...new Set(LORRIES)].map(k => [k, new Closeup(k, 60, null, LAMPS[k])])) as Record<(typeof LORRIES)[number], Closeup>) };
     this.fleet = {
       cars: new Fleet(models.car(), material, this.cars.agents.length + 1200, ['#ffffff']),
       /** What the headlights of the real models throw on the road and into the air. */
@@ -475,7 +484,7 @@ export class Actors {
     this.metro.visible = false;
     this.metro.add(trains.mesh);
     this.fleet.blots.mesh.renderOrder = this.fleet.feet.mesh.renderOrder = 1;
-    this.street.add(cars.mesh, buses.mesh, beams.mesh, cones.mesh, this.fleet.glare, this.fleet.blots.mesh, this.fleet.feet.mesh, this.folk.group, this.dining.group, ...this.topchans, this.fleet.teapots.mesh, this.fleet.bowls.mesh, this.fleet.topchans.mesh, this.elevated.mesh, ...STOCK.map(k => this.carriages[k].mesh), ...this.lights.map(l => l.lamps));
+    this.street.add(...this.riders.things, cars.mesh, buses.mesh, beams.mesh, cones.mesh, this.fleet.glare, this.fleet.blots.mesh, this.fleet.feet.mesh, this.folk.group, this.dining.group, ...this.topchans, this.fleet.teapots.mesh, this.fleet.bowls.mesh, this.fleet.topchans.mesh, this.elevated.mesh, ...STOCK.map(k => this.carriages[k].mesh), ...this.lights.map(l => l.lamps));
     this.group.add(this.street, planes.mesh, this.metro);
   }
 
@@ -931,9 +940,13 @@ export class Actors {
     const far = (this.light ? 60 : 170) * lens;
     const away = Math.hypot(x - view.x, z - view.z);
     const model = this.model(car.far && away + view.distance > 110 * lens ? car.far : car.model);
-    if (view.distance < 420 * lens && away < far && model.put(x, y, z, heading, pitch, shines, colour, number, gone, steer, hurt)) return this.beam(model, x, y, z, heading, pitch, shines);
+    if (view.distance < 420 * lens && away < far && model.put(x, y, z, heading, pitch, shines, colour, number, gone, steer, hurt)) {
+      this.beam(model, x, y, z, heading, pitch, shines);
+      return model;
+    }
     this.fleet.cars.put(colour, x, y, z, heading, pitch, sizeOf(car));
     this.glare(SIMPLE, x, y, z, heading, pitch, shines);
+    return null;
   }
   /** What the headlights of a real model throw ahead of it. */
   private beam({ hearts }: Closeup, x: number, y: number, z: number, heading: number, pitch: number, shines: number) {
@@ -964,7 +977,7 @@ export class Actors {
   private model(name: ModelName) {
     let found = this.garage.get(name);
     if (!found) {
-      this.garage.set(name, (found = new Closeup(name, this.light ? 12 : name.endsWith('-far') ? 200 : 60, 'Body', lampsFor(name))));
+      this.garage.set(name, (found = new Closeup(name, this.light ? 12 : name.endsWith('-far') ? 200 : 60, 'Body', lampsFor(name), carNamed(name)?.size)));
       this.street.add(found);
     }
     return found;
@@ -981,7 +994,8 @@ export class Actors {
       const shift = Math.max(0, 1 - (turnover - round) * 8); // the move itself takes a few seconds
       for (let n = 0; n < places; n++) {
         const back = 3 + (n + shift) * 6.2;
-        this.car(view, round + n + i, x - Math.cos(a) * back, 0, z - Math.sin(a) * back, a);
+        const [number, cx, cz] = [round + n + i, x - Math.cos(a) * back, z - Math.sin(a) * back], shown = this.car(view, number, cx, 0, cz, a);
+        if (shown?.cabin) this.riders.add(100_000 + number, shown.cabin, stands(cx, 0, cz, a, 0), 0, 0);
       }
     }
   }
@@ -1204,6 +1218,7 @@ export class Actors {
       if (dt) this.cars.update(dt, view.x, view.z, reach, neighbours, a => this.signals?.ahead(a, view.clock) ?? Infinity);
       if (dt) this.jostle(dt);
       cars.begin();
+      this.riders.begin(view.eye, now, lens);
       for (const l of [...services, ...lorries]) l.begin();
       blots.begin();
       feet.begin();
@@ -1219,7 +1234,10 @@ export class Actors {
         this.blot(view, x, y, z, heading, this.own.size[0] + 0.9, this.own.size[2] + 0.95);
         const shines = lit + (brakes ? SHINE.brake : 0) + (speed < -0.1 ? SHINE.back : 0) + (visitor.signal ?? 0);
         drove.gone += speed * dt;
-        if (mine.put(x, y, z, heading, pitch, shines, this.ownColour, 0, drove.gone, visitor.steer, wounds.of(OWN))) this.beam(mine, x, y, z, heading, pitch, shines);
+        if (mine.put(x, y, z, heading, pitch, shines, this.ownColour, 0, drove.gone, visitor.steer, wounds.of(OWN))) {
+          this.beam(mine, x, y, z, heading, pitch, shines);
+          if (mine.cabin) this.riders.add(-1, mine.cabin, stands(x, y, z, heading, pitch), visitor.steer ?? 0, Math.abs(speed), 'driver');
+        }
         else cars.put(this.ownColour, x, y, z, heading, pitch, sizeOf(this.own));
       }
       const flash = Math.floor(now / 260) % 2 ? SHINE.blue : SHINE.red;
@@ -1243,15 +1261,22 @@ export class Actors {
         const shines = lit + (a.braking ? SHINE.brake : 0) + ((now / BEAT + a.taste) % 1 < 0.5 ? blink : 0), hurt = wounds.of(a.rank);
         // Every ninth is a lorry.
         const big = this.cars.urgent(a) ? services[a.rank % 3] : isLorry(i) && lorries[Math.floor(i / 9) % lorries.length];
-        if (big && big.put(x, y, z, heading, pitch, this.cars.urgent(a) ? shines + flash : shines, undefined, 0, rolled[i * 3], rolled[i * 3 + 2], hurt)) this.beam(big, x, y, z, heading, pitch, shines);
-        else this.car(view, a.rank, x, y, z, heading, pitch, shines, rolled[i * 3], rolled[i * 3 + 2], hurt);
+        if (big && big.put(x, y, z, heading, pitch, this.cars.urgent(a) ? shines + flash : shines, undefined, 0, rolled[i * 3], rolled[i * 3 + 2], hurt)) {
+          this.beam(big, x, y, z, heading, pitch, shines);
+          if (big.cabin) this.riders.add(a.rank, big.cabin, stands(x, y, z, heading, pitch), rolled[i * 3 + 2], a.speed);
+        }
+        else {
+          const shown = this.car(view, a.rank, x, y, z, heading, pitch, shines, rolled[i * 3], rolled[i * 3 + 2], hurt);
+          if (shown?.cabin) this.riders.add(a.rank, shown.cabin, stands(x, y, z, heading, pitch), rolled[i * 3 + 2], a.speed);
+        }
       });
       this.queue(view);
       // The lamps of the simple ones follow the list, and those who are parked come last in it.
       const awake = cars.mesh.count;
       for (const p of this.parked) {
         const { x, z, heading } = this.shoved.get(standsAt(p)) ?? p;
-        this.car(view, p.number, x, 0, z, heading, 0, 0, undefined, 0, wounds.of(standsAt(p)));
+        const shown = this.car(view, p.number, x, 0, z, heading, 0, 0, undefined, 0, wounds.of(standsAt(p)));
+        if (shown?.cabin?.bare) this.riders.add(p.number, shown.cabin, stands(x, 0, z, heading, 0), 0, 0, 'none');
         this.blot(view, x, 0, z, heading, 5.4, 2.7);
       }
       // Two vehicles stand ready at every station.
@@ -1342,6 +1367,7 @@ export class Actors {
           if (w.y > -0.1 && w.y < 0.3) this.blot(view, w.x, w.y, w.z, w.heading, 0.95, 0.95, this.fleet.feet);
         }
         this.dining.serve(view, this.folk);
+        this.riders.serve(this.folk);
         this.folk.end();
         this.furnishTea(view);
       }

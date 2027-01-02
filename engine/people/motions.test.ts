@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { DataUtils } from 'three';
-import { BONES, bytes, MOTIONS, readClips, RIGHT_HAND, skeleton } from './motions.ts';
+import { BONES, bytes, HELM, MOTIONS, onRim, readClips, RIGHT_HAND, seated, skeleton } from './motions.ts';
 
 const folder = new URL('../../frontend/public/models/people/', import.meta.url);
 const clips = readClips(JSON.parse(readFileSync(new URL('motions.json', folder), 'utf8')));
@@ -40,5 +40,23 @@ test('everybody sits on the seat or on the mat, and brings the bowl to the mouth
       return Math.hypot(...[3, 7, 11].map(i => bones[RIGHT_HAND][i] - bones[HEAD][i]));
     });
     assert.ok(Math.min(...reach) < 0.3 && Math.max(...reach) > 0.4, `${file}: from ${Math.min(...reach)} to ${Math.max(...reach)} metres from the head`);
+  }
+});
+
+test('whoever drives holds the wheel with both hands however far it is turned, sits back and looks ahead', () => {
+  for (const { file, sex, rig } of people.filter(p => p.rig.scale > 0.9)) {
+    const clip = seated(rig, clips.sit[sex], FRAMES, true);
+    for (let f = 0; f < FRAMES; f++) {
+      const bones = skeleton(rig, clip, f), at = (b: number) => [3, 7, 11].map(i => bones[b][i] - bones[0][i]);
+      for (const [hand, side] of [[9, -1], [RIGHT_HAND, 1]]) {
+        const rim = onRim(side * 1.15 + ((f / (FRAMES - 1)) * 2 - 1) * HELM.turns).toArray(), place = [HELM.ahead + rim[0], HELM.up + rim[1], rim[2]];
+        // The fingers reach on from the wrist.
+        const fingers = at(hand).map((v, i) => v + bones[hand][i * 4] * 100 * 0.085), off = Math.hypot(...fingers.map((v, i) => v - place[i]));
+        assert.ok(off < (Math.abs(f / (FRAMES - 1) - 0.5) < 0.3 ? 0.04 : 0.1), `${file}, frame ${f}: hand ${hand} is ${off.toFixed(3)} m off the rim`);
+      }
+      const head = at(HEAD), feet = [at(16), at(20)];
+      assert.ok(head[0] < -0.1 && head[0] > -0.35 && head[1] > 0.45 && head[1] < 0.68, `${file}: the head is at ${head}`);
+      assert.ok(feet.every(p => p[0] > 0.45 && p[1] > -0.4), `${file}: feet at ${feet}`);
+    }
   }
 });

@@ -1,6 +1,11 @@
+import * as THREE from 'three';
+
 /** What people do besides walking and standing. The same movements serve everybody: only the turns of the bones are stored, once for men and once for women. */
 export const MOTIONS = ['sit', 'chat', 'tea', 'teachat', 'talk', 'phone', 'clap', 'wave'] as const;
-export type Motion = 'stand' | (typeof MOTIONS)[number];
+/** In a car, at the wheel and beside it: nobody was recorded there, so their arms and legs are laid out by seated(). */
+export const RIDES = ['drive', 'ride'] as const;
+export const MOVES = [...MOTIONS, ...RIDES] as const;
+export type Motion = 'stand' | (typeof MOVES)[number];
 /** Cross-legged on a mat; everybody else stands or sits on a seat with the feet on the ground. */
 export const ON_MAT: readonly Motion[] = ['tea', 'teachat'];
 
@@ -69,4 +74,68 @@ export function bake(rig: Rig, clip: Clip, frames: number, lift: number, out: Fl
     out.set(row, (f * BONES + b) * 12);
   });
   return out;
+}
+
+/** The middle of a steering wheel ahead of the hips of whoever holds it and above them, its radius, how far it leans forward from upright, and how far the hands go round with it to each side: metres and radians. */
+export const HELM = { ahead: 0.34, up: 0.41, radius: 0.18, leans: 0.42, turns: 1.4 };
+/** Where a place on the rim is from the middle of the wheel, `round` radians from its top to the right as the driver sees it. */
+export const onRim = (round: number) => new THREE.Vector3(Math.sin(HELM.leans) * Math.cos(round), Math.cos(HELM.leans) * Math.cos(round), Math.sin(round)).multiplyScalar(HELM.radius);
+/** Towards whoever sits behind the wheel. */
+const TO_DRIVER = new THREE.Vector3(-Math.cos(HELM.leans), Math.sin(HELM.leans), 0);
+/** Of each arm: the upper arm, the forearm and the hand, and which side it is on; of each leg the same down to the foot. */
+const ARMS = [[7, 8, 9, -1], [11, 12, 13, 1]] as const, LEGS = [[14, 15, 16, -1], [18, 19, 20, 1]] as const;
+/** From the hips to where the feet rest. */
+const PEDALS = { ahead: 0.64, down: 0.16 };
+/** How far the back leans against the seat, and how much of that the head makes up for, radians. */
+const [LEANS, AHEAD] = [0.4, 0.34];
+
+/** Three rows of four as a place and a turn. */
+const joint = ([a, b, c, x, d, e, f, y, g, h, i, z]: Affine) => {
+  const [at, turn] = [new THREE.Vector3(), new THREE.Quaternion()];
+  new THREE.Matrix4().set(a, b, c, x, d, e, f, y, g, h, i, z, 0, 0, 0, 1).decompose(at, turn, new THREE.Vector3());
+  return { at, turn };
+};
+/** Somebody in the seat of a car. At the wheel (`steers`) the frames go from the wheel turned all the way to the left to all the way to the right; a passenger moves as one who sits on a bench. */
+export function seated(rig: Rig, sit: Clip, frames: number, steers: boolean): Clip {
+  const turns = new Int16Array(sit.turns.length), root = new Int16Array(sit.root.length), row = (BONES + 1) * 4;
+  const [right, up] = [new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0)];
+  for (let f = 0; f < frames; f++) {
+    const from = steers ? 0 : f, first = sit.turns.subarray(from * row, from * row + 4), bones = skeleton(rig, sit, from).map(joint);
+    /** Turns a bone and all that hangs on it. */
+    const swing = (bone: number, by: THREE.Quaternion) => {
+      const about = bones[bone].at.clone(), moved = new Set([bone]);
+      for (let b = bone; b < BONES; b++) if (b === bone || moved.has(PARENT[b])) {
+        moved.add(b);
+        bones[b].turn.premultiply(by);
+        bones[b].at.sub(about).applyQuaternion(by).add(about);
+      }
+    };
+    const point = (bone: number, is: THREE.Vector3, to: THREE.Vector3) => swing(bone, new THREE.Quaternion().setFromUnitVectors(is.normalize(), to.normalize()));
+    const way = (a: number, to: THREE.Vector3) => to.clone().sub(bones[a].at);
+    /** Bends two bones so that the third one comes to `goal`, with the joint between them towards `side`. */
+    const reach = (a: number, b: number, c: number, goal: THREE.Vector3, side: THREE.Vector3) => {
+      const [upper, lower] = [bones[a].at.distanceTo(bones[b].at), bones[b].at.distanceTo(bones[c].at)], far = Math.min(way(a, goal).length(), (upper + lower) * 0.995);
+      const ahead = way(a, goal).normalize(), out = side.clone().addScaledVector(ahead, -side.dot(ahead)).normalize(), along = (upper * upper + far * far - lower * lower) / (2 * upper * far);
+      point(a, way(a, bones[b].at), ahead.multiplyScalar(along).addScaledVector(out, Math.sqrt(Math.max(0, 1 - along * along))));
+      point(b, way(b, bones[c].at), way(b, goal));
+    };
+    swing(2, new THREE.Quaternion().setFromAxisAngle(right, LEANS));
+    swing(5, new THREE.Quaternion().setFromAxisAngle(right, -AHEAD));
+    // On a bench one sits a little askew, at the wheel with both shoulders ahead.
+    const shoulders = way(7, bones[11].at);
+    if (steers) swing(2, new THREE.Quaternion().setFromAxisAngle(up, -Math.atan2(shoulders.x, shoulders.z)));
+    const hips = bones[0].at;
+    for (const [thigh, calf, foot, side] of LEGS) reach(thigh, calf, foot, new THREE.Vector3(hips.x + PEDALS.ahead, hips.y - PEDALS.down, hips.z + side * 0.13), up);
+    if (steers) for (const [shoulder, fore, hand, side] of ARMS) {
+      const rim = onRim(side * 1.15 + ((f / (frames - 1)) * 2 - 1) * HELM.turns).add(hips).add(new THREE.Vector3(HELM.ahead, HELM.up, 0));
+      reach(shoulder, fore, hand, rim.clone().addScaledVector(way(shoulder, rim).negate().normalize().multiplyScalar(0.7).add(TO_DRIVER).normalize(), 0.085), new THREE.Vector3(-0.2, -1, side * 0.45));
+      // From the wrist to the fingertips.
+      point(hand, new THREE.Vector3(1, 0, 0).applyQuaternion(bones[hand].turn), way(hand, rim));
+    }
+    root.set(sit.root.subarray(from * 3, from * 3 + 3), f * 3);
+    turns.set(first, f * row);
+    const base = joint(times(TO_CITY, placed(0, 0, 0, Array.from(first)))).turn;
+    bones.forEach(({ turn }, b) => turns.set((PARENT[b] < 0 ? base : bones[PARENT[b]].turn).clone().invert().multiply(turn).toArray().map(v => Math.round(v * 32767)), f * row + (b + 1) * 4));
+  }
+  return { seconds: sit.seconds, root, turns };
 }

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { counted, firstView, loadGltf } from '../models/assets.ts';
 import { Many } from '../models/many.ts';
 import { once } from '../once.ts';
-import { bake, BONES, bytes, type Clips, FEET, type Motion, MOTIONS, ON_MAT, readClips, type Rig, RIGHT_HAND, skeleton } from './motions.ts';
+import { bake, BONES, bytes, type Clips, FEET, type Motion, MOTIONS, MOVES, ON_MAT, readClips, type Rig, RIGHT_HAND, seated, skeleton } from './motions.ts';
 import { bowl, china } from '../tea/china.ts';
 import { stationary } from '../ground/stationary.ts';
 
@@ -51,6 +51,7 @@ const POSE = `
   attribute vec4 skinIndex, skinWeight, _cloth, step;
   uniform highp sampler2D poses;
   uniform float frames;
+  uniform vec3 neck;
   mat3x4 bone(float index, int frame) {
     int x = int(index + 0.5) * 3;
     return mat3x4(texelFetch(poses, ivec2(x, frame), 0), texelFetch(poses, ivec2(x + 1, frame), 0), texelFetch(poses, ivec2(x + 2, frame), 0));
@@ -64,18 +65,25 @@ const POSE = `
     return body(first + int(whole)) * (1.0 - part) + body(first + int(mod(whole + 1.0, frames))) * part;
   }
   mat3x4 posture() {
-    // The whole part of y / frames says which movement: first standing, then those of MOTIONS.
-    float clip = floor(step.y / frames);
-    return between(step.x, 0) * step.z + between(step.y - clip * frames, int(frames) * (1 + int(clip))) * (1.0 - step.z);
+    // The whole part of y / frames says which movement: first standing, then those of MOVES.
+    float clip = floor(step.y / frames), moving = max(step.z, 0.0);
+    return between(max(step.x, 0.0), 0) * moving + between(step.y - clip * frames, int(frames) * (1 + int(clip))) * (1.0 - moving);
+  }
+  // Whoever sits in a car, z is below nought for them, turns the head by x to the right.
+  vec3 glance(vec3 v, vec3 about) {
+    if (step.z >= 0.0) return v;
+    float by = step.x * dot(skinWeight, vec4(lessThan(abs(skinIndex - 5.0), vec4(0.5))));
+    v -= about;
+    return vec3(v.x * cos(by) - v.z * sin(by), v.y, v.z * cos(by) + v.x * sin(by)) + about;
   }`.replaceAll('step', 'gait');
 
-function pose(material: THREE.Material, poses: { value: THREE.DataTexture }, frames: number, lit: boolean) {
+function pose(material: THREE.Material, poses: { value: THREE.DataTexture }, frames: number, neck: THREE.Vector3, lit: boolean) {
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, { poses, frames: { value: frames } });
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>${POSE}`).replace('#include <begin_vertex>', `${lit ? '' : 'mat3x4 posed = posture();'}\nvec3 transformed = vec4(position, 1.0) * posed;`);
+    Object.assign(shader.uniforms, { poses, frames: { value: frames }, neck: { value: neck } });
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>${POSE}`).replace('#include <begin_vertex>', `${lit ? '' : 'mat3x4 posed = posture();'}\nvec3 transformed = glance(vec4(position, 1.0) * posed, neck);`);
     if (lit) shader.vertexShader = shader.vertexShader
-      .replace('#include <beginnormal_vertex>', 'mat3x4 posed = posture();\nvec3 objectNormal = normalize(vec4(normal, 0.0) * posed);')
-      .replace('#include <color_vertex>', `#include <color_vertex>\nvColor.rgb = mix(mix(vec3(1.0), vec3(${TAN.toArray()}), gait.w), vColor.rgb, _cloth.x);${SOCKS}`);
+      .replace('#include <beginnormal_vertex>', 'mat3x4 posed = posture();\nvec3 objectNormal = glance(normalize(vec4(normal, 0.0) * posed), vec3(0.0));')
+      .replace('#include <color_vertex>', `#include <color_vertex>\nvColor.rgb = mix(mix(vec3(1.0), vec3(${TAN.toArray()}), gait.w), vColor.rgb, _cloth.x);${SOCKS}\nif (gait.z < 0.0) vColor.rgb *= -gait.z;`);
   };
 }
 
@@ -107,6 +115,8 @@ class Look {
   /** Where the bowl of tea is in every frame: x, y, z. */
   grip = new Float32Array(0);
   private poses: { value: THREE.DataTexture } | null = null;
+  /** About what the head turns when they sit in a car. */
+  private neck = new THREE.Vector3();
   private rig: Rig & { sex: 'm' | 'f'; lift: Record<string, number> } | null = null;
   private asked = false;
   constructor(name: Name, capacity: number, group: THREE.Group, load: typeof loadGltf) {
@@ -118,9 +128,9 @@ class Look {
         this.rig = { sex, lift, scale, bones: Array.from(new Uint16Array(bytes(rig)), THREE.DataUtils.fromHalfFloat) };
         const texture = (this.poses = { value: table(new Uint16Array(bytes(poses)), bones) });
         const { material, geometry } = source;
-        pose(material, texture, frames, true);
+        pose(material, texture, frames, this.neck, true);
         const shadow = new THREE.MeshDepthMaterial({ map: material.map, alphaTest: 0.5, side: THREE.DoubleSide });
-        pose(shadow, texture, frames, false);
+        pose(shadow, texture, frames, this.neck, false);
         const mesh = new Many([{ geometry, material, depth: shadow }], capacity);
         mesh.extras.gait = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
         mesh.receiveShadow = true;
@@ -139,9 +149,15 @@ class Look {
     learnt().then(clips => {
       const known = poses.value.image.data as unknown as Uint16Array;
       const size = frames * BONES * 12;
-      const all = new Uint16Array(size * (2 + MOTIONS.length));
+      const all = new Uint16Array(size * (2 + MOVES.length)), learn = (i: number, clip: Clips['sit']['m'], lift: number) => all.set(bake(rig, clip, frames, lift, new Float32Array(size)).map(THREE.DataUtils.toHalfFloat), size * (2 + i));
       all.set(known);
-      MOTIONS.forEach((name, i) => all.set(bake(rig, clips[name][rig.sex], frames, rig.lift[name], new Float32Array(size)).map(THREE.DataUtils.toHalfFloat), size * (2 + i)));
+      MOTIONS.forEach((name, i) => learn(i, clips[name][rig.sex], rig.lift[name]));
+      // In a car the hips are at the origin.
+      const sit = clips.sit[rig.sex], [drives, rides] = [true, false].map(steers => seated(rig, sit, frames, steers)), lift = -skeleton(rig, drives, 0)[0][7];
+      learn(MOVES.indexOf('drive'), drives, lift);
+      learn(MOVES.indexOf('ride'), rides, lift);
+      const head = skeleton(rig, drives, frames >> 1)[5];
+      this.neck.set(head[3], head[7] + lift, head[11]);
       this.grip = new Float32Array(frames * 3);
       for (let f = 0; f < frames; f++) {
         const hand = skeleton(rig, clips.tea[rig.sex], f)[RIGHT_HAND];
@@ -151,7 +167,7 @@ class Look {
       }
       poses.value.dispose();
       poses.value = table(all, BONES);
-      this.rounds = MOTIONS.map(name => clips[name][rig.sex].seconds);
+      this.rounds = MOVES.map(name => (name === 'drive' || name === 'ride' ? sit : clips[name][rig.sex]).seconds);
     }).catch(error => {
       console.error('people cannot sit down', error);
       setTimeout(() => { this.asked = false; }, 5000);
@@ -242,12 +258,32 @@ export class People {
     mesh.setMatrixAt(i, matrix.compose(position.set(x, y, z), turn.setFromAxisAngle(up, -heading), size.setScalar(tall)));
     mesh.setColorAt(i, names === BUILDERS || names === WAITERS ? PLAIN : tint(id));
     const round = (part: number) => (part % 1) * frames * 0.9999;
-    const n = motion === 'stand' ? -1 : MOTIONS.indexOf(motion);
+    const n = motion === 'stand' ? -1 : MOVES.indexOf(motion);
     if (n >= 0) look.learn();
     const doing = n >= 0 && look.rounds ? n + 1 : 0;
     const frame = round(this.now / 1000 / (doing ? look.rounds![n] : look.idle) + chance(id, 4));
     mesh.extras.gait.setXYZW(i, round(gait.metres / (look.stride * tall)), doing * frames + frame, gait.moving, chance(id, 5));
     if (doing && motion === 'tea') this.serve(look, frame, matrix);
+  }
+  /**
+   * Somebody in a car. `seat`: where the hips are, turned as the car is. `steer`: how far the wheel is turned, -1 to 1; null for whoever only rides along.
+   * `glance`: how far to the right the head is turned, radians. `light`: what part of it comes in through the glass.
+   */
+  ride(id: number, seat: THREE.Matrix4, steer: number | null, glance: number, light: number, names: readonly Name[] = this.names) {
+    const [x, y, z] = seat.elements.slice(12);
+    let gait = this.gaits.get(id);
+    if (!gait || !names.includes(gait.name)) this.gaits.set(id, (gait = { x, z, metres: 0, moving: 0, name: this.unlike(id, x, z, names), seen: this.now }));
+    Object.assign(gait, { x, z, seen: this.now });
+    let look = this.looks.get(gait.name);
+    if (!look) this.looks.set(gait.name, (look = new Look(gait.name, this.capacity, this.group, this.load)));
+    look.learn();
+    const { mesh, frames, rounds } = look;
+    if (!rounds || !mesh || mesh.count >= this.capacity || !mesh.sees(x, y, z)) return;
+    const i = mesh.count++, n = MOVES.indexOf(steer === null ? 'ride' : 'drive');
+    mesh.setMatrixAt(i, matrix.copy(seat).scale(size.setScalar(height(id))));
+    mesh.setColorAt(i, tint(id));
+    const frame = steer === null ? ((this.now / 1000 / rounds[n] + chance(id, 4)) % 1) * frames * 0.9999 : ((Math.max(-1, Math.min(1, steer)) + 1) / 2) * (frames - 1);
+    mesh.extras.gait.setXYZW(i, glance, (n + 1) * frames + frame, -light, chance(id, 5));
   }
   /** Everything one would know somebody by, for whoever draws them from close by. */
   like(id: number) {
