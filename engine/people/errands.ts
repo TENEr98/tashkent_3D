@@ -246,6 +246,8 @@ export interface Occasion {
   to: number;
   guests: number;
   who: Role[];
+  /** They go in at the door of the landmark that stands there; without it all stay under the open sky. */
+  inside?: true;
   stand: Stand;
   /** How they come: one by one, in groups, or all together behind one another. */
   walk: 'alone' | 'party' | 'procession';
@@ -265,6 +267,9 @@ export function formation(stand: Stand, i: number, n: number): [ahead: number, a
 }
 /** Guests are there half an hour before it begins, and leave in the last quarter of an hour. */
 export const guestsAt = ({ from, to, guests }: Occasion, hour: number) => Math.round(guests * Math.max(0, Math.min(1, (hour - from + 0.5) / 0.5, (to - hour) / 0.25)));
+
+/** Colder than this, degrees, nobody sits outside. */
+export const FROST = 7;
 
 // ---------- what a place is ----------
 /** Streets and quarters named after a school or a bazaar, and places that are no more. */

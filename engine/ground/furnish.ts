@@ -36,7 +36,7 @@ export function* furnish(key: string, cell: Cell, { washes, transport: { sites, 
     ...washesIn(key, washes).flatMap(wash => groundOf(wash).map(area => rect(wash[0] - ox, wash[1] - oz, wash[2], area))),
     ...yards.map(p => ({ p, h: 30, k: Kind.public })),
     // A famous place is not where the map has the house it stands in for.
-    ...(city.landmarks ?? []).flatMap(l => l.clear).filter(([x, z]) => near(x, z)).map(([x, z, r]) => ({ p: times(16, i => (i % 2 ? z - oz + r * Math.sin(((i - 1) * Math.PI) / 8) : x - ox + r * Math.cos((i * Math.PI) / 8)) * 10), h: 30, k: Kind.public })),
+    ...(city.landmarks ?? []).flatMap(l => [...l.clear, ...(l.open ?? [])]).filter(([x, z, r]) => r && near(x, z)).map(([x, z, r]) => ({ p: times(16, i => (i % 2 ? z - oz + r * Math.sin(((i - 1) * Math.PI) / 8) : x - ox + r * Math.cos((i * Math.PI) / 8)) * 10), h: 30, k: Kind.public })),
   ];
   // The fence of a building site stands three metres from its walls.
   const full: Cell = { ...cell, buildings: [...cell.buildings, ...taken], roads: [...cell.roads, ...yards.map((p): Road => ({ p: [...p, p[0], p[1]], w: 66, c: 2 }))] };

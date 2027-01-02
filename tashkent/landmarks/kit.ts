@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { Hosting, Laid } from '../../engine/people/dining.ts';
+import type { Motion } from '../../engine/people/motions.ts';
 import { letters, type Look, looks, type Sign } from './looks.ts';
 
 export type XZ = [x: number, z: number];
@@ -32,6 +34,13 @@ function metric(g: THREE.BufferGeometry) {
 /** Corners of a box one metre wide and the ways its faces look, in the order three.js gives them. Most of a famous place is boxes, thousands of them. */
 const [CORNERS, FACES] = (() => { const { position, normal } = new THREE.BoxGeometry().toNonIndexed().attributes; return [position.array, normal.array]; })();
 
+/** The pavement under tables, metres: no thicker, for topchans and the shoes beside them stand on the ground. */
+const FLOOR = 0.03;
+/** A picture of leaves: where it is and where it looks. */
+type Card = [x: number, y: number, z: number, nx: number, ny: number, nz: number];
+/** The same look, so many times as bright. */
+const shaded = (look: Look, by: number) => look.replace(/#.*/, css => `#${new THREE.Color(css).multiplyScalar(by).getHexString()}`) as Look;
+
 /** Normals and colours in bytes, as the houses of the city have them: two fifths less to keep in memory. */
 function slim(g: THREE.BufferGeometry) {
   for (const [key, Bytes, one] of [['normal', Int8Array, 127], ['color', Uint8Array, 255]] as const) {
@@ -57,7 +66,14 @@ export class Model {
   /** Panes so far: every one gets a number of its own, which decides whether it is lit. */
   private count = 0;
   private at = new THREE.Matrix4();
+  private hosting: Hosting = { tables: [], topchans: [], posts: [], bays: [], lamps: [] };
+  /** Where waiters come out, in the axes of the tables that are laid after it. */
+  door: XZ | null = null;
+  /** Set while tables under a roof are laid. */
+  private roofed = false;
+  private degrees: number;
   constructor(x: number, z: number, degrees = 0) {
+    this.degrees = degrees;
     this.origin = new THREE.Matrix4().makeRotationY((-degrees * Math.PI) / 180).setPosition(x, 0, z);
   }
 
@@ -75,6 +91,56 @@ export class Model {
     this.at.copy(before);
   }
 
+  /** A place in the city and the way something turned by `degrees` looks there, radians. */
+  private placed(x: number, y: number, z: number, degrees = 0) {
+    const m = this.origin.clone().multiply(this.at);
+    const p = new THREE.Vector3(x, y, z).applyMatrix4(m);
+    const a = (degrees * Math.PI) / 180;
+    const d = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)).transformDirection(m);
+    return { x: p.x, y: p.y, z: p.z, heading: Math.atan2(d.z, d.x) };
+  }
+  /** Tables that `draw` lays stand under a roof. */
+  under(draw: () => void) {
+    this.roofed = true;
+    draw();
+    this.roofed = false;
+  }
+  /** Tables on the bare ground, by the axes they were laid in. */
+  private bare = new Map<string, { at: THREE.Matrix4; spots: XZ[] }>();
+  /** A table for the guests. The waiter keeps to the wall until abreast of the next aisle. Where it would stand on the bare ground it is paved, see build(). */
+  lay(x: number, z: number, y: number, table: Omit<Laid, 'x' | 'y' | 'z' | 'heading' | 'way'>, turn = 0) {
+    if (!y) {
+      const key = this.at.elements.join(), { spots } = this.bare.get(key) ?? this.bare.set(key, { at: this.at.clone(), spots: [] }).get(key)!;
+      spots.push([x, z]);
+      y = FLOOR;
+    }
+    const way = this.door && ([this.door, [x + 1.3, this.door[1]], [x + 1.3, z]] as XZ[]).flatMap(([a, b]) => { const p = this.placed(a, y, b); return [p.x, p.z]; });
+    this.hosting.tables.push({ ...this.placed(x, y, z, turn), ...table, roofed: this.roofed || undefined, way: way ?? undefined });
+  }
+  /** A topchan of a teahouse: the city has the model, seats people on it, and the visitor may sit down too. Its open side looks along +z. */
+  topchan(x: number, z: number, turn = 0) {
+    const { x: cx, z: cz, heading } = this.placed(x, 0, z, turn + 90);
+    this.hosting.topchans.push({ x: cx, z: cz, angle: heading });
+  }
+  /** Somebody who stands there and looks along +z, turned clockwise by `turn`: while the place is open or, for a feast, while that is on. */
+  post(x: number, z: number, motion: Motion, turn = 0, feast?: true, y = 0) {
+    this.hosting.posts.push({ ...this.placed(x, y, z, turn + 90), motion, feast });
+  }
+  /** Runs `draw` with axes that lie in the city at x, z and look along `face`, whatever the landmark is turned to. */
+  city([x, z]: XZ, [fx, fz]: XZ, draw: () => void) {
+    const [lx, lz] = this.local([x, z]);
+    this.within(lx, lz, facing(fx, fz) - this.degrees, draw);
+  }
+  /** A place for a guest's car, which stands along +z. */
+  bay(x: number, z: number, turn = 0) {
+    const p = this.placed(x, 0, z, turn + 90);
+    this.hosting.bays.push(p.x, p.z, (p.heading * 180) / Math.PI);
+  }
+  /** Light falls on the ground here. */
+  shine(x: number, z: number) {
+    const p = this.placed(x, 0, z);
+    this.hosting.lamps.push(p.x, p.z);
+  }
   /** A hand of a clock whose dial looks along z, turning at x, y, z once in so many hours. The city sets it by its own time, see CityScene.live(). */
   hand(x: number, y: number, z: number, long: number, wide: number, hours: number) {
     this.hands.push({ at: this.at.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, z)), long, wide, hours });
@@ -111,6 +177,15 @@ export class Model {
     const uv = g.getAttribute('uv');
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * columns + this.count, uv.getY(i) * rows);
     this.count = (this.count + columns) % 997;
+    this.add(look, g, true);
+  }
+  /** Glass of any outline in the plane of x and y, one window: it is lit, or not, as a whole. */
+  glazed(look: Look, outline: XZ[], z: number) {
+    const g = new THREE.ShapeGeometry(shape(outline), 4).translate(0, 0, z);
+    g.computeBoundingBox();
+    const { min, max } = g.boundingBox!, uv = g.getAttribute('uv');
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) - min.x) / (max.x - min.x) * 0.999 + this.count, (uv.getY(i) - min.y) / (max.y - min.y) * 0.999);
+    this.count = (this.count + 1) % 997;
     this.add(look, g, true);
   }
   /**
@@ -159,7 +234,7 @@ export class Model {
     if (sides <= 12 && Math.max(top, bottom) > 1) (g = g.toNonIndexed()).computeVertexNormals();
     this.add(look, g, true);
   }
-  /** Turned on a lathe: pairs of radius and height. `ribs` swell the surface like a melon. */
+  /** Turned on a lathe: pairs of radius and height. `ribs` swell the surface like a melon. What has the colour of a leaf is a plant and gets twigs. */
   turned(look: Look, profile: XZ[], x = 0, y = 0, z = 0, sides = 40, ribs = 0) {
     const g = new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(Math.max(0, r), h)), sides);
     const [p, uv] = [g.getAttribute('position'), g.getAttribute('uv')];
@@ -172,7 +247,49 @@ export class Model {
       p.setXYZ(i, p.getX(i) * swell, p.getY(i), p.getZ(i) * swell);
     }
     if (ribs) g.computeVertexNormals();
-    this.add(look, g.translate(x, y, z), true);
+    const plant = look.startsWith('leaf#');
+    this.add(plant ? shaded(look, 0.45) : look, g.translate(x, y, z), true);
+    if (!plant) return;
+    // All over it, or it would look like plastic; nobody sees that from afar.
+    const size = Math.min(0.5, 0.12 + 0.55 * wide), cards: Card[] = [];
+    profile.slice(1).forEach(([r1, h1], k) => {
+      const [r0, h0] = profile[k], side = Math.hypot(r1 - r0, h1 - h0) || 1;
+      for (let left = (Math.PI * (r0 + r1) * side * 2.4) / size ** 2; left > 0; left--) {
+        // These two steps spread points over a surface without rows or bare patches.
+        const t = (cards.length * 0.754878) % 1, a = cards.length * 0.56984 * Math.PI * 2, [c, s] = [Math.cos(a), Math.sin(a)];
+        const [r, out, up] = [r0 + (r1 - r0) * t, (h1 - h0) / side, (r0 - r1) / side];
+        cards.push([x + c * (r + out * size * 0.15), y + h0 + (h1 - h0) * t + up * size * 0.15, z + s * (r + out * size * 0.15), c * out, up, s * out]);
+      }
+    });
+    const before = this.small;
+    this.small = '~';
+    this.leaves(look, cards, size);
+    this.small = before;
+  }
+  /** Pictures of leaves, `size` across, in three shades: where each is and about where it looks; every one is turned its own way. 'vine#' loses them for the winter. */
+  leaves(look: Look, cards: Card[], size: number) {
+    const [out, face, a, b, up] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(0, 1, 0)];
+    for (const [third, shade] of [1.1, 1.5, 2].entries()) {
+      const position: number[] = [], normal: number[] = [], uv: number[] = [];
+      for (let i = third; i < cards.length; i += 3) {
+        const [x, y, z, nx, ny, nz] = cards[i];
+        out.set(nx, ny, nz);
+        face.set(Math.sin(i * 1.7), Math.sin(i * 2.9), Math.sin(i * 4.3)).multiplyScalar(0.5).add(out).normalize();
+        a.set(face.y, face.z, face.x).cross(face).normalize().applyAxisAngle(face, i).multiplyScalar(size / 2);
+        b.crossVectors(face, a);
+        // Lit as the round plant it belongs to, a little more from above.
+        out.addScaledVector(up, 0.4).normalize();
+        for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) {
+          position.push(x + a.x * u + b.x * v, y + a.y * u + b.y * v, z + a.z * u + b.z * v);
+          normal.push(out.x, out.y, out.z);
+          uv.push((u + 1) / 2, (v + 1) / 2);
+        }
+      }
+      if (!position.length) continue;
+      const g = new THREE.BufferGeometry();
+      for (const [name, list, n] of [['position', position, 3], ['normal', normal, 3], ['uv', uv, 2]] as const) g.setAttribute(name, new THREE.Float32BufferAttribute(list, n));
+      this.put(shaded(look.replace('leaf', 'twig') as Look, shade), g.applyMatrix4(this.at));
+    }
   }
   /** A slab with the given plan. */
   slab(look: Look, plan: XZ[], y: number, h: number) {
@@ -201,14 +318,20 @@ export class Model {
     this.add(look, new THREE.CylinderGeometry(end, thick, p.distanceTo(q), sides).applyQuaternion(turn).translate(...p.add(q).multiplyScalar(0.5).toArray()));
   }
 
-  /** Letters on a wall that looks at +z. */
-  sign(text: string, w: number, h: number, x: number, y: number, z: number, color = '#ffffff', plain = false) {
-    this.signs.push({ text, w, h, color, plain, geometry: new THREE.PlaneGeometry(w, h).translate(x, y, z).applyMatrix4(this.at) });
+  /** Letters on a wall that looks at +z; `tilt` turns them anticlockwise, radians. */
+  sign(text: string, w: number, h: number, x: number, y: number, z: number, color = '#ffffff', plain: Sign['plain'] = false, tilt = 0) {
+    this.signs.push({ text, w, h, color, plain, geometry: new THREE.PlaneGeometry(w, h).rotateZ(tilt).translate(x, y, z).applyMatrix4(this.at) });
   }
 
   /** The city around needs one group, a mesh for each material. */
   build() {
     const group = new THREE.Group();
+    for (const { at, spots } of this.bare.values()) {
+      // From the wall, which is where z is 0, to a step behind the last chair.
+      const [xs, zs] = [0, 1].map(k => spots.map(s => s[k])), [x0, x1, z0, z1] = [Math.min(...xs) - 1.3, Math.max(...xs) + 1.3, Math.min(0, Math.min(...zs) - 1.3), Math.max(...zs) + 1.3];
+      this.at = at;
+      this.box('stone#b9b2a6', x1 - x0, FLOOR, z1 - z0, (x0 + x1) / 2, 0, (z0 + z1) / 2);
+    }
     for (const [name, list] of this.parts) {
       const mesh = new THREE.Mesh(slim(mergeGeometries(list).applyMatrix4(this.origin)), looks()[name.replace('~', '') as keyof ReturnType<typeof looks>]);
       mesh.castShadow = mesh.receiveShadow = true;
@@ -227,6 +350,7 @@ export class Model {
       if (this.signs.every(s => s.h < 4)) names.name = 'fine';
       group.add(names);
     }
+    if (Object.values(this.hosting).some(list => list.length)) group.userData.hosting = this.hosting;
     for (const { at, long, wide, hours } of this.hands) {
       const [dial, hand] = [new THREE.Group(), Object.assign(new THREE.Group(), { name: 'hand', userData: { hours } })];
       dial.applyMatrix4(new THREE.Matrix4().multiplyMatrices(this.origin, at));

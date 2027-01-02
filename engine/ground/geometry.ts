@@ -388,6 +388,10 @@ export function doorsOf(ring: Vector2[]) {
   return doors;
 }
 
+/** Behind the front of a landmark a house has nothing of its own up to this height, metres. */
+const FRONT = 6.9;
+const behind = ({ fronts = [] }: Building, x: number, z: number) => fronts.some(([a, b, half]) => Math.hypot(x - a / 10, z - b / 10) < half / 10 + 0.6);
+
 /** Things that stick out of the walls: balconies, cornices, entrances, gates; u of the uv is 1 on shop windows, 0.5 on their signs and 0.3 on the lamps over doors, v is the hour when a shop shuts. Built only for the blocks around the viewer. */
 export function detailGeometry(buildings: Building[]) {
   const mesh = new Mesher();
@@ -424,11 +428,13 @@ export function detailGeometry(buildings: Building[]) {
       for (let w = 0; w < windows; w++) {
         const at = (w + 0.5) * step;
         const column = (w + hash) % TEXTURE_WINDOWS;
+        const hidden = behind(b, from.x + d.x * at, from.y + d.y * at);
         if (b.k === Kind.public) {
           if (w && w % 2 === 0) box(w * step, 0.75, 0.45, top - 0.85, 0.24, TRIM);
         } else if (LOGGIAS.includes(column)) {
           for (let f = 1; f < floors; f++) {
             const y = f * floor;
+            if (hidden && y < FRONT) continue;
             const glazed = (hash + w * 7 + f * 13) % 5 > 1; // most people have closed theirs in
             box(at, y - 0.1, step * 0.86, 0.14, 1.2, TRIM);
             box(at, y + 0.04, step * 0.84, 0.95, 1.12, RAILS[(hash + w + f * 3) % RAILS.length]);
@@ -439,7 +445,7 @@ export function detailGeometry(buildings: Building[]) {
           }
         }
         // Shops on the ground floor: a sign over the window and an awning.
-        if (hash % 3 === 0 && length > 14 && w % 7 !== 3 && floors > 1) {
+        if (hash % 3 === 0 && length > 14 && w % 7 !== 3 && floors > 1 && !hidden) {
           const shop = SHOPS[(hash + Math.floor(w / 2)) % SHOPS.length];
           const until = closing(hash, Math.floor(w / 2));
           box(at, 0.75, step * 0.9, 1.75, 0.06, SHOPGLASS, 1, 0, until);
@@ -452,6 +458,7 @@ export function detailGeometry(buildings: Building[]) {
     if (b.k !== Kind.house) {
       const house = { hash, floors, year: b.y };
       doorsOf(ring).forEach(({ from, d, at }, n) => {
+        if (behind(b, from.x + d.x * at, from.y + d.y * at)) return;
         const box = wallBox(mesh, from, d);
         for (const s of doorway(house, n + 1)) box(at + s.at, s.y, s.w, s.h, s.depth, colour(s.css), s.shines, s.from);
       });
@@ -468,7 +475,7 @@ export function frontLights(buildings: Building[]) {
     const ring = wind(b.p, false);
     const hash = hashOf(b);
     const shops = hash % 3 === 0 && Math.round(b.h / 10 / FLOOR) > 1;
-    for (const { from, d, at } of doorsOf(ring)) lights.push(from.x + d.x * at + d.y * 2, from.y + d.y * at - d.x * 2, 0);
+    for (const { from, d, at } of doorsOf(ring)) if (!behind(b, from.x + d.x * at, from.y + d.y * at)) lights.push(from.x + d.x * at + d.y * 2, from.y + d.y * at - d.x * 2, 0);
     if (!shops) continue;
     ring.forEach((from, i) => {
       const to = ring[(i + 1) % ring.length];
@@ -479,6 +486,7 @@ export function frontLights(buildings: Building[]) {
       for (let w = 0; w < windows; w += 2) {
         if (w % 7 === 3) continue;
         const at = ((w + 0.5) * length) / windows;
+        if (behind(b, from.x + dx * at, from.y + dz * at)) continue;
         lights.push(from.x + dx * at + dz * 2, from.y + dz * at - dx * 2, 1 + closing(hash, w / 2) / 100);
       }
     });
@@ -500,7 +508,7 @@ export function entrancesOf(b: Building): [x: number, z: number, dx: number, dz:
     const length = from.distanceTo(to);
     return [[(from.x + to.x) / 2, (from.y + to.y) / 2, (to.y - from.y) / length, (from.x - to.x) / length]];
   }
-  const doors = doorsOf(ring).map(({ from, d, at }): typeof main => [from.x + d.x * at, from.y + d.y * at, d.y, -d.x]);
+  const doors = doorsOf(ring).map(({ from, d, at }): typeof main => [from.x + d.x * at, from.y + d.y * at, d.y, -d.x]).filter(([x, z]) => !behind(b, x, z));
   return doors.length ? doors : [main];
 }
 

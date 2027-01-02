@@ -1,12 +1,14 @@
-// node tools/look/phone.mjs <build> [<build> ...] [--cpu 4] [--view "x,z,cx,cy,cz"] [--net] [--desk]
+// node tools/look/phone.mjs <build> [<build> ...] [--cpu 4] [--view "x,z,cx,cy,cz"] [--hour 20.5 [--date 2026-06-20]] [--net] [--desk]
+// Without --hour it is the hour of this computer: restaurants are empty at night.
 // What a phone has to carry: megabytes that come over the net, seconds until the city is seen and until all of it stands, memory of the
 // scripts, of the video card by what it is for, and of the whole browser. A telephone has no swap: the page that asks for too much is closed.
 import { parseArgs } from 'node:util';
 import { studio } from '../studio.mjs';
 import { launch, serve, sleep } from '../studio/browser.mjs';
 import { release, turn } from '../queue.mjs';
+import { moment } from './city.mjs';
 
-const { values, positionals: builds } = parseArgs({ allowPositionals: true, options: { cpu: { type: 'string', default: '4' }, view: { type: 'string', default: '0,0,260,190,420' }, net: { type: 'boolean' }, desk: { type: 'boolean' }, url: { type: 'string' }, shot: { type: 'string' }, more: { type: 'boolean' } } });
+const { values, positionals: builds } = parseArgs({ allowPositionals: true, options: { cpu: { type: 'string', default: '4' }, view: { type: 'string', default: '0,0,260,190,420' }, hour: { type: 'string' }, date: { type: 'string', default: '2026-06-20' }, net: { type: 'boolean' }, desk: { type: 'boolean' }, url: { type: 'string' }, shot: { type: 'string' }, more: { type: 'boolean' } } });
 /** Counts what is handed to the video card and what is given back, by the kind of thing. */
 const WATCH = `(() => {
   const all = window.__gpu = { texture: 0, target: 0, samples: 0, buffer: 0, top: 0, list: new Map() }, P = WebGL2RenderingContext.prototype, sizes = new WeakMap(), bound = new WeakMap();
@@ -61,6 +63,7 @@ for (const build of builds) {
       if (!stood && s.standing) stood = at;
       if (stood && !s.loading) { rested = at; break; }
     }
+    if (values.hour) await moment(page, values.date, Number(values.hour));
     await sleep(5000);
     heaviest = Math.max(heaviest, await page.weigh());
     const heap = await send('Runtime.getHeapUsage'), gpu = await run(`(() => { const { list, ...g } = __gpu; const kinds = {}; for (const { kind, bytes, what } of list.values()) { const k = kind + ' ' + what; (kinds[k] ??= [0, 0])[0]++; kinds[k][1] += bytes; } return { ...g, canvas: (window.__canvases ?? []).map(c => c.width + 'x' + c.height).join(), big: Object.entries(kinds).sort((a, b) => b[1][1] - a[1][1]).slice(0, 26).map(([k, [n, b]]) => (b / 2 ** 20).toFixed(1) + ' МБ ' + n + ' × ' + k) }; })()`);

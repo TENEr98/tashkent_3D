@@ -15,6 +15,8 @@ export const TOWNSFOLK = [
 const SUMMERY: readonly string[] = ['m08', 'm11', 'm14', 'm15', 'b06', 'f01', 'f02', 'f08', 'f11', 'g01'];
 export const dressed = (month: number) => (month > 3 && month < 11 ? TOWNSFOLK : TOWNSFOLK.filter(name => !SUMMERY.includes(name)));
 export const BUILDERS = ['w06', 'w07', 'w08'] as const;
+/** In a light shirt and dark trousers. */
+export const WAITERS: readonly Name[] = ['m08', 'm02'];
 export type Name = (typeof TOWNSFOLK)[number] | (typeof BUILDERS)[number];
 
 /** Pale, because they are multiplied by the colours of the clothes in the photograph. */
@@ -94,6 +96,8 @@ const table = (numbers: Uint16Array<ArrayBuffer>, bones: number) => {
 /** Copies of one person. */
 class Look {
   mesh: Many | null = null;
+  /** Was anybody drawn with it last time? */
+  about = false;
   stride = 1.4;
   frames = 24;
   /** Seconds in one round of standing about. */
@@ -236,7 +240,7 @@ export class People {
     const i = mesh.count++;
     const tall = height(id);
     mesh.setMatrixAt(i, matrix.compose(position.set(x, y, z), turn.setFromAxisAngle(up, -heading), size.setScalar(tall)));
-    mesh.setColorAt(i, names === BUILDERS ? PLAIN : tint(id));
+    mesh.setColorAt(i, names === BUILDERS || names === WAITERS ? PLAIN : tint(id));
     const round = (part: number) => (part % 1) * frames * 0.9999;
     const n = motion === 'stand' ? -1 : MOTIONS.indexOf(motion);
     if (n >= 0) look.learn();
@@ -254,7 +258,11 @@ export class People {
   face = (id: number) => this.gaits.get(id)?.name;
   end() {
     for (const [id, g] of this.gaits) if (this.now - g.seen > 5000) this.gaits.delete(id);
-    for (const { mesh } of this.looks.values()) mesh?.spread();
+    for (const look of this.looks.values()) {
+      // Of whom nobody is left there is nothing to do, once the last have been taken away.
+      if (look.mesh && (look.mesh.count || look.about)) look.mesh.spread();
+      look.about = !!look.mesh?.count;
+    }
     if (this.bowls) this.bowls.instanceMatrix.needsUpdate = true;
   }
   set castShadow(on: boolean) {

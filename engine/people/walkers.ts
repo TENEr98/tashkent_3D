@@ -1,4 +1,4 @@
-import { chance, type Errand, errand, flow, formation, guestsAt, homeward, isOpen, LOOKS, PACE, phrase, type Place, RIDE, type Role, stay, TEA_LOOKS, type When } from './errands.ts';
+import { chance, type Errand, errand, flow, formation, FROST, guestsAt, homeward, isOpen, LOOKS, PACE, phrase, type Place, RIDE, type Role, stay, TEA_LOOKS, type When } from './errands.ts';
 import { hoursOf, mayStay } from '../hours.ts';
 import { KERB } from '../ground/geometry.ts';
 import { along, makePath } from '../traffic/net.ts';
@@ -50,7 +50,7 @@ export interface Walker extends Body {
   y: number;
 }
 /** Where the viewer looks, and when. */
-export interface Eye { x: number; z: number; clock: number; month: number; rest: boolean }
+export interface Eye { x: number; z: number; clock: number; month: number; rest: boolean; /** Mild when nobody says. */ air?: { temperature: number } }
 export interface Street { signals: Signals | null; cars: Iterable<Body>; buses: Body[] }
 interface Trip { at: number; where: Where; seed: number; /** How many come together to an occasion. */ party?: number; /** Set for those who sit in a bus already. */ errand?: Errand; end?: Where }
 
@@ -108,6 +108,8 @@ function floor(ground: Ground, x: number, z: number, now: number) {
   const what = ground.at(x, z);
   return what === PAVED ? KERB : what >= THING ? now : 0;
 }
+/** Some guests live next door, others come by bus: the nearest stop may be too far to walk from. */
+const guestsFrom = (seed: number): Place[] => (chance(seed, 3) < 0.45 ? ['home', ...RIDE] : [...RIDE, 'home']);
 const when = (clock: number, { rest, month }: Eye): When => ({ hour: (((clock / 3600) % 24) + 24) % 24, rest, month });
 
 /** People on foot: each has an errand of errands.ts and goes about it by the ways of ways.ts. */
@@ -172,8 +174,8 @@ export class Walkers {
   }
 
   /** A model that stands in the way; what exactly it takes is found out when somebody comes near. */
-  block([x, z]: readonly number[], shape: () => number[]) {
-    this.atlas.models.push({ x, z, shape });
+  block([x, z]: readonly number[], shape: () => number[], more: Partial<Pick<Atlas['models'][number], 'topchans' | 'hosts' | 'floor'>> = {}) {
+    this.atlas.models.push({ x, z, shape, topchans: [], ...more });
     if (this.from(x, z) < 900) this.stale ||= 20;
   }
 
@@ -247,11 +249,15 @@ export class Walkers {
         const seed = Math.imul(p.id, 31) + s;
         const trip = { where: p, seed: Math.imul(seed, 101) };
         const list = first < slot - 1 ? this.late : this.due;
-        const groups = p.event ? Math.max(0, guestsAt(p.event, when((s + 1) * SLOT, eye).hour) - guestsAt(p.event, when(s * SLOT, eye).hour)) : (at(p.place, s).groups * p.size * share * SLOT) / 3600;
+        const more = p.event ? guestsAt(p.event, when((s + 1) * SLOT, eye).hour) - guestsAt(p.event, when(s * SLOT, eye).hour) : 0;
+        // Who went in at a door comes out of it again; the others are still there and go by themselves.
+        const leave = more < 0 && !!p.event?.inside;
+        const groups = p.event ? Math.max(0, leave ? -more : more) : (at(p.place, s).groups * p.size * share * SLOT) / 3600;
         // Guests are counted by heads: they come one by one, a few at a time or all behind one another.
         for (let k = 0, party = 1; k < Math.floor(p.event ? groups : groups + chance(seed, 7)); k += party) {
           if (p.event) party = Math.min(groups - k, { alone: 1, party: 1 + Math.floor(chance(seed, 40 + k) * 4), procession: 8 }[p.event.walk]);
-          list.push({ ...trip, at: (s + chance(seed, 20 + k)) * SLOT, seed: trip.seed + k, ...(p.event && { party }) });
+          const errand = leave ? { who: p.event!.who[Math.floor(chance(seed, 60 + k) * p.event!.who.length)], from: 'event' as const, to: 'home' as const, out: true, far: guestsFrom(seed + k), party, words: p.event!.words } : undefined;
+          list.push({ ...trip, at: (s + chance(seed, 20 + k)) * SLOT, seed: trip.seed + k, ...(p.event && { party, errand }) });
         }
       }
     }
@@ -279,7 +285,7 @@ export class Walkers {
     if (late && this.agents.some(a => a.trip === seed)) return; // on the way already
     const now = when(eye.clock, eye);
     const { event } = where;
-    const e = trip.errand ?? (event ? { who: event.who[Math.floor(chance(seed, 6) * event.who.length)], from: 'home' as const, to: 'event' as const, out: false, far: [...RIDE, 'home' as const], party: trip.party ?? 1, words: event.words } : errand(where.place, when(trip.at, eye), seed));
+    const e = trip.errand ?? (event ? { who: event.who[Math.floor(chance(seed, 6) * event.who.length)], from: 'home' as const, to: 'event' as const, out: false, far: guestsFrom(seed), party: trip.party ?? 1, words: event.words } : errand(where.place, when(trip.at, eye), seed));
     if (!e || this.free.length < e.party) return;
     const other = trip.end ?? area.pick(e.far, where.x, where.z, where.spots[0].node, seed, now);
     if (!other) return;
@@ -295,7 +301,7 @@ export class Walkers {
     }
     const some = <T>(list: T[], salt: number) => list[Math.floor(chance(seed, salt) * list.length)];
     // Friends sit down on a topchan while one is free, though never on the last one; in winter most go in.
-    const tables = end.tables && chance(seed, 19) < (now.month > 2 && now.month < 12 ? 1 : 0.4) ? end.tables.slice(0, Math.max(1, end.tables.length - 1)) : [];
+    const tables = end.tables && (eye.air?.temperature ?? FROST) >= FROST && chance(seed, 19) < (now.month > 2 && now.month < 12 ? 1 : 0.4) ? end.tables.slice(0, Math.max(1, end.tables.length - 1)) : [];
     const room = [...tables, ...end.spots.filter(t => !end.tables?.includes(t))].filter(t => this.fits(area, end, t, e.party));
     const [a, b] = [some(from.spots, 9), tables.includes(room[0]) ? room[0] : some(room, 10)];
     // Whoever leaves a counter, a bench or a park has come there before: see onward().

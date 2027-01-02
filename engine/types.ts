@@ -38,6 +38,10 @@ export interface Building {
   sources?: string[];
   checked?: string;
   closed?: string;
+  /** Name of the small landmark that takes its place whenever somebody is near. */
+  by?: string;
+  /** Where the front of a landmark leans on its ground floor: x, z and half the width, decimetres. */
+  fronts?: [x: number, z: number, half: number][];
   /** A university or college: gets a front entrance with columns. */
   u?: 1;
   /** Gets domes and minarets, or cupolas with crosses. */

@@ -28,7 +28,9 @@ test('every landmark stands on the ground, at its place and within a budget', ()
       triangles += geometry.index ? geometry.index.count / 3 : count / 3;
     }
     const { min, max } = new THREE.Box3().setFromObject(group);
-    assert.ok(min.y > -0.6 && min.y < 0.5, `${landmark.name}: bottom at ${min.y}`);
+    // The terrace of Sette lies on the seventh floor of the Hyatt.
+    const floor = landmark.name === 'Ресторан Sette' ? 26.9 : 0;
+    assert.ok(min.y > floor - 0.6 && min.y < floor + 0.5, `${landmark.name}: bottom at ${min.y}`);
     assert.ok(Math.abs((landmark.high ?? 0) - max.y) < 1 || (!landmark.high && max.y < 41), `${landmark.name}: high: ${Math.round(max.y)}, or it is built too late`);
     const [x, z, radius] = landmark.clear[0];
     assert.ok(x > min.x - radius && x < max.x + radius && z > min.z - radius && z < max.z + radius, `${landmark.name}: stands elsewhere`);

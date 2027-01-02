@@ -21,6 +21,7 @@ import { beside, bowlOf, CLOTH, placed, POT, shoesOf, type Table } from './tea/s
 import { Glare, GLARE } from './traffic/glare.ts';
 import { LAMPLIGHT, type Lamps, lampsOf, SHINE } from './traffic/lamps.ts';
 import { along, makePath, Network, type Path } from './traffic/net.ts';
+import { type Air, Dining } from './people/dining.ts';
 import { BUILDERS, dressed, type Name, People } from './people/people.ts';
 import * as textures from './models/textures.ts';
 import { dress, marks } from './people/variety.ts';
@@ -274,7 +275,7 @@ function label(text: string, colour: string) {
 /** Something in the streets: where it stands, which way it looks, radians from east to south, and how long, high and wide it is, metres. */
 export interface Found { name: string; at: { x: number; y: number; z: number }; heading: number; size: { x: number; y: number; z: number } }
 
-export interface View { x: number; z: number; distance: number; hour: number; clock: number; /** The day, 2026-01-31; any when nobody says. */ date?: string; month: number; /** A weekend or a holiday. */ rest: boolean; wind: number; /** From 0 by day to 1 in the dark. */ night: number }
+export interface View { x: number; z: number; /** Where the viewer is. */ eye: { x: number; z: number }; distance: number; hour: number; clock: number; /** The day, 2026-01-31; any when nobody says. */ date?: string; month: number; /** A weekend or a holiday. */ rest: boolean; /** Number of the day. */ day: number; air: Air; wind: number; /** From 0 by day to 1 in the dark. */ night: number }
 
 /** Everything in the city that moves, plus stops and metro. */
 export class Actors {
@@ -284,6 +285,8 @@ export class Actors {
   /** Near enough for moving things to cast shadows. */
   close = false;
   people: Walkers;
+  /** Tables of cafes and restaurants, and who sits there. */
+  dining: Dining;
   private roads = new Network();
   private roadCells = new Map<string, { streets: Path[]; walls: Obstacles; parked: number[] }>();
   private places = new Places();
@@ -413,6 +416,7 @@ export class Actors {
     this.cars = this.crowd();
     this.people = this.walkers();
     this.folk = new People([], 120);
+    this.dining = new Dining(light);
     this.topchans = [new Closeup('topchan', light ? 2 : 6), new Closeup('topchan-mid', light ? 6 : 24)];
     loadModel('shoes').then(pairs => {
       this.shoes = pairs.map(({ geometry, material }) => Object.assign(new THREE.InstancedMesh(geometry, material, 24), { count: 0, frustumCulled: false, castShadow: true, receiveShadow: true }));
@@ -457,7 +461,7 @@ export class Actors {
     this.metro.visible = false;
     this.metro.add(trains.mesh);
     this.fleet.blots.mesh.renderOrder = this.fleet.feet.mesh.renderOrder = 1;
-    this.street.add(cars.mesh, buses.mesh, beams.mesh, cones.mesh, this.fleet.glare, this.fleet.blots.mesh, this.fleet.feet.mesh, this.folk.group, ...this.topchans, this.fleet.teapots.mesh, this.fleet.bowls.mesh, this.fleet.topchans.mesh, this.elevated.mesh, ...STOCK.map(k => this.carriages[k].mesh), ...this.lights.map(l => l.lamps));
+    this.street.add(cars.mesh, buses.mesh, beams.mesh, cones.mesh, this.fleet.glare, this.fleet.blots.mesh, this.fleet.feet.mesh, this.folk.group, this.dining.group, ...this.topchans, this.fleet.teapots.mesh, this.fleet.bowls.mesh, this.fleet.topchans.mesh, this.elevated.mesh, ...STOCK.map(k => this.carriages[k].mesh), ...this.lights.map(l => l.lamps));
     this.group.add(this.street, planes.mesh, this.metro);
   }
 
@@ -1249,6 +1253,7 @@ export class Actors {
       this.elevated.end();
       metro.end();
 
+      this.dining.update(view);
       this.folk.group.visible = view.distance < 900;
       this.close = view.distance < 260;
       if (this.folk.group.visible) {
@@ -1264,6 +1269,7 @@ export class Actors {
           this.folk.put(w.id, w.x, w.y, w.z, w.heading, w.speed ? 'stand' : w.motion, this.look(w.look));
           if (w.y > -0.1 && w.y < 0.3) this.blot(view, w.x, w.y, w.z, w.heading, 0.95, 0.95, this.fleet.feet);
         }
+        this.dining.serve(view, this.folk);
         this.folk.end();
         this.furnishTea(view);
       }

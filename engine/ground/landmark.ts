@@ -4,15 +4,26 @@ import { entranceIndex } from '../metro/stationEntrances.ts';
 import { firstView, loadGltf } from '../models/assets.ts';
 import { type Building, CELL, type Cell, cellOrigin, Kind, type Stadium, type Transport } from '../types.ts';
 import { projection } from './geo.ts';
+import { toSegment } from './kit.ts';
 import { stadium } from './stadium.ts';
 import { StillGroup } from './stationary.ts';
 
+type Ring = [x: number, z: number, radius: number];
 export interface Landmark {
   name: string;
   /** Checked facts for the card. */
   about: string;
   /** Circles, x z radius, inside which the plain buildings of the map give way. */
-  clear: [x: number, z: number, radius: number][];
+  clear: Ring[];
+  /** Circles in which only trees, benches, monuments and the cars of the yards give way: a terrace, a place for the cars of guests. */
+  open?: Ring[];
+  /**
+   * One of the many small places of a city: it is drawn only from this near, metres.
+   * From further off the house of the map stands for it, as high, decimetres, and in the same colours.
+   */
+  close?: { within: number; c: string; rc: string; h?: number };
+  /** Where a front leans on the ground floor of a house which stays as it is, x z and half its width: behind it that house has no doors, shops and balconies of its own. */
+  fronts?: Ring[];
   /** Where the front looks: one arrives from that side. */
   face: [x: number, z: number];
   /** Metres, for what is taller than forty: from so much further it is seen and has to be built. */
@@ -28,6 +39,9 @@ export interface Landmark {
   checked?: string;
   /** Said when nobody is let in now: closed for repairs since when. */
   closed?: string;
+  /** Open and close, o'clock, for a place with guests; without them as most cafes are. */
+  hours?: [open: number, close: number];
+  /** Tables, bays and lamps of a place with guests go into userData.hosting of the group, see people/dining.ts. */
   build(): THREE.Group;
   /** Called once, when somebody comes near: adds what is too heavy to fetch for everybody. */
   near?(group: THREE.Group): Promise<unknown>;
@@ -50,32 +64,45 @@ const middle = (p: number[]): [x: number, z: number] => {
   }
   return [(x * 2) / p.length, (z * 2) / p.length];
 };
-const circles = () => (city.landmarks ?? []).flatMap(l => l.clear);
-const covered = (x: number, z: number, among = circles()) => among.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r);
-/** Only the circles that reach a cell, for it has thousands of trees; the middle of a large building may lie in the next cell. */
-const reaching = (ox: number, oz: number, edge = 300) => circles().filter(([x, z, r]) => Math.abs(x - ox - CELL / 2) < CELL / 2 + edge + r && Math.abs(z - oz - CELL / 2) < CELL / 2 + edge + r);
+const within = (x: number, z: number, rings: Ring[]) => rings.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r);
+/** Everything a landmark keeps free of trees and small things. */
+const rings = ({ clear, open = [] }: Landmark) => [...clear, ...open];
+/** Only the landmarks that reach a cell, for it has thousands of trees; the middle of a large building may lie in the next cell. */
+const reaching = (ox: number, oz: number, edge = 300) => (city.landmarks ?? []).filter(l => rings(l).some(([x, z, r]) => Math.abs(x - ox - CELL / 2) < CELL / 2 + edge + r && Math.abs(z - oz - CELL / 2) < CELL / 2 + edge + r));
 
-/** Buildings of a cell without those a landmark stands in for. */
-export function plain(key: string, cell: Cell) {
+/** Buildings of a cell without those a landmark stands in for. Where a small one does so only from close by, its house stays and takes over its name and looks. */
+export function plain(key: string, cell: Cell): Building[] {
   const [ox, oz] = cellOrigin(key);
   const near = reaching(ox, oz);
-  return cell.buildings.filter(b => {
+  const fronts = near.flatMap(l => l.fronts ?? []).map(([x, z, half]): Ring => [(x - ox) * 10, (z - oz) * 10, half * 10]);
+  return cell.buildings.flatMap(b => {
+    const leaning = fronts.filter(([x, z]) => b.p.some((_, i) => i % 2 === 0 && toSegment(x, z, b.p[i], b.p[i + 1], b.p[(i + 2) % b.p.length], b.p[(i + 3) % b.p.length]) < 20));
+    // Also for those who look for its doors in the cell itself.
+    if (leaning.length) b.fronts = leaning;
     const [x, z] = middle(b.p);
-    return !covered(ox + x / 10, oz + z / 10, near);
+    const l = near.find(({ clear }) => within(ox + x / 10, oz + z / 10, clear));
+    if (!l?.close) return l ? [] : [b];
+    const { name, about, sources, checked, closed, close: { c, rc, h = b.h } } = l;
+    return [{ ...b, c, rc, h, n: name, by: name, about, sources, checked, closed }];
   });
 }
 
-/** Trees of a cell that do not grow through a landmark. */
-export function openTrees(key: string, { trees }: Cell) {
-  const [ox, oz] = cellOrigin(key);
-  const near = reaching(ox, oz).map(([x, z, r]) => [(x - ox) * 10, (z - oz) * 10, (r * 10) ** 2]), open: number[] = [];
-  if (!near.length) return trees;
-  for (let i = 0; i < trees.length; i += 2) {
-    const [x, z] = [trees[i], trees[i + 1]];
-    if (!near.some(([cx, cz, rr]) => (x - cx) ** 2 + (z - cz) ** 2 < rr)) open.push(x, z);
+/** Those places of a list, `step` numbers each, decimetres from the corner of the cell, that lie outside of all these circles. */
+function outside(list: number[], step: number, key: string, circles: Ring[]) {
+  const [ox, oz] = cellOrigin(key), near = circles.map(([x, z, r]) => [(x - ox) * 10, (z - oz) * 10, (r * 10) ** 2]), left: number[] = [];
+  if (!near.length) return list;
+  for (let i = 0; i < list.length; i += step) {
+    const x = list[i], z = list[i + 1];
+    if (!near.some(([cx, cz, rr]) => (x - cx) ** 2 + (z - cz) ** 2 < rr)) for (let k = 0; k < step; k++) left.push(list[i + k]);
   }
-  return open;
+  return left;
 }
+/** Trees of a cell that do not grow through a landmark. */
+export const openTrees = (key: string, { trees }: Cell) => outside(trees, 2, key, reaching(...cellOrigin(key)).flatMap(rings));
+/** Half a car, metres. */
+const CAR = 2.2;
+/** Cars of the yards that neither stand on the terrace of a landmark nor in the places of its guests. */
+export const openCars = (key: string, { parked }: Cell) => outside(parked, 3, key, reaching(...cellOrigin(key)).flatMap(({ open = [] }) => open.map(([x, z, r]): Ring => [x, z, r + CAR])));
 
 /** Takes the generic monuments out of the places where a landmark has its own, and benches off the stairs of the metro. */
 export function clearThings({ things, entrances = [] }: Transport) {
@@ -88,16 +115,48 @@ export function clearThings({ things, entrances = [] }: Transport) {
     }
     things.bench = kept;
   }
+  const [full, open] = [(l: Landmark) => l.clear, (l: Landmark) => l.open ?? []].map(of => among((city.landmarks ?? []).flatMap(of)));
   for (const [kind, list] of Object.entries(things) as [keyof Transport['things'], number[]][]) {
-    if (!/statue|sculpture|bust|obelisk|stele|flame|locomotive|plane|tank/.test(kind)) continue;
-    things[kind] = list.filter((_, i) => !covered(list[i - (i % 4)], list[i - (i % 4) + 1]));
+    const monument = /statue|sculpture|bust|obelisk|stele|flame|locomotive|plane|tank/.test(kind), kept: number[] = [];
+    for (let i = 0; i < list.length; i += 4) {
+      const [x, z] = [list[i], list[i + 1]];
+      if (!open(x, z) && !(monument && full(x, z))) kept.push(x, z, list[i + 2], list[i + 3]);
+    }
+    things[kind] = kept;
   }
+}
+/** Is a place inside one of these circles? There are a thousand of them and nine thousand things ask, so each circle is kept by the squares it touches. */
+function among(rings: Ring[]) {
+  const squares = new Map<string, Ring[]>(), at = (v: number) => Math.floor(v / 100);
+  for (const ring of rings) {
+    const [x, z, r] = ring;
+    for (let a = at(x - r); a <= at(x + r); a++) for (let b = at(z - r); b <= at(z + r); b++) squares.set(`${a} ${b}`, [...(squares.get(`${a} ${b}`) ?? []), ring]);
+  }
+  return (x: number, z: number) => within(x, z, squares.get(`${at(x)} ${at(z)}`) ?? []);
 }
 
 /** What the card needs to know, in the shape of an ordinary building whose outline is the box round the model. */
 export function card({ name, about, since, sources, checked, closed }: Landmark, group: THREE.Group): Building {
   const { min, max } = new THREE.Box3().setFromObject(group);
   return { p: [min.x, min.z, max.x, min.z, max.x, max.z, min.x, max.z].map(v => Math.round(v * 10)), h: Math.round(max.y * 10), k: Kind.public, n: name, about, y: since, sources, checked, closed };
+}
+
+const unlit = new WeakMap<THREE.Material, THREE.Material>();
+/** When the last guests have gone the windows and the name of a place go dark. True when that has changed. */
+export function darken(group: THREE.Group, closed: boolean) {
+  if (!!group.userData.dark === closed) return false;
+  group.userData.dark = closed;
+  for (const part of group.children) if (part instanceof THREE.Mesh) {
+    const look = part.material as THREE.MeshStandardMaterial;
+    if (!closed) part.material = part.userData.lit ?? look;
+    else if (look.name === 'lit') {
+      part.userData.lit = look;
+      // Another look with the same pictures: many places share the lit one.
+      if (!unlit.has(look)) unlit.set(look, Object.assign(look.clone(), { name: '', emissiveIntensity: 0 }));
+      part.material = unlit.get(look)!;
+    }
+  }
+  return true;
 }
 
 /** Where it is and how big, as Stage.find gives it: along its own front and not along the map. */
@@ -113,6 +172,13 @@ export function measured({ name, face }: Landmark, group: THREE.Object3D) {
   group.updateMatrixWorld(true);
   const [{ x, z }, size] = [box.getCenter(new THREE.Vector3()).applyMatrix4(turned.matrixWorld.invert()), box.getSize(new THREE.Vector3())];
   return { name, at: { x, y: 0, z }, heading, size: { x: size.x, y: box.max.y, z: size.z } };
+}
+
+const DOWN = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
+/** How high one stands at a place of the city before a model: on the ground, a step or a landing. */
+export function floorOf(group: THREE.Object3D, x: number, z: number) {
+  DOWN.ray.origin.set(x, 2, z);
+  return DOWN.intersectObjects(group.children.filter(c => c.name !== 'fine'))[0]?.point.y ?? 0;
 }
 
 /** Where a model stands in the way of somebody on foot, between the knee and the head: points every third of a metre, x and z by turns. */
