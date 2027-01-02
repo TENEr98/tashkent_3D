@@ -37,6 +37,6 @@ test('what means something else stays as it is', () => {
 test('distances are plain roots', () => {
   const code = 'export const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) + Math.hypot(1, 2, Math.hypot(3, 4)) + Math.hypot(...a.all) + Math.hypot(5);', after = plain(code);
   assert.equal(after.match(/Math\.hypot/g)!.length, 2);
-  const far = new Function(`${after.replace('export const far =', 'return')}`.replace(/;\nfunction/, ';\nfunction'))() as (a: object, b: object) => number;
+  const far = new Function(after.replace('export const far =', 'return'))() as (a: object, b: object) => number;
   assert.ok(Math.abs(far({ x: 3, z: 0, all: [6, 8] }, { x: 0, z: 4 }) - (5 + Math.hypot(1, 2, 5) + 10 + 5)) < 1e-12);
 });
