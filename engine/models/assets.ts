@@ -5,6 +5,7 @@ import { discard, dismiss, share } from '../ground/handOver.ts';
 import { city } from '../city.ts';
 import { makeBus, PLAIN } from './bus.ts';
 import { press } from './press.ts';
+import { makeScooter } from './scooter.ts';
 import type { Building } from '../types.ts';
 import { Kind } from '../types.ts';
 
@@ -165,8 +166,8 @@ export const SOURCES = {
     block6: { front: '+z' },
   }),
 };
-/** The bus is made of numbers, see bus.ts. */
-export type ModelName = keyof typeof SOURCES | 'bus';
+/** The last two are made of numbers, see bus.ts and scooter.ts. */
+export type ModelName = keyof typeof SOURCES | 'bus' | 'scooter';
 /** Which way a file faces and how long the thing really is, when the city knows. */
 export const sourceOf = (name: string): Source | undefined => (SOURCES as Record<string, Source>)[name];
 
@@ -241,8 +242,8 @@ export function fingerprint(bytes: Uint8Array) {
 
 export async function loadModel(name: ModelName): Promise<Model> {
   await firstView;
-  if (name === 'bus') {
-    const model = makeBus(city.buses ?? PLAIN);
+  if (name === 'bus' || name === 'scooter') {
+    const model = name === 'bus' ? makeBus(city.buses ?? PLAIN) : makeScooter();
     for (const tell of onModel) tell(name, model);
     return model;
   }

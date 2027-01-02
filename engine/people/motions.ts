@@ -2,8 +2,8 @@ import * as THREE from 'three';
 
 /** What people do besides walking and standing. The same movements serve everybody: only the turns of the bones are stored, once for men and once for women. */
 export const MOTIONS = ['sit', 'chat', 'tea', 'teachat', 'talk', 'phone', 'clap', 'wave'] as const;
-/** Nobody was recorded in a car, at the wheel or beside it, or stopping one: their arms and legs are laid out by seated() and hailing(), and the rest is that of the movement named here. */
-export const MADE = { drive: 'sit', ride: 'sit', hail: 'wave' } as const;
+/** Nobody was recorded in a car, at the wheel or beside it, or stopping one: or riding a scooter: their arms and legs are laid out by seated(), hailing() and astride(), and the rest is that of the movement named here. */
+export const MADE = { drive: 'sit', ride: 'sit', hail: 'wave', moto: 'sit', stop: 'sit' } as const;
 export const MOVES = [...MOTIONS, ...(Object.keys(MADE) as (keyof typeof MADE)[])] as const;
 export type Motion = 'stand' | (typeof MOVES)[number];
 /** Cross-legged on a mat; everybody else stands or sits on a seat with the feet on the ground. */
@@ -137,6 +137,8 @@ function remade(rig: Rig, clip: Clip, frames: number, from: (frame: number) => n
   }
   return { seconds: clip.seconds, root, turns };
 }
+/** From the hips of whoever rides a scooter: the grips, and where the feet stand, to each side. */
+export const SCOOTER = { grip: [0.47, 0.13, 0.29], foot: [0.43, -0.5, 0.1], /** The left one on the road while it stands. */ down: [0.14, -0.81, 0.3] } as const;
 const [RIGHT, UP] = [new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0)];
 /** Somebody in the seat of a car. At the wheel (`steers`) the frames go from the wheel turned all the way to the left to all the way to the right; a passenger moves as one who sits on a bench. */
 export const seated = (rig: Rig, sit: Clip, frames: number, steers: boolean) => remade(rig, sit, frames, f => (steers ? 0 : f), ({ bones, swing, point, way, reach }, f) => {
@@ -164,5 +166,20 @@ export const hailing = (rig: Rig, wave: Clip, frames: number) => remade(rig, wav
     reach(shoulder, fore, hand, bones[shoulder].at.clone().addScaledVector(to, long * 0.97), new THREE.Vector3(-0.5, -1, 0));
     // The hand goes on where the arm points, and hangs a little lower with every beat.
     point(hand, new THREE.Vector3(1, 0, 0).applyQuaternion(bones[hand].turn), way(fore, bones[hand].at).normalize().add(new THREE.Vector3(0, side > 0 ? -0.15 - beat * 0.3 : 0, 0)));
+  }
+});
+/** Somebody on a scooter: the back nearly upright, both hands on the grips, the feet before them on the board. They keep still, or the helmet would not stay on. `stands`: at a light, with one foot on the ground. */
+export const astride = (rig: Rig, sit: Clip, frames: number, stands = false) => remade(rig, sit, frames, () => 0, ({ bones, swing, point, way, reach }) => {
+  swing(2, new THREE.Quaternion().setFromAxisAngle(RIGHT, 0.06));
+  const shoulders = way(7, bones[11].at), hips = bones[0].at;
+  swing(2, new THREE.Quaternion().setFromAxisAngle(UP, -Math.atan2(shoulders.x, shoulders.z)));
+  for (const [thigh, calf, foot, side] of LEGS) {
+    const [x, y, z] = stands && side < 0 ? SCOOTER.down : SCOOTER.foot;
+    reach(thigh, calf, foot, new THREE.Vector3(hips.x + x, hips.y + y, hips.z + side * z), new THREE.Vector3(0.5, 1, side * 0.5));
+  }
+  for (const [shoulder, fore, hand, side] of ARMS) {
+    const grip = new THREE.Vector3(hips.x + SCOOTER.grip[0], hips.y + SCOOTER.grip[1], hips.z + side * SCOOTER.grip[2]);
+    reach(shoulder, fore, hand, grip.clone().add(new THREE.Vector3(-0.07, 0.03, 0)), new THREE.Vector3(-0.2, -1, side * 0.8));
+    point(hand, new THREE.Vector3(1, 0, 0).applyQuaternion(bones[hand].turn), way(hand, grip));
   }
 });

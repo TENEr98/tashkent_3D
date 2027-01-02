@@ -8,9 +8,9 @@ import { tashkent } from '../../frontend/tashkent/index.ts';
 import { LANDMARKS } from '../../frontend/tashkent/landmarks/index.ts';
 import { along, makePath, Network } from '../../engine/traffic/net.ts';
 import { entranceKind, PITS } from '../../engine/metro/stationEntrances.ts';
-import { isLorry, sizeFor } from '../../engine/traffic/cars.ts';
+import { sizeFor } from '../../engine/traffic/cars.ts';
 import { Signals } from '../../engine/traffic/lights.ts';
-import { crowded } from '../../engine/traffic/riders.ts';
+import { noRoom } from '../../engine/traffic/riders.ts';
 import { type Body, Crowd, Neighbours } from '../../engine/traffic/traffic.ts';
 import { type Cell, cellOrigin, type CityIndex, type SiteCard, type Transport } from '../../engine/types.ts';
 import type { Hosting } from '../../engine/people/dining.ts';
@@ -153,7 +153,7 @@ for (const [name, x, z] of PLACES) {
     const cars = new Crowd(roads, 'car', 260, random);
     cars.keepFree(transport.walks, transport.signals);
     cars.agents.forEach((a, i) => Object.assign(a, sizeFor(i, cars.urgent(a))));
-    cars.full = a => isLorry(a.rank) || crowded(a.rank);
+    cars.full = noRoom;
     cars.active = hour === 3 ? 45 : 150;
     /** Who has raised a hand, and who has got into a car or out of one. */
     const [hailed, rode, got] = Array.from({ length: 3 }, () => new Set<number>());

@@ -4,7 +4,7 @@ import { isLorry, sizeFor } from '../../engine/traffic/cars.ts';
 import { LETS, type Mark, marksOf } from '../../engine/traffic/lanes.ts';
 import { along, makePath, Network } from '../../engine/traffic/net.ts';
 import { Signals } from '../../engine/traffic/lights.ts';
-import { crowded } from '../../engine/traffic/riders.ts';
+import { noRoom } from '../../engine/traffic/riders.ts';
 import { type Agent, type Body, Crowd, type Halt, Neighbours } from '../../engine/traffic/traffic.ts';
 import { Places, placesOf, type Trip } from '../../engine/traffic/trips.ts';
 import { type Cell, cellOrigin, type Transport } from '../../engine/types.ts';
@@ -114,7 +114,7 @@ for (const [name, x, z] of PLACES) {
   /** Those whom somebody at the kerb has stopped, about as often as it happens in the city, see lifts.ts; and how many of them have stood there for as long as one needs to get in. */
   const halts: Halt[] = [], luck = seeded(99);
   let served = 0;
-  cars.full = a => isLorry(a.rank) || crowded(a.rank);
+  cars.full = noRoom;
   for (let t = 0; t < seconds; t += STEP) {
     const near = new Neighbours();
     for (const a of people.agents) if (a.path) near.add(a);

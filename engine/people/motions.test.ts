@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { DataUtils } from 'three';
-import { BONES, bytes, hailing, HELM, MOTIONS, onRim, readClips, RIGHT_HAND, seated, skeleton } from './motions.ts';
+import { astride, BONES, bytes, hailing, HELM, MOTIONS, onRim, readClips, RIGHT_HAND, SCOOTER, seated, skeleton } from './motions.ts';
 
 const folder = new URL('../../frontend/public/models/people/', import.meta.url);
 const clips = readClips(JSON.parse(readFileSync(new URL('motions.json', folder), 'utf8')));
@@ -52,6 +52,23 @@ test('whoever stops a car stands with the right arm held out to the road, not up
       assert.ok(right[2] > 0.3 && right[0] > 0.15 && right[1] < 0.02 && right[1] > -0.25, `${file}, frame ${f}: the right hand is ${right.map(v => v.toFixed(2))} from the shoulder`);
       assert.ok(left[1] < -0.4 && Math.abs(left[2]) < 0.2, `${file}, frame ${f}: the left one ${left.map(v => v.toFixed(2))}`);
     }
+  }
+});
+
+test('a courier holds both grips, has the feet on the board, sits upright and keeps still', () => {
+  for (const { file, sex, rig } of people.filter(p => p.rig.scale > 0.9)) {
+    const clip = astride(rig, clips.sit[sex], FRAMES), at = (f: number, b: number) => { const bones = skeleton(rig, clip, f); return [3, 7, 11].map(i => bones[b][i] - bones[0][i]); };
+    for (const [hand, foot, side] of [[9, 16, -1], [RIGHT_HAND, 20, 1]]) {
+      const [grip, board] = [at(0, hand), at(0, foot)], off = Math.hypot(...grip.map((v, i) => v - [SCOOTER.grip[0] - 0.07, SCOOTER.grip[1] + 0.03, side * SCOOTER.grip[2]][i]));
+      assert.ok(off < 0.09, `${file}: a hand is ${off.toFixed(3)} m off the grip`);
+      assert.ok(Math.hypot(...board.map((v, i) => v - [SCOOTER.foot[0], SCOOTER.foot[1], side * SCOOTER.foot[2]][i])) < 0.06, `${file}: a foot at ${board}`);
+    }
+    // At a light the left foot is on the road, as far below the hips as these are above it.
+    const waits = astride(rig, clips.sit[sex], FRAMES, true), bones = skeleton(rig, waits, 0), down = bones[16][7] - bones[0][7];
+    assert.ok(down < -0.66 && bones[16][11] < bones[0][11] - 0.2, `${file}: the foot is ${down.toFixed(2)} below the hips`);
+    const head = at(0, HEAD);
+    assert.ok(Math.abs(head[0]) < 0.2 && Math.abs(head[2]) < 0.05 && head[1] > 0.48, `${file}: the head is at ${head}`);
+    assert.ok(Math.hypot(...head.map((v, i) => v - at(13, HEAD)[i])) < 1e-3);
   }
 });
 

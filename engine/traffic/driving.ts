@@ -111,9 +111,14 @@ export function boxes(ax: number, az: number, afx: number, afz: number, al: numb
     Math.abs(dz * bfx - dx * bfz) < bw + al * s + aw * c
   );
 }
+/** So many metres more than its own length a car keeps from a sharp bend, and what is not one: the cosine of its angle. */
+const [CORNER, STRAIGHT] = [4, 0.93];
 /** Room kept at each end of a car: half the step between poses and half the distance between bumpers in a queue. */
 const SPARE = 1.1;
 const meet = (a: Pose, b: Pose) => Math.abs(a.y - b.y) < 2.5 && boxes(a.x, a.z, a.fx, a.fz, halfLength(a.owner) + SPARE, girth(a.owner), b.x, b.z, b.fx, b.fz, halfLength(b.owner) + SPARE, girth(b.owner));
+
+/** Is this car a whole length ahead of one that stands beside it and looks the same way? Where two lanes become one each of them would wait for the other. */
+const past = (me: Pose, other: Pose) => me.fx * other.fx + me.fz * other.fz > 0.8 && (me.x - other.x) * other.fx + (me.z - other.z) * other.fz > halfLength(me.owner) + halfLength(other.owner) - 0.3;
 
 /** Does the one who came by `other` go before the one who came by `mine`: main road, oncoming before a left turn, straight before a merge, from the right. */
 export function goesFirst(other: Pick<Entry, 'fx' | 'fz' | 'rank' | 'turn'>, mine: Pick<Entry, 'fx' | 'fz' | 'rank' | 'turn'>) {
@@ -339,9 +344,10 @@ export class Driving {
     let may: boolean | null = null;
     const [cx, cz] = [Math.floor(x / CELL), Math.floor(z / CELL)], reach = Math.ceil(16 / CELL);
     for (let i = -reach; i <= reach; i++) for (let j = -reach; j <= reach; j++) for (const o of this.clear.get((cx + i) * 100_003 + cz + j) ?? []) {
-      const [dx, dz] = [x - o.x, z - o.z], ahead = dx * o.dx + dz * o.dz, way = fx * o.dx + fz * o.dz;
+      const [dx, dz] = [x - o.x, z - o.z], way = fx * o.dx + fz * o.dz, ahead = (dx * o.dx + dz * o.dz) * (way < 0 ? -1 : 1);
       if ((o.both ? Math.abs(way) : way) < 0.6 || Math.abs(dz * o.dx - dx * o.dz) > o.half + 0.5) continue;
-      if (ahead > -long - o.from && ahead < long + o.to) may ??= false;
+      // Behind somebody who has stopped short one stands up to a metre before the place one has chosen.
+      if (ahead > -long - o.from && ahead < long + o.to + 1) may ??= false;
       else if (!o.both && ahead > -long - 2.6 && ahead < 0) may = true;
     }
     return may;
@@ -523,11 +529,19 @@ export class Driving {
     const aside = pilot.offset > laneOffsets(path).at(-1)! + 0.3;
     const [fx, fz] = [Math.cos(heading), Math.sin(heading)];
     const [nx, nz] = [last.x + Math.cos(last.heading + bend / 2), last.z + Math.sin(last.heading + bend / 2)], may = this.stands(nx, nz, fx, fz, halfLength(a)), free = !pushed && straight && !aside && (may ?? !crossing);
+    // Nobody stops with the nose in a sharp bend of a street of two lanes, or with the tail in it: whoever comes the other way needs all of it.
+    let clear = free;
+    if (!path.oneway && path.width <= 8) for (let k = a.track.length - 1, far = halfLength(a) + SPARE + CORNER; k >= 0 && last.n + 1 - a.track[k].n <= far; k--) {
+      const before = a.track[k];
+      if (before.fx * fx + before.fz * fz > STRAIGHT) continue;
+      clear = false;
+      if (before.state === 'planned') before.free = false;
+    }
     const top = path.width > 12 ? 15 : !path.oneway && path.width < 5 ? 7.5 : 10;
     const pose: Pose = {
-      owner: a, n: last.n + 1, x: nx, z: nz, y, climb, heading, fx, fz, bend, crossing, free, kept: may === false, turn,
+      owner: a, n: last.n + 1, x: nx, z: nz, y, climb, heading, fx, fz, bend, crossing, free: clear, kept: may === false, turn,
       limit: Math.min(top, Math.sqrt(2.4 / Math.max(0.001, Math.abs(bend)))),
-      entry: free ? { path, dir, fx, fz, rank: path.oneway ? path.width : path.width / 2, turn } : last.free ? { ...last.entry, turn } : last.entry,
+      entry: clear ? { path, dir, fx, fz, rank: path.oneway ? path.width : path.width / 2, turn } : last.free ? { ...last.entry, turn } : last.entry,
       state: 'gone', stand: false, ticket: 0, after: [], pilot: { ...pilot, route: [...pilot.route] },
     };
     a.track.push(pose);
@@ -543,8 +557,9 @@ export class Driving {
   }
   /** The pose with this number, laid when needed. */
   private pose(a: Agent, n: number): Pose | undefined {
-    const first = a.track[0].n;
-    while (n - first >= a.track.length) if (!this.lay(a)) return;
+    const first = a.track[0].n, far = Math.ceil(halfLength(a) + SPARE + CORNER);
+    // Whether one may stand there is known only when the way is laid past the next bend.
+    while (n + far - first >= a.track.length && this.lay(a));
     return a.track[n - first];
   }
 
@@ -570,7 +585,7 @@ export class Driving {
           if (!crossed || this.locks(a, crossed)) return a.taken < need ? 'red' : '';
           break;
         }
-        const others = this.across(p, 'taken');
+        const all = this.across(p, 'taken'), others = all.length ? all.filter(o => !(o.stand && past(p, o))) : all;
         if (others.some(o => o.stand)) break;
         run.push(p);
         before.push(others);

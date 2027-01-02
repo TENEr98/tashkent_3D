@@ -2,11 +2,14 @@ import * as THREE from 'three';
 import { Many } from '../models/many.ts';
 import type { Name, People } from '../people/people.ts';
 import { type Cabin, helmAt, seatAt, simpleSeats, steeringWheel } from './cabin.ts';
+import { isCourier, isLorry } from './cars.ts';
 import { COACH, SEATS, WHEEL } from './coach.ts';
+import { ASTRIDE, helmet } from '../models/scooter.ts';
 
 // Who sits in the cars: in every one that drives there is somebody at the wheel, and they really steer: their hands go round with it as far as the front
 // wheels are turned, and they look where a driver looks. Only close by, from further away nobody sees them.
 
+const HELMETS = ['#f4f4f2', '#1d1f21', '#1d1f21', '#b3262a', '#f0c419'].map(css => new THREE.Color(css));
 /** From how near one sees who is in a car, metres. */
 const NEAR = 48;
 /** Front wheels turned so far, radians, mean the steering wheel is turned as far as hands go without letting go. */
@@ -35,12 +38,14 @@ export interface Blow { stood: number; stands: number; ahead: number; right: num
 const [OUT, BACK, WALKS] = [1.2, 0.7, 1.3];
 
 /** Is somebody's seat behind on the right taken by one who belongs to this car? */
-export const crowded = (number: number) => luck(number, 5) < 0.22;
+const crowded = (number: number) => luck(number, 5) < 0.22;
+/** Who has no room for somebody at the kerb. */
+export const noRoom = ({ rank }: { rank: number }) => isLorry(rank) || isCourier(rank) || crowded(rank);
 
-interface Rider { id: number; seat: THREE.Matrix4; steer: number | null; look: number; light: number; who: 'men' | 'women' | 'children'; /** Somebody in particular: what they may look like. */ names?: readonly Name[]; /** Not in the car: on foot beside it. */ out?: { heading: number; motion: 'stand' | 'talk' } }
+interface Rider { id: number; seat: THREE.Matrix4; steer: number | null; look: number; light: number; who: 'men' | 'women' | 'children'; /** Somebody in particular: what they may look like. */ names?: readonly Name[]; /** On a scooter, in a helmet; while it stands with one foot on the road. */ moto?: 'moto' | 'stop'; /** Not in the car: on foot beside it. */ out?: { heading: number; motion: 'stand' | 'talk' } }
 
 export class Riders {
-  readonly things: [Many, Many] = [new Many(steeringWheel(), 80), new Many(simpleSeats(), 80)];
+  readonly things: [Many, Many, Many] = [new Many(steeringWheel(), 80), new Many(simpleSeats(), 80), new Many(helmet(), 40)];
   private eye = { x: 0, y: 0, z: 0 };
   private now = 0;
   private reach = NEAR;
@@ -93,6 +98,12 @@ export class Riders {
       if (luck(run, i + 20) < share) this.list.push({ id: id + 1 + i, seat: at(...seat), steer: null, look: glance(this.now, id + 1 + i, 9, 0), light, who: luck(run, i + 60) < 0.46 ? 'men' : luck(run, i + 60) < 0.92 ? 'women' : 'children' });
     });
   }
+  /** A courier on a scooter that stands as `place`. */
+  courier(rank: number, place: THREE.Matrix4, speed: number) {
+    const [x, y, z] = place.elements.slice(12);
+    if (Math.hypot(x - this.eye.x, y - this.eye.y, z - this.eye.z) > this.reach * 1.5) return;
+    this.list.push({ id: FIRST + rank * 8, seat: new THREE.Matrix4().makeTranslation(...ASTRIDE).premultiply(place), steer: null, look: glance(this.now, rank, speed, 0) * 0.4, light: 1, who: 'men', moto: speed < 0.3 ? 'stop' : 'moto' });
+  }
   /** The driver gets out, walks along the car to where it was hit, spreads the hands, and is back before it drives on. Null while they sit in it. */
   private outside(place: THREE.Matrix4, [helm]: Cabin['helm'], { stood, stands, ahead, right, long, wide }: Blow) {
     if (stood < OUT || stood > stands - BACK) return null;
@@ -109,9 +120,14 @@ export class Riders {
       const some = (kind: RegExp) => { const fit = folk.names.filter(n => kind.test(n)); return fit.length ? fit : folk.names; };
       this.names = { men: some(/^(m|b01)/), women: some(/^(f|bf)/), children: some(/^(g|k|b06)/) };
     }
-    for (const { id, seat, steer, look, light, who, out, names = this.names[who] } of this.list) {
+    const helmets = this.things[2];
+    for (const { id, seat, steer, look, light, who, out, moto, names = this.names[who] } of this.list) {
       if (out) folk.put(id, seat.elements[12], seat.elements[13], seat.elements[14], out.heading, out.motion, names);
-      else folk.ride(id, seat, steer, look, light, names);
+      else folk.ride(id, seat, steer, look, light, names, moto);
+      const head = moto && folk.helmet(id, seat);
+      if (!head || helmets.count >= 40) continue;
+      helmets.setColorAt(helmets.count, HELMETS[id % HELMETS.length]);
+      helmets.setMatrixAt(helmets.count++, head);
     }
     for (const things of this.things) things.spread();
   }

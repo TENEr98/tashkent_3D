@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { counted, firstView, loadGltf } from '../models/assets.ts';
 import { Many } from '../models/many.ts';
 import { once } from '../once.ts';
-import { bake, BONES, bytes, type Clips, FEET, hailing, MADE, type Motion, MOTIONS, MOVES, ON_MAT, readClips, type Rig, RIGHT_HAND, seated, skeleton } from './motions.ts';
+import { astride, bake, BONES, bytes, type Clips, FEET, hailing, MADE, type Motion, MOTIONS, MOVES, ON_MAT, readClips, type Rig, RIGHT_HAND, seated, skeleton } from './motions.ts';
 import { bowl, china } from '../tea/china.ts';
 import { stationary } from '../ground/stationary.ts';
 
@@ -117,6 +117,8 @@ class Look {
   private poses: { value: THREE.DataTexture } | null = null;
   /** About what the head turns when they sit in a car. */
   private neck = new THREE.Vector3();
+  /** Where the head begins on a scooter, from the hips: a helmet sits over it. */
+  readonly crown = new THREE.Vector3();
   private rig: Rig & { sex: 'm' | 'f'; lift: Record<string, number> } | null = null;
   private asked = false;
   constructor(name: Name, capacity: number, group: THREE.Group, load: typeof loadGltf) {
@@ -156,6 +158,10 @@ class Look {
       const sit = clips.sit[rig.sex], [drives, rides] = [true, false].map(steers => seated(rig, sit, frames, steers)), lift = -skeleton(rig, drives, 0)[0][7];
       learn(MOVES.indexOf('drive'), drives, lift);
       learn(MOVES.indexOf('ride'), rides, lift);
+      const courier = astride(rig, sit, frames), low = -skeleton(rig, courier, 0)[0][7], top = skeleton(rig, courier, 0)[5];
+      learn(MOVES.indexOf('moto'), courier, low);
+      learn(MOVES.indexOf('stop'), astride(rig, sit, frames, true), low);
+      this.crown.set(top[3], top[7] + low, top[11]);
       learn(MOVES.indexOf('hail'), hailing(rig, clips.wave[rig.sex], frames), rig.lift.wave);
       const head = skeleton(rig, drives, frames >> 1)[5];
       this.neck.set(head[3], head[7] + lift, head[11]);
@@ -270,7 +276,7 @@ export class People {
    * Somebody in a car. `seat`: where the hips are, turned as the car is. `steer`: how far the wheel is turned, -1 to 1; null for whoever only rides along.
    * `glance`: how far to the right the head is turned, radians. `light`: what part of it comes in through the glass.
    */
-  ride(id: number, seat: THREE.Matrix4, steer: number | null, glance: number, light: number, names: readonly Name[] = this.names) {
+  ride(id: number, seat: THREE.Matrix4, steer: number | null, glance: number, light: number, names: readonly Name[] = this.names, astride?: 'moto' | 'stop') {
     const [x, y, z] = seat.elements.slice(12);
     let gait = this.gaits.get(id);
     if (!gait || !names.includes(gait.name)) this.gaits.set(id, (gait = { x, z, metres: 0, moving: 0, name: this.unlike(id, x, z, names), seen: this.now }));
@@ -280,11 +286,16 @@ export class People {
     look.learn();
     const { mesh, frames, rounds } = look;
     if (!rounds || !mesh || mesh.count >= this.capacity || !mesh.sees(x, y, z)) return;
-    const i = mesh.count++, n = MOVES.indexOf(steer === null ? 'ride' : 'drive');
+    const i = mesh.count++, n = MOVES.indexOf(astride ?? (steer === null ? 'ride' : 'drive'));
     mesh.setMatrixAt(i, matrix.copy(seat).scale(size.setScalar(height(id))));
     mesh.setColorAt(i, tint(id));
     const frame = steer === null ? ((this.now / 1000 / rounds[n] + chance(id, 4)) % 1) * frames * 0.9999 : ((Math.max(-1, Math.min(1, steer)) + 1) / 2) * (frames - 1);
     mesh.extras.gait.setXYZW(i, glance, (n + 1) * frames + frame, -light, chance(id, 5));
+  }
+  /** The place for the helmet of whoever sits astride as `seat` stands; null until they can. */
+  helmet(id: number, seat: THREE.Matrix4) {
+    const look = this.looks.get(this.face(id)!), tall = height(id);
+    return look?.rounds ? new THREE.Matrix4().makeTranslation(look.crown.x * tall + 0.02, look.crown.y * tall + 0.1, look.crown.z * tall).premultiply(seat) : null;
   }
   /** Everything one would know somebody by, for whoever draws them from close by. */
   like(id: number) {

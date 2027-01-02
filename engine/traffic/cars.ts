@@ -30,9 +30,14 @@ export interface Car {
 }
 /** Every ninth. */
 export const isLorry = (i: number) => i % 9 === 4;
+/** Couriers on scooters: every seventeenth. */
+export const isCourier = (i: number) => i % 17 === 5 && !isLorry(i) && i % 13 !== 6;
+/** Their boxes, in colours one sees in the city; no firm is named. */
+export const BOXES = ['#f0c419', '#f0c419', '#6a3aa2', '#2c9c55', '#1fa8a0'];
 /** How much longer than a common car at each end, and half the width, for the car with this number. */
 export function sizeFor(i: number, urgent: boolean, light = false) {
   if (isLorry(i) || urgent) return { long: 1.35, wide: 1.2 };
+  if (isCourier(i)) return { long: -1.32, wide: 0.4 };
   const [length, , width] = carOf(i, light).size;
   return { long: Math.max(0, length / 2 - 2.3), wide: width / 2 };
 }

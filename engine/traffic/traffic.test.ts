@@ -5,6 +5,7 @@ import { boxes, Driving, goesFirst } from './driving.ts';
 import { planeAt } from './flights.ts';
 import { along, makePath, Network, type Path } from './net.ts';
 import { type Cell, cellOrigin } from '../types.ts';
+import { sizeFor } from './cars.ts';
 import { ARROW, LETS, type Mark } from './lanes.ts';
 import { lightAt, Signals } from './lights.ts';
 import { type Agent, Crowd, footing, nearestOn, Neighbours, Service } from './traffic.ts';
@@ -295,6 +296,32 @@ test('on a street too narrow for two lanes cars that meet pass each other, and n
   assert.ok(closest > 0, 'they touched');
   assert.ok(worst < 30, `somebody waited ${worst} s`);
   assert.ok(driven / 12 > 300, `${driven / 12} m each`);
+});
+
+test('at a crossing of narrow streets everybody waits far enough from it for those who turn in to get round', () => {
+  // A corner of a quarter in the north-west of the city, where a fire engine and a car once stood nose to nose until the evening.
+  const net = new Network(), [x, z] = [-7434, 3769], street = (...p: number[]) => net.add(road(p.map((v, i) => v - (i % 2 ? z : x)), false, 3.6));
+  street(-7314, 3719, -7427, 3766, -7434, 3769, -7439, 3776, -7456, 3791, -7477, 3806, -7519, 3838);
+  street(-7383, 3838, -7406, 3809, -7410, 3800, -7434, 3769);
+  street(-7434, 3769, -7458, 3746, -7462, 3741, -7475, 3742, -7539, 3787);
+  street(-7427, 3766, -7435, 3755, -7453, 3728, -7470, 3704, -7483, 3678);
+  for (const p of [[-7314, 3719, -7300, 3640, -7483, 3640, -7483, 3678], [-7519, 3838, -7519, 3860, -7383, 3860, -7383, 3838], [-7539, 3787, -7570, 3838, -7519, 3838], [-7483, 3678, -7539, 3700, -7539, 3787], [-7383, 3838, -7300, 3838, -7314, 3719]]) net.add(road(p.map((v, i) => v - (i % 2 ? z : x)), false, 7));
+  let [longest, round, bent] = [0, 0, 0];
+  const cars = new Crowd(net, 'car', 30, seeded());
+  cars.agents.forEach((a, i) => Object.assign(a, sizeFor(i, cars.urgent(a))));
+  for (let t = 0; t < 400; t += FRAME) {
+    cars.update(FRAME, 0, 0, 260);
+    for (const a of cars.agents) if (a.path) {
+      longest = Math.max(longest, a.waited);
+      if (Math.hypot(a.x, a.z) < 9 && a.speed > 1) round++;
+      // Where it means to stand the way is straight for its own length and four metres more, ahead and behind.
+      const at = a.track[a.taken - a.track[0].n];
+      if (at.free && a.past.length) for (const p of a.track) if (Math.abs(p.n - at.n) < 2.3 + (a.long ?? 0) + 4 && p.fx * at.fx + p.fz * at.fz < 0.9) bent++;
+    }
+  }
+  assert.equal(bent, 0, 'the nose or the tail in a bend');
+  assert.ok(round > 3000, `${round} frames of somebody going round`);
+  assert.ok(longest < 50, `somebody stood for ${longest.toFixed(0)} s`);
 });
 
 test('nobody stops on a crossing, and a queue does not lock it', () => {

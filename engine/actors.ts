@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { loadModel, type ModelName } from './models/assets.ts';
-import { type Car, carNamed, carOf, colourOf, isLorry, sizeFor } from './traffic/cars.ts';
+import { BOXES, type Car, carNamed, carOf, colourOf, isCourier, isLorry, sizeFor } from './traffic/cars.ts';
 import { spinning, wheeled } from './traffic/wheels.ts';
 import { AXLES } from './models/axles.ts';
 import { benchShadows, CONTACT_RADIUS, CONTACT_VIEW } from './ground/benchShadows.ts';
@@ -34,7 +34,7 @@ import { lampLook, lampsOfPost, lampsOfWalk, REACHES, signalPost, walkPost } fro
 import { collide, dent, depth, type Hit, SCAR, type Street, type Wreck, wreck } from './traffic/crash.ts';
 import { dentable, OWN, wounds } from './traffic/wounds.ts';
 import { type Cabin, cabinOf } from './traffic/cabin.ts';
-import { type Blow, crowded, Riders } from './traffic/riders.ts';
+import { type Blow, noRoom, Riders } from './traffic/riders.ts';
 import { Ride, type Spot, Surface } from './traffic/ride.ts';
 import { Places, placesOf } from './traffic/trips.ts';
 import { CELL, type Cell, cellOrigin, type SiteCard, STOCK, type Stock, type Thing, type Transport } from './types.ts';
@@ -272,7 +272,7 @@ function paint(css: string) {
 
 /** Does the register say that somebody builds there? Sites it does not know are on the map, so they are taken to be alive. */
 /** In every eleventh car somebody has turned the music up. */
-const plays = ({ taste, rank }: Agent) => rank % 13 !== 6 && (taste * 613) % 1 < 0.09;
+const plays = ({ taste, rank }: Agent) => rank % 13 !== 6 && !isCourier(rank) && (taste * 613) % 1 < 0.09;
 const atWork = ({ s }: Transport['sites'][number], cards: SiteCard[]) => s === undefined || cards[s]?.status === 'building';
 
 function label(text: string, colour: string) {
@@ -380,6 +380,7 @@ export class Actors {
   parked: Parked[] = [];
   shoved = new Map<number, Wreck>();
   private riders = new Riders();
+  private scooters = new Closeup('scooter', 80, 'Box', { front: [0, 0.995, 0.055], tail: [0, 0.67, 0.035], blink: [0.13, 0.62, 0.022], old: true });
   /** What lies in the roads around the viewer, how the cars there ride over it, and what a wheel of the visitor's car has dropped into since somebody asked. */
   surface = new Surface();
   private rides = new Map<number, Ride>();
@@ -503,7 +504,7 @@ export class Actors {
     this.metro.visible = false;
     this.metro.add(trains.mesh);
     this.fleet.blots.mesh.renderOrder = this.fleet.feet.mesh.renderOrder = 1;
-    this.street.add(...this.riders.things, cars.mesh, buses.mesh, beams.mesh, cones.mesh, this.fleet.glare, this.fleet.blots.mesh, this.fleet.feet.mesh, this.folk.group, this.dining.group, ...this.topchans, this.fleet.teapots.mesh, this.fleet.bowls.mesh, this.fleet.topchans.mesh, this.elevated.mesh, ...STOCK.map(k => this.carriages[k].mesh), ...this.lights.map(l => l.lamps));
+    this.street.add(...this.riders.things, this.scooters, cars.mesh, buses.mesh, beams.mesh, cones.mesh, this.fleet.glare, this.fleet.blots.mesh, this.fleet.feet.mesh, this.folk.group, this.dining.group, ...this.topchans, this.fleet.teapots.mesh, this.fleet.bowls.mesh, this.fleet.topchans.mesh, this.elevated.mesh, ...STOCK.map(k => this.carriages[k].mesh), ...this.lights.map(l => l.lamps));
     this.group.add(this.street, planes.mesh, this.metro);
   }
 
@@ -513,7 +514,7 @@ export class Actors {
     cars.agents.forEach((a, i) => Object.assign(a, sizeFor(i, cars.urgent(a), this.light)));
     cars.born = a => wounds.mend(a.rank);
     cars.keepFree(...this.crossings);
-    cars.full = a => isLorry(a.rank) || crowded(a.rank);
+    cars.full = noRoom;
     cars.aim = (a, at, starts) => this.places.trip(at, this.hour, random, { starts, lorry: isLorry(a.rank) });
     cars.solid = (x, z) => {
       for (const { walls, parked } of this.roadCells.values()) {
@@ -844,7 +845,7 @@ export class Actors {
   shades(on: boolean) {
     on &&= this.close;
     const { cars, buses } = this.fleet;
-    for (const l of [cars.mesh, buses.mesh, ...Object.values(this.real), ...this.garage.values()]) l.cast(on);
+    for (const l of [cars.mesh, buses.mesh, ...Object.values(this.real), ...this.garage.values(), this.scooters]) l.cast(on);
     this.folk.castShadow = on;
   }
   /** `murk`: how much dust, rain or snow is in the air for the headlights to show, and `wet`: how wet the roads are, 0 to 1. */
@@ -880,7 +881,8 @@ export class Actors {
       cars: [...agents.keys(), ...this.coaches, ...parked.keys()],
       push: car => {
         const [agent, still] = [agents.get(car), parked.get(car)];
-        if (agent) return this.cars.knock(agent);
+        // Nobody knocks over a courier: one stops as at a wall.
+        if (agent) return isCourier(agent.rank) ? null : this.cars.knock(agent);
         if (!still) return null;
         let m = this.shoved.get(standsAt(still));
         if (!m) {
@@ -1230,9 +1232,9 @@ export class Actors {
         const wanted = (name: string) => what === 'car' || name === what || name.startsWith(`${what}-`);
         for (const a of this.cars.agents) {
           if (!a.path) continue;
-          const big = this.cars.urgent(a) ? SERVICES[a.rank % 3] : isLorry(a.rank) ? LORRIES[Math.floor(a.rank / 9) % LORRIES.length] : null;
+          const big = this.cars.urgent(a) ? SERVICES[a.rank % 3] : isCourier(a.rank) ? 'scooter' : isLorry(a.rank) ? LORRIES[Math.floor(a.rank / 9) % LORRIES.length] : null;
           const car = carOf(a.rank, this.light);
-          if (wanted(big ?? car.model)) add(big ?? car.model, a, a.heading, big ? measured(real[big]) : car.size);
+          if (wanted(big ?? car.model)) add(big ?? car.model, a, a.heading, big ? measured(big === 'scooter' ? this.scooters : real[big]) : car.size);
         }
         for (const { walls, parked } of this.roadCells.values()) for (let i = 0; i < parked.length; i += 3) {
           const car = carOf(parked[i] + parked[i + 1], this.light);
@@ -1270,6 +1272,7 @@ export class Actors {
       this.riders.begin(view.eye, now, lens);
       buses.begin();
       bus.begin();
+      this.scooters.begin();
       beams.begin();
       cones.begin();
       glare.begin();
@@ -1359,10 +1362,18 @@ export class Actors {
         }
         const { x, z, heading } = seen(a), sway = this.sway(a.rank, dt, view, x, z, heading, a.speed, a.path?.width), roll = sway?.roll ?? 0;
         const pitch = Math.atan(a.climb ?? 0) + (sway?.nod ?? 0), y = (a.y ?? 0) + (sway?.up ?? 0);
-        this.blot(view, x, a.y ?? 0, z, heading, 5.4 + (a.long ?? 0) * 2, 2.7);
+        this.blot(view, x, a.y ?? 0, z, heading, 5.4 + (a.long ?? 0) * 2, isCourier(a.rank) ? 1 : 2.7);
         // Whoever was run into stands with all four indicators on.
         const blink = a.loose || a.halt?.stood ? SHINE.left + SHINE.right : a.halt && Math.hypot(a.halt.x - a.x, a.halt.z - a.z) < 45 ? SHINE.right : a.turning ? (a.turning > 0 ? SHINE.right : SHINE.left) : 0;
         const shines = (a.flashes > 0 ? Math.ceil(a.flashes / 0.18) % 2 * SHINE.lit : lit) + (a.braking ? SHINE.brake : 0) + ((now / BEAT + a.taste) % 1 < 0.5 ? blink : 0), hurt = wounds.of(a.rank);
+        if (isCourier(a.rank)) {
+          // Into a turn one leans, the more the faster; standing, onto the foot that is down.
+          const lean = a.speed < 0.3 ? -0.07 : Math.atan((a.speed * a.speed * Math.tan(rolled[i * 3 + 2])) / 2.6 / 9.81), { scooters } = this, before = scooters.count;
+          scooters.put(x, y, z, heading, pitch, shines, paint(BOXES[a.rank % BOXES.length]), 0, rolled[i * 3], rolled[i * 3 + 2] * 0.6, 0, roll + lean);
+          this.beam(scooters, x, y, z, heading, pitch, shines);
+          if (scooters.count > before) this.riders.courier(a.rank, stands(x, y, z, heading, pitch, roll + lean), a.speed);
+          return;
+        }
         // Every ninth is a lorry.
         const big = this.cars.urgent(a) ? services[a.rank % 3] : isLorry(i) && lorries[Math.floor(i / 9) % lorries.length];
         if (big && big.put(x, y, z, heading, pitch, this.cars.urgent(a) ? shines + flash : shines, undefined, 0, rolled[i * 3], rolled[i * 3 + 2], hurt, roll)) {
@@ -1397,6 +1408,7 @@ export class Actors {
       cones.end();
       glare.end();
       for (const c of this.garage.values()) c.end();
+      this.scooters.end();
       for (const l of [...services, ...lorries]) l.end();
       for (const { lamps, of } of this.lights) {
         const count = of === cars.mesh ? awake : of.count;

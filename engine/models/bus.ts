@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { mergeVertices, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { COACH, DOORS, DOORWAY, SEATS, WHEEL } from '../traffic/coach.ts';
 import type { Model } from './assets.ts';
+import { Maker, type Point } from './maker.ts';
 
 // A bus made of nothing but numbers: a skin laid round a plan with round corners, real glass in it, and behind that a cabin, seats and handrails.
 
@@ -20,7 +20,6 @@ export interface Livery {
 }
 /** Where nobody says how they are painted. */
 export const PLAIN: Livery = { frame: '#d6d9da', panel: '#22435f', line: '#d6d9da', seats: ['#35618a', '#35618a'], floor: '#4a5257', rails: '#d9b53a', board: '#ffb04a' };
-type Point = [x: number, y: number, z: number];
 type Skin = 'Body' | 'Gloss' | 'Trim' | 'Glass' | 'Saloon' | 'Board';
 
 const [NOSE, HALF] = [COACH.long / 2, COACH.wide / 2], [BLACK, GREY, PALE, TYRE, RIM] = ['#101214', '#53585c', '#c9ccca', '#17181a', '#b6bbbd'];
@@ -34,59 +33,6 @@ const ROWS: [y: number, inset: number][] = [[0.2, 0.05], [0.32, 0.01], [BUMPER, 
 const SEAMS = [-5.07, -3.62, -1.96, -0.77, 0.66, 1.735, 2.69, 4.36], ENDS = [-5.86, 5.83];
 /** The opening round a wheel, and the frame round that. */
 const [ARCH, LIP] = [0.57, 0.7];
-
-class Maker {
-  private lists = new Map<Skin, { at: number[]; colour: number[]; leaf: number[]; uv: number[] }>();
-  /** The leaf of a door that is being made: where it hangs, and which way it swings. */
-  leaf: [number, number] = [0, 0];
-  private list(skin: Skin) {
-    let list = this.lists.get(skin);
-    if (!list) this.lists.set(skin, (list = { at: [], colour: [], leaf: [], uv: [] }));
-    return list;
-  }
-  /** Four corners one after another; `out` is where its face looks. */
-  quad(skin: Skin, css: string, corners: [Point, Point, Point, Point], out: Point, uv: [number, number, number, number] = [0, 0, 1, 1]) {
-    const [a, b, c, d] = corners, [u, v] = [b.map((n, i) => n - a[i]), d.map((n, i) => n - a[i])], w = c.map((n, i) => n - a[i]);
-    const cross = (p: number[], q: number[]) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]], [n1, n2] = [cross(u, w), cross(w, v)];
-    const faces = n1.reduce((sum, n, i) => sum + (n + n2[i]) * out[i], 0) >= 0, [u0, v0, u1, v1] = uv, map = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
-    const order = faces ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2], list = this.list(skin), { r, g, b: blue } = new THREE.Color(css);
-    for (const k of order) {
-      list.at.push(...corners[k]);
-      list.colour.push(r, g, blue);
-      list.leaf.push(...this.leaf);
-      list.uv.push(...map[k]);
-    }
-  }
-  add(skin: Skin, css: string, shape: THREE.BufferGeometry) {
-    const p = (shape.index ? shape.toNonIndexed() : shape).getAttribute('position'), list = this.list(skin), { r, g, b } = new THREE.Color(css);
-    for (let i = 0; i < p.count; i++) {
-      list.at.push(p.getX(i), p.getY(i), p.getZ(i));
-      list.colour.push(r, g, b);
-      list.leaf.push(...this.leaf);
-      list.uv.push(0, 0);
-    }
-  }
-  /** Between two corners. */
-  box(skin: Skin, css: string, [x0, y0, z0]: Point, [x1, y1, z1]: Point) {
-    this.add(skin, css, new THREE.BoxGeometry(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0)).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2));
-  }
-  rod(skin: Skin, css: string, from: Point, to: Point, thick = 0.017) {
-    const [a, b] = [new THREE.Vector3(...from), new THREE.Vector3(...to)], way = b.clone().sub(a);
-    this.add(skin, css, new THREE.CylinderGeometry(thick, thick, way.length(), 6, 1, true).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), way.clone().normalize())).translate(...a.add(b).multiplyScalar(0.5).toArray()));
-  }
-  parts() {
-    return [...this.lists].map(([skin, { at, colour, leaf, uv }]) => {
-      let geometry = new THREE.BufferGeometry();
-      geometry.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
-      geometry.setAttribute('color', new THREE.Float32BufferAttribute(colour, 3));
-      if (leaf.some(Boolean)) geometry.setAttribute('leaf', new THREE.Float32BufferAttribute(leaf, 2));
-      if (skin === 'Board') geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-      geometry = ['Body', 'Gloss', 'Glass'].includes(skin) ? toCreasedNormals(mergeVertices(geometry, 1e-4), 0.7) : geometry;
-      if (!geometry.getAttribute('normal')) geometry.computeVertexNormals();
-      return { skin, geometry };
-    });
-  }
-}
 
 /** The plan of the right half, from the middle of the front to the middle of the back: x, z. */
 function plan() {
@@ -167,7 +113,7 @@ function shining(material: THREE.Material) {
 
 /** All of the bus, standing on the ground and looking along +x. */
 export function makeBus({ frame, panel, line, seats, floor: ground, rails, board }: Livery): Model {
-  const m = new Maker(), edge = plan(), inDoor = (x: number) => DOORS.some(d => Math.abs(x - d) < DOORWAY / 2);
+  const m = new Maker<Skin>(['Body', 'Gloss', 'Glass']), edge = plan(), inDoor = (x: number) => DOORS.some(d => Math.abs(x - d) < DOORWAY / 2);
   // ---- the skin
   for (const side of [1, -1] as const) for (let i = 0; i + 1 < edge.length; i++) {
     const [p, q] = [edge[i], edge[i + 1]], x = (p[0] + q[0]) / 2, z = (p[1] + q[1]) / 2, along = p[1] === HALF && q[1] === HALF;
