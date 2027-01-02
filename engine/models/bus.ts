@@ -323,10 +323,10 @@ export function makeBus({ frame, panel, line, seats, floor: ground, rails, board
   m.box('Saloon', '#2d7fc4', [4.362, 1.36, 0.61], [4.368, 1.45, 0.73]);
 
   const looks: Record<Skin, () => THREE.Material> = {
-    Body: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.3 }),
-    Gloss: () => swinging(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.14 }), false),
+    Body: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.35 }),
+    Gloss: () => swinging(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.16, /* Streets are mirrored in it, not only the sky. */ envMapIntensity: 0.45 }), false),
     Trim: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }),
-    Glass: () => swinging(new THREE.MeshStandardMaterial({ color: '#0b0f12', roughness: 0.05, transparent: true, opacity: 0.62, depthWrite: false }), false),
+    Glass: () => swinging(new THREE.MeshStandardMaterial({ color: '#0b0f12', roughness: 0.05, envMapIntensity: 0.6, transparent: true, opacity: 0.74, depthWrite: false }), false),
     Saloon: () => swinging(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, /* Little light comes in by day. */ color: '#a8a8a8' }), true),
     Board: () => shining(new THREE.MeshBasicMaterial({ color: board, toneMapped: false })),
   };

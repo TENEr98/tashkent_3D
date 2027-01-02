@@ -79,4 +79,4 @@ export const CARS: Car[] = [
  * The electric Yutong ZK6126BEVG: with 524 of them the commonest bus of the city (tashtrans.uz/podvizhnoj-sostav-tashkentskix-avtoparkov, gazeta.uz/ru/2025/10/14/buses).
  * A silver frame, black sides, a green line under the roof and a green sign on the sides; blue seats, some of them red. Colours by eye from photographs.
  */
-export const BUSES: Livery = { frame: '#868d93', panel: '#0b0d10', line: '#2fae4e', seats: ['#1f5aa8', '#9c2a33'], floor: '#3b4a55', rails: '#d9b53a', board: '#ff8c28' };
+export const BUSES: Livery = { frame: '#73777a', panel: '#0b0d10', line: '#2fae4e', seats: ['#1f5aa8', '#9c2a33'], floor: '#3b4a55', rails: '#d9b53a', board: '#ff8c28' };
