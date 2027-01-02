@@ -6,7 +6,7 @@ import type { Motion } from './motions.ts';
 import type { Name } from './people.ts';
 import { type Atlas, FAR, know, Neighbourhood, type Seat, type Spot, type Where } from './places.ts';
 import type { Dressed } from '../ground/furnish.ts';
-import { type Body, nearestOn, Neighbours, Service, type Signals } from '../traffic/traffic.ts';
+import { type Body, nearestOn, Neighbours, RED, Service, type Signals } from '../traffic/traffic.ts';
 import type { Transport } from '../types.ts';
 import { type Crossing, type Ground, LANE, PAVED, type Quarter, SIDES, THING, type Way } from './ways.ts';
 
@@ -406,7 +406,8 @@ export class Walkers {
   /** May one step off the kerb? By the lights where there are any, and never in front of a car. */
   private clear(w: Walker, { from, to, main }: Crossing, clock: number, { signals, cars }: Street) {
     const [a, b] = [along(w.way.path, from), along(w.way.path, to)];
-    const need = (to - from + 1) / w.pace;
+    // Whoever is too slow for the widest avenues goes as soon as the cars have red, and they wait for him.
+    const need = Math.min((to - from + 1) / w.pace, RED - 2);
     const me = { x: a.x - a.dx * 0.6, z: a.z - a.dz * 0.6, heading: Math.atan2(b.z - a.z, b.x - a.x), speed: 0 };
     // Green has to last until they are on the other side.
     if (main && signals && (signals.kerb(me, clock) < 4 || signals.kerb(me, clock + need) < 4)) return false;
